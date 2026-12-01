@@ -25,7 +25,7 @@ import {
   APARATOS_BY_TRAMO_KEY,
   GAS_DATOS_KEY,
 } from '../constants/storage-keys.ts';
-import { factoresGas, patmDeAltitud } from '../utils/gasUtils.ts';
+import { factoresGas, numeroPositivo, patmDeAltitud } from '../utils/gasUtils.ts';
 import { claveGas } from '../utils/gasNetwork.ts';
 import { calculaFilasGas, propiosDeTramo } from '../utils/gasCalcRows.ts';
 import { compareTramosPisoDesc } from '../utils/componentHelpers.tsx';
@@ -53,9 +53,19 @@ function GasDesign({ pagina = 1 }: { pagina?: number }) {
   const tablaRef = useStickyThead2Offset();
   const datosGeneralesInit = loadFromStorage(GAS_DATOS_KEY, GAS_DATOS_DEFAULT);
   const [alt, setAlt] = useState(datosGeneralesInit.alt);
-  // Presión atmosférica CALCULADA desde la altitud (Excel F11: 101.325*(1-alt/44330)^5.256,
-  // 2 decimales) — no es un campo editable.
-  const patm = useMemo(() => patmDeAltitud(alt), [alt]);
+  /* Presión atmosférica: se calcula desde la altitud (Excel F11) hasta que el usuario la
+     EDITA. El valor editado pasa a ser el del proyecto y se persiste; al cambiar altitud
+     solo se recalcula si el usuario no la ha sobreescrito. */
+  const [patmOverride, setPatmOverride] = useState<string | null>(() => {
+    const v = datosGeneralesInit.patm;
+    return v && v !== patmDeAltitud(datosGeneralesInit.alt) ? v : null;
+  });
+  const patmAuto = useMemo(() => patmDeAltitud(alt), [alt]);
+  /* Texto de edición (puede traer coma) vs valor EFECTIVO (número con punto). Si el texto
+     es inválido, vuelve explícitamente al automático por altitud. */
+  const patmDraft = patmOverride ?? patmAuto;
+  const patm = String(numeroPositivo(patmDraft, Number(patmAuto)));
+  const patmEsAuto = patm === patmAuto;
   const [temp, setTemp] = useState(datosGeneralesInit.temp);
   const [pmin, setPmin] = useState(datosGeneralesInit.pmin);
   const [densRel, setDensRel] = useState(datosGeneralesInit.densRel);
@@ -75,6 +85,7 @@ function GasDesign({ pagina = 1 }: { pagina?: number }) {
     void loadGasDatos(proyectoId).then((d) => {
       if (cancelled || !d) return;
       setAlt(d.alt);
+      setPatmOverride(d.patm && d.patm !== patmDeAltitud(d.alt) ? d.patm : null);
       setTemp(d.temp);
       setPmin(d.pmin);
       setDensRel(d.densRel);
@@ -311,7 +322,9 @@ function GasDesign({ pagina = 1 }: { pagina?: number }) {
     <GasDatosGenerales
       alt={alt}
       setAlt={setAlt}
-      patm={patm}
+      patm={patmDraft}
+      patmEsAuto={patmEsAuto}
+      setPatm={setPatmOverride}
       temp={temp}
       setTemp={setTemp}
       pmin={pmin}

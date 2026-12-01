@@ -12,7 +12,7 @@ import { CAT_GAS } from '../constants/engineeringDataGas.ts';
  * @param counts cuántos aparatos hay de cada id ('estufa': 4).
  * @returns caudal probable en m³/h; 0 si no hay aparatos.
  */
-/** Factor de simultaneidad del gas por número TOTAL de aparatos del tramo (NTC 3728 §5.3):
+/** Factor de simultaneidad del gas por número TOTAL de aparatos del tramo (NTC 3728 5.3):
  *  1–2 → 1.0 · 3–5 → 0.8 · 6–10 → 0.7 · 11–20 → 0.6 · >20 → 0.5. Ej: 7 aparatos → 0.7. */
 export function fsGas(nTotal: number): number {
   if (nTotal <= 2) return 1.0;
@@ -23,7 +23,7 @@ export function fsGas(nTotal: number): number {
 }
 
 /** Caudal probable del tramo de gas (m³/h): suma de consumos por aparato × factor fs de la
- *  tabla NTC 3728 §5.3 según el número TOTAL de aparatos. El consumo por aparato sale del
+ *  tabla NTC 3728 5.3 según el número TOTAL de aparatos. El consumo por aparato sale del
  *  catálogo según el tipoGas del proyecto: GN (qgas) o GLP (qglp del CAT_GAS).
  *  Ej: {est4: 2} GN → fs(2)=1.0 × 2×1.35 = 2.7 m³/h; {cal11:1} GLP → fs(1)=1.0 × 0.75.
  *  @param counts cuántos aparatos hay de cada id ('estufa': 4).
@@ -41,13 +41,29 @@ export function renouardByType(
     totalN += n;
     let q = ap.qgas;
     if (tipoGas === 'glp') {
+      /* Plan aparatos 2026-11-30: el consumo GLP sale del catálogo; si el aparato no tiene
+       * qglp el tramo queda PENDIENTE (no se mide con el consumo GN). Aquí se excluye del
+       * caudal y `hayConsumoGlpFaltante` lo señala para que el diseño marque pendiente. */
       const cat = CAT_GAS.find((c) => c.id === ap.id);
-      q = cat?.qglp ?? ap.qgas;
+      if (cat?.qglp == null || !(cat.qglp > 0)) continue;
+      q = cat.qglp;
     }
     sumaQ += q * n;
   }
   if (totalN === 0) return 0;
   return round2(fsGas(totalN) * sumaQ);
+}
+
+/** ¿Hay aparatos asignados SIN consumo del combustible del proyecto (GLP sin qglp)?
+ *  El diseño de gas usa esto para marcar el dimensionamiento pendiente en vez de emitir
+ *  «Cumple» con un caudal parcial. Ej: {pisc: 2} en GLP sin qglp → true. */
+export function hayConsumoGlpFaltante(counts: Record<string, number>): boolean {
+  return GAS_APPARATUS.some((ap) => {
+    const n = counts[ap.id] || 0;
+    if (n <= 0) return false;
+    const cat = CAT_GAS.find((c) => c.id === ap.id);
+    return cat == null || cat.qglp == null || !(cat.qglp > 0);
+  });
 }
 
 // Factores de corrección del Excel "Calculo red de Gas KML" (celdas AB/AC/AD): cada
@@ -68,11 +84,22 @@ export function patmDeAltitud(alt: string | number): string {
   return String(Math.round(101.325 * Math.pow(1 - m / 44330, 5.256) * 100) / 100);
 }
 
+/** Parsea un número escrito con coma o punto decimal. Devuelve `defecto` si no es finito
+ *  y positivo (H-09: «74,5» es válido; «74,5kPa», 0 y negativos no). */
+export function numeroPositivo(v: string | number | null | undefined, defecto: number): number {
+  const n = Number(
+    String(v ?? '')
+      .trim()
+      .replace(',', '.'),
+  );
+  return Number.isFinite(n) && n > 0 ? n : defecto;
+}
+
 /** Factores que corrigen el consumo de gas (Gas) por la altitud, la temperatura y la densidad del sitio; se redondean a 2 decimales igual que la hoja de cálculo. */
 export function factoresGas(datos: { patm: string; temp: string; densRel: string }) {
-  const pAtm = Number(datos.patm) || 101.325;
-  const T = Number(datos.temp) || 23;
-  const DR = Number(datos.densRel) || 0.67;
+  const pAtm = numeroPositivo(datos.patm, 101.325);
+  const T = numeroPositivo(datos.temp, 23);
+  const DR = numeroPositivo(datos.densRel, 0.67);
   return {
     pAtm,
     DR,

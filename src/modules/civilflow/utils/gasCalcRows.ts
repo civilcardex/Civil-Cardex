@@ -1,6 +1,6 @@
 import { LE_K } from '../constants';
 import { perfilDe } from '../constants/countryStandards';
-import { renouardByType, qDisenoGas } from './gasUtils.ts';
+import { hayConsumoGlpFaltante, renouardByType, qDisenoGas } from './gasUtils.ts';
 import { mapaPadresGas, acumuladosGas, claveGas, type GasTramoNeto } from './gasNetwork.ts';
 
 /**
@@ -152,6 +152,9 @@ export function calculaFilasGas(entrada: EntradaCalculoGas): FilaGasCalc[] {
     const le = dInt > 0 ? (dInt * sumLe) / 1000 : 0;
     const appCounts = acumulados.get(claveGas(t.planId, t.id)) || {};
     const qRenouard = renouardByType(appCounts, tipoGas);
+    /* Plan aparatos 2026-11-30: aparato GLP sin consumo en el catálogo → dimensionamiento
+     * PENDIENTE en ese tramo (no «O.K.» con caudal parcial ni caudal GN sustituto). */
+    const glpIncompleto = tipoGas === 'glp' && hayConsumoGlpFaltante(appCounts);
     const qDiseno = qDisenoGas(qRenouard, { pAtm, DR, fAlt, fTemp, fDens });
     const dP =
       dInt > 0
@@ -169,8 +172,9 @@ export function calculaFilasGas(entrada: EntradaCalculoGas): FilaGasCalc[] {
     dPAcumPorClave.set(clave, dPAcum);
     // Chequeo del país: V ≤ vMax y pérdida acumulada ≤ dpMax.
     const limGas = perfilDe(pais).gas;
-    const ok =
-      vel > 0 && vel <= limGas.vMax && dP > 0
+    const ok = glpIncompleto
+      ? '—'
+      : vel > 0 && vel <= limGas.vMax && dP > 0
         ? dPAcum <= limGas.dpMax
           ? 'O.K.'
           : 'NO'

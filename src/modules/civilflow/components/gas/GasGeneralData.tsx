@@ -20,6 +20,10 @@ export interface GasDatosGeneralesProps {
   alt: string;
   setAlt: (v: string) => void;
   patm: string;
+  /** Edita la presión atmosférica manualmente (se persiste en el proyecto). */
+  setPatm: (v: string) => void;
+  /** La cifra visible viene del cálculo por altitud (el usuario no la sobreescribió). */
+  patmEsAuto?: boolean;
   temp: string;
   setTemp: (v: string) => void;
   pmin: string;
@@ -38,6 +42,8 @@ export function GasDatosGenerales(props: GasDatosGeneralesProps) {
     alt,
     setAlt,
     patm,
+    setPatm,
+    patmEsAuto,
     temp,
     setTemp,
     pmin,
@@ -75,7 +81,12 @@ export function GasDatosGenerales(props: GasDatosGeneralesProps) {
     uni: string;
   }[] = [
     { lbl: 'Altitud de la ciudad del proyecto', val: alt, setVal: setAlt, uni: 'msnm' },
-    { lbl: 'Presión atmosférica de la ciudad de diseño', val: patm, uni: 'kPa' },
+    {
+      lbl: 'Presión atmosférica de la ciudad de diseño',
+      val: patm,
+      setVal: setPatm,
+      uni: patmEsAuto ? 'kPa (auto)' : 'kPa',
+    },
     { lbl: 'Temperatura promedio de la ciudad', val: temp, setVal: setTemp, uni: '°C' },
     { lbl: 'Presión mínima de la red según operador', val: pmin, setVal: setPmin, uni: 'mbar' },
     { lbl: 'Densidad relativa del gas a utilizar', val: densRel, setVal: setDensRel, uni: '' },

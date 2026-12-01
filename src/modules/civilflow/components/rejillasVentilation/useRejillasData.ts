@@ -213,7 +213,9 @@ export function useRejillasData() {
               return {
                 id,
                 cant: counts[id] || 1,
-                kw: c ? (gas === 'glp' ? (c.kwglp ?? c.kw ?? 0) : (c.kw ?? 0)) : 0,
+                /* Plan aparatos 2026-11-30: sin potencia del COMBUSTIBLE del proyecto la
+                 * ventilación queda pendiente — NO se sustituye con la del otro gas. */
+                kw: c ? (gas === 'glp' ? (c.kwglp ?? 0) : (c.kw ?? 0)) : 0,
                 tipo: ov.tipoById?.[id] ?? TIPO_DEFAULT[grupoDe(id) || 'otros'],
                 clave: key,
                 vacio: false,

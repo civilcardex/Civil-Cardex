@@ -1,11 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { fsGas, renouardByType, factoresGas, qDisenoGas, patmDeAltitud } from '../gasUtils.ts';
+import { CAT_GAS } from '../../constants/engineeringDataGas.ts';
+import {
+  fsGas,
+  renouardByType,
+  factoresGas,
+  qDisenoGas,
+  patmDeAltitud,
+  numeroPositivo,
+} from '../gasUtils.ts';
 
 // Spec: criterio de simultaneidad y factores del Excel "Calculo red de Gas KML 2025"
 // (hoja "Red de Gas": AA = criterio Renouard de tipos, AB/AC/AD factores redondeados
 // a 2 decimales, AE = Q de diseño con piso 2.7 m³/h).
 
-describe('renouardByType — fs tabulada NTC 3728 §5.3 por N° de aparatos', () => {
+describe('potencia de referencia del catálogo genérico', () => {
+  it('mantiene la potencia nominal al cambiar de combustible sin cambiar el caudal GLP', () => {
+    expect(CAT_GAS).toHaveLength(15);
+    for (const aparato of CAT_GAS) expect(aparato.kwglp).toBe(aparato.kw);
+    expect(CAT_GAS.find(({ id }) => id === 'pisc')).toMatchObject({
+      kw: 62.93,
+      qglp: 2.44,
+      kwglp: 62.93,
+    });
+    expect(renouardByType({ pisc: 1 }, 'glp')).toBe(2.44);
+  });
+});
+
+describe('renouardByType — fs tabulada NTC 3728 5.3 por N° de aparatos', () => {
   it('2 aparatos del mismo tipo: fs=1.0 → 2·1.35 = 2.7 m³/h', () => {
     expect(renouardByType({ est4: 2 })).toBeCloseTo(2.7, 2);
   });
@@ -28,7 +49,7 @@ describe('renouardByType — fs tabulada NTC 3728 §5.3 por N° de aparatos', ()
   });
 });
 
-describe('fsGas — tabla por N° total de aparatos (NTC 3728 §5.3)', () => {
+describe('fsGas — tabla por N° total de aparatos (NTC 3728 5.3)', () => {
   it('1–2 → 1.0', () => {
     expect(fsGas(1)).toBe(1.0);
     expect(fsGas(2)).toBe(1.0);
@@ -53,6 +74,21 @@ describe('factoresGas — redondeo a 2 decimales como el Excel (AB/AC/AD)', () =
   it('expone pAtm y DR numéricos para el resto de fórmulas', () => {
     expect(f.pAtm).toBeCloseTo(90.32, 2);
     expect(f.DR).toBeCloseTo(0.67, 2);
+  });
+});
+
+describe('factoresGas — presión atmosférica editable (H-09)', () => {
+  it('acepta coma decimal y rechaza cero, negativos y texto', () => {
+    expect(numeroPositivo('74,5', 101.325)).toBe(74.5);
+    expect(numeroPositivo('74.5', 101.325)).toBe(74.5);
+    expect(numeroPositivo('', 101.325)).toBe(101.325);
+    expect(numeroPositivo('0', 101.325)).toBe(101.325);
+    expect(numeroPositivo('-1', 101.325)).toBe(101.325);
+    expect(numeroPositivo('74,5 kPa', 101.325)).toBe(101.325);
+    const conComa = factoresGas({ patm: '74,5', temp: '23', densRel: '0.67' });
+    const conPunto = factoresGas({ patm: '74.5', temp: '23', densRel: '0.67' });
+    expect(conComa.fAlt).toBe(conPunto.fAlt);
+    expect(conComa.pAtm).toBeCloseTo(74.5, 2);
   });
 });
 

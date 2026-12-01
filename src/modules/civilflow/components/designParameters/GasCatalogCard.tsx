@@ -1,16 +1,11 @@
-/** Tarjeta del catálogo de gas en Parámetros de Diseño: aparatos con su Q (Caudal) en m³/h
- *  editable. Ej: subir el caudal de la estufa -> todas las tablas gas lo usan al recalcular. */
-// Card "Catálogo de gasodomésticos" de Parámetros de diseño: tabla read-only sobre el
-// catálogo NTC 3728 (Norma Técnica Colombiana de gasodomésticos). Sin estado ni handlers —
-// el ＋/− de edición no la toca.
 import { CAT_GAS } from '../../constants';
 
-/** Formato de tabla NTC: 2 decimales, '—' si el catálogo no trae el valor. */
-const fmtNTC = (x: number | null) => (x == null ? '—' : x.toFixed(2));
+/** Formato de la tabla: 2 decimales, '—' si el catálogo no trae el valor. */
+const fmtGas = (x: number | null) => (x == null ? '—' : x.toFixed(2));
 
 /**
  * Card del catálogo de gasodomésticos: consumo (m³/h) y potencia (kW) por aparato para
- * gas natural y GLP (gas licuado de petróleo), según NTC 3728. Solo lectura.
+ * gas natural y GLP (Gas Licuado de Petróleo). Referencias genéricas de solo lectura.
  */
 export function GasCatalogCard() {
   return (
@@ -52,7 +47,7 @@ export function GasCatalogCard() {
                 Sigla
               </th>
               <th
-                title="Consumo de gas natural por hora (m³/h) — tabla gas natural NTC 3728."
+                title="Consumo de referencia de gas natural por hora (m³/h)."
                 scope="col"
                 className="c"
                 style={{ width: 106, padding: '4px 6px', whiteSpace: 'normal' }}
@@ -62,7 +57,7 @@ export function GasCatalogCard() {
                 natural (m³/h)
               </th>
               <th
-                title="Potencia según la tabla de gas natural (kW)."
+                title="Potencia térmica de entrada de referencia en gas natural (kW)."
                 scope="col"
                 className="c"
                 style={{ width: 94, padding: '4px 6px', whiteSpace: 'normal' }}
@@ -72,7 +67,7 @@ export function GasCatalogCard() {
                 natural (kW)
               </th>
               <th
-                title="Consumo de GLP por hora (m³/h) — tabla GLP NTC 3728."
+                title="Consumo estimado de GLP en fase vapor (m³/h). Verifique el equipo y las condiciones del suministro."
                 scope="col"
                 className="c"
                 style={{ width: 76, padding: '4px 6px', whiteSpace: 'normal' }}
@@ -82,7 +77,7 @@ export function GasCatalogCard() {
                 GLP (m³/h)
               </th>
               <th
-                title="Potencia según la tabla GLP (kW)."
+                title="Potencia térmica de entrada equivalente para el equipo genérico (kW); use la ficha técnica para un equipo real."
                 scope="col"
                 className="c"
                 style={{ width: 76, padding: '4px 6px', whiteSpace: 'normal' }}
@@ -92,7 +87,7 @@ export function GasCatalogCard() {
                 GLP (kW)
               </th>
               <th
-                title="Tipo de control del aparato."
+                title="Tipo de control del aparato; — indica que no está verificado."
                 scope="col"
                 style={{ width: 68, padding: '4px 6px', whiteSpace: 'normal' }}
               >
@@ -142,7 +137,7 @@ export function GasCatalogCard() {
                     color: 'var(--txt)',
                   }}
                 >
-                  {fmtNTC(g.q)}
+                  {fmtGas(g.q)}
                 </td>
                 <td
                   style={{
@@ -154,7 +149,7 @@ export function GasCatalogCard() {
                     color: 'var(--txt)',
                   }}
                 >
-                  {fmtNTC(g.kw)}
+                  {fmtGas(g.kw)}
                 </td>
                 <td
                   style={{
@@ -166,7 +161,7 @@ export function GasCatalogCard() {
                     color: 'var(--txt)',
                   }}
                 >
-                  {fmtNTC(g.qglp)}
+                  {fmtGas(g.qglp)}
                 </td>
                 <td
                   style={{
@@ -178,9 +173,9 @@ export function GasCatalogCard() {
                     color: 'var(--txt)',
                   }}
                 >
-                  {fmtNTC(g.kwglp)}
+                  {fmtGas(g.kwglp)}
                 </td>
-                <td style={{ padding: '3px 6px', fontSize: 12, color: 'var(--txt2)' }}>Llave</td>
+                <td style={{ padding: '3px 6px', fontSize: 12, color: 'var(--txt2)' }}>—</td>
               </tr>
             ))}
           </tbody>
