@@ -249,9 +249,7 @@ for (const [width, height] of [
     });
 
     if (!hasTouch) {
-      test('termina un ramal sin entrada por coordenadas y cancela el siguiente', async ({
-        page,
-      }) => {
+      test('termina un ramal por coordenadas y cancela el siguiente', async ({ page }) => {
         await page.goto('/e2e/tablet.html', { waitUntil: 'commit' });
         await page.getByRole('button', { name: 'Dibujar ramal' }).press('Enter');
         await expect(page.getByText('Trazar por coordenadas', { exact: true })).toBeVisible();
@@ -266,7 +264,7 @@ for (const [width, height] of [
         };
         await punto('100', '100');
         await punto('220', '100');
-        await page.getByRole('button', { name: 'Guardar', exact: true }).press('Enter');
+        await expect(page.getByText('Punto 2 añadido.', { exact: true })).toBeVisible();
         await terminar.press('Enter');
         await expect(page.getByTestId('ramales')).toHaveText('1');
         await expect(page.getByTestId('puntos')).toHaveText('2');

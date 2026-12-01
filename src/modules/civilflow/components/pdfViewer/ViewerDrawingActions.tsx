@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type RefObject } from 'react';
+import { useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import { handleLineDown } from '../../lib/PlanoEngine/lineTool.ts';
 
@@ -12,6 +12,11 @@ interface Props {
   /** Punta táctil (tablet): la franja se reduce a «Opciones» (acceso al menú contextual, que
    *  en PC es el clic derecho). Terminar queda en escritorio; Cancelar también en tablet. */
   tablet?: boolean;
+}
+
+// Conserva la activación nativa del botón sin disparar también el Enter global del motor.
+function mantenerEnterEnBoton(e: KeyboardEvent<HTMLButtonElement>): void {
+  if (e.key === 'Enter') e.stopPropagation();
 }
 
 export function ViewerDrawingActions({
@@ -49,6 +54,7 @@ export function ViewerDrawingActions({
           type="button"
           className="viewer-trace-action"
           disabled={disabled}
+          onKeyDown={mantenerEnterEnBoton}
           onClick={() => {
             const engine = engineRef.current;
             if ((engine?.activeRamal?.pts.length ?? 0) < 2) return;
@@ -88,7 +94,7 @@ export function ViewerDrawingActions({
               style={{ width: 64 }}
             />
           </label>
-          <button type="submit" className="viewer-trace-action">
+          <button type="submit" className="viewer-trace-action" onKeyDown={mantenerEnterEnBoton}>
             Añadir punto
           </button>
         </form>
@@ -98,6 +104,7 @@ export function ViewerDrawingActions({
           type="button"
           className="viewer-trace-action"
           disabled={disabled}
+          onKeyDown={mantenerEnterEnBoton}
           onClick={() => {
             engineRef.current?.cancelRamal();
             setMessage('Trazado cancelado.');

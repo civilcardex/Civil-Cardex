@@ -53,20 +53,25 @@ test('zonas de almacenamiento: crear por piso, conservar al suspender y reasigna
   await page.goto('/e2e/tablet.html?rci-entradas&rci-zonas');
   /* Flujo NUEVO (2026-11-27): la decisión de almacenamiento vive POR PISO en Pisos del
    * edificio (columnas Almacenamiento/Zonas) y las fichas se editan en el modal. */
-  const editar = () => page.getByRole('button', { name: 'EDITAR', exact: true }).click();
-  const fila1 = page.getByRole('row', { name: /Piso de prueba 1/ });
+  const editar = () =>
+    page.getByRole('button', { name: 'EDITAR', exact: true }).click({ timeout: 20_000 });
+  const fila1 = page.getByRole('row', { name: /^Piso de prueba 1\b/ });
   const almacen1 = () => fila1.getByLabel('Almacenamiento de Piso de prueba 1');
   const modal = page.getByRole('dialog', { name: 'Zonas de almacenamiento' });
 
-  await editar({ timeout: 20_000 });
+  await editar();
   await almacen1().selectOption('Sí');
   await fila1.getByRole('button', { name: 'Agregar zona' }).click();
   await modal.getByRole('button', { name: 'Agregar zona' }).click(); // ficha directa
   await modal.getByLabel('Nombre de la zona').fill('Depósito de repuestos');
+  await modal.getByLabel('Tipo de almacenamiento').selectOption('Arrume bajo');
   await modal.getByLabel('Forma de almacenamiento').selectOption('Rack de una fila');
-  await expect(modal.getByLabel('Repisas')).toBeVisible();
+  await modal.getByLabel('Repisas').selectOption('Abiertas');
   await modal.getByLabel('Clase de mercancía').selectOption('Plástico grupo A');
-  await expect(modal.getByLabel('Plástico grupo A', { exact: true })).toBeVisible();
+  await modal.getByLabel('Plástico grupo A', { exact: true }).selectOption('No expandido');
+  await modal.getByLabel('¿Carga encapsulada?').selectOption('No');
+  await modal.getByLabel('Embalaje').selectOption('En cartón');
+  await modal.getByLabel('Palé', { exact: true }).selectOption('Madera');
   await modal.getByLabel('Altura de arrume (m)', { exact: true }).fill('2.5');
   await expect(modal.getByLabel('Altura de techo de la zona (m)')).toHaveAccessibleDescription(
     /hereda.*4 m/,
@@ -86,7 +91,7 @@ test('zonas de almacenamiento: crear por piso, conservar al suspender y reasigna
 
   // Recarga: el almacenamiento del piso y su ficha sobreviven en el estado del proyecto.
   await page.reload();
-  await editar({ timeout: 20_000 });
+  await editar();
   await expect(fila1.getByLabel('Almacenamiento de Piso de prueba 1')).toHaveValue('Sí');
   await fila1.getByRole('button', { name: '1 zona' }).click();
   await modal.getByRole('button', { name: 'Guardar zonas' }).click();
@@ -108,29 +113,23 @@ test('zonas de almacenamiento: crear por piso, conservar al suspender y reasigna
   // El piso 2 hereda la ficha reasignada; el piso 1 ya no existe en la tabla. Al marcarlo
   // «Sí» (era «Por definir») debe poder gestionar SUS zonas: se muestra el botón con la
   // ficha que acaba de recibir por la reasignación explícita.
-  const fila2 = page.getByRole('row', { name: /Piso de prueba 2/ });
+  const fila2 = page.getByRole('row', { name: /^Piso de prueba 2\b/ });
   await fila2.getByLabel('Almacenamiento de Piso de prueba 2').selectOption('Sí');
   await expect(fila2.getByRole('button', { name: '1 zona' })).toBeVisible();
-  await expect(page.getByRole('row', { name: /Piso de prueba 1/ })).toHaveCount(0);
+  await expect(fila1).toHaveCount(0);
 
-  // COPIA POR TIPOLOGÍA (ped. 2026-11-30): un piso de la MISMA tipología que otro con
-  // zonas, al activar «Sí» sin zonas propias, las copia del hermano (editables después).
-  const fila3 = page.getByRole('row', { name: /Piso de prueba 3/ });
-  if ((await fila3.count()) > 0) {
-    await fila3.getByLabel('Almacenamiento de Piso de prueba 3').selectOption('Sí');
-    await expect(fila3.getByRole('button', { name: '1 zona' })).toBeVisible();
-    // Editable por piso: abrir y cambiar el nombre no toca la del piso 2.
-    await fila3.getByRole('button', { name: '1 zona' }).click();
-    await modal.getByRole('button', { name: 'Editar' }).click();
-    await modal.getByLabel('Nombre de la zona').fill('Archivo piso 3');
-    await modal.getByRole('button', { name: 'Guardar zona' }).click();
-    await modal.getByRole('button', { name: 'Guardar zonas' }).click();
-    await fila2.getByRole('button', { name: '1 zona' }).click();
-    await modal.getByRole('button', { name: 'Editar' }).click();
-    await expect(modal.getByLabel('Nombre de la zona')).toHaveValue('Depósito de repuestos');
-    await modal.getByRole('button', { name: 'Volver a la lista' }).click();
-    await modal.getByRole('button', { name: 'Guardar zonas' }).click();
-  }
+  // Activar el piso base propaga la ficha al piso 3. Personalizarla conserva la del base.
+  const fila3 = page.getByRole('row', { name: /^Piso de prueba 3\b/ });
+  await expect(fila3.getByLabel('Almacenamiento de Piso de prueba 3')).toHaveValue('Sí');
+  await fila3.getByRole('button', { name: '1 zona' }).click();
+  await modal.getByRole('button', { name: 'Editar' }).click();
+  await modal.getByLabel('Nombre de la zona').fill('Archivo piso 3');
+  await modal.getByRole('button', { name: 'Guardar zona' }).click();
+  await expect(modal.getByText('Archivo piso 3', { exact: true })).toBeVisible();
+  await modal.getByRole('button', { name: 'Guardar zonas' }).click();
+  await fila2.getByRole('button', { name: '1 zona' }).click();
+  await modal.getByRole('button', { name: 'Editar' }).click();
+  await expect(modal.getByLabel('Nombre de la zona')).toHaveValue('Depósito de repuestos');
 });
 
 test('creación, guía, elección de material, cotas y carga múltiple de planos', async ({ page }) => {

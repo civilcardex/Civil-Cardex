@@ -13,10 +13,7 @@ import { ViewerMobileChrome } from '../src/modules/civilflow/components/pdfViewe
 import { useViewerResponsive } from '../src/modules/civilflow/components/pdfViewer/useViewerResponsive.ts';
 import { RciRamalesTable } from '../src/modules/civilflow/components/rci/RCIRamalesTable.tsx';
 import RciInputs from '../src/modules/civilflow/components/rci/RCIInputs.tsx';
-import { TablaPisos } from '../src/modules/civilflow/components/rci/RCIFloorsTable.tsx';
-import { filasTipologias } from '../src/modules/civilflow/utils/rci/RCIRowsModel.ts';
-import { tiposDe } from '../src/modules/civilflow/utils/rci/rciTypes.ts';
-import type { PisoRow } from '../src/modules/civilflow/lib/rci/types.ts';
+import { RciTipologias } from '../src/modules/civilflow/components/rci/RCITypologies.tsx';
 import { NavRciProvider, type NavRci } from '../src/modules/civilflow/components/rci/RCIUI.tsx';
 import { focusRciInput } from '../src/modules/civilflow/components/rci/RCIInputTableScroll.tsx';
 import {
@@ -41,10 +38,27 @@ function RciInputsFixture() {
     if (zonas) {
       const p = e.pisos.rows[0];
       e.pisos.rows = [
-        { ...p, nombre: 'Piso de prueba 1', planId: 'piso-1', htecho: 4 },
-        { ...p, nombre: 'Piso de prueba 2', planId: 'piso-2', htecho: 5, npt: 4 },
-        { ...p, nombre: 'Piso de prueba 3', planId: 'piso-3', htecho: 5, npt: 8 },
+        { ...p, nombre: 'Piso de prueba 1', planId: 'piso-1', htecho: 4, pisoTipo: '' },
+        {
+          ...p,
+          nombre: 'Piso de prueba 2',
+          planId: 'piso-2',
+          htecho: 5,
+          npt: 4,
+          pisoTipo: 'A',
+          almacen: '',
+        },
+        {
+          ...p,
+          nombre: 'Piso de prueba 3',
+          planId: 'piso-3',
+          htecho: 5,
+          npt: 8,
+          pisoTipo: 'A',
+          almacen: '',
+        },
       ];
+      e.pisos.tipoRep = { A: 'Piso de prueba 2' };
     }
     return e;
   });
@@ -83,24 +97,7 @@ function RciInputsFixture() {
       </button>
       <NavRciProvider nav={{ tab: 'tipologias', sub, irA }}>
         {zonas ? (
-          /* Flujo NUEVO de zonas (2026-11-27): la decisión vive por piso en Pisos del
-           * edificio — columnas Almacenamiento/Zonas + modal de fichas. */
-          <TablaPisos
-            ctx={{ estado, tips, R: compute(estado, tips), edit: false, editar }}
-            filas={filasTipologias(estado, tips)}
-            tipos={tiposDe(estado)}
-            nota={`${estado.pisos.rows.length} piso(s) · ${tips.groups.length} tipología(s)`}
-            grupos={tips.groups.map((g) => g.id)}
-            setPiso={(i: number, k: keyof PisoRow) => (v: string) =>
-              editar((e) => ({
-                ...e,
-                pisos: {
-                  ...e.pisos,
-                  rows: e.pisos.rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)),
-                },
-              }))
-            }
-          />
+          <RciTipologias ctx={{ estado, tips, R: compute(estado, tips), edit: false, editar }} />
         ) : (
           <RciInputs ctx={{ estado, tips, R: compute(estado, tips), edit: false, editar }} />
         )}

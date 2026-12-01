@@ -134,6 +134,7 @@ function RciDesign() {
   const [guiaOpen, setGuiaOpen] = useState(false);
   /** Pestaña activa + la sub-pestaña abierta de cada una (se recuerda al volver). */
   const [tab, setTab] = useState<TabRci>('entradas');
+  const seccionRef = useRef<HTMLDivElement>(null);
   const [subs, setSubs] = useState<Partial<Record<TabRci, string | null>>>({});
   const estadoRef = useRef<RciState | null>(null);
   const cargadoRef = useRef(false);
@@ -448,18 +449,18 @@ function RciDesign() {
     }
   };
 
-  /** Saltador de navegación (Ir al dato / Ir a… de la guía): conmuta pestaña+sub y enfoca el
-   *  campo tras el re-render. El foco/scroll corre en el siguiente frame (React ya pintó). */
+  /** Reinicia el scroll al cambiar de pestaña y enfoca un campo de la guía tras renderizarlo. */
   const irA = useCallback(
     (destino: TabRci, sub?: string, campo?: string) => {
       setTab(destino);
       const subDestino = sub ?? subs[destino] ?? primeraSub(destino);
       setSubs((prev) => ({ ...prev, [destino]: subDestino }));
+      if (!campo) {
+        seccionRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+        return;
+      }
       window.setTimeout(() => {
-        if (campo && focusRciInput(campo)) return;
-        // Sin campo conocido: sube al contenido de la pestaña (primer título visible).
-        const seccion = document.querySelector<HTMLElement>('[data-rci-tab-content]');
-        seccion?.scrollTo({ top: 0 });
+        if (!focusRciInput(campo)) seccionRef.current?.scrollTo({ top: 0, behavior: 'instant' });
       }, 60);
     },
     [subs],
@@ -631,7 +632,12 @@ function RciDesign() {
           </div>
         </div>
         {/* Contenido de la pestaña activa (cada página maneja sus sub-pestañas verticales). */}
-        <div data-rci-tab-content className="cf-network-sheet" style={{ paddingRight: 2 }}>
+        <div
+          ref={seccionRef}
+          data-rci-tab-content
+          className="cf-network-sheet"
+          style={{ paddingRight: 2 }}
+        >
           {tab === 'entradas' ? <RciInputs ctx={ctx} /> : null}
           {tab === 'tipologias' ? <RciTipologias ctx={ctx} /> : null}
           {tab === 'hidraulica' ? (
