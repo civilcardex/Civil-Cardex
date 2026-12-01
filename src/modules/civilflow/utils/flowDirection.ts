@@ -43,14 +43,18 @@ export function resolveJunctionEntrant(
  * @param tol tolerancia de contacto en px.
  * @returns true si hay salida o si la unión toca menos de 2 ramales (aún no aplica la regla).
  */
-export function junctionHasOutgoingFlow(
+/** Clasificador de contacto COMPARTIDO (H ponytail 2026-12-01): para cada ramal de la red,
+ *  cómo toca al punto — atOrigin/atDest sobre sus extremos de flujo (según _tribReversed),
+ *  bodyTouch en el cuerpo, y si aporta pierna saliente/entrante. Ej: ramal cuyo ORIGEN cae
+ *  en pt -> { touching: true, atOrigin: true, hasOutgoing: true }. */
+function clasificarContacto(
   ramales: Pick<PlanoRamal, 'net' | 'pts' | '_tribReversed'>[],
   net: string,
   pt: number[],
-  tol = 0.5,
-): boolean {
-  let touching = 0;
-  let hasOutgoing = false;
+  tol: number,
+): Array<{ touching: boolean; atOrigin: boolean; atDest: boolean; bodyTouch: boolean }> {
+  const out: Array<{ touching: boolean; atOrigin: boolean; atDest: boolean; bodyTouch: boolean }> =
+    [];
   for (const r of ramales) {
     if (r.net !== net || !r.pts || r.pts.length < 2) continue;
     const p0 = r.pts[0];
@@ -79,15 +83,27 @@ export function junctionHasOutgoingFlow(
       }
     }
     if (!atOrigin && !atDest && !bodyTouch) continue;
-    touching++;
-    // Un ramal que PASA POR pt a mitad de cuerpo (no termina ahí) continúa más allá de la unión
-    // en su propia dirección de flujo — esa continuación es en sí una pierna saliente, igual que
-    // un ramal cuyo origen propio queda exactamente en pt. Solo un ramal cuyo DESTINO de flujo
-    // (y nada más allá) cae en pt no aporta pierna saliente aquí.
-    if (atOrigin || bodyTouch) hasOutgoing = true;
+    out.push({ touching: true, atOrigin, atDest, bodyTouch });
   }
-  if (touching < 2) return true;
-  return hasOutgoing;
+  return out;
+}
+
+/** ¿La unión tiene al menos una SALIDA de flujo? (clasificador compartido, menos de 2
+ *  contactos = la regla aún no aplica). */
+function junctionFlows(
+  ramales: Pick<PlanoRamal, 'net' | 'pts' | '_tribReversed'>[],
+  net: string,
+  pt: number[],
+  tol: number,
+): { hasOutgoing: boolean; hasIncoming: boolean; touching: number } {
+  const contactos = clasificarContacto(ramales, net, pt, tol);
+  const touching = contactos.length;
+  if (touching < 2) return { hasOutgoing: true, hasIncoming: true, touching };
+  return {
+    hasOutgoing: contactos.some((c) => c.atOrigin || c.bodyTouch),
+    hasIncoming: contactos.some((c) => c.atDest || c.bodyTouch),
+    touching,
+  };
 }
 
 /** Ramales vecinos DIRECTOS de uno dado: misma red y con un extremo tocando un extremo del ramal.
@@ -125,47 +141,22 @@ export function directNeighborRamales(
  * @param tol tolerancia de contacto en px.
  * @returns true si hay entrada o si la unión toca menos de 2 ramales (aún no aplica la regla).
  */
+export function junctionHasOutgoingFlow(
+  ramales: Pick<PlanoRamal, 'net' | 'pts' | '_tribReversed'>[],
+  net: string,
+  pt: number[],
+  tol = 0.5,
+): boolean {
+  return junctionFlows(ramales, net, pt, tol).hasOutgoing;
+}
+
 export function junctionHasIncomingFlow(
   ramales: Pick<PlanoRamal, 'net' | 'pts' | '_tribReversed'>[],
   net: string,
   pt: number[],
   tol = 0.5,
 ): boolean {
-  let touching = 0;
-  let hasIncoming = false;
-  for (const r of ramales) {
-    if (r.net !== net || !r.pts || r.pts.length < 2) continue;
-    const p0 = r.pts[0];
-    const p1 = r.pts[r.pts.length - 1];
-    const originPt = r._tribReversed ? p1 : p0;
-    const destPt = r._tribReversed ? p0 : p1;
-    const atOrigin = Math.hypot(originPt[0] - pt[0], originPt[1] - pt[1]) < tol;
-    const atDest = Math.hypot(destPt[0] - pt[0], destPt[1] - pt[1]) < tol;
-    let bodyTouch = false;
-    if (!atOrigin && !atDest) {
-      for (let i = 0; i < r.pts.length - 1; i++) {
-        const [ax, ay] = r.pts[i];
-        const [bx, by] = r.pts[i + 1];
-        const dx = bx - ax;
-        const dy = by - ay;
-        const lenSq = dx * dx + dy * dy;
-        if (lenSq < 0.0001) continue;
-        const t = ((pt[0] - ax) * dx + (pt[1] - ay) * dy) / lenSq;
-        if (t < 0 || t > 1) continue;
-        const px = ax + t * dx;
-        const py = ay + t * dy;
-        if (Math.hypot(pt[0] - px, pt[1] - py) < tol) {
-          bodyTouch = true;
-          break;
-        }
-      }
-    }
-    if (!atOrigin && !atDest && !bodyTouch) continue;
-    touching++;
-    if (atDest || bodyTouch) hasIncoming = true;
-  }
-  if (touching < 2) return true;
-  return hasIncoming;
+  return junctionFlows(ramales, net, pt, tol).hasIncoming;
 }
 
 /**

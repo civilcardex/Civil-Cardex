@@ -8,14 +8,8 @@ import { NETS } from '../../lib/PlanoEngine/PlanoState.ts';
 import { TRAZOS_PREFIX, ISO_COLLAPSED_KEY } from '../../constants/storage-keys.ts';
 import { loadFromStorage } from '../../services/storageService.ts';
 import { prefetchAllTrazos } from '../../utils/prefetchStrokes.ts';
-import {
-  readDrawingAll,
-  loadPlanImage,
-  type ProjPt,
-  project,
-  type IsoRamal,
-  type IsoBajante,
-} from './isometry/geometry';
+import { readDrawingAll, loadPlanImage, type ProjPt, project } from './isometry/geometry';
+import { buildTramoTree } from './isometry/tramoTree.ts';
 import { bajanteVisible } from './isometry/painters/networks.ts';
 import { useIsometriaRender } from './isometry/useIsometryRender.ts';
 import { useIsometriaInteraction } from './isometry/useIsometryInteraction.ts';
@@ -223,55 +217,10 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
     });
   }, []);
 
-  const tramoTree = useMemo(() => {
-    const tree: {
-      netId: string;
-      netName: string;
-      netColor: string;
-      niveles: { nivel: number; label: string; ramales: IsoRamal[]; bajantes: IsoBajante[] }[];
-    }[] = [];
-    for (const n of NETS) {
-      if (!activeNets.has(n.id)) continue;
-      const netData = dataByNet[n.id];
-      if (!netData || (netData.ramales.length === 0 && netData.bajantes.length === 0)) continue;
-      const netColor = n.col || '#888';
-      const nivelMap: Record<number, { ramales: IsoRamal[]; bajantes: IsoBajante[] }> = {};
-      for (const r of netData.ramales) {
-        const niv = r.planNivel;
-        if (!nivelMap[niv]) nivelMap[niv] = { ramales: [], bajantes: [] };
-        nivelMap[niv].ramales.push(r);
-      }
-      for (const b of netData.bajantes) {
-        // Los cross-floor ghosts son marcadores posicionales que reflejan una bajante ORIGEN de
-        // otro piso, no un elemento real de este — readDrawingAll los mezcla en el mismo array de
-        // bajantes (ver su comentario), así que sin este filtro aparecerían en el árbol como una
-        // segunda entrada con el mismo código bajo el piso donde aterricen (p. ej. una bajante
-        // real "BAN1" y su ghost entrante, también con código "BAN1", ambos listados bajo
-        // el mismo piso).
-        if (b._isCrossFloorGhost) continue;
-        const niv = b.planNivel;
-        if (!nivelMap[niv]) nivelMap[niv] = { ramales: [], bajantes: [] };
-        nivelMap[niv].bajantes.push(b);
-      }
-      // Arriba→abajo (pedido usuario): cubierta (99) PRIMERA, luego pisos de mayor a menor y
-      // los sótanos al final (S1 antes que S2).
-      const rankNivel = (n: number): number => (n === 99 ? -Number.MAX_SAFE_INTEGER : -n);
-      const niveles = Object.entries(nivelMap)
-        .sort(([a], [b]) => rankNivel(Number(a)) - rankNivel(Number(b)))
-        .map(([nivel, data]) => ({
-          nivel: Number(nivel),
-          label:
-            Number(nivel) < 0
-              ? `S${Math.abs(Number(nivel))}`
-              : Number(nivel) === 99
-                ? 'C'
-                : `P${Number(nivel)}`,
-          ...data,
-        }));
-      tree.push({ netId: n.id, netName: n.name, netColor, niveles });
-    }
-    return tree;
-  }, [dataByNet, activeNets]);
+  const tramoTree = useMemo(
+    () => buildTramoTree(NETS, dataByNet, activeNets),
+    [dataByNet, activeNets],
+  );
 
   const populatedNets = useMemo(() => {
     const netsWithData: string[] = [];

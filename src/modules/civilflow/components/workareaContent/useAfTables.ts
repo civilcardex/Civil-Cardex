@@ -1,6 +1,6 @@
 /** Tablas de memoria técnica para la red af (Agua Fria): UC (Unidades de Consumo), accesorios, diseño de red y acometida. Ej: con 2 lavamanos arma la tabla "Diseño de red agua fría" con caudal Hunter y diámetro por tramo. */
 import { useMemo } from 'react';
-import { f2 } from './tableHelpers.ts';
+import { tablaDisenoRed } from './tablaDisenoRed.ts';
 import type { MemoriaTable } from '../../utils/exportReportFinal.ts';
 import type { useWorkAreaState } from '../useWorkAreaState.ts';
 import { computeUcTable } from '../../utils/ucRows.ts';
@@ -49,71 +49,7 @@ export function useAfTables(args: {
       DIAMETROS_AF,
       lookupInterno as (pulg: number) => number,
     );
-    if (rows.length === 0) return null;
-    return {
-      title: 'Diseño de red agua fría',
-      headerGroups: [
-        'Tramo',
-        'Inicio',
-        'Final',
-        'Piso',
-        { label: 'Unidades Consumo', span: 3 },
-        'Caudal (lps)',
-        'Diámetro estimado',
-        { label: 'Diámetro', span: 2 },
-        'Coeficiente C',
-        'Vel. (mm/s)',
-        { label: 'Longitud (m)', span: 4 },
-        { label: 'Pérdidas por fricción', span: 2 },
-        { label: 'Presión', span: 2 },
-      ],
-      headers: [
-        'Tramo',
-        'Inicio',
-        'Final',
-        'Piso',
-        'Propia',
-        'Otros Ramales',
-        'Total',
-        'Caudal (lps)',
-        'Diámetro estimado',
-        'Diseño',
-        'Interno',
-        'Coeficiente C',
-        'Vel. (mm/s)',
-        'Horizontal',
-        'Vertical',
-        'Eq. Accesorios',
-        'Total',
-        '%',
-        'm',
-        'Inicial',
-        'Final',
-      ],
-      rows: rows.map((r) => [
-        r.id,
-        r.ini,
-        r.fin,
-        pisoCorto(r.piso),
-        f2(r.udPropia),
-        f2(Math.max(0, r.udTotal - r.udPropia)),
-        f2(r.udTotal),
-        r.Qprob > 0 ? r.Qprob.toFixed(3) : '—',
-        f2(r.diamEst),
-        r.diamDis,
-        f2(r.dInt),
-        String(r.cHW),
-        f2(r.Vmms),
-        f2(r.Lh),
-        f2(r.Lv),
-        f2(r.Le),
-        f2(r.Lt),
-        f2(r.hfPct),
-        f2(r.hfM),
-        f2(r.Pin),
-        f2(r.Pfin),
-      ]),
-    };
+    return tablaDisenoRed(rows, 'Diseño de red agua fría', (p) => pisoCorto(Number(p)));
   }, [hasAf, tramosAf, plans, proy.p_red]);
 
   // ── Acometida (solo AF) — computeAcometidaSummary recalcula todo desde tramosAf + plans, con el
