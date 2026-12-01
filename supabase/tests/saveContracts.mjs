@@ -46,6 +46,16 @@ const save = async (patch, base) =>
       base,
     ])
   ).rows[0].token;
+/** Guarda el payload EXACTO (H-07/D-07): distingue colección OMITIDA de colección VACÍA. */
+const saveCrudo = async (payload, base) =>
+  (
+    await db.query('select public.cm_save_state_versioned($1, $2, $3) as token', [
+      project,
+      JSON.stringify(payload),
+      base,
+    ])
+  ).rows[0].token;
+
 const read = async (id) =>
   (await db.query('select public.cm_get_data($1) as snapshot', [id])).rows[0].snapshot;
 
@@ -84,8 +94,13 @@ try {
   `);
   await apply('20260730000002_civilflow_storage');
   // Aplicar el bloque real de Storage; empresa_* es el contrato simulado de membresía.
-  const company = await readFile(new URL('../migrations/20261005000000_empresa_escritura.sql', import.meta.url), 'utf8');
-  const storage = company.match(/create or replace function public\.uuid_seguro[\s\S]*?(?=-- ═══ VERIFICACIÓN)/);
+  const company = await readFile(
+    new URL('../migrations/20261005000000_empresa_escritura.sql', import.meta.url),
+    'utf8',
+  );
+  const storage = company.match(
+    /create or replace function public\.uuid_seguro[\s\S]*?(?=-- ═══ VERIFICACIÓN)/,
+  );
   assert.ok(storage, 'bloque de políticas PDF');
   await db.exec(storage[0]);
   await apply('20260814000001_cm_schema');
@@ -115,14 +130,22 @@ try {
   await apply('20261123000001_cm_read_scope');
   await apply('20261123000002_save_versions');
   await apply('20261127000000_cm_save_parcial_y_cierre');
-  const metaSql = await readFile(new URL('../migrations/20260925000000_repara_rpcs_reaplicacion_vieja.sql', import.meta.url), 'utf8');
-  const metaRpc = metaSql.match(/create or replace function public\.save_planos_meta\([\s\S]*?\$\$;/);
+  const metaSql = await readFile(
+    new URL('../migrations/20260925000000_repara_rpcs_reaplicacion_vieja.sql', import.meta.url),
+    'utf8',
+  );
+  const metaRpc = metaSql.match(
+    /create or replace function public\.save_planos_meta\([\s\S]*?\$\$;/,
+  );
   assert.ok(metaRpc, 'definición de guardado de metadatos');
   await db.exec(metaRpc[0].replace('p_proyecto_id bigint', 'p_proyecto_id uuid'));
   await apply('20261124000000_cf_separate_drawing_version');
   await db.exec('set role authenticated');
   await as(owner);
-  const rename = () => db.query('update public.cm_proyectos set nombre = nombre where id = $1 returning id', [project]);
+  const rename = () =>
+    db.query('update public.cm_proyectos set nombre = nombre where id = $1 returning id', [
+      project,
+    ]);
   assert.equal((await rename()).rows.length, 1);
   const start = await version();
   const first = await save(
@@ -180,7 +203,7 @@ try {
   assert.equal(await version(), tokenParcial);
 
   /* Preferencias de cuenta: solo se escriben si el payload las trae. */
-  await db.query("insert into public.cm_config(user_id, config) values ($1, $2)", [
+  await db.query('insert into public.cm_config(user_id, config) values ($1, $2)', [
     owner,
     JSON.stringify({ pais: 'CO' }),
   ]);
@@ -191,9 +214,8 @@ try {
       tokenParcial,
     ])
   ).rows[0].token;
-  const cfg = (
-    await db.query('select config from public.cm_config where user_id = $1', [owner])
-  ).rows[0].config;
+  const cfg = (await db.query('select config from public.cm_config where user_id = $1', [owner]))
+    .rows[0].config;
   assert.equal(cfg.pais, 'CO');
   // H-13: configuraciones DISJUNTAS de la misma cuenta sobreviven (merge por clave en
   // cm_config) — guardar config y config_listas por separado conserva ambas ediciones.
@@ -231,29 +253,139 @@ try {
     project,
     JSON.stringify([{ id: 1, name: 'Piso 1', scale: 66.6667, origen_x_px: 12 }]),
   ]);
-  const { rows: [metaGuardada] } = await db.query('select name, scale from public.cf_planos where id = 1');
+  const {
+    rows: [metaGuardada],
+  } = await db.query('select name, scale from public.cf_planos where id = 1');
   assert.equal(metaGuardada.name, 'Piso 1');
   assert.equal(Number(metaGuardada.scale), 66.6667);
   // El guardado de calibración cambió el meta, pero no invalida la versión de los trazos.
   let plan2 = await savePlan(plan1);
   assert.notEqual(plan1, plan2);
   await assert.rejects(savePlan(plan1), /conflicto_concurrencia/);
+  // ── D-07: OMITIDA vs VACÍA y escrituras concurrentes ──
+  // Partida limpia: presupuesto cerrado con 1 insumo; el proveedor existe en la base.
+  /* H-01: el token base sale de version() — la representación TEXTUAL exacta de
+   *  PostgreSQL (via to_jsonb #>> '{}'), que conserva microsegundos. Un .toISOString()
+   *  corta a milisegundos y, si el trigger avanzó el reloj por debajo del milisegundo,
+   *  el guardado choca con un conflicto FALSO. Ej: version() = '2026-…12:00:00.000001+00'. */
+  const cierre = await saveCrudo(
+    {
+      proveedores: [{ id: 'prov', nombre: 'Base' }],
+      insumos: [{ id: 'ins', costo_unitario: 100 }],
+      presupuestos: [
+        {
+          id: 'pc',
+          codigo: 'C-1',
+          nombre: 'Cerrado',
+          estado: 'cerrado',
+          items: [],
+          insumos_snap: [{ id: 'ins', costo_unitario: 100 }],
+        },
+      ],
+    },
+    await version(),
+  );
+  // OMITIDA: guardar solo config NO borra el insumo existente. Cada save usa el token que
+  // devolvió el anterior (la versión avanza en cada confirmación serializada).
+  let tok = await saveCrudo({ config: { pais: 'CO' } }, cierre);
+  let snap = await read(project);
+  assert.equal(snap.insumos.length, 1, 'omitida preserva la colección');
+  // VACÍA: enviar [] SÍ borra (borrar todo es una edición legítima).
+  tok = await saveCrudo({ config: { pais: 'CO' }, insumos: [] }, tok);
+  snap = await read(project);
+  assert.equal(snap.insumos.length, 0, 'vacía borra la colección');
+  // H-03: el snapshot del cierre se verifica LEYENDO el presupuesto, sin reenviarlo.
+  snap = await read(project);
+  const cerrado = snap.presupuestos.find((p) => p.id === 'pc');
+  assert.equal(cerrado.estado, 'cerrado');
+  assert.deepEqual(cerrado.insumos_snap, [{ id: 'ins', costo_unitario: 100 }]);
+  // Actualizar el catálogo a 999 con un payload que OMITE presupuestos: si el guarda
+  // parcial repusiera snaps desde la base o el payload, el costo histórico se rompería.
+  tok = await saveCrudo(
+    {
+      config: { pais: 'CO' },
+      insumos: [{ id: 'ins2', costo_unitario: 999 }],
+    },
+    tok,
+  );
+  snap = await read(project);
+  const cerradoDespues = snap.presupuestos.find((p) => p.id === 'pc');
+  assert.equal(cerradoDespues.estado, 'cerrado', 'el cierre sobrevive al save parcial');
+  assert.deepEqual(
+    cerradoDespues.insumos_snap,
+    [{ id: 'ins', costo_unitario: 100 }],
+    'el snapshot histórico conserva el costo 100',
+  );
+  assert.equal(snap.insumos[0]?.costo_unitario, 999, 'el catálogo refleja 999');
+  // H-04 · VERSIÓN OBSOLETA EN UNA SESIÓN: dos guardados comparten la misma instancia de
+  // PGlite y la misma base — exactamente uno confirma y el otro (que reutilizó la versión
+  // inicial ya consumida) rechaza con conflicto_concurrencia. NO es contención real entre
+  // sesiones: PGlite es de una sola conexión. La prueba de contención con dos conexiones
+  // (A mantiene transacción abierta, B espera el bloqueo y rechaza al confirmar A) queda
+  // PENDIENTE de un PostgreSQL desechable multi-conexión con datos ficticios.
+  const baseCon = tok;
+  const resultados = await Promise.allSettled([
+    db.query('select public.cm_save_state_versioned($1,$2,$3) as token', [
+      project,
+      JSON.stringify({ ...state, config: { pais: 'CO', salario_base: 1 } }),
+      baseCon,
+    ]),
+    db.query('select public.cm_save_state_versioned($1,$2,$3) as token', [
+      project,
+      JSON.stringify({ ...state, config: { pais: 'CO', salario_base: 2 } }),
+      baseCon,
+    ]),
+  ]);
+  const confirmadas = resultados.filter((r) => r.status === 'fulfilled' && r.value.rows[0]?.token);
+  const chocadas = resultados.filter(
+    (r) =>
+      r.status === 'rejected' &&
+      /conflicto_concurrencia/.test(String(r.reason?.message ?? r.reason)),
+  );
+  assert.equal(confirmadas.length, 1, 'exactamente una confirmó');
+  assert.equal(chocadas.length, 1, 'exactamente una chocó');
+  const vigente = confirmadas[0].value.rows[0].token;
+  // H-02 · Rollback tras fallo intermedio (referencia fuera de proyecto): el estado y el
+  // token se LEEN ANTES del intento — comparar dos lecturas posteriores no demostraría
+  // nada (ambas verían el mismo estado ya revertido).
+  const antesRollback = JSON.stringify(await read(project));
+  await assert.rejects(
+    saveCrudo(
+      {
+        config: { pais: 'CO' },
+        proveedores: [{ id: 'prov', nombre: 'Rollback' }],
+        insumos: [{ id: 'insMal', proveedor_id: 'otro', costo_unitario: 1 }],
+      },
+      vigente,
+    ),
+    /referencia_fuera_de_proyecto/,
+  );
+  // Ni las filas NI la versión del proyecto cambiaron: la transacción completa se revierte.
+  assert.equal(JSON.stringify(await read(project)), antesRollback);
+  assert.equal(await version(), vigente);
+  console.log('D-07: omitida vs vacía, cierre, concurrentes y rollback OK');
+  // El bloque anterior adelantó AMBOS relojes: los tokens de las pruebas de roles se
+  // re-leen para que editor y lector operen sobre la versión vigente.
+  third = await version();
+  plan2 = (
+    await db.query('select updated_at from public.cf_planos where id=1')
+  ).rows[0].updated_at.toISOString();
   // Cliente ANTERIOR sobre el backend nuevo (H-08, G3): las firmas sin versión siguen
   // funcionando durante la transición. cm_save_state a 2 args (sin reloj) y
   // save_plano_data con el token QUE EL CLIENTE LEYÓ (get_plano_data trae updated_at).
   await as(owner);
-  await db.query(
-    'select public.cm_save_state($1, $2)',
-    [project, JSON.stringify({ ...state, proveedores: [{ id: 'prov', nombre: 'Antiguo' }] })],
-  );
+  await db.query('select public.cm_save_state($1, $2)', [
+    project,
+    JSON.stringify({ ...state, proveedores: [{ id: 'prov', nombre: 'Antiguo' }] }),
+  ]);
   const snapAntiguo = await read(project);
   assert.equal(snapAntiguo.proveedores[0].nombre, 'Antiguo');
-  await db.query("select public.save_plano_data(1, '{\"v\":2}', null)");
+  await db.query('select public.save_plano_data(1, \'{"v":2}\', null)');
   const planoTs = (
     await db.query('select updated_at from public.cf_planos where id=1')
   ).rows[0].updated_at.toISOString();
   const plan3 = (
-    await db.query("select public.save_plano_data_versioned(1, '{\"v\":3}', $1) as token", [
+    await db.query('select public.save_plano_data_versioned(1, \'{"v":3}\', $1) as token', [
       planoTs,
     ])
   ).rows[0].token;
@@ -263,7 +395,7 @@ try {
   // re-leen para que el editor siga teniendo una base vigente.
   third = await version();
   plan2 = (
-    (await db.query('select updated_at from public.cf_planos where id=1'))
+    await db.query('select updated_at from public.cf_planos where id=1')
   ).rows[0].updated_at.toISOString();
   await as(owner);
   await as(reader);
@@ -273,7 +405,8 @@ try {
   await assert.rejects(savePlan(plan2), /plano_no_encontrado_o_sin_acceso/);
   const pdfs = () => db.query("select name from storage.objects where bucket_id = 'plan_pdfs'");
   assert.equal((await pdfs()).rows.length, 1);
-  const addPdf = () => db.query("insert into storage.objects values ('plan_pdfs', $1)", [`${owner}/nuevo.pdf`]);
+  const addPdf = () =>
+    db.query("insert into storage.objects values ('plan_pdfs', $1)", [`${owner}/nuevo.pdf`]);
   await assert.rejects(addPdf(), /row-level security/i);
   await as(editor);
   const edited = await save({}, third);

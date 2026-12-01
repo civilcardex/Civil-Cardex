@@ -67,14 +67,26 @@ try {
       values ('${proyecto}', '${owner}', 'P1', 'Prueba'),
              ('${otroProyecto}', '${owner}', 'P2', 'Otro');
     grant select on public.cf_proyectos to authenticated;
+    -- Simula los permisos predeterminados que Supabase concede a tablas nuevas.
+    alter default privileges in schema public grant all on tables to anon, authenticated;
   `);
-  const mig = await readFile(
-    new URL('../migrations/20261201000000_cf_aps_copia_proyecto.sql', import.meta.url),
-    'utf8',
-  );
-  await db.exec(mig);
-  // Como en Supabase (privs de base de datos): DML al rol autenticado sobre la tabla nueva.
-  await db.exec('grant select, insert, update, delete on public.cf_aparatos_proyecto to authenticated;');
+  for (const filename of [
+    '20261201000000_cf_aps_copia_proyecto.sql',
+    '20261201000001_cf_aparatos_proyecto_read_only.sql',
+  ]) {
+    await db.exec(await readFile(new URL(`../migrations/${filename}`, import.meta.url), 'utf8'));
+  }
+
+  const {
+    rows: [permisos],
+  } = await db.query(`
+    select has_table_privilege('authenticated', 'public.cf_aparatos_proyecto', 'select') as lectura,
+           has_table_privilege('authenticated', 'public.cf_aparatos_proyecto',
+             'insert, update, delete, truncate, references, trigger') as otros,
+           has_table_privilege('anon', 'public.cf_aparatos_proyecto',
+             'select, insert, update, delete, truncate, references, trigger') as anonimo
+  `);
+  assert.deepEqual(permisos, { lectura: true, otros: false, anonimo: false });
 
   await db.exec('set role authenticated');
   await as(owner);
@@ -107,12 +119,12 @@ try {
   // 4) LWW sin revisión (cliente antiguo): pisa y devuelve revisión nueva.
   const cuarta = (await save(proyecto)).rows[0].rev;
 
-  // 5) Lector solo consulta: guardar por RPC → no_autorizado y DML directo vetado por RLS.
+  // 5) Lector solo consulta: la función y los permisos de tabla impiden escribir.
   await as(reader);
   await assert.rejects(save(proyecto), /no_autorizado/);
   await assert.rejects(
     db.query('delete from public.cf_aparatos_proyecto where proyecto_id = $1', [proyecto]),
-    /row-level security|permission denied/i,
+    /permission denied/i,
   );
   await assert.rejects(
     db.query(
@@ -120,9 +132,11 @@ try {
         (proyecto_id, user_id, client_id, ucaf, ucac, ud) values ($1, $2, 'intruso', '1', '1', '2')`,
       [proyecto, reader],
     ),
-    /row-level security|permission denied/i,
+    /permission denied/i,
   );
-  assert.equal((await leer(proyecto)).length, 1);
+  assert.deepEqual(await leer(proyecto), [
+    { ucaf: '1', ucac: '1', ud: '2', procedencia: 'manual' },
+  ]);
 
   // 6) Payload malformado rechazado (sin tocar filas).
   await as(owner);
