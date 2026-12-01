@@ -5,9 +5,16 @@ import { NORMAS_PAIS } from '../../constants/countryStandards.ts';
 const CO = NORMAS_PAIS.find((p) => p.id === 'CO')!;
 
 // Tramo san 3" PVC (Dint 78 mm), Q 1.5 L/s, n 0.009 — pendiente 0.8% (bajo el mínimo 1.0% de
-// NTC 1500 §8.3) vs 1.2% (sobre). El chequeo de pendiente mínima es por país (sanPendMin).
+// NTC 1500 8.3) vs 1.2% (sobre). El chequeo de pendiente mínima es por país (sanPendMin).
 
-const base = { Q: 1.5, S: 0.008, n: 0.009, DintMm: 78 };
+const base = {
+  Q: 1.5,
+  S: 0.008,
+  n: 0.009,
+  DintMm: 78,
+  dnNominal: '3', // DN del catálogo, NO Dint/25,4 (78 mm ≈ 3,07")
+  lim: CO.san,
+};
 
 describe('calcHydraulicCheck — pendiente mínima por diámetro (sanPendMin)', () => {
   it('3" con 0.8% → NO CUMPLE (pendiente mínima 1%)', () => {
@@ -23,10 +30,10 @@ describe('calcHydraulicCheck — pendiente mínima por diámetro (sanPendMin)', 
     expect(r.chequeoS).toBe('O.K.');
   });
 
-  it('sin pendMin → chequeo no aplica (pendMinima null)', () => {
+  it('sin tabla de pendiente → pendiente PENDIENTE (no un falso O.K.)', () => {
     const r = calcHydraulicCheck(base);
     expect(r.pendMinima).toBeNull();
-    expect(r.chequeoS).toBe('O.K.');
+    expect(r.chequeoS).toBe('PENDIENTE');
   });
 
   it('diámetro grande usa el último escalón: 8" (203mm) con 0.2% → NO CUMPLE (mín 0.3%)', () => {
@@ -35,6 +42,8 @@ describe('calcHydraulicCheck — pendiente mínima por diámetro (sanPendMin)', 
       S: 0.002,
       n: 0.009,
       DintMm: 203,
+      dnNominal: '8',
+      lim: CO.san,
       pendMin: CO.sanPendMin,
     });
     expect(r.pendMinima).toBe(0.3);
@@ -43,7 +52,14 @@ describe('calcHydraulicCheck — pendiente mínima por diámetro (sanPendMin)', 
 });
 
 describe('calcHydraulicCheck — fuerza tractiva en dos niveles (3" PVC, Q 1.5 L/s)', () => {
-  const baseFT = { Q: 1.5, n: 0.009, DintMm: 78, lim: CO.san, pendMin: CO.sanPendMin };
+  const baseFT = {
+    Q: 1.5,
+    n: 0.009,
+    DintMm: 78,
+    dnNominal: '3',
+    lim: CO.san,
+    pendMin: CO.sanPendMin,
+  };
 
   // τ real por S (probe): 0.002→0.05 · 0.006→0.13 · 0.008→0.16
 

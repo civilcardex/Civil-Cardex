@@ -10,6 +10,7 @@ import { cDeCubierta } from '../constants/engineeringDataMaterials.ts';
 import { calcHydraulicCheck } from './hydraulicCheck.ts';
 import { compareTramosPisoDesc } from './componentHelpers.tsx';
 import { DIAM_OPTIONS } from '../constants';
+import { perfilDe } from '../constants/countryStandards.ts';
 import { checkEndpointDe } from './endpointResolver.ts';
 import type { DrawingData, RawElement } from './drawingSync.ts';
 
@@ -409,6 +410,7 @@ export function computeLlRows(
   displayTramos: Tramo[],
   qMap: Record<string, number>,
   associations: Record<string, string[]>,
+  pais?: string,
 ): LlRow[] {
   return displayTramos.toSorted(compareTramosPisoDesc).map((t) => {
     const tKey = t._key ?? '';
@@ -437,7 +439,16 @@ export function computeLlRows(
       DcalcPulg = Math.round(((diametroManning(Q / 1000, n, S) * 1000) / 25.4) * 100) / 100;
     }
     if (Q > 0 && S != null && S > 0 && n != null && n > 0 && DintMm > 0) {
-      const hc = calcHydraulicCheck({ Q, S, n, DintMm });
+      const perfil = perfilDe(pais);
+      const hc = calcHydraulicCheck({
+        Q,
+        S,
+        n,
+        DintMm,
+        dnNominal: dSel ? String(dSel.pulg) : undefined,
+        lim: perfil?.san,
+        sinPerfil: !perfil,
+      });
       Qo = hc.Qo;
       Vo = hc.Vo;
       qqo = hc.qqo;

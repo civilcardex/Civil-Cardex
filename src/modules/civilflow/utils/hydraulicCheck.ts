@@ -5,14 +5,19 @@ import {
   tipoRegimen,
   numeroFroude,
   fuerzaTractiva as fuerzaTractivaCore,
+  tiranteCritico,
+  tiranteHidraulico,
 } from './calcSanitaryCore.ts';
 import { V_MIN, V_MAX, Y_D_MAX, FUERZA_TRACTIVA_MIN } from '../constants';
-import type { perfilDe } from '../constants/countryStandards';
 
-/** Límites de chequeo por país (perfil de normasPais); sin él, Colombia. */
-export type LimitesSan = ReturnType<typeof perfilDe>['san'];
-
-const YC_FACTOR = 0.296938082; // Derivado de Manning n=0.009 para PVC
+/** Límites de chequeo sanitario. `ref` cuando el país solo aporta un criterio de la app. */
+export interface LimitesSan {
+  vMin: number;
+  vMax: number;
+  ydMax: number;
+  ftMin: number;
+  ftRec: number;
+}
 
 interface HydraulicResult {
   Qo: number;
@@ -53,46 +58,79 @@ export function calcHydraulicCheck({
   S,
   n,
   DintMm,
+  dnNominal,
   lim,
   pendMin,
+  sinPerfil,
 }: HydraulicParams & {
+  /** Diámetro NOMINAL (pulgadas, del catálogo) para buscar tablas normativas. Nunca se infiere
+   *  dividiendo el diámetro interior entre 25,4: dos materiales con el mismo DN tienen distinto
+   *  diámetro interior. */
+  dnNominal?: string;
   lim?: Partial<LimitesSan>;
   pendMin?: Record<string, number>;
+  /** País sin perfil verificado: los chequeos quedan PENDIENTE, no «Cumple». */
+  sinPerfil?: boolean;
 }): HydraulicResult {
   const V_MINp = lim?.vMin ?? V_MIN;
   const V_MAXp = lim?.vMax ?? V_MAX;
   const Y_Dp = lim?.ydMax ?? Y_D_MAX;
   const FTp = lim?.ftMin ?? FUERZA_TRACTIVA_MIN;
   const FTr = lim?.ftRec ?? FUERZA_TRACTIVA_MIN;
-  const Qo = Math.round(caudalTuboLleno(DintMm / 1000, n, S) * 1000 * 100) / 100;
-  const Vo = Math.round(velocidadTuboLleno(DintMm / 1000, n, S) * 100) / 100;
-  const qqo = Qo > 0 ? Math.round((Q / Qo) * 100) / 100 : 0;
-  const q = Qo > 0 ? Q / Qo : 0;
+  const D_m = DintMm / 1000;
+  /* Cálculo SIN redondear: el chequeo compara valores reales; el redondeo es solo de muestra. */
+  const QoRaw = caudalTuboLleno(D_m, n, S) * 1000;
+  const VoRaw = velocidadTuboLleno(D_m, n, S);
+  const q = QoRaw > 0 ? Q / QoRaw : 0;
   const rel = relacionesHidraulicas(q);
-  const Vreal = Math.round(rel.v_V0 * Vo * 100) / 100;
-  const chequeoV = Vreal < V_MINp || Vreal > V_MAXp ? 'NO CUMPLE' : 'O.K.';
+  const VrealRaw = rel.v_V0 * VoRaw;
+  const Qo = red2(QoRaw);
+  const Vo = red2(VoRaw);
+  const qqo = QoRaw > 0 ? red2((Q / QoRaw) * 100) : 0;
+  const Vreal = red2(VrealRaw);
+  /* Tirante crítico resuelto del caudal y la geometría real (A/T), no una fracción fija de D. */
+  const YcRaw = tiranteCritico(Q / 1000, D_m, n, S) * 1000;
+  const YnRaw = rel.h_D * DintMm;
+  const Yc = red2(YcRaw);
+  const Yn = red2(YnRaw);
+  const Ymax = red2(DintMm * Y_Dp);
   const Rh = rel.Rh_D * DintMm;
-  const Yc = Math.round(YC_FACTOR * DintMm * 100) / 100;
-  const Yn = Math.round(rel.h_D * DintMm * 100) / 100;
-  const Ymax = Math.round(DintMm * Y_Dp * 100) / 100;
-  const chequeoYn = Math.max(Yc, Yn) < Ymax ? 'O.K.' : 'NO CUMPLE';
-  const Froude = Math.round(numeroFroude(Vreal, (rel.Rh_D * DintMm) / 1000) * 100) / 100;
-  const tipoFlujo = tipoRegimen(Froude);
-  const fuerzaTractiva = Math.round(fuerzaTractivaCore(Rh / 1000, S) * 100) / 100;
-  // FT en DOS niveles (doctrina 2026-11-16): bajo el mínimo normativo = NO CUMPLE; entre el
-  // mínimo y el recomendado = RECOMENDADO (funciona, pero el diseño ideal está sobre ftRec).
-  const chequeoFT =
-    fuerzaTractiva > FTr ? 'O.K.' : fuerzaTractiva > FTp ? 'RECOMENDADO' : 'NO CUMPLE';
-  const nivelFT = chequeoFT;
-  // Pendiente mínima por diámetro (tabla del país en sanPendMin, pulg → %): la pendiente es
-  // input del diseñador y la norma fija un piso por diámetro (NTC 1500 §8.3). Solo evalúa si
-  // el país trae tabla; si no, null = sin chequeo.
-  const pendMinima = pendMin ? buscaPendMin(pendMin, DintMm) : null;
+  const DH = tiranteHidraulico(D_m, rel.h_D * D_m);
+  const FroudeRaw = numeroFroude(VrealRaw, DH);
+  const Froude = red2(FroudeRaw);
+  const fuerzaRaw = fuerzaTractivaCore(Rh / 1000, S);
+  const fuerzaTractiva = red2(fuerzaRaw);
+
+  const pendMinima = dnNominal && pendMin ? buscaPendMin(pendMin, dnNominal) : null;
   const sPct = S * 100;
-  const chequeoS =
-    pendMinima == null || sPct >= pendMinima
+  const sinChequeo = sinPerfil || !lim;
+
+  /* Límites INCLUSIVOS (≥ mínimo y ≤ máximo). Sin perfil verificado, nadie dice «O.K.». */
+  const chequeoV = sinChequeo
+    ? 'PENDIENTE'
+    : VrealRaw >= V_MINp && VrealRaw <= V_MAXp
       ? 'O.K.'
-      : `NO CUMPLE (pendiente mínima ${String(pendMinima).replace('.', ',')} %)`;
+      : 'NO CUMPLE';
+  const chequeoYn = sinChequeo
+    ? 'PENDIENTE'
+    : Math.max(YcRaw, YnRaw) <= Ymax
+      ? 'O.K.'
+      : 'NO CUMPLE';
+  const chequeoFT = sinChequeo
+    ? 'PENDIENTE'
+    : fuerzaRaw > FTr
+      ? 'O.K.'
+      : fuerzaRaw >= FTp
+        ? 'RECOMENDADO'
+        : 'NO CUMPLE';
+  const nivelFT = chequeoFT;
+  const chequeoS = sinChequeo
+    ? 'PENDIENTE'
+    : pendMinima == null
+      ? 'PENDIENTE'
+      : sPct >= pendMinima
+        ? 'O.K.'
+        : `NO CUMPLE (pendiente mínima ${String(pendMinima).replace('.', ',')} %)`;
   return {
     Qo,
     Vo,
@@ -102,7 +140,7 @@ export function calcHydraulicCheck({
     Yc,
     Yn,
     Froude,
-    tipoFlujo,
+    tipoFlujo: tipoRegimen(FroudeRaw),
     Ymax,
     chequeoYn,
     fuerzaTractiva,
@@ -113,11 +151,15 @@ export function calcHydraulicCheck({
   };
 }
 
-/** Busca la pendiente mínima (%) para el diámetro del tramo: elige el diámetro nominal en
- *  pulgadas registrado en la tabla más cercano por debajo (el último que aplique). Ej: Ø 89 mm
- *  (3") con tabla {'2':2.0,'3':1.0,'4':1.0,'6':0.5,'8':0.3} → 1.0. */
-function buscaPendMin(tabla: Record<string, number>, DintMm: number): number | null {
-  const pulg = DintMm / 25.4;
+/** Redondeo a 2 decimales SOLO para mostrar. */
+const red2 = (v: number): number => Math.round(v * 100) / 100;
+
+/** Busca la pendiente mínima (%) por DIÁMETRO NOMINAL (pulgadas). El catálogo lo entrega
+ *  explícitamente; no se deduce del diámetro interior. Ej: '3"' con tabla
+ *  {'2':2.0,'3':1.0,'4':1.0} → 1.0. */
+function buscaPendMin(tabla: Record<string, number>, dnNominal: string): number | null {
+  const pulg = parseFloat(dnNominal.replace(',', '.').replace('"', '').trim());
+  if (!isFinite(pulg)) return null;
   const orden = Object.entries(tabla)
     .map(([d, pct]) => ({ d: parseFloat(d), pct }))
     .sort((a, b) => a.d - b.d);

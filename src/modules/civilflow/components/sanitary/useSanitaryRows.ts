@@ -132,6 +132,7 @@ export function useSanitaryRows({
           S,
           n,
           DintMm,
+          dnNominal: dSel ? String(dSel.pulg) : undefined,
           lim: perfilDe(pais).san,
           pendMin: perfilDe(pais).sanPendMin,
         });

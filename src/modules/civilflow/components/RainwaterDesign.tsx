@@ -100,7 +100,14 @@ export default function DisenoLluvias() {
         yD = 0,
         qQ0 = 0;
       if (Q > 0 && S != null && S > 0 && n > 0 && DintMm > 0) {
-        const hc = calcHydraulicCheck({ Q, S, n, DintMm, lim: perfilDe(proy.pais).san });
+        const hc = calcHydraulicCheck({
+          Q,
+          S,
+          n,
+          DintMm,
+          dnNominal: dSel ? String(dSel.pulg) : undefined,
+          lim: perfilDe(proy.pais).san,
+        });
         v_real = hc.Vreal;
         yD = Math.round((Math.max(hc.Yc, hc.Yn) / DintMm) * 1000) / 1000;
         qQ0 = hc.qqo;
@@ -123,8 +130,8 @@ export default function DisenoLluvias() {
   }, [tramosLl]);
 
   const llRows = useMemo(
-    () => computeLlRows(displayTramos, qMap, bajanteAssociations),
-    [displayTramos, qMap, bajanteAssociations],
+    () => computeLlRows(displayTramos, qMap, bajanteAssociations, proy.pais),
+    [displayTramos, qMap, bajanteAssociations, proy.pais],
   );
 
   return (

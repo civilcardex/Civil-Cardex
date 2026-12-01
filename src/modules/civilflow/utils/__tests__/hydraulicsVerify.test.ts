@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { calcHydraulicCheck } from '../hydraulicCheck.ts';
+import { NORMAS_PAIS } from '../../constants/countryStandards.ts';
+
+const CO = NORMAS_PAIS.find((p) => p.id === 'CO')!;
 
 describe('calcHydraulicCheck', () => {
   const params = {
@@ -7,6 +10,8 @@ describe('calcHydraulicCheck', () => {
     S: 0.02,
     n: 0.009,
     DintMm: 110,
+    dnNominal: '4',
+    lim: CO.san,
   };
 
   it('retorna todos los campos del resultado', () => {
@@ -32,10 +37,10 @@ describe('calcHydraulicCheck', () => {
     expect(result.Vo).toBeGreaterThan(0);
   });
 
-  it('qqo es razonable (entre 0 y 1)', () => {
+  it('qqo es un porcentaje razonable (entre 0 y 100)', () => {
     const result = calcHydraulicCheck(params);
     expect(result.qqo).toBeGreaterThan(0);
-    expect(result.qqo).toBeLessThan(1);
+    expect(result.qqo).toBeLessThan(100);
   });
 
   it('chequeoV es O.K. para valores tipicos', () => {

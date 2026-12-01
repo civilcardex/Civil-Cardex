@@ -83,6 +83,56 @@ export function relacionesHidraulicas(q_Qo: number): {
   return { q_Qo: r, v_V0, h_D, alpha, Rh_D };
 }
 
+// ─── Geometría real de la sección parcial (FHWA HEC-14) ───
+/** Área mojada (m²) de un círculo parcialmente lleno con tirante h (m). */
+export function areaMojada(D_m: number, h_m: number): number {
+  if (D_m <= 0 || h_m <= 0) return 0;
+  const h = Math.min(h_m, D_m);
+  const alpha = 2 * Math.acos(1 - (2 * h) / D_m);
+  return (D_m * D_m * (alpha - Math.sin(alpha))) / 8;
+}
+
+/** Ancho superficial T (m) de un círculo parcialmente lleno con tirante h (m). */
+export function anchoSuperficial(D_m: number, h_m: number): number {
+  if (D_m <= 0 || h_m <= 0) return 0;
+  const h = Math.min(h_m, D_m);
+  const alpha = 2 * Math.acos(1 - (2 * h) / D_m);
+  return D_m * Math.sin(alpha / 2);
+}
+
+/** Tirante hidráulico A/T (m): profundidad que gobierna Froude en flujo a superficie libre.
+ *  No confundir con el radio hidráulico A/P (ese sí aplica a Manning). */
+export function tiranteHidraulico(D_m: number, h_m: number): number {
+  const T = anchoSuperficial(D_m, h_m);
+  return T > 0 ? areaMojada(D_m, h_m) / T : 0;
+}
+
+/** Tirante crítico (m) resuelto de Q²·T/(g·A³) = 1 en sección circular parcial.
+ *  Se obtiene de Q y la geometría real, no de Manning ni de una fracción fija del diámetro.
+ *  @param Q_m3s - Q (Caudal) en m³/s.
+ *  @returns tirante crítico en m (0 si los datos son inválidos). */
+export function tiranteCritico(Q_m3s: number, D_m: number, _n?: number, _S?: number): number {
+  if (Q_m3s <= 0 || D_m <= 0) return 0;
+  /* Condición crítica del CAUDAL DE ENTRADA: Fr² = Q²·T/(g·A³) = 1. No se usa Manning aquí
+     (mezclar caudal normal con la condición crítica daba un tirante dependiente de S y n). */
+  const objetivo = (Q_m3s * Q_m3s) / GRAVEDAD;
+  const froude2 = (h: number): number => {
+    const A = areaMojada(D_m, h);
+    const T = anchoSuperficial(D_m, h);
+    return A > 0 && T > 0 ? (objetivo * T) / (A * A * A) : 0;
+  };
+  let lo = D_m * 0.001,
+    hi = D_m * 0.999;
+  /* Fr² CRECE al bajar el tirante (A³ cae más rápido que T): root entre lo y hi. */
+  if (froude2(lo) < 1) return lo; // Q tan bajo que el crítico está casi vacío
+  for (let k = 0; k < 60; k++) {
+    const mid = (lo + hi) / 2;
+    if (froude2(mid) > 1) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
 // ─── Numero de Froude ───
 /** Froude (numero adimensional de regimen) de flujo parcial: compara la velocidad del agua con la de sus propias olas y dice si el flujo es tranquilo o de torrente.
  *  Ej: 2 m/s con 0.1 m de tirante -> ~2 (supercrítico).
