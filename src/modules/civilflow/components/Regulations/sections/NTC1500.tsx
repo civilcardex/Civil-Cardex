@@ -15,14 +15,14 @@ import { subHeadingStyle as h4, RegTable } from '../shared.tsx';
 export function NTC1500() {
   return (
     <div className="card-b" style={{ padding: '18px' }}>
-      <h3 style={h4}>1.1 Dotaciones de diseño (§4)</h3>
+      <h3 style={h4}>1.1 Dotaciones de diseño (4)</h3>
       <RegTable
         caption="Dotaciones de diseño NTC 1500"
         headers={['Uso', 'Dotación mínima', 'Dotación máxima']}
         rows={NTC1500_DOTACIONES}
       />
 
-      <h3 style={h4}>1.2 Unidades de consumo UC (Tabla 1 — §5)</h3>
+      <h3 style={h4}>1.2 Unidades de consumo UC (Tabla 1 — 5)</h3>
       <RegTable
         caption="Unidades de consumo NTC 1500"
         headers={['Aparato', 'Sigla', 'UC AF', 'UC AC', 'P mín (mca)', 'P máx (mca)']}
@@ -36,7 +36,7 @@ export function NTC1500() {
         ])}
       />
 
-      <h3 style={h4}>1.4 Cálculo hidráulico — Hazen-Williams (§5.4)</h3>
+      <h3 style={h4}>1.4 Cálculo hidráulico — Hazen-Williams (5.4)</h3>
       <div className="ib info" style={{ fontSize: 14, padding: '10px 14px', color: 'var(--txt)' }}>
         <span>∑</span>
         <span>
@@ -58,14 +58,14 @@ export function NTC1500() {
         rows={NTC1500_VELOCIDADES}
       />
 
-      <h3 style={h4}>1.7 Unidades de desagüe UD (Tabla 2 — §8)</h3>
+      <h3 style={h4}>1.7 Unidades de desagüe UD (Tabla 2 — 8)</h3>
       <RegTable
         caption="Unidades de desagüe NTC 1500"
         headers={['Aparato', 'UD', 'D mín ramal', 'D mín bajante']}
         rows={NTC1500_UD}
       />
 
-      <h3 style={h4}>1.8 Pendientes mínimas (§8.3)</h3>
+      <h3 style={h4}>1.8 Pendientes mínimas (8.3)</h3>
       <RegTable
         caption="Pendientes mínimas NTC 1500"
         headers={['Diámetro', 'Pendiente mínima', 'Pendiente recomendada']}
@@ -76,7 +76,7 @@ export function NTC1500() {
         <span>NTC 1500 permite S = 1% para D ≥ 2" con justificación hidráulica.</span>
       </div>
 
-      <h3 style={h4}>1.9 Capacidad máxima de desagüe por diámetro (Tabla 3 — §8.4)</h3>
+      <h3 style={h4}>1.9 Capacidad máxima de desagüe por diámetro (Tabla 3 — 8.4)</h3>
       <RegTable
         caption="Capacidad máxima de desagüe NTC 1500"
         headers={[
@@ -88,7 +88,7 @@ export function NTC1500() {
         rows={NTC1500_CAPACIDAD.map(([d, rh, b1, b3]) => [{ t: `${d}"`, c: true }, rh, b1, b3])}
       />
 
-      <h3 style={h4}>1.10 Ventilación (§9)</h3>
+      <h3 style={h4}>1.10 Ventilación (9)</h3>
       <RegTable
         caption="Ventilación NTC 1500"
         headers={['Parámetro', 'Valor', 'Artículo']}

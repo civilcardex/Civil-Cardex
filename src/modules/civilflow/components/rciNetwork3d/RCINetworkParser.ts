@@ -1,7 +1,7 @@
 import type { Three } from '../rci3d/useRCI3DScene.ts';
 import { leerChunksGlb, leerAccesorGlb } from '../shared/glbBinReader.ts';
 
-// Parser GLB del HTML Isometrico_RCI_Open_Code_v19 (port fiel, §431+): los GLB de la RED
+// Parser GLB del HTML Isometrico_RCI_Open_Code_v19 (port fiel, 431+): los GLB de la RED
 // traen jerarquía de nodos con transforms de AutoCAD — a diferencia de los del cuarto de
 // bombas, NO se pueden fusionar por primitivo ignorando nodes. Port incluye: materiales
 // baseColorFactor con heurística lum/sat (getMaterial/_buildMaterial), sanitizador de
@@ -137,9 +137,9 @@ export function parseGLBRed(THREE: Three, buffer: ArrayBuffer): GLBParseResult {
     return grp;
   });
 
-  // Jerarquía de nodos (posición/rotación/escala de AutoCAD) — EXACTA al HTML §510-537:
+  // Jerarquía de nodos (posición/rotación/escala de AutoCAD) — EXACTA al HTML 510-537:
   // el PADRE agrega a sus hijos (invertir la dirección anida las transformadas al revés y
-  // paredes/losas aterrizan desplazadas) y el mesh se CLONA al nodo (el HTML clona §525;
+  // paredes/losas aterrizan desplazadas) y el mesh se CLONA al nodo (el HTML clona 525;
   // mover la instancia rompe nodos que comparten mesh).
   const nodes = json.nodes || [];
   const nodeObjs = nodes.map((n) => {
@@ -161,7 +161,7 @@ export function parseGLBRed(THREE: Three, buffer: ArrayBuffer): GLBParseResult {
   nodes.forEach((n, i) => {
     for (const c of n.children || []) nodeObjs[i].add(nodeObjs[c]);
   });
-  // Raíces = los nodos listados en la escena (HTML §533-536): add() reparenta si el export
+  // Raíces = los nodos listados en la escena (HTML 533-536): add() reparenta si el export
   // lista como raíz un nodo que además cuelga de otro, mismo comportamiento que el HTML.
   const group = new THREE.Group();
   const sceneNodes = json.scenes?.[json.scene ?? 0]?.nodes ?? [];

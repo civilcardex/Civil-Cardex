@@ -139,7 +139,7 @@ export const NAV_TABS = [
   },
   { id: 'iso', l: 'Isometría', ico: '', icoImg: '/isometria.webp' },
   { id: 'inf', l: 'Informes', ico: '📄', icoImg: '/Informes.webp' },
-  { id: 'crit', l: 'Normativa', ico: '§', icoImg: '/normativa.webp' },
+  { id: 'crit', l: 'Normativa', ico: '', icoImg: '/normativa.webp' },
 ];
 
 /** Chips de filtro de la pestaña Normativa: 'todos' o por red (AF/AC, Sanitaria, Lluvias,

@@ -1,11 +1,22 @@
 /** Consulta normativa por país: NTC (Norma Técnica Colombiana), RAS (Reglamento de Agua y
- *  Saneamiento), NSR (Norma Sismo Resistente), NFPA13 y tablas de referencia, filtradas por el
- *  país del proyecto. Ej: proyecto en Colombia -> acordeón RAS/NTC; en Perú -> solo genéricas. */
+ *  Saneamiento), NSR (Norma Sismo Resistente), NFPA 13 y tablas de referencia, filtradas por el
+ *  país del proyecto. Ej: proyecto en Colombia -> acordeón RAS/NTC; en Perú -> marco local RNE
+ *  (Reglamento Nacional de Edificaciones) + NFPA 13. «Criterios de diseño» es solo lectura: los
+ *  valores salen del perfil del país, igual que los chequeos. */
 import { useState, type ReactNode, type Key } from 'react';
 import { useProject } from '../../context/ProjectContext.tsx';
-import { FILTROS_NORM, CRIT0 } from '../../constants';
+import { FILTROS_NORM } from '../../constants';
+import { perfilDe } from '../../constants/countryStandards.ts';
+import { perfilRciDe } from '../../constants/rciCountryStandards.ts';
 import { TabBtn, FilterBtn } from './shared.tsx';
-import { SECCIONES } from './regulationsData.ts';
+import {
+  SECCIONES,
+  filtrarSecciones,
+  seccionesPorPais,
+  type SeccionNormativa,
+} from './regulationsData.ts';
+import { CountryCriteria } from './CountryCriteria.tsx';
+import { CountrySectionContent } from './CountrySectionContent.tsx';
 import { NTC1500 } from './sections/NTC1500';
 import { RAS2000 } from './sections/RAS2000';
 import { NTC3728 } from './sections/NTC3728';
@@ -13,18 +24,25 @@ import { NSR10 } from './sections/NSR10';
 import { NFPA13 } from './sections/NFPA13';
 import { NTC3096 } from './sections/NTC3096';
 import { TablasRef } from './sections/TablesRef.tsx';
+
 export default function Normativa() {
   const [filtro, setFiltro] = useState('todos');
   const [abiertas, setAbiertas] = useState<Record<string, boolean>>({});
   const [vista, setVista] = useState('referencias');
-
-  const { crits, setCrits } = useProject();
+  const { proy } = useProject();
   const [critFil, setCritFil] = useState('todos');
 
-  const secFiltradas = SECCIONES.filter((s) => {
-    if (filtro === 'todos') return true;
-    return (s.redes as readonly string[]).includes(filtro);
-  });
+  /* País del proyecto = única verdad. perfilDe cae a Colombia si el país no se reconoce. */
+  const perfil = perfilDe(proy.pais);
+  const rci = perfilRciDe(proy.pais);
+
+  /* En Colombia se mantienen las normas nacionales detalladas; en los otros cinco países
+     las PESTAÑAS se sustituyen por las suyas (RNE, NEC, OGUC/NCh, IRAM, NB). */
+  const secciones: SeccionNormativa[] =
+    perfil.id === 'CO'
+      ? SECCIONES.map((s) => ({ ...s, paises: s.paises as readonly string[] }))
+      : seccionesPorPais(perfil, rci);
+  const secFiltradas = filtrarSecciones(secciones, perfil.id, filtro);
 
   const toggleSeccion = (id: string) => {
     setAbiertas((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -50,21 +68,19 @@ export default function Normativa() {
   );
 
   if (vista === 'criterios') {
-    const critVisibles = critFil === 'todos' ? crits : crits.filter((x) => x.red === critFil);
     return (
       <div
-        className="fu norm-tab norm-col"
+        className="fu norm-tab norm-col norm-tab-sin-scroll"
         data-tour="cf-tab-crit"
         role="tabpanel"
         aria-labelledby="tab-criterios"
       >
         {tabsRow}
-
         <section className="card shrink-0">
           <div className="norm-pad-12-16 ch">
-            <h2 className="norm-fs-14 ct-t">§ Criterios de diseño — tabla editable</h2>
+            <h2 className="norm-fs-14 ct-t">Criterios de diseño — {perfil.nombre}</h2>
             <span className="norm-fs-12 ct-s">
-              NTC 1500:2020 · RAS 2000 · NTC 3728 · NFPA 13:2022
+              Generado desde el perfil del país · solo lectura, sin rangos editables
             </span>
           </div>
           <div className="norm-pad-10 cb">
@@ -74,139 +90,11 @@ export default function Normativa() {
                   {f.l}
                 </FilterBtn>
               ))}
-              <div className="norm-spacer" />
-              <button
-                type="button"
-                className="norm-btn-sm btn-ok"
-                onClick={() =>
-                  setCrits((p) => [
-                    ...p,
-                    {
-                      id: 'c' + Date.now(),
-                      red: critFil === 'todos' ? 'af' : critFil,
-                      param: 'Nuevo criterio',
-                      val: '0',
-                      uni: '—',
-                      norma: 'Norma',
-                      art: '§',
-                      cumple: 'Descripción',
-                      nota: 'Observación',
-                    },
-                  ])
-                }
-              >
-                + Agregar
-              </button>
-              <button
-                type="button"
-                className="norm-btn-sm btn-g"
-                onClick={() => {
-                  if (window.confirm('¿Restaurar valores por defecto?')) setCrits(CRIT0);
-                }}
-              >
-                ↺ Restaurar
-              </button>
             </div>
           </div>
         </section>
-
-        {critVisibles.length === 0 && (
-          <div className="ib info">
-            <span>ℹ</span>
-            <span>No hay criterios para esta red.</span>
-          </div>
-        )}
         <div className="norm-scroll-col">
-          {critVisibles.map((cr) => (
-            <section key={cr.id} className="card shrink-0">
-              <div className="card-b norm-grid-4col">
-                <input
-                  className="norm-input-left-600 ni"
-                  aria-label="Nombre del parámetro"
-                  value={cr.param}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setCrits((p) => p.map((x) => (x.id === cr.id ? { ...x, param: v } : x)));
-                  }}
-                />
-                <input
-                  className="norm-w75 ni"
-                  aria-label="Valor del parámetro"
-                  value={cr.val}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setCrits((p) => p.map((x) => (x.id === cr.id ? { ...x, val: v } : x)));
-                  }}
-                />
-                <input
-                  className="norm-w56 ni"
-                  aria-label="Unidad del parámetro"
-                  value={cr.uni}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setCrits((p) => p.map((x) => (x.id === cr.id ? { ...x, uni: v } : x)));
-                  }}
-                />
-                <button
-                  type="button"
-                  className="btn-del norm-input-pad"
-                  aria-label="Eliminar criterio"
-                  onClick={() => setCrits((p) => p.filter((x) => x.id !== cr.id))}
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="norm-grid-2col">
-                <div className="norm-mb0">
-                  <span className="norm-fs-11-block">Norma · Artículo</span>
-                  <div className="norm-gap5">
-                    <input
-                      className="ni norm-flex-1-left"
-                      aria-label="Norma"
-                      value={cr.norma}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setCrits((p) => p.map((x) => (x.id === cr.id ? { ...x, norma: v } : x)));
-                      }}
-                    />
-                    <input
-                      className="norm-w75-center ni"
-                      aria-label="Artículo"
-                      value={cr.art}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setCrits((p) => p.map((x) => (x.id === cr.id ? { ...x, art: v } : x)));
-                      }}
-                    />
-                  </div>
-                </div>
-                <div className="norm-mb0">
-                  <span className="norm-fs-11-block">Evidencia de cumplimiento</span>
-                  <input
-                    className="norm-input-left-sm ni"
-                    aria-label="Evidencia de cumplimiento"
-                    value={cr.cumple}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setCrits((p) => p.map((x) => (x.id === cr.id ? { ...x, cumple: v } : x)));
-                    }}
-                  />
-                </div>
-                <div className="norm-mb0-span">
-                  <span className="norm-fs-11-block">Observación técnica</span>
-                  <input
-                    className="norm-input-italic ni"
-                    aria-label="Observación técnica"
-                    value={cr.nota}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setCrits((p) => p.map((x) => (x.id === cr.id ? { ...x, nota: v } : x)));
-                    }}
-                  />
-                </div>
-              </div>
-            </section>
-          ))}
+          <CountryCriteria perfil={perfil} rci={rci} filtro={critFil} />
         </div>
       </div>
     );
@@ -215,7 +103,6 @@ export default function Normativa() {
   return (
     <div className="norm-col-0 fu norm-tab" role="tabpanel" aria-labelledby="tab-referencias">
       {tabsRow}
-
       <div className="norm-filter-bar">
         {FILTROS_NORM.map((f) => (
           <FilterBtn key={f.k} active={filtro === f.k} onClick={() => setFiltro(f.k)}>
@@ -237,17 +124,27 @@ export default function Normativa() {
           id={sec.id}
           titulo={sec.titulo}
           subt={sec.subt}
+          url={sec.url}
           isOpen={!!abiertas[sec.id]}
           onToggle={toggleSeccion}
         >
-          <ContenidoSeccion id={sec.id} />
+          <ContenidoSeccion id={sec.id} perfil={perfil} rci={rci} />
         </NormaCard>
       ))}
     </div>
   );
 }
 
-function ContenidoSeccion({ id }: { id: string }) {
+function ContenidoSeccion({
+  id,
+  perfil,
+  rci,
+}: {
+  id: string;
+  perfil: ReturnType<typeof perfilDe>;
+  rci: ReturnType<typeof perfilRciDe>;
+}) {
+  if (id.startsWith('pais-')) return <CountrySectionContent id={id} perfil={perfil} rci={rci} />;
   switch (id) {
     case 'ntc1500':
       return <NTC1500 />;
@@ -273,27 +170,63 @@ interface NormaCardProps {
   id: string;
   titulo: string;
   subt: string;
+  /** Enlace público de la norma: se pinta en el subtítulo de la pestaña. */
+  url?: string;
   isOpen: boolean;
   onToggle: (id: string) => void;
   children: ReactNode;
 }
 
-function NormaCard({ id, titulo, subt, isOpen, onToggle, children }: NormaCardProps) {
+function NormaCard({ id, titulo, subt, url, isOpen, onToggle, children }: NormaCardProps) {
   return (
     <div className={`card${isOpen ? ' sec-open' : ''} norm-top-border`}>
-      <button
-        type="button"
-        className="card-h norm-clickable"
-        onClick={() => onToggle(id)}
-        aria-expanded={isOpen}
-        aria-controls={`reg-card-content-${id}`}
-      >
-        <div>
-          <h2 className="card-t norm-fs-15">{titulo}</h2>
-          <span className="td-mono norm-block-12">{subt}</span>
+      <div className="card-h">
+        {/* El botón abre/cierra; el enlace es HERMANO (anidar <a> dentro de <button> es HTML
+            inválido y el navegador puede no abrirlo). */}
+        <button
+          type="button"
+          className="norm-clickable norm-card-toggle"
+          onClick={() => onToggle(id)}
+          aria-expanded={isOpen}
+          aria-controls={`reg-card-content-${id}`}
+        >
+          <div>
+            <h2 className="card-t norm-fs-15">{titulo}</h2>
+            <span className="td-mono norm-block-12">{subt}</span>
+          </div>
+        </button>
+        <div className="norm-card-actions">
+          {url ? (
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="norm-norma-link"
+              title={`Abrir ${titulo} en el sitio oficial`}
+            >
+              Ver norma pública <span aria-hidden="true">↗</span>
+            </a>
+          ) : null}
+          <button
+            type="button"
+            className="norm-fs-14 norm-card-chevron"
+            onClick={() => onToggle(id)}
+            aria-expanded={isOpen}
+            aria-controls={`reg-card-content-${id}`}
+            aria-label={isOpen ? `Cerrar ${titulo}` : `Abrir ${titulo}`}
+          >
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+              <path
+                d="m4 6 4 4 4-4"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
         </div>
-        <span className="norm-fs-14">{isOpen ? '▲' : '▼'}</span>
-      </button>
+      </div>
       {isOpen && (
         <div className="card-body-wrap" id={`reg-card-content-${id}`}>
           {children}

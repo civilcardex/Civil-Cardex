@@ -19,7 +19,7 @@ export function RAS2000() {
         rows={RAS2000_DOTACIONES}
       />
 
-      <h3 style={h4}>2.3 Ecuación de Manning (§D.4.3)</h3>
+      <h3 style={h4}>2.3 Ecuación de Manning (D.4.3)</h3>
       <div className="ib info" style={{ fontSize: 14, padding: '10px 14px', color: 'var(--txt)' }}>
         <span>∑</span>
         <span>
@@ -41,7 +41,7 @@ export function RAS2000() {
         rows={RAS2000_LLENADO}
       />
 
-      <h3 style={h4}>2.5 Aguas lluvias — Método Racional (§D.2)</h3>
+      <h3 style={h4}>2.5 Aguas lluvias — Método Racional (D.2)</h3>
       <div className="ib info" style={{ fontSize: 14, padding: '10px 14px', color: 'var(--txt)' }}>
         <span>∑</span>
         <span>

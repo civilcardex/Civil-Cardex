@@ -7,7 +7,7 @@ import { aspectDe, proyeccionEsquinas } from '../shared/controls3d';
 import type { VistaKey } from '../rci3d/viewsRCI.ts';
 import { BOTONES_VISTA, btnVista } from '../shared/viewButtons';
 
-// Mini visor de detalle (port del HTML Isometrico_RCI_Open_Code_v19 §1378-1621): segunda
+// Mini visor de detalle (port del HTML Isometrico_RCI_Open_Code_v19 1378-1621): segunda
 // escena propia con el GLB del componente (rociador/colgante/soportes). Panel FIJO (sin
 // arrastre); frustum culling OFF en el detalle; láminas "SIN" del colgante ocultas; placas
 // de contexto translúcidas por heurística dimensional (caso especial rociador); vistas
@@ -79,7 +79,7 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
       scene.background = new THREE.Color(0x161b22);
       const camP = new THREE.PerspectiveCamera(50, 1, 0.01, 200);
       const camO = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100);
-      // Luces del HTML §1394-1397 (r128 legacy → ×π, igual que el visor principal).
+      // Luces del HTML 1394-1397 (r128 legacy → ×π, igual que el visor principal).
       const LEG = Math.PI;
       scene.add(new THREE.AmbientLight(0xffffff, 0.45 * LEG));
       const d1 = new THREE.DirectionalLight(0xffffff, 1.5 * LEG);
@@ -117,7 +117,7 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
       ro = new ResizeObserver(ajustar);
       ro.observe(wrap);
 
-      // Loop propio: escena minúscula — render continuo (HTML renderMini §1614).
+      // Loop propio: escena minúscula — render continuo (HTML renderMini 1614).
       const loop = (): void => {
         raf = requestAnimationFrame(loop);
         if (!vivos || !a.renderer || !a.scene || !a.controls) return;
@@ -151,7 +151,7 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
           }
         });
         // Muro/placa de contexto (la transparencia de AutoCAD no viaja en el GLB): heurística
-        // por dimensión — ≥70% del modelo en 2 ejes y espesor <15% → translúcida (§1445-1470).
+        // por dimensión — ≥70% del modelo en 2 ejes y espesor <15% → translúcida (1445-1470).
         group.traverse((m) => {
           const mesh = m as InstanceType<typeof THREE.Mesh>;
           if (!mesh.isMesh) return;
@@ -179,7 +179,7 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
         });
         scene.add(group);
 
-        // fitMiniToModel (§1401-1416): auto-encuadre ISO relativo.
+        // fitMiniToModel (1401-1416): auto-encuadre ISO relativo.
         const ctr = new THREE.Vector3();
         mBox.getCenter(ctr);
         const hull = mBox.getSize(new THREE.Vector3());
@@ -188,7 +188,7 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
         const H = Math.max(1, wrap.clientHeight);
         camP.aspect = W / H;
         const fovRad = (camP.fov * Math.PI) / 180;
-        // Fit exacto del HTML §1410 (factor 1.40 — la pieza llena ~70% del cuadro).
+        // Fit exacto del HTML 1410 (factor 1.40 — la pieza llena ~70% del cuadro).
         const dist =
           (Math.max(hull.y / 2, hull.x / 2 / camP.aspect, R) / Math.tan(fovRad / 2)) * 1.4;
         camP.position.copy(ctr).add(new THREE.Vector3(1, 0.8, 1).normalize().multiplyScalar(dist));
@@ -236,8 +236,8 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Vistas del mini (§1578-1595): ISO vuelve a la pose del auto-encuadre; PLANTA con up
-   *  dinámico (eje más largo del bbox horizontal en imagen); orto con encuadre §1551-1568. */
+  /** Vistas del mini (1578-1595): ISO vuelve a la pose del auto-encuadre; PLANTA con up
+   *  dinámico (eje más largo del bbox horizontal en imagen); orto con encuadre 1551-1568. */
   const handleVista = useCallback((k: VistaKey) => {
     const a = api.current;
     const THREE = a.THREE;
@@ -264,7 +264,7 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
     const posVec = POS[k];
     const upVec = UP[k];
 
-    // Encuadre orto del HTML §1551-1568: target = centro del box; half = máximo absoluto
+    // Encuadre orto del HTML 1551-1568: target = centro del box; half = máximo absoluto
     // ×1.15 con aspect-fit; near/far ±mr·10; cámara retrocedida radius·5.
     const box = a.refBox;
     const wrap = wrapRef.current;
@@ -307,7 +307,7 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
     setVista(k);
   }, []);
 
-  /** miniZoom (§1597-1609): frustum (orto) o dolly sobre el vector target (persp). */
+  /** miniZoom (1597-1609): frustum (orto) o dolly sobre el vector target (persp). */
   const zoomMini = useCallback((f: number) => {
     const a = api.current;
     if (!a.controls || !a.camP || !a.camO) return;

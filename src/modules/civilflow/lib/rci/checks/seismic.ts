@@ -28,7 +28,7 @@ export function verificarSismo(ctx: ChecksCtx): void {
         : falta.length
           ? `Falta ${falta.map((x) => x[0]).join(', ')}`
           : `Zona ${zs.z.toLowerCase()}${zs.auto ? ' (según NSR-10)' : ''} · ${ls.normSis} · ${ls.parSismo}: ubicación en Soportes sísmicos`,
-      'NFPA 13-2025 cap. 18 + norma local',
+      'NFPA 13 (edición según jurisdicción) cap. 18 + norma local',
       `Complete ${falta.map((x) => x[0]).join(', ')} en Entradas → Normativa local.`,
       falta.length ? ['entradas', falta[0][1]] : ['sismo'],
     );

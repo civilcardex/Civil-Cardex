@@ -39,7 +39,7 @@ describe('normativa RCI por país', () => {
   });
 
   it('rciTxt devuelve la cita corta', () => {
-    expect(rciTxt('Chile')).toContain('DS 44');
+    expect(rciTxt('Chile')).toContain('OGUC 4.3');
     expect(rciTxt('Perú')).toContain('RNE A.130');
   });
 });

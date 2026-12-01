@@ -1,12 +1,12 @@
 /** Perfiles normativos por país: cada país usa SUS propios valores y SU norma citada con
  *  artículo + URL + fecha. Nada se hereda en silencio: donde la norma fija método pero no el
  *  valor numérico del chequeo, el valor se declara como criterio de verificación de la app con
- *  su referencia técnica. Ej: Perú separa 10 en red (OS.050 §4.8) de 2 en aparato (IS.010 §2.3.d).
+ *  su referencia técnica. Ej: Perú separa 10 en red (OS.050 4.8) de 2 en aparato (IS.010 2.3.d).
  *  Fuentes: investigación 2026-10. */
 
 export interface FuenteNorma {
   /** Cita exacta por red: artículo + URL + fecha de consulta, o 'criterio de verificación de la
-   *  app' cuando la norma fija el método pero no el valor numérico. Ej: 'RNE IS.010 §2.3.d (gob.pe, 2026-10-16)'. */
+   *  app' cuando la norma fija el método pero no el valor numérico. Ej: 'RNE IS.010 2.3.d (gob.pe, 2026-10-16)'. */
   af: string;
   san: string;
   ll: string;
@@ -17,17 +17,19 @@ export interface FuenteNorma {
 export interface PerfNormas {
   id: string;
   nombre: string;
-  /** Agua fría/caliente (tabla de diseño): velocidad mín/máx (m/s), presión mínima de RED (red pública en entrega, m.c.a. (metros de columna de agua)), presión mínima en APARATO (punto más desfavorable, m.c.a.) y presión máxima del sistema (m.c.a.). Ej: Perú separa 10 en red (OS.050) de 2 en aparato (IS.010 §2.3.d). */
+  /** Agua fría/caliente (tabla de diseño): velocidad mín/máx (m/s), presión mínima de RED (red pública en entrega, m.c.a. (metros de columna de agua)), presión mínima en APARATO (punto más desfavorable, m.c.a.) y presión máxima del sistema (m.c.a.). Ej: Perú separa 10 en red (OS.050) de 2 en aparato (IS.010 2.3.d). */
   af: {
     vMin: number;
     vMax: number;
+    /** Velocidad máxima por diámetro NOMINAL (pulgadas) cuando la norma da tabla (p. ej. PE IS.010 2.3.f, BO RENISDA Tab.1.5). */
+    vMaxPorDn?: Record<string, number>;
     pMinRed: number;
     pMinAparato: number;
     pMax: number;
   };
-  /** Sanitaria y lluvias por gravedad: velocidad (m/s), llenado máximo y/D y fuerza tractiva en DOS niveles: ftMin (mínimo normativo — por debajo = NO CUMPLE) y ftRec (recomendado de diseño — por debajo = aviso). Ej: CO ftMin 0.10 (NTC 1500) / ftRec 0.15 (RAS 2000 §D.4.3). */
+  /** Sanitaria y lluvias por gravedad: velocidad (m/s), llenado máximo y/D y fuerza tractiva en DOS niveles: ftMin (mínimo normativo — por debajo = NO CUMPLE) y ftRec (recomendado de diseño — por debajo = aviso). Ej: CO ftMin 0.10 (NTC 1500) / ftRec 0.15 (RAS 2000 D.4.3). */
   san: { vMin: number; vMax: number; ydMax: number; ftMin: number; ftRec: number };
-  /** Pendiente mínima (%) por diámetro nominal en pulgadas (diámetros mayores: la última que aplique). Ej: CO '2"→2.0, 3"→1.0, 4"→1.0, 6"→0.5, ≥8"→0.3' (NTC 1500 §8.3). */
+  /** Pendiente mínima (%) por diámetro nominal en pulgadas (diámetros mayores: la última que aplique). Ej: CO '2"→2.0, 3"→1.0, 4"→1.0, 6"→0.5, ≥8"→0.3' (NTC 1500 8.3). */
   sanPendMin: Record<string, number>;
   /** Gas: pérdida de presión máxima (mbar) y velocidad máxima (m/s). */
   gas: { dpMax: number; vMax: number };
@@ -47,25 +49,27 @@ export interface PerfNormas {
 const CO: PerfNormas = {
   id: 'CO',
   nombre: 'Colombia',
+  /* Hay valores sin artículo verificado: se marcan como criterio de la app, nunca como norma. */
+  ref: true,
   af: { vMin: 0.5, vMax: 2.5, pMinRed: 5, pMinAparato: 3, pMax: 50 },
   san: { vMin: 0.45, vMax: 4.0, ydMax: 0.75, ftMin: 0.1, ftRec: 0.15 },
   sanPendMin: { '1.5': 2.0, '2': 2.0, '3': 1.0, '4': 1.0, '6': 0.5, '8': 0.3 },
   gas: { dpMax: 9.81, vMax: 10 },
   norma: {
-    af: 'NTC 1500 / RAS 2000',
-    san: 'RAS 2000 · NTC 1500',
-    ll: 'RAS 2000 · NTC 1500',
-    gas: 'NTC 3728',
-    rci: 'NFPA 13 · NSR-10 J',
+    af: 'NTC 1500:2023 (instalación interior)',
+    san: 'NTC 1500:2023 (desagüe interior)',
+    ll: 'NTC 1500:2023 13.3',
+    gas: 'Res. 90902/2013 · NTC 2505',
+    rci: 'NSR-10 Título J · NFPA 13/14',
   },
-  refPmin: 'NTC 1500 Tab.3',
-  refPmax: 'NSR-10 H.4.2 — límite 500 kPa',
+  refPmin: 'NTC 1500:2023 Tab. 7.4.3 — presión por aparato',
+  refPmax: 'NTC 1500:2023 7.4.8 — 552 kPa (≈56,25 m.c.a.), no NSR-10 H (geotecnia)',
   fuente: {
-    af: 'NTC 1500 / RAS 2000 (artículo pendiente de cita exacta)',
-    san: 'RAS 2000 §D.4.3 (0.15 recomendado) + NTC 1500 §8.3 (pendientes mín) — 0.10 mínimo NTC',
-    ll: 'RAS 2000 (artículo pendiente de cita exacta)',
-    gas: 'NTC 3728 (artículo pendiente de cita exacta)',
-    rci: 'NFPA 13 + NSR-10 Título J',
+    af: 'NTC 1500:2023 Cap.7. Res. 0330/2017 + 799/2021 rige SOLO infraestructura pública (derogó RAS 2000). V máx 2,5 sin cifra en el texto: criterio de la app.',
+    san: 'NTC 1500:2023 Cap.8. FT 0,10/0,15 y v 0,45–4,0: criterio de la app hasta verificar artículo. Res. 0330/2017 no aplica a desagüe interior.',
+    ll: 'NTC 1500:2023 13.3 (aguas lluvias de edificaciones). Res. 0330/2017 es para redes públicas.',
+    gas: 'Res. 90902/2013 + 41385/2017 y NTC 2505 (instalaciones internas). NTC 3728 es gasoductos/redes de distribución, NO instalación interior. dpMax/vMax: criterio de la app.',
+    rci: 'NSR-10 Título J (D.926/2010 y mods.) según uso y grupo de ocupación (J.2.4-1/J.4.3.x); sin umbral general de 24 m. NFPA 13/14 por remisión.',
   },
 };
 
@@ -76,24 +80,31 @@ export const NORMAS_PAIS: PerfNormas[] = [
     id: 'PE',
     nombre: 'Perú',
     ref: true,
-    af: { vMin: 0.6, vMax: 3.0, pMinRed: 10, pMinAparato: 2, pMax: 50 },
+    af: {
+      vMin: 0.6,
+      vMax: 3.0,
+      vMaxPorDn: { '0.5': 1.9, '0.75': 2.2, '1': 2.48, '1.25': 2.85, '1.5': 3.0, '2': 3.0 },
+      pMinRed: 10,
+      pMinAparato: 2,
+      pMax: 50,
+    },
     san: { vMin: 0.6, vMax: 4.0, ydMax: 0.75, ftMin: 0.1, ftRec: 0.15 },
     sanPendMin: { '2': 2.0, '3': 1.5, '4': 1.5, '6': 1.0, '8': 1.0 },
     norma: {
-      af: 'RNE IS.010',
-      san: 'RNE IS.010 (interior) · OS.070 (redes, ref.)',
-      ll: 'RNE OS.070 (ref.)',
+      af: 'RNE IS.010 2.3.f (tabla por DN)',
+      san: 'RNE IS.010 6 (desagüe interior)',
+      ll: 'RNE IS.010 7 (edificaciones)',
       gas: 'RNE EM.040 (RM 341-2018)',
-      rci: 'NFPA 13 (ref.)',
+      rci: 'RNE A.130 · NFPA 13',
     },
-    refPmin: 'RNE IS.010 §2.3.d — 2 m.c.a. en aparato',
-    refPmax: 'RNE IS.010 §2.3.c — estática máx 50 m.c.a.',
+    refPmin: 'RNE IS.010 2.3.d — 2 m.c.a. en aparato',
+    refPmax: 'RNE IS.010 2.3.c — estática máx 50 m.c.a.',
     fuente: {
-      af: 'IS.010 §2.3.f (v 0,60 + tabla por diámetro hasta 3,0) y §2.3.c/d (estática máx 50; aparato mín 2); pMinRed 10 de OS.050 §4.8 (dinámica mín a demanda máx. horaria). Todo DIGESA/MINSA + gob.pe, 2026-10-16.',
-      san: 'IS.010 §6 (método UD + pendientes 1% ≥100mm / 1,5% ≤75mm + ventilación Art.24). FT dos niveles: mínimo normativo 0.10 y recomendado 0.15 como criterio de la app (ref. OS.070 redes: τ≥0.10 con d/D 0.15–0.25 — gob.pe, 2026-11-16).',
-      ll: 'RNE OS.070 Redes de Aguas Residuales (redes interiores → IS.010; artículo pendiente)',
-      gas: 'RNE EM.040 Instalaciones de Gas (RM 341-2018; grupo de actualización 2026) + NTP 111.011/321.121; dpMax/vMax: criterio de verificación de la app.',
-      rci: 'NFPA 13 (int.)',
+      af: 'IS.010 2.3.f: v mín 0,60 y máx por DN (15→1,90 · 20→2,20 · 25→2,48 · 32→2,85 · ≥40→3,00). 2.3.c estática máx 50, 2.3.d salida en aparato mín 2 (salvo automáticos). pMinRed 10 de OS.050 4.8 (red pública, demanda máx. horaria). Emisor MVCS/VIVIENDA, no DIGESA/MINSA.',
+      san: 'IS.010 6.2.c: pendiente ≥1 % para DN ≥100 mm y ≥1,5 % para DN ≤75 mm (interior). No transferir OS.070 (red pública) al desagüe interior. FT 0,10/0,15 sin artículo en IS.010: criterio de la app.',
+      ll: 'IS.010 7.1/7.2 (rejillas ≥2× conducto de elevación); CE.040 rige drenaje urbano, NO edificaciones. Sin tabla de velocidad/pendiente para lluvia: PENDIENTE.',
+      gas: 'RNE EM.040 + RM 341-2018 (NNT 111.011/321.121); dpMax 9,81 mbar y vMax 10 sin artículo verificado: criterio de la app. Sin «grupo de actualización 2026».',
+      rci: 'RNE A.130 arts. 66–70 (vivienda), cap. X (montantes), 161–162 (rociadores según NFPA 13). NTP 350.043-1 = extintores (NFPA 10), NO montantes.',
     },
   },
   {
@@ -105,20 +116,20 @@ export const NORMAS_PAIS: PerfNormas[] = [
     san: { vMin: 0.6, vMax: 4.0, ydMax: 0.75, ftMin: 0.1, ftRec: 0.15 },
     sanPendMin: { '2': 1.0, '3': 1.0, '4': 1.0, '6': 1.0, '8': 1.0 },
     norma: {
-      af: 'NEC-11 Cap.16 NHE Agua',
-      san: 'NEC-11 Cap.16 desagüe',
-      ll: 'NEC-11 Cap.16 desagüe',
+      af: 'NEC-11 Cap.16 NHE Agua (texto 2011 — sustituto oficial PENDIENTE)',
+      san: 'NEC-11 Cap.16 desagüe (vigencia PENDIENTE)',
+      ll: 'NEC-11 Cap.16 desagüe (vigencia PENDIENTE)',
       gas: 'NEC-SB-IG · NTE INEN 2295',
-      rci: 'NFPA 13 (ref.)',
+      rci: 'NEC-HS-CI',
     },
-    refPmin: 'NEC-11 Cap.16 Tabla 16.1 por aparato (2–15 m.c.a.)',
-    refPmax: 'NEC-11 Cap.16 §17.b — máx 50 m.c.a. en nudo de consumo',
+    refPmin: 'NEC-11 Cap.16 Tabla 16.1 (2–15 m.c.a. por aparato) — texto 2011, vigencia PENDIENTE',
+    refPmax: 'NEC-11 Cap.16 17.b — 50 m.c.a. en nudo de consumo (texto 2011)',
     fuente: {
-      af: 'NEC-11 Cap.16 §17: v máx 2,0 (memorias oficiales de Quito, 2024) — la envolvente 2,5 era del texto antiguo; p nudo ≤50; hidroneumático obligatorio si PminA<15. pMinAparato 5: criterio operativo único (Tabla 16.1 da 2–15 por aparato).',
-      san: 'NEC-11 Cap.16 desagüe: pendiente mín 1% en redes secundarias (memoria oficial de Quito, 2024); UD por aparato según el método del capítulo. Límites Manning: criterio de la app.',
-      ll: 'NEC (pendiente)',
-      gas: 'NEC-SB-IG Instalaciones de gases combustibles + NTE INEN 2295; dpMax/vMax: criterio de verificación de la app.',
-      rci: 'NFPA 13 (int.)',
+      af: 'NEC-11 Cap.16 (texto histórico 2011; MIT no publica hoy capítulo hidrosanitario de reemplazo → PENDIENTE). 2,0 m/s y 5 m.c.a. vienen de memorias de Quito 2024: criterio local de diseño, NO regla nacional. 2,5 era envolvente antigua.',
+      san: 'NEC-11 Cap.16 desagüe (pendiente 1 % y UD según memorias de Quito): criterio de diseño local, no norma nacional vigente verificada. Límites Manning: criterio de la app.',
+      ll: 'Sin capítulo oficial vigente publicado en el portal MIT → PENDIENTE. No reutilizar límites de AF/san como norma de lluvias.',
+      gas: 'NEC-SB-IG (2021, MIT) + NTE INEN 2295; dpMax/vMax: criterio de verificación de la app.',
+      rci: 'NEC-HS-CI: Contra Incendios (AM 015-19, RO 70, vigente 29-04-2020). NEC-11 17 ya no rige incendios. Sin umbral de 24 m ni edición NFPA verificada.',
     },
   },
   {
@@ -126,24 +137,32 @@ export const NORMAS_PAIS: PerfNormas[] = [
     id: 'CL',
     nombre: 'Chile',
     ref: true,
-    af: { vMin: 0.6, vMax: 2.0, pMinRed: 15, pMinAparato: 14, pMax: 45 },
+    af: {
+      vMin: 0.6,
+      vMax: 2.0, // red interior; 2,5 solo exterior/distribución principal (RIDAA art. 52)
+      vMaxPorDn: {},
+      pMinRed: 15,
+      pMinAparato: 4, // 4 m.c.a. en artefacto más desfavorable (RIDAA 52); 14 es tras medidor
+      pMax: 45,
+    },
     san: { vMin: 0.6, vMax: 4.0, ydMax: 0.75, ftMin: 0.1, ftRec: 0.15 },
     sanPendMin: { '2': 2.0, '3': 1.0, '4': 1.0, '6': 0.5, '8': 0.3 },
     norma: {
-      af: 'OGUC 4.1.5 · SISS · NCh 2485',
+      af: 'RIDAA D.S.50/2002 Art.52 · NCh 2485',
       san: 'RIDAA Art.37 · NCh 1105 (ref.)',
       ll: 'RIDAA · OGUC 4.4',
-      gas: 'DS 66/2007 · SEC',
-      rci: 'NFPA 13 (ref.)',
+      gas: 'DS 66/2007 (SEC)',
+      rci: 'OGUC Título 4 Cap.III (4.3.x) · RIDAA Art.53',
     },
-    refPmin: 'NCh 2485 vía RIDAA Art.52.f — 14 m.c.a. tras medidor',
-    refPmax: 'pendiente (45 operativo; NCh 691 §8.5.2 fija 70 solo para red pública)',
+    refPmin:
+      'RIDAA Art.52.f + NCh 2485 — 14 m.c.a. tras medidor; 4 m.c.a. en aparato (7 con medios mecánicos)',
+    refPmax: 'pendiente (45 operativo; NCh 691 rige solo red pública)',
     fuente: {
-      af: 'RIDAA Dto.50 Art.52: v ≤2,0 interior / ≤2,5 exterior-principal (envolvente corregida 2026-11-16: la red interior manda 2,0); pmin según NCh 2485; prestador garantiza 14 tras medidor. NCh 691 §8.5: red pública 15 mín/70 máx — BCN LeyChile. vMin 0,6: criterio de la app.',
-      san: 'RIDAA: UEH para dimensionar + desagüe gravitacional Art.37 + ventilación/descompresión; OGUC Título 5 Cap.9. NCh 1105: vMin tubo lleno 0,60 m/s (AIDIS/MOP, 2026-11-16). FT dos niveles: criterio de la app (ref. RAS 2000).',
-      ll: 'RIDAA · OGUC 4.4 (artículo pendiente)',
-      gas: 'DS 66/2007 Reglamento Instalaciones Interiores y Medidores de Gas, SEC (BCN idNorma=263058; mod. DS 13/2026); dpMax/vMax: criterio de verificación de la app.',
-      rci: 'NFPA 13 (int.)',
+      af: 'RIDAA D.S.50/2002 Art.52: v ≤2,0 red interior / ≤2,5 exterior-distribución principal; excepción con justificación técnica ante SISS. Presión: 4 m.c.a. en artefacto más desfavorable (7 si hay elevación mecánica); 14 m.c.a. tras medidor es NCh 2485, NO presión en cada aparato. vMin 0,6: criterio de la app.',
+      san: 'RIDAA Art.37 (UEH) + ventilación; NCh 1105 vMin 0,60 en tubo lleno. FT 0,10/0,15: criterio de la app, sin citar RAS 2000.',
+      ll: 'RIDAA · OGUC 4.4 (artículo exacto pendiente).',
+      gas: 'DS 66/2007 Reglamento de Instalaciones Interiores y Medidores de Gas (BCN idNorma=263058). Sin «mod. DS 13/2026» (no verificada). dpMax/vMax: criterio de la app.',
+      rci: 'OGUC 4.3.9 exige estanque y red contra incendio según RIDAA D.S.50 y mods.; RIDAA Art.53 da bocas de 25 mm (húmeda) y DN ≥100 mm / 24 L/s a 50 m.c.a. (seca). NFPA 13 solo vía Estudio de Seguridad (4.3.2), edición pendiente. DS 44/2022 es SST, NO incendio.',
     },
   },
   {
@@ -153,45 +172,62 @@ export const NORMAS_PAIS: PerfNormas[] = [
     ref: true,
     af: { vMin: 1.0, vMax: 3.0, pMinRed: 10, pMinAparato: 10, pMax: 40 },
     norma: {
-      af: 'Guía ERAS/AySA Res. 641/2023',
-      san: 'Guía ERAS (Res. 641/2023)',
-      ll: 'Guía ERAS (Res. 641/2023)',
-      gas: 'NAG-200 ENARGAS (2019, mod. 2025)',
-      rci: 'NFPA 13 (ref.)',
+      af: 'Guía ERAS/AySA Res. 641/2023 (ámbito AySA)',
+      san: 'Guía ERAS (Res. 641/2023, ámbito AySA)',
+      ll: 'Guía ERAS (Res. 641/2023, ámbito AySA)',
+      gas: 'NAG-200 (1982) + mods. vigentes (ENReGE)',
+      rci: 'Normativa territorial · IRAM 3597 (hidrantes)',
     },
-    refPmin: 'Guía ERAS §2.9.1.4 (valor pendiente de extracción)',
-    refPmax: 'pendiente (40 operativo)',
+    refPmin: 'Guía ERAS/AySA — 10 m.c.a. mín en red (ámbito AySA; 40 pendiente)',
+    refPmax: 'pendiente (40 operativo, sin fuente nacional verificada)',
     fuente: {
-      af: 'Guía ERAS/AySA Res. 641/2023 §2.12.1: Ve 1–3 m/s (cañerías 13–60 mm); pmin sobre artefactos §2.9.1.4 pendiente. Antes citaba ENRE por error (ENRE es electricidad).',
-      san: 'Guía ERAS Res. 641/2023 (pendientes de colecta 1:20–1:100, inodoro Ø100). Límites Manning: criterio de la app.',
-      ll: 'Guía ERAS (Res. 641/2023)',
-      gas: 'NAG-200 ENARGAS: Renouard + caída máx 10 mm c.a. ≈ 0,98 mbar (§5.2.8c ed. 1982; confirmar redacción NAG-200 2025 Cap.5). vMax: criterio de la app.',
-      rci: 'NFPA 13 (int.)',
+      af: 'Res. 641/2023 aprobó la Guía ERAS; art. 4 INVITA a CABA/municipios a adoptarla → NO es requisito nacional. Ve 1–3 m/s y 10 m.c.a. aplican al ámbito de la concesión AySA; fuera de él: PENDIENTE de norma local. Antes citaba ENRE por error (electricidad).',
+      san: 'Guía ERAS Res. 641/2023, solo ámbito AySA (pendientes 1:20–1:100). Fuera de él, verificar exigencia local. Límites Manning: criterio de la app.',
+      ll: 'Guía ERAS Res. 641/2023, ámbito AySA; fuera de él PENDIENTE.',
+      gas: 'NAG-200 (1982) con mods. 1188/99, 1189/99, 2705/02, 2019-283, 2024-395: caída artefacto↔medidor ≤1 mbar (10 mm c.a.) apdo. 5.3. Res. 753/2025 es consulta pública del proyecto, NO norma vigente. vMax 10 sin fuente: criterio de la app.',
+      rci: 'IRAM 3517-2 = mantenimiento de extintores, NO montantes. Usar IRAM 3597 (hidrantes/bocas) y normativa territorial de ocupación; NFPA 13 como diseño, sin exigencia legal universal.',
     },
-    gas: { dpMax: 0.98, vMax: 10 },
+    gas: { dpMax: 1.0, vMax: 10 },
   },
   {
     ...CO,
     id: 'BO',
     nombre: 'Bolivia',
     ref: true,
-    af: { vMin: 0.6, vMax: 2.0, pMinRed: 10, pMinAparato: 10, pMax: 45 },
+    af: {
+      vMin: 0.6,
+      vMax: 2.5,
+      vMaxPorDn: {
+        '0.5': 1.6,
+        '0.75': 2.0,
+        '1': 2.3,
+        '1.5': 2.5,
+        '2': 2.5,
+        '2.5': 2.5,
+        '3': 2.5,
+        '4': 2.5, // DN 100 mm: Tab.1.5 → 2,5 m/s (18 L/s)
+      },
+      pMinRed: 10,
+      pMinAparato: 2,
+      pMax: 40,
+    },
     norma: {
-      af: 'RENISDA · NB 689',
-      san: 'RENISDA · NB 688',
+      af: 'RENISDA (interior) · NB 689:2004 (red pública)',
+      san: 'RENISDA (interior) · NB 688 (red pública)',
       ll: 'RENISDA',
-      gas: 'NB 1069',
-      rci: 'NFPA 13 (ref.)',
+      gas: 'ANH Anexo 5 (ANH/DS1996-A05)',
+      rci: 'DS 2995 (SIPPCI) · NFPA 13 (diseño)',
     },
-    refPmin: 'NB 689: bandas 5/10/13 m.c.a. por población (valor 10 = banda media)',
-    refPmax: 'pendiente (45 operativo; NB 689 fija 70 solo para red pública)',
+    refPmin: 'RENISDA — 2 m.c.a. dinámica mínima en consumo (salvo recomendación del proveedor)',
+    refPmax: 'RENISDA — 40 m.c.a. estática máxima (NB 689 rige solo red pública)',
     fuente: {
-      af: 'RENISDA Reglamento Nacional de Instalaciones Sanitarias Domiciliarias (agua + desagüe + pluvial) + NB 689 §9.5.5/9.5.6 (redes: v 0,3–2,0; presiones 5/10/13 por población; estática máx 70) — PDF completo en ANESAPA (anesapa.org). Interior: vMin y pMax operativos pendientes.',
-      san: 'RENISDA + NB 688 alcantarillado — segunda revisión (Ministerio del Agua; PDF ANESAPA/Scribd publicados). Límites Manning: criterio de la app.',
-      ll: 'RENISDA (artículo pendiente)',
-      gas: 'NB 1069 (pendiente de contenido)',
-      rci: 'NFPA 13 (int.)',
+      af: 'RENISDA 3.ª revisión (jul-2011), ámbito urbano >2.000 hab.: art.1.11 2 m.c.a. dinámica y 40 m.c.a. estática; art.1.10 Tab.1.5 velocidad por DN (15→1,6 · 20→2,0 · 25→2,3 · 40→2,5 · 50/60/75/100→2,5). DN 32 sin fila → PENDIENTE. NB 689:2004 art.1.2/1.3 es sistema de abastecimiento, no presión interior.',
+      san: 'RENISDA para desagüe interior; NB 688 para alcantarillado público. Límites Manning: criterio de la app.',
+      ll: 'RENISDA (artículo exacto pendiente).',
+      gas: 'Anexo 5 ANH/DS1996-A05 v2 (RAN 0036/2016): v máx 15 m/s, pérdida ≤1,0 mbar desde medidor hasta artefacto más lejano; presión 23 mbar en BP / hasta 0,4 bar en media. Cláusulas 34.3/34.4.',
+      rci: 'DS 2995 (23-11-2016): riesgo bajo → extintores; medio → extintores + bocas de fuego + detección/alarma; alto → + rociadores (arts. 25/26). Sin clasificación → PENDIENTE. NFPA 13 es criterio de diseño, no exigencia legal verificada.',
     },
+    gas: { dpMax: 1.0, vMax: 15 },
   },
 ];
 

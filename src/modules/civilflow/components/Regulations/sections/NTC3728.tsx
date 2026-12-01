@@ -6,14 +6,14 @@ import { subHeadingStyle as h4, RegTable } from '../shared.tsx';
 export function NTC3728() {
   return (
     <div className="card-b" style={{ padding: '18px' }}>
-      <h3 style={h4}>3.1 Presiones de diseño (§4)</h3>
+      <h3 style={h4}>3.1 Presiones de diseño (4)</h3>
       <RegTable
         caption="Presiones de diseño NTC 3728"
         headers={['Tipo de red', 'Presión mínima', 'Presión máxima']}
         rows={NTC3728_PRESIONES}
       />
 
-      <h3 style={h4}>3.2 Ecuación de Renouard (§6.2)</h3>
+      <h3 style={h4}>3.2 Ecuación de Renouard (6.2)</h3>
       <div className="ib info" style={{ fontSize: 14, padding: '10px 14px', color: 'var(--txt)' }}>
         <span>∑</span>
         <span>
@@ -23,7 +23,7 @@ export function NTC3728() {
 
       <h3 style={h4}>Velocidad máxima: V ≤ 10 m/s</h3>
 
-      <h3 style={h4}>3.5 Factores de simultaneidad fs (§5.3)</h3>
+      <h3 style={h4}>3.5 Factores de simultaneidad fs (5.3)</h3>
       <RegTable
         caption="Factores de simultaneidad NTC 3728"
         headers={['N° aparatos (n)', 'fs']}
@@ -37,7 +37,7 @@ export function NTC3728() {
         <span>Q_diseño = Q_instalado × fs</span>
       </div>
 
-      <h3 style={h4}>3.6 Caudales de aparatos a gas (Tabla 1 — §5.2)</h3>
+      <h3 style={h4}>3.6 Caudales de aparatos a gas (Tabla 1 — 5.2)</h3>
       <RegTable
         caption="Caudales de aparatos a gas NTC 3728"
         headers={['Aparato', 'Q (m³/hr)']}

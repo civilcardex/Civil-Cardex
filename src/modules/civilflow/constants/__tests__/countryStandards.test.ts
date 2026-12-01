@@ -58,7 +58,7 @@ describe('normasPais: matriz completa y honesta', () => {
     expect(co.san).toEqual({ vMin: 0.45, vMax: 4.0, ydMax: 0.75, ftMin: 0.1, ftRec: 0.15 });
   });
 
-  it('PE separa red de aparato (IS.010 §2.3: 10 red OS.050 / 2 aparato)', () => {
+  it('PE separa red de aparato (IS.010 2.3: 10 red OS.050 / 2 aparato)', () => {
     const pe = perfilDe('PE');
     expect(pe.af.pMinRed).toBe(10);
     expect(pe.af.pMinAparato).toBe(2);
@@ -76,29 +76,31 @@ describe('normasPais: matriz completa y honesta', () => {
     expect(ec.ref).toBe(true);
   });
 
-  it('AR usa Guía ERAS (Ve 1–3, no ENRE) y NAG-200 con Renouard (dpMax 0,98)', () => {
+  it('AR usa Guía ERAS solo en su ámbito y NAG-200 vigente (caída ≤1 mbar)', () => {
     const ar = perfilDe('AR');
     expect(ar.af.vMin).toBe(1.0);
     expect(ar.af.vMax).toBe(3.0);
     expect(ar.norma.af).toContain('ERAS');
     expect(ar.norma.af).not.toContain('ENRE');
-    expect(ar.gas.dpMax).toBeCloseTo(0.98, 2);
+    expect(ar.gas.dpMax).toBeCloseTo(1.0, 2);
     expect(ar.norma.gas).toContain('NAG-200');
     expect(ar.ref).toBe(true);
   });
 
-  it('BO usa NB 689 (v máx 2,0 en redes; bandas 5/10/13)', () => {
+  it('BO usa RENISDA en interior (v por DN, 2/40 m.c.a.) y NB 689 solo en red pública', () => {
     const bo = perfilDe('BO');
-    expect(bo.af.vMax).toBe(2.0);
+    expect(bo.af.vMaxPorDn?.['0.75']).toBe(2.0);
+    expect(bo.af.vMaxPorDn?.['4']).toBe(2.5);
     expect(bo.af.pMinRed).toBe(10);
-    expect(bo.refPmin).toContain('NB 689');
+    expect(bo.af.pMinAparato).toBe(2);
+    expect(bo.refPmin).toContain('RENISDA');
     expect(bo.ref).toBe(true);
   });
 
-  it('CL separa red de aparato y cita DS 66/2007 en gas (no NCh 4)', () => {
+  it('CL separa 14 tras medidor de 4 en aparato y cita DS 66/2007 en gas', () => {
     const cl = perfilDe('Chile');
     expect(cl.af.pMinRed).toBe(15);
-    expect(cl.af.pMinAparato).toBe(14);
+    expect(cl.af.pMinAparato).toBe(4);
     expect(cl.norma.gas).toContain('DS 66/2007');
     expect(cl.norma.gas).not.toContain('NCh 4');
     expect(cl.ref).toBe(true);
@@ -123,12 +125,13 @@ describe('normasPais: perfilDe y helpers', () => {
     expect(perfilDe('mexico').id).toBe('CO'); // eliminado → fallback Colombia
   });
 
-  it('helpers CO sin marca ref, resto con marca ref', () => {
-    expect(rangoAfTxt('CO')).toBe('0,50–2,50 m/s (NTC 1500 / RAS 2000)');
+  it('helpers citan la norma vigente y marcan valores sin artículo como referencia', () => {
+    expect(rangoAfTxt('CO')).toContain('NTC 1500:2023');
     expect(rangoAfTxt('PE')).toContain('(ref. RNE IS.010');
     expect(rangoSanTxt('CL')).toContain('NCh 1105');
     expect(ftTxt('EC')).toContain('NEC-11 Cap.16 desagüe');
-    expect(gasTxt('CO')).toBe('V ≤ 10 m/s · ΔP acumulada ≤ 9,81 mbar (NTC 3728)');
+    expect(gasTxt('CO')).toContain('Res. 90902/2013');
+    expect(gasTxt('CO')).not.toContain('NTC 3728');
     expect(gasTxt('CL')).toContain('DS 66/2007');
   });
 });

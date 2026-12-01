@@ -1,3 +1,6 @@
+import type { PerfNormas } from '../../constants/countryStandards.ts';
+import type { NormaRciPais } from '../../constants/rciCountryStandards.ts';
+
 /**
  * Datos de la pestaña Normativa (ayuda): tablas de las normas colombianas que sustentan los
  * cálculos — NTC (Norma Técnica Colombiana) 1500 (fontanería), RAS (Reglamento de Agua y
@@ -5,50 +8,211 @@
  * NFPA 13 (rociadores) — más las tablas resumen por red que muestra la UI. Solo datos; los
  * límites vivos del cálculo están en constants/.
  */
+/** Enlace público de la norma (no una cita interna). Cada pestaña lo muestra en el subtítulo. */
+export const URLS_NORMAS: Record<string, Record<string, string>> = {
+  CO: {
+    af: 'https://www.icontec.org/',
+    san: 'https://www.minvivienda.gov.co/viceministerio-de-agua-y-saneamiento-basico-reglamento-tecnico-sector-reglamento-tecnico-del-sector-de-agua-potable-y-saneamiento-basico-ras',
+    ll: 'https://www.minvivienda.gov.co/viceministerio-de-agua-y-saneamiento-basico-reglamento-tecnico-sector-reglamento-tecnico-del-sector-de-agua-potable-y-saneamiento-basico-ras',
+    gas: 'https://www.icontec.org/',
+    rci: 'https://camacol.co/descargable/titulo-j-nsr-10-del-decreto-926-del-19032010',
+    nfpa13: 'https://www.nfpa.org/codes-and-standards/nfpa-13-standard-development/13',
+    afplastico: 'https://www.icontec.org/',
+  },
+  PE: {
+    af: 'https://www.gob.pe/institucion/munisantamariadelmar/informes-publicaciones/2619716-is-010-instalaciones-sanitarias-para-edificaciones-ds-n-017-2012',
+    san: 'https://www.gob.pe/institucion/munisantamariadelmar/informes-publicaciones/2619716-is-010-instalaciones-sanitarias-para-edificaciones-ds-n-017-2012',
+    ll: 'https://www.gob.pe/institucion/munisantamariadelmar/informes-publicaciones/2619688-os-070-redes-de-agua-residuales-ds-n-010-2009',
+    gas: 'https://www.gob.pe/institucion/vivienda/normas-legales/211654-341-2018-vivienda',
+    rci: 'https://www.gob.pe/institucion/munisantamariadelmar/informes-publicaciones/2619708-a-130-requisitos-de-seguridad-ds-n-017-2012',
+  },
+  EC: {
+    af: 'https://www.habitatyvivienda.gob.ec/',
+    san: 'https://www.habitatyvivienda.gob.ec/',
+    ll: 'https://www.habitatyvivienda.gob.ec/',
+    gas: 'https://www.habitatyvivienda.gob.ec/',
+    rci: 'https://www.habitatyvivienda.gob.ec/',
+  },
+  CL: {
+    af: 'https://www.bcn.cl/leychile/navegar?idNorma=8201',
+    san: 'https://www.bcn.cl/leychile/navegar?idNorma=8201',
+    ll: 'https://www.bcn.cl/leychile/navegar?idNorma=8201',
+    gas: 'https://www.bcn.cl/leychile/navegar?idNorma=8201',
+    rci: 'https://www.bcn.cl/leychile/Navegar?idNorma=186911',
+  },
+  AR: {
+    af: 'https://www.iram.org.ar/',
+    san: 'https://www.iram.org.ar/',
+    ll: 'https://www.iram.org.ar/',
+    gas: 'https://www.iram.org.ar/',
+    rci: 'https://www.iram.org.ar/servicio/certificacion-de-mantenimiento-y-recarga-de-extintores/',
+  },
+  BO: {
+    af: 'https://www.ibnorca.org/',
+    san: 'https://www.ibnorca.org/',
+    ll: 'https://www.ibnorca.org/',
+    gas: 'https://www.ibnorca.org/',
+    rci: 'https://www.cepb.org.bo/wp-content/uploads/2021/04/REG-03-SIPPCI.pdf',
+  },
+};
+
+/** URL de NFPA 13 (común a todos los países). */
+export const URL_NFPA13 =
+  'https://www.nfpa.org/codes-and-standards/nfpa-13-standard-development/13';
+
 export const SECCIONES = [
   {
     id: 'ntc1500',
     titulo: '1. NTC 1500:2020',
     subt: 'Código Colombiano de Fontanería',
+    url: URLS_NORMAS.CO.af,
     redes: ['af', 'ac', 'san'],
+    paises: ['CO'],
   },
   {
     id: 'ras2000',
     titulo: '2. RAS 2000',
     subt: 'Reglamento Técnico del Sector de Agua Potable y Saneamiento Básico — Título D',
+    url: URLS_NORMAS.CO.san,
     redes: ['san', 'll'],
+    paises: ['CO'],
   },
   {
     id: 'ntc3728',
     titulo: '3. NTC 3728:2014',
     subt: 'Instalaciones para suministro de gas domiciliario — Baja presión',
+    url: URLS_NORMAS.CO.gas,
     redes: ['gas'],
+    paises: ['CO'],
   },
   {
     id: 'nsr10',
     titulo: '4. NSR-10 Título J',
     subt: 'Requisitos de protección contra incendio en edificaciones',
+    url: URLS_NORMAS.CO.rci,
     redes: ['rci'],
+    paises: ['CO'],
   },
   {
     id: 'nfpa13',
     titulo: '5. NFPA 13:2022',
     subt: 'Standard for the Installation of Sprinkler Systems',
+    url: URL_NFPA13,
     redes: ['rci'],
+    paises: ['*'],
   },
   {
     id: 'ntc3096',
     titulo: '6. NTC 3096',
     subt: 'Sistemas de tuberías plásticas — CPVC para conducción de fluidos a presión',
+    url: URLS_NORMAS.CO.afplastico,
     redes: ['af', 'ac'],
+    paises: ['CO'],
   },
   {
     id: 'tables',
     titulo: '7. Tablas de referencia rápida',
     subt: 'Conversiones · Criterios críticos · Altitudes',
+    url: '', // tabla interna de la app, sin norma externa
     redes: ['todos'],
+    paises: ['*'],
   },
 ] as const;
+
+/** Sección normativa: la misma tarjeta acordeón para Colombia y para el resto de países. */
+export interface SeccionNormativa {
+  id: string;
+  titulo: string;
+  subt: string;
+  url?: string;
+  redes: readonly string[];
+  paises: readonly string[];
+}
+
+/**
+ * Pestañas del país del proyecto. En Colombia se usan las normas nacionales detalladas; en los
+ * demás países se SUSTITUYEN por sus normas reales (RNE en Perú, NEC en Ecuador, OGUC/NCh en
+ * Chile, IRAM en Argentina, NB en Bolivia), generadas desde el perfil. NFPA 13 y las tablas
+ * son comunes. Ej: Perú → IS.010, OS.070, EM.040, A.130 y NFPA 13.
+ */
+export function seccionesPorPais(perfil: PerfNormas, rci: NormaRciPais): SeccionNormativa[] {
+  const u = URLS_NORMAS[perfil.id] || URLS_NORMAS.CO;
+  return [
+    {
+      id: 'pais-af',
+      titulo: `1. ${perfil.norma.af}`,
+      subt: 'Agua fría y caliente — velocidades y presiones',
+      url: u.af,
+      redes: ['af', 'ac'],
+      paises: ['*'],
+    },
+    {
+      id: 'pais-san',
+      titulo: `2. ${perfil.norma.san}`,
+      subt: 'Instalaciones sanitarias — unidades de desagüe y pendientes',
+      url: u.san,
+      redes: ['san'],
+      paises: ['*'],
+    },
+    {
+      id: 'pais-ll',
+      titulo: `3. ${perfil.norma.ll}`,
+      subt: 'Aguas lluvias — caudal y gravedad',
+      url: u.ll,
+      redes: ['ll'],
+      paises: ['*'],
+    },
+    {
+      id: 'pais-gas',
+      titulo: `4. ${perfil.norma.gas}`,
+      subt: 'Gas — Renouard (fórmula de pérdida en gas) y velocidad',
+      url: u.gas,
+      redes: ['gas'],
+      paises: ['*'],
+    },
+    {
+      id: 'pais-rci',
+      titulo: `5. ${rci.codLocal}`,
+      subt: 'Protección contra incendios — marco legal y adopción de NFPA 13',
+      url: u.rci,
+      redes: ['rci'],
+      paises: ['*'],
+    },
+    {
+      id: 'nfpa13',
+      titulo: '6. NFPA 13:2022',
+      subt: 'Standard for the Installation of Sprinkler Systems',
+      url: URL_NFPA13,
+      redes: ['rci'],
+      paises: ['*'],
+    },
+    {
+      id: 'tables',
+      titulo: '7. Tablas de referencia rápida',
+      subt: 'Conversiones · Criterios críticos · Altitudes',
+      redes: ['todos'],
+      paises: ['*'],
+    },
+  ];
+}
+
+/** Secciones aplicables al país del proyecto y a la red filtrada. `'*'` = normativa común
+ *  (NFPA 13 y tablas); el resto solo se muestra en el país que las adopta. Ej: seccionesParaPais('PE','gas') → NTC 3728 NO; NFPA 13 y tablas SÍ. */
+export function filtrarSecciones<
+  T extends { redes: readonly string[]; paises?: readonly string[] },
+>(secciones: readonly T[], idPais: string, filtro: string): T[] {
+  return secciones.filter((s) => {
+    const paises = s.paises || [];
+    if (paises.length && !paises.includes('*') && !paises.includes(idPais)) return false;
+    if (filtro === 'todos') return true;
+    return s.redes.includes('todos') || s.redes.includes(filtro);
+  });
+}
+
+/** Compatible con los usos anteriores (Colombia). */
+export function seccionesParaPais(idPais: string, filtro: string) {
+  return filtrarSecciones(SECCIONES, idPais, filtro);
+}
 
 /** Dotaciones NTC 1500 por aparato (L/min·aparato). */
 export const NTC1500_DOTACIONES = [
@@ -136,14 +300,14 @@ export const NTC1500_CAPACIDAD = [
 
 /** Criterios de ventilación sanitaria (NTC 1500). */
 export const NTC1500_VENTILACION = [
-  ['Diámetro mínimo tubería ventilación', '1½"', '§9.2'],
-  ['D mín no menor que', 'Mitad del D ramal', '§9.2'],
-  ['Prolongación sobre cubierta', '≥ 0,30 m', '§9.4'],
-  ['Cuello de ganso obligatorio', 'Sí', '§9.4'],
-  ['Re-ventilación máx 1½"', '1,20 m', '§9.5'],
-  ['Re-ventilación máx 2"', '1,80 m', '§9.5'],
-  ['Re-ventilación máx 3"', '3,00 m', '§9.5'],
-  ['Re-ventilación máx 4"', '3,60 m', '§9.5'],
+  ['Diámetro mínimo tubería ventilación', '1½"', '9.2'],
+  ['D mín no menor que', 'Mitad del D ramal', '9.2'],
+  ['Prolongación sobre cubierta', '≥ 0,30 m', '9.4'],
+  ['Cuello de ganso obligatorio', 'Sí', '9.4'],
+  ['Re-ventilación máx 1½"', '1,20 m', '9.5'],
+  ['Re-ventilación máx 2"', '1,80 m', '9.5'],
+  ['Re-ventilación máx 3"', '3,00 m', '9.5'],
+  ['Re-ventilación máx 4"', '3,60 m', '9.5'],
 ] as const;
 
 /** Dotaciones RAS (Reglamento de Agua y Saneamiento) 2000 por uso (L/hab·día). */
@@ -299,27 +463,27 @@ export const TABLAS_CAUDALES = [
 
 /** Otros criterios transversales (llenado, Froude (numero adimensional de regimen), fuerza tractiva…) por red. */
 export const TABLAS_CRITERIOS = [
-  ['AF / AC', 'V mínima', '≥ 0,50 m/s', 'NTC 1500 §5.4'],
-  ['AF / AC', 'V máxima', '≤ 2,50 m/s', 'NTC 1500 §5.4'],
+  ['AF / AC', 'V mínima', '≥ 0,50 m/s', 'NTC 1500 5.4'],
+  ['AF / AC', 'V máxima', '≤ 2,50 m/s', 'NTC 1500 5.4'],
   ['AF / AC', 'P mínima inodoro', '≥ 0,71 mca', 'NTC 1500 Tabla 3'],
   ['AF / AC', 'P mínima ducha', '≥ 1,02 mca', 'NTC 1500 Tabla 3'],
   ['AF / AC', 'P mínima lavamanos', '≥ 0,51 mca', 'NTC 1500 Tabla 3'],
   ['AF / AC', 'P máxima cualquier punto', '≤ 14,10 mca', 'NTC 1500 Tabla 3'],
-  ['SAN', 'V mínima (auto-limpieza)', '≥ 0,45 m/s', 'RAS 2000 §D.4.3'],
-  ['SAN', 'V máxima', '≤ 4,00 m/s', 'RAS 2000 §D.4.3'],
-  ['SAN', 'Llenado máximo y/D', '≤ 0,75', 'RAS 2000 §D.4.3'],
-  ['SAN', 'Pendiente mínima D ≥ 2"', '≥ 2,0%', 'NTC 1500 §8.3'],
-  ['LL', 'Método', 'Q = C×I×A/360.000', 'RAS 2000 §D.2'],
+  ['SAN', 'V mínima (auto-limpieza)', '≥ 0,45 m/s', 'RAS 2000 D.4.3'],
+  ['SAN', 'V máxima', '≤ 4,00 m/s', 'RAS 2000 D.4.3'],
+  ['SAN', 'Llenado máximo y/D', '≤ 0,75', 'RAS 2000 D.4.3'],
+  ['SAN', 'Pendiente mínima D ≥ 2"', '≥ 2,0%', 'NTC 1500 8.3'],
+  ['LL', 'Método', 'Q = C×I×A/360.000', 'RAS 2000 D.2'],
   ['LL', 'Período retorno cubierta', 'Tr = 5 años', 'RAS 2000 Tab. D.2.2'],
-  ['GAS', 'ΔP máximo acumulado', '≤ 9,81 mbar', 'NTC 3728 §6.2'],
-  ['GAS', 'Velocidad máxima', '≤ 10 m/s', 'NTC 3728 §6.3'],
-  ['VEN', 'D mínimo', '≥ 1½"', 'NTC 1500 §9.2'],
-  ['VEN', 'Prolongación sobre cubierta', '≥ 0,30 m', 'NTC 1500 §9.4'],
-  ['RCI', 'P mínima rociador', '≥ 7,0 PSI', 'NFPA 13 §7.2.1.1'],
-  ['RCI', 'V máxima tubería', '≤ 8,0 m/s', 'NFPA 13 §28.2'],
-  ['RCI', 'C HW acero SCH 40', '120', 'NFPA 13 §28.2.1'],
-  ['RCI', 'Densidad Riesgo leve', '0,10 gpm/pie²', 'NFPA 13 §11.2.3.1.1'],
-  ['RCI', 'Duración suministro RL', '30 min', 'NFPA 13 §11.2.3.1.3'],
+  ['GAS', 'ΔP máximo acumulado', '≤ 9,81 mbar', 'NTC 3728 6.2'],
+  ['GAS', 'Velocidad máxima', '≤ 10 m/s', 'NTC 3728 6.3'],
+  ['VEN', 'D mínimo', '≥ 1½"', 'NTC 1500 9.2'],
+  ['VEN', 'Prolongación sobre cubierta', '≥ 0,30 m', 'NTC 1500 9.4'],
+  ['RCI', 'P mínima rociador', '≥ 7,0 PSI', 'NFPA 13 7.2.1.1'],
+  ['RCI', 'V máxima tubería', '≤ 8,0 m/s', 'NFPA 13 28.2'],
+  ['RCI', 'C HW acero SCH 40', '120', 'NFPA 13 28.2.1'],
+  ['RCI', 'Densidad Riesgo leve', '0,10 gpm/pie²', 'NFPA 13 11.2.3.1.1'],
+  ['RCI', 'Duración suministro RL', '30 min', 'NFPA 13 11.2.3.1.3'],
 ] as const;
 
 /** Presión atmosférica por altitud (m sobre nivel del mar → kPa) para gas. */

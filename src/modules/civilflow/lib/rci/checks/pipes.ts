@@ -90,7 +90,7 @@ export function verificarPresionNudos(ctx: ChecksCtx): void {
   const { addR } = ctx;
   addR(
     'Presión en cada nudo dentro de límites',
-    'NFPA 13-2025 cap. 28 / NFPA 14-2024',
+    'NFPA 13 (edición según jurisdicción) cap. 28 / NFPA 14-2024',
     ['hidraulica'],
     (rs) => {
       const n = rs.filter(

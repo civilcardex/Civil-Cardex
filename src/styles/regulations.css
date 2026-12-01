@@ -66,6 +66,11 @@
   min-height: 0 !important;
   gap: 0 !important;
 }
+/* Criterios de diseño: el ÚNICO scroll es el de la lista (.norm-scroll-col); el contenedor
+   de la pestaña no debe tener barra propia, aunque el filtro «Todos» muestre todas las redes. */
+.norm-tab.norm-tab-sin-scroll {
+  overflow: hidden !important;
+}
 .norm-tab > .card {
   flex: none !important;
   overflow: visible !important;
@@ -234,4 +239,44 @@
   font: inherit;
   color: inherit;
   text-align: inherit;
+}
+/* Cabecera del acordeón: el botón de apertura ocupa el texto y el enlace público va aparte
+   (un <a> dentro del <button> sería HTML inválido y no abriría). */
+.norm-card-toggle {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.norm-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.norm-norma-link {
+  color: var(--acc2, #4d8ff7);
+  font-family: var(--mono);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 1px solid currentColor;
+}
+.norm-norma-link:hover,
+.norm-norma-link:focus-visible {
+  color: var(--txt);
+}
+.norm-card-chevron {
+  display: inline-grid;
+  place-items: center;
+  min-height: 24px;
+  min-width: 24px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.norm-card-chevron[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
 }

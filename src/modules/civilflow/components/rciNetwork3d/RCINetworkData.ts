@@ -85,15 +85,15 @@ export const COMP_DESC: Record<number, { body: string; norm: string }> = {
   },
   12: {
     body: 'Impide que la tubería se desplace a lo largo de su eje durante un sismo.',
-    norm: 'NTC 2301 §9.3 (NFPA 13 vigente cap. 18) · NSR-10 A.9 · UL 203A',
+    norm: 'NTC 2301 9.3 (NFPA 13 vigente cap. 18) · NSR-10 A.9 · UL 203A',
   },
   13: {
     body: 'Impide que la tubería se desplace perpendicularmente a su eje durante un sismo.',
-    norm: 'NTC 2301 §9.3 (NFPA 13 vigente cap. 18) · NSR-10 A.9 · UL 203A',
+    norm: 'NTC 2301 9.3 (NFPA 13 vigente cap. 18) · NSR-10 A.9 · UL 203A',
   },
   14: {
     body: 'Restringe el movimiento horizontal y vertical en ambas direcciones durante un sismo; va en la parte superior de los risers.',
-    norm: 'NTC 2301 §9.3 (NFPA 13 vigente cap. 18) · NSR-10 A.9 · UL 203A',
+    norm: 'NTC 2301 9.3 (NFPA 13 vigente cap. 18) · NSR-10 A.9 · UL 203A',
   },
 };
 

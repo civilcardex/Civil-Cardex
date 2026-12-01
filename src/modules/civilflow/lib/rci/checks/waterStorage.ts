@@ -46,7 +46,7 @@ export function verificarAlmacenamiento(ctx: ChecksCtx): void {
         'Riesgo NFPA 13 compatible con almacenamiento',
         'NO CUMPLE',
         `${piso.riesgo} / almacenamiento: Sí`,
-        'NFPA 13-2025 cap. 4',
+        'NFPA 13 (edición según jurisdicción) cap. 4',
         'Riesgo ordinario G2 es el límite inferior del cálculo simplificado de CivilFlow, no una aprobación: cambie el riesgo de este piso o su decisión de almacenamiento.',
         ['tipologias', `piso:${i}:almacen`],
       );

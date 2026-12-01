@@ -31,7 +31,7 @@ function distIso(api: Rci3DApi): number {
   );
 }
 
-/** Encuadre orto del HTML §651-703: target = centro del box, esquinas proyectadas sobre los
+/** Encuadre orto del HTML 651-703: target = centro del box, esquinas proyectadas sobre los
  *  ejes right/up relativas al target, halfW/halfH = máximo absoluto ×1.15 con aspect-fit. */
 function setOrthoView(api: Rci3DApi, posVec: THREE_NS.Vector3, upVec: THREE_NS.Vector3): void {
   const THREE = api.THREE;

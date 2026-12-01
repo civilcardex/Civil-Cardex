@@ -16,7 +16,7 @@ export function verificarRedRamales(ctx: ChecksCtx): void {
   if (tR.length) {
     addT(
       'Red por ramales: conexiones completas hasta la ruta de la bomba',
-      'NFPA 13-2025 cap. 28',
+      'NFPA 13 (edición según jurisdicción) cap. 28',
       ['hidraulica'],
       (t) => ({
         st: t.rd!.errs.length ? 'NO CUMPLE' : 'CUMPLE',
@@ -32,7 +32,7 @@ export function verificarRedRamales(ctx: ChecksCtx): void {
           : `${f.y.t.nombre ? f.y.t.nombre + ' ' : ''}${f.y.de} → ${f.y.a}`;
     addT(
       'Tees con giro en cada nudo (cantidad coherente)',
-      'NFPA 13-2025 cap. 28',
+      'NFPA 13 (edición según jurisdicción) cap. 28',
       ['hidraulica'],
       (t) => {
         const falta: string[] = [],
@@ -81,7 +81,7 @@ export function verificarRedRamales(ctx: ChecksCtx): void {
     );
     addT(
       'Ramales con flujo cubren el lado largo del área',
-      'NFPA 13-2025 cap. 28',
+      'NFPA 13 (edición según jurisdicción) cap. 28',
       ['hidraulica'],
       (t) => {
         const o = t.ro,
@@ -101,7 +101,7 @@ export function verificarRedRamales(ctx: ChecksCtx): void {
     if (tps.some((t) => t.sis === 'Seco')) {
       addT(
         'Rociadores compatibles con el sistema',
-        'NFPA 13-2025',
+        'NFPA 13 (edición según jurisdicción)',
         ['hidraulica'],
         (t) => {
           if (t.sis !== 'Seco')
@@ -122,7 +122,7 @@ export function verificarRedRamales(ctx: ChecksCtx): void {
       );
       addT(
         'Sistema seco: requisitos fuera del cálculo',
-        'NFPA 13-2025 cap. 8',
+        'NFPA 13 (edición según jurisdicción) cap. 8',
         ['entradas', 'clas.sistema'],
         (t) =>
           t.sis !== 'Seco'

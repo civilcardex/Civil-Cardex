@@ -43,7 +43,7 @@ export function puntoEnPoligono(p: number[], poly: number[][]): boolean {
 }
 
 /** ¿Los segmentos AB y CD se cortan de verdad (no solo comparten un extremo)? Se usa para
- *  separar el CRUCE tubería–muro de la distancia mínima rociador–muro (NFPA 13-2025 §9.5.3).
+ *  separar el CRUCE tubería–muro de la distancia mínima rociador–muro (NFPA 13-2025 9.5.3).
  *  Ej: tubería horizontal en y=0 y muro vertical x=2 → true. */
 export function segmentosSeCruzan(a: number[], b: number[], c: number[], d: number[]): boolean {
   const cross = (p: number[], q: number[], r: number[]): number =>

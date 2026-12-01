@@ -50,7 +50,7 @@ export interface MaterialItem {
   val: string;
 }
 
-/** Fila de la tabla de profundidades: red, su color en la tabla (col, ej. 'var(--san)'), profundidad en m (ej. −0.7 bajo losa), norma (RAS (Reglamento de Agua y Saneamiento) §D.4.1) y nota. */
+/** Fila de la tabla de profundidades: red, su color en la tabla (col, ej. 'var(--san)'), profundidad en m (ej. −0.7 bajo losa), norma (RAS (Reglamento de Agua y Saneamiento) D.4.1) y nota. */
 export interface ProfItem {
   id: string;
   red: string;

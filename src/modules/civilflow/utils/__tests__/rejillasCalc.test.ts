@@ -4,7 +4,7 @@ import { CATALOGO_BASE } from '../../constants/rejillasNTC3631';
 import type { RejSectorInput } from '../rejillasCalc.ts';
 
 // Ejemplos de verificación: los 5 sectores precargados del XLSX fuente + los casos del
-// DOCX §5 (cocina 48 cm², combinación 19 cm², conducto horizontal 231, Pmax loft, catálogo).
+// DOCX 5 (cocina 48 cm², combinación 19 cm², conducto horizontal 231, Pmax loft, catálogo).
 
 function sector(parcial: Partial<RejSectorInput>): RejSectorInput {
   return {
@@ -96,7 +96,7 @@ describe('rejillasCalc — ejemplos de verificación (XLSX/DOCX)', () => {
     expect(crit[0].t).toMatch(/mono-espacio/i);
   });
 
-  it('combinación: factor 0,39 → 19 cm² (6 × 8 × 0,39, DOCX §5)', () => {
+  it('combinación: factor 0,39 → 19 cm² (6 × 8 × 0,39, DOCX 5)', () => {
     const r = calcular(sector({ sol: 'comb-dir' }));
     expect(r.factor).toBeCloseTo(0.39, 2);
     expect(r.aberturas[0].libre).toBe(19);

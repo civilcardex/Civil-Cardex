@@ -26,8 +26,15 @@ export const GRUPO_NORMATIVA: DefCampo[] = [
   {
     path: 'local.exigeRoc',
     lbl: '¿El código local exige rociadores?',
+    /* Sí/No (sin «Por determinar»): el perfil del país manda; la observación cita la fuente. */
     opts: SINO,
-    ayu: (_r, e) => `Perfil: ${perfilRciDe(e.meta.pais).exigeRoc}`,
+    ayu: (_r, e) => {
+      const p = perfilRciDe(e.meta.pais);
+      const si = e.local.exigeRoc === 'Sí';
+      return si
+        ? `Sí — ${p.refRoc || 'verifica la norma local'}`
+        : `No — sin exigencia del código local; verifica la ocupación.`;
+    },
   },
   {
     path: 'local.refRoc',
@@ -39,7 +46,13 @@ export const GRUPO_NORMATIVA: DefCampo[] = [
     path: 'local.exigeSP',
     lbl: '¿Exige montantes / gabinetes?',
     opts: SINO,
-    ayu: (_r, e) => `Perfil: ${perfilRciDe(e.meta.pais).exigeSP}`,
+    ayu: (_r, e) => {
+      const p = perfilRciDe(e.meta.pais);
+      const si = e.local.exigeSP === 'Sí';
+      return si
+        ? `Sí — ${p.refSP || 'verifica la norma local'}`
+        : `No — sin exigencia del código local; verifica la ocupación.`;
+    },
   },
   {
     path: 'local.refSP',

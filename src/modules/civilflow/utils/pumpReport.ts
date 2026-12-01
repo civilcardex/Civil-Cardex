@@ -111,7 +111,7 @@ export function computeBombaTables(): MemoriaTable[] {
         or(i.dImp),
         'pulg',
         di ? `${f2(di * 25)} mm` : '—',
-        'Mínimo 2" NTC 1500 §8',
+        'Mínimo 2" NTC 1500 8',
       ],
       [
         'Coeficiente C Hazen-Williams (PVC)',
@@ -119,7 +119,7 @@ export function computeBombaTables(): MemoriaTable[] {
         or(i.cHW),
         '—',
         '—',
-        'RAS 2000 §B.6.4.2 — PVC liso nuevo',
+        'RAS 2000 B.6.4.2 — PVC liso nuevo',
       ],
       [
         'Presión mínima en descarga',
@@ -255,7 +255,7 @@ export function computeBombaTables(): MemoriaTable[] {
         'Sumergible trituradora',
         '—',
         '—',
-        'NTC 1500 §8.5 — residuales con sólidos',
+        'NTC 1500 8.5 — residuales con sólidos',
       ],
       [
         'NPSH disponible mínimo',
@@ -309,7 +309,7 @@ export function computeBombaTables(): MemoriaTable[] {
         '—',
         'Nivel activación flotador',
       ],
-      ['Ancho mínimo cámara', 'b cam', or(i.bCam), 'm', '—', 'NTC 1500 §8.5 — mínimo 60 cm'],
+      ['Ancho mínimo cámara', 'b cam', or(i.bCam), 'm', '—', 'NTC 1500 8.5 — mínimo 60 cm'],
       ['Largo mínimo cámara', 'l cam', or(i.lCam), 'm', '—', 'Verificar con dimensiones bomba'],
       [
         'Volumen geométrico disponible',

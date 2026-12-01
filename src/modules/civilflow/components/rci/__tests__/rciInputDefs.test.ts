@@ -8,22 +8,22 @@ import { GRUPOS, notaDeps, ICONO_SUB, FILAS_CLASE } from '../RCIInputDefs.ts';
 
 /** Ayudas de `local.codLocal` evaluadas por país (la def es la misma; cambia el perfil leído). */
 const COD_LOCAL_POR_PAIS: Record<string, string> = {
-  Colombia: 'Precargado: NSR-10 Título J · NTC 1500',
-  Perú: 'Precargado: RNE A.130 · NTP 350.043-1',
-  Ecuador: 'Precargado: NEC-11 Sección 17',
-  Chile: 'Precargado: DS 44/2022 · OGUC 4.2',
-  Argentina: 'Precargado: IRAM 3517 · legislación provincial',
-  Bolivia: 'Precargado: NFPA 13 (referencia)',
+  Colombia: 'Precargado: NSR-10 Título J (D.926/2010 y mods.)',
+  Perú: 'Precargado: RNE A.130 (DS 011-2006, DS 017-2012)',
+  Ecuador: 'Precargado: NEC-HS-CI (AM 015-19 · RO 70)',
+  Chile: 'Precargado: OGUC Título 4 Cap. III · RIDAA D.S.50/2002',
+  Argentina: 'Precargado: Normativa territorial · IRAM 3597 (hidrantes)',
+  Bolivia: 'Precargado: DS 2995 (SIPPCI)',
 };
 
 /** Ayudas de `local.refRoc` por país (Bolivia cae al fallback «Artículo del código local»). */
 const REF_ROC_POR_PAIS: Record<string, string> = {
-  Colombia: 'NSR-10 J.1 (según uso y altura) · NTC 1500 cap. 9',
-  Perú: 'RNE A.130-6 (riesgo según uso)',
-  Ecuador: 'NEC-17.1 (riesgo según uso y altura)',
-  Chile: 'OGUC 4.2 (según uso y altura)',
-  Argentina: 'IRAM 3517-1 (según riesgo)',
-  Bolivia: 'Artículo del código local',
+  Colombia: 'J.2.4-1 / J.4.3.x según uso y grupo de ocupación',
+  Perú: 'A.130 arts. 66–70 (vivienda) y 161–162 (diseño con NFPA 13)',
+  Ecuador: 'NEC-HS-CI (vigente 29-04-2020; sin umbral verificado)',
+  Chile: 'OGUC 4.3.2 (Estudio de Seguridad) / 4.3.9 (red de incendio)',
+  Argentina: 'Normativa territorial de incendio; NFPA 13 como diseño (IRAM 3517-2 no es montante)',
+  Bolivia: 'DS 2995 art. 26-IV (riesgo alto: rociadores)',
 };
 
 const CATEGORIAS = [

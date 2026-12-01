@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Rci3DApi } from './useRCI3DScene.ts';
 
-// LUPA circular (port del HTML Isometrico_RCI_Open_Code_v19 §1682-1778): renderer WebGL
+// LUPA circular (port del HTML Isometrico_RCI_Open_Code_v19 1682-1778): renderer WebGL
 // secundario creado solo al prender; cámara clonada recentrada bajo el cursor (soporta
 // perspectiva y ortográfica); magnificación ×2–×12 con la rueda en CAPTURA sobre el visor
 // (mientras la lupa está prendida la rueda NO zoomea la vista principal; fuera del visor el
@@ -14,7 +14,7 @@ const LENS_MIN = 2.0;
 const LENS_MAX = 12.0;
 
 /** Lupa con toggle (botón del visor, como el HTML). visorRef = elemento que recibe los
- *  pointer events y define el rect del NDC (el canvas principal, como el HTML §1752). */
+ *  pointer events y define el rect del NDC (el canvas principal, como el HTML 1752). */
 export function useLupa(
   apiRef: React.MutableRefObject<Rci3DApi | null>,
   visorRef: React.RefObject<HTMLElement | null>,
@@ -128,7 +128,7 @@ export function useLupa(
     return () => visor.removeEventListener('wheel', wheel, { capture: true } as never);
   }, [on, setMag, visorRef]);
 
-  // Prender/apagar: frames base + visibility del círculo (HTML toggleLens §1710: si el cursor
+  // Prender/apagar: frames base + visibility del círculo (HTML toggleLens 1710: si el cursor
   // ya está encima aparece de una vez; al apagar se oculta).
   useEffect(() => {
     const api = apiRef.current;

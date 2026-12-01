@@ -1,4 +1,4 @@
-/** Normativa local de protección contra incendios por país (RCI): el marco LEGAL que cada
+﻿/** Normativa local de protección contra incendios por país (RCI): el marco LEGAL que cada
  *  país impone alrededor del diseño con NFPA 13/14 (código local, artículos típicos que
  *  exigen rociadores/montantes, adopción nacional, norma eléctrica y bloque sísmico).
  *  Los RANGOS numéricos (S/L/Dmuro…) son NFPA 13 en los 6 países — nadie diverge hoy; el
@@ -36,90 +36,92 @@ export interface NormaRciPais {
 }
 
 const CO: NormaRciPais = {
-  codLocal: 'NSR-10 Título J · NTC 1500',
+  codLocal: 'NSR-10 Título J (D.926/2010 y mods.)',
+  /* El código exige rociadores según uso/ocupación; sin el dato del proyecto verifica la tabla. */
   exigeRoc: 'Sí',
-  refRoc: 'NSR-10 J.1 (según uso y altura) · NTC 1500 cap. 9',
+  refRoc: 'J.2.4-1 / J.4.3.x según uso y grupo de ocupación',
   exigeSP: 'Sí',
-  refSP: 'NSR-10 J.2 (edificios ≥ 24 m)',
-  adopNac: 'NSR-10 J.1.2 — NFPA 13 obligatorio',
+  refSP: 'J.2.4-1 — tabla de hidrantes por ocupación (sin umbral general de 24 m)',
+  adopNac: 'NSR-10 J.2/J.4 remiten a NFPA 13/14/20/72',
   normElec: 'NTC 2050',
   reqSismo: 'Sí',
   normSis: 'NSR-10 A.4 / NFPA 13 cap. 18',
   parLabel: 'Aa / Av (NSR-10 apéndice A-4)',
   zonaAuto: 'Derivada de Aa/Av (Baja · Intermedia · Alta)',
-  citaRci: 'NFPA 13-2025 (NSR-10 J)',
+  citaRci: 'NFPA 13 (NSR-10 J — por ocupación)',
 };
 
 const PE: NormaRciPais = {
-  codLocal: 'RNE A.130 · NTP 350.043-1',
+  codLocal: 'RNE A.130 (DS 011-2006, DS 017-2012)',
   exigeRoc: 'Sí',
-  refRoc: 'RNE A.130-6 (riesgo según uso)',
+  refRoc: 'A.130 arts. 66–70 (vivienda) y 161–162 (diseño con NFPA 13)',
   exigeSP: 'Sí',
-  refSP: 'RNE A.130-7 · NTP 350.043-1',
-  adopNac: 'NTP 350.043-1 adopta NFPA (referencial)',
+  refSP: 'A.130 cap. X — gabinetes/montantes (sin NTP 350.043-1)',
+  adopNac: 'A.130 art. 162 remite a NFPA 13',
   normElec: 'RNE EM.010',
   reqSismo: 'Sí',
   normSis: 'RNE E.030 / NFPA 13 cap. 18',
   parLabel: 'Z (RNE E.030, 0 < Z ≤ 0,45)',
   zonaAuto: 'Según zona sísmica E.030 (1–4)',
-  citaRci: 'NFPA 13-2025 (RNE A.130)',
+  citaRci: 'NFPA 13 (RNE A.130 — por uso y altura)',
 };
 
 const EC: NormaRciPais = {
-  codLocal: 'NEC-11 Sección 17',
+  codLocal: 'NEC-HS-CI (AM 015-19 · RO 70)',
   exigeRoc: 'Sí',
-  refRoc: 'NEC-17.1 (riesgo según uso y altura)',
+  refRoc: 'NEC-HS-CI (vigente 29-04-2020; sin umbral verificado)',
   exigeSP: 'Sí',
-  refSP: 'NEC-17.2',
-  adopNac: 'NEC-11 remite a NFPA (referencial)',
+  refSP: 'NEC-HS-CI (capítulo contra incendios)',
+  adopNac: 'NEC-HS-CI con requisitos propios; NFPA como referencia',
   normElec: 'NEC-10',
   reqSismo: 'Sí',
   normSis: 'NEC-11 Peligro sísmico / NFPA 13 cap. 18',
   parLabel: 'Z (NEC-11, espectro de peligro)',
   zonaAuto: 'Según zona sísmica NEC-11',
-  citaRci: 'NFPA 13-2025 (NEC-11)',
+  citaRci: 'NEC-HS-CI (NFPA 13 como referencia)',
 };
 
 const CL: NormaRciPais = {
-  codLocal: 'DS 44/2022 · OGUC 4.2',
+  codLocal: 'OGUC Título 4 Cap. III · RIDAA D.S.50/2002',
   exigeRoc: 'Sí',
-  refRoc: 'OGUC 4.2 (según uso y altura)',
+  refRoc: 'OGUC 4.3.2 (Estudio de Seguridad) / 4.3.9 (red de incendio)',
   exigeSP: 'Sí',
-  refSP: 'DS 44/2022 art. 4.x',
-  adopNac: 'DS 44/2022 obliga proyecto según NFPA/NCh',
+  refSP: 'RIDAA art. 53 — red húmeda/seca según altura y uso',
+  adopNac: 'NFPA 13 solo vía Estudio de Seguridad (OGUC 4.3.2)',
   normElec: 'NCh Elec. 4/2003',
   reqSismo: 'Sí',
   normSis: 'NCh433/DS61 / NFPA 13 cap. 18',
   parLabel: 'Zona sísmica (NCh433 Of.1996 mod. DS61: 1–3)',
   zonaAuto: 'Según zona NCh433 (1–3)',
-  citaRci: 'NFPA 13-2025 (DS 44)',
+  citaRci: 'OGUC 4.3 · RIDAA art.53 (NFPA 13 referencial)',
 };
 
 const AR: NormaRciPais = {
-  codLocal: 'IRAM 3517 · legislación provincial',
+  codLocal: 'Normativa territorial · IRAM 3597 (hidrantes)',
   exigeRoc: 'Sí',
-  refRoc: 'IRAM 3517-1 (según riesgo)',
+  refRoc: 'Normativa territorial de incendio; NFPA 13 como diseño (IRAM 3517-2 no es montante)',
   exigeSP: 'Sí',
-  refSP: 'IRAM 3517-2',
-  adopNac: 'IRAM adapta NFPA (referencial)',
+  refSP: 'IRAM 3597 — sistemas de hidrantes y bocas de incendio',
+  adopNac: 'NFPA 13 como criterio de diseño; exigencia local territorial',
   normElec: 'AEA 90364',
   reqSismo: 'Sí',
   normSis: 'INPRES-CRESPEC / NFPA 13 cap. 18',
   parLabel: 'Zona INPRES (0–4)',
   zonaAuto: 'Según zona INPRES',
-  citaRci: 'NFPA 13-2025 (IRAM 3517)',
+  citaRci: 'NFPA 13 (criterio de diseño — normativa territorial)',
 };
 
 const BO: NormaRciPais = {
-  codLocal: 'NFPA 13 (referencia)',
-  exigeRoc: 'No',
-  refRoc: '',
-  exigeSP: 'No',
-  refSP: '',
-  adopNac: 'NFPA 13 referencial (sin adopción nacional RCI verificable)',
+  codLocal: 'DS 2995 (SIPPCI)',
+  /* DS 2995 art. 26 clasifica por riesgo: bajo→extintores; medio→+bocas; alto→+rociadores. */
+  exigeRoc: 'Sí',
+  refRoc: 'DS 2995 art. 26-IV (riesgo alto: rociadores)',
+  exigeSP: 'Sí',
+  refSP: 'DS 2995 art. 26-III/IV (bocas de fuego); art. 27 abastecimiento',
+  adopNac: 'NFPA 13 como criterio de diseño, no exigencia legal verificada',
   normElec: 'NB 777',
   // Sin bloque sísmico: sin regla RCI sísmica boliviana verificable — se deja al criterio.
-  citaRci: 'NFPA 13-2025 (ref.)',
+  citaRci: 'DS 2995 (NFPA 13 como diseño)',
 };
 
 /** Perfil RCI por id de país (los 6 activos de NORMAS_PAIS). */

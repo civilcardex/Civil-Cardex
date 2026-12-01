@@ -330,7 +330,7 @@ function fusionarPieza(api: Rci3DApi, name: string): void {
 function finalizarCarga(api: Rci3DApi): void {
   const THREE = api.THREE;
 
-  // Orden fijo entre translúcidos (HTML finishLoading §905-907, tras la fusión): paredes
+  // Orden fijo entre translúcidos (HTML finishLoading 905-907, tras la fusión): paredes
   // detrás y losas al final — sin esto se alternan/solapan al girar la cámara.
   const renderOrderDe: Array<[string, number]> = [
     ['mamposteria', 1],

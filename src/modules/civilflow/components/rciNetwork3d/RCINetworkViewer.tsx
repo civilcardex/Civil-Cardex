@@ -22,7 +22,7 @@ const FONT_MONO = 'JetBrains Mono, monospace';
 // abre el mini visor y el canvas se corre a la derecha (HTML syncLayoutForMini).
 
 // Dibuja las etiquetas de la RED — SIEMPRE ON (orig. usuario, sin toggle): con componente
-// seleccionado dibuja SOLO sus etiquetas (modo foco, HTML §1215); sin selección, nada. Occlusion-cast por etiqueta en cada frame pintado (el HTML cachéa cada
+// seleccionado dibuja SOLO sus etiquetas (modo foco, HTML 1215); sin selección, nada. Occlusion-cast por etiqueta en cada frame pintado (el HTML cachéa cada
 // 4 frames; con foco son ≤4 etiquetas — simplificación deliberada).
 function dibujarEtiquetasRed(
   api: Rci3DApi,
@@ -77,7 +77,7 @@ function dibujarEtiquetasRed(
   const entries = Object.entries(LABEL_POSITIONS) as Array<[string, RciRedLabel]>;
   for (const [idStr, lbl] of entries) {
     const refId = lbl.ref ?? (Number.isNaN(Number(idStr)) ? idStr : parseInt(idStr, 10));
-    // Foco (HTML §1215): solo las etiquetas del componente seleccionado.
+    // Foco (HTML 1215): solo las etiquetas del componente seleccionado.
     if (String(refId) !== String(seleccionado)) continue;
 
     const v = new THREE.Vector3(lbl.pos[0], lbl.pos[1], lbl.pos[2]).project(projCam as never);
@@ -157,7 +157,7 @@ function RciRedInner({ onReintentar }: { onReintentar: () => void }): React.JSX.
   const frameRef = useRef<((api: Rci3DApi) => void) | null>(null);
   const apiRef = useRci3DScene(wrapRef, canvasRef, gizmoRef, frameRef);
   // Lupa con toggle; el CANVAS principal recibe los eventos y define el rect del NDC
-  // (HTML §1752 — así la lupa no sigue sobre los botones de vista).
+  // (HTML 1752 — así la lupa no sigue sobre los botones de vista).
   const lupa = useLupa(apiRef, canvasRef);
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
