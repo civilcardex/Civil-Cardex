@@ -108,6 +108,107 @@ describe('motor EPC — variante cisterna de la HU', () => {
   it('Sin alertas', () => expect(R.alertas).toEqual([]));
 });
 
+/* Caracterización de la cisterna (D-01): fija el resultado ANTES de extraer el bloque a
+ * epCistern.ts. Si un valor cambia tras la extracción, la extracción dejó de ser un movimiento. */
+describe('cisterna — caracterización para la extracción (D-01)', () => {
+  const cisBase: EpcIn = {
+    ...base,
+    modo: 'cis',
+    zcis: -4,
+    hfcis: 0.5,
+    diasauto: 1,
+    vincendio: 36000,
+    usos: [{ k: 0, c: 192, d: 150 }], // 192 hab × 150 L/d = 28.800 L/d
+  };
+
+  it('modo red: la cisterna no se calcula, pero el consumo diario se ecoa', () => {
+    const R = calcularEpc({
+      ...base,
+      usos: [{ k: 0, c: 10, d: 100 }],
+      vincendio: 5000,
+      diasauto: 2,
+    });
+    expect(R.cis).toBeNull();
+    expect(R.cdia).toBe(1000);
+    expect(R.vcisCons).toBe(2000);
+    expect(R.vcisTot).toBe(7000);
+  });
+
+  it('un compartimento: nC 1 y geometría 2,70 × 5,35 m (hu 2 m, 28.800 L/d)', () => {
+    const R = calcularEpc({ ...cisBase, cisDc: false });
+    expect(R.cis?.nC).toBe(1);
+    expect(R.cis?.hu).toBe(2);
+    expect(R.cis?.An).toBeCloseTo(14.4, 2);
+    expect(R.cis?.bC).toBeCloseTo(2.7, 2);
+    expect(R.cis?.lC).toBeCloseTo(5.35, 2);
+    expect(R.cis?.A).toBeCloseTo(14.445, 2);
+    expect(R.cis?.vmuerto).toBeCloseTo(6.53, 1);
+    expect(R.cis?.vgeo).toBeCloseTo(75.75, 1);
+    expect(R.cis?.zToma).toBeCloseTo(-4.352, 2);
+    expect(R.cis?.zFondo).toBeCloseTo(-6.944, 2);
+    expect(R.cis?.zNAV).toBe(-2);
+    expect(R.cis?.zLosa).toBeCloseTo(-1.7, 6);
+  });
+
+  it('dos compartimentos: An es el área total normalizada; A suma los dos', () => {
+    const R = calcularEpc({ ...cisBase, cisDc: true });
+    expect(R.cis?.nC).toBe(2);
+    expect(R.cis?.An).toBeCloseTo(14.4, 2);
+    expect(R.cis?.A).toBeCloseTo(2 * (R.cis?.bC ?? 0) * (R.cis?.lC ?? 0), 2);
+    expect(R.cdia).toBe(28800);
+    expect(R.vcisCons).toBe(28800);
+    expect(R.vcisTot).toBe(64800);
+  });
+
+  it('reposición ausente (cisQa null): repOk y tLlen null, sin alerta de acometida', () => {
+    const R = calcularEpc({ ...cisBase, cisQa: null });
+    expect(R.cis?.repOk).toBeNull();
+    expect(R.cis?.tLlen).toBeNull();
+    expect(R.cis?.qrep).toBeCloseTo(0.3333, 4);
+    expect(R.alertas.some((a) => a.msg.includes('no repone'))).toBe(false);
+  });
+
+  it('reposición insuficiente: repOk false, tLlen 26,67 h y alerta wa', () => {
+    const R = calcularEpc({ ...cisBase, cisQa: 0.3 });
+    expect(R.cis?.repOk).toBe(false);
+    expect(R.cis?.tLlen).toBeCloseTo(26.6667, 3);
+    expect(R.alertas.some((a) => a.tipo === 'wa' && a.msg.includes('no repone'))).toBe(true);
+  });
+
+  it('reposición suficiente: repOk true, tLlen 20 h, sin alerta', () => {
+    const R = calcularEpc({ ...cisBase, cisQa: 0.4 });
+    expect(R.cis?.repOk).toBe(true);
+    expect(R.cis?.tLlen).toBeCloseTo(20, 6);
+    expect(R.alertas.some((a) => a.msg.includes('no repone'))).toBe(false);
+  });
+
+  it('acometida 0: repOk false pero tLlen null (no divide por cero)', () => {
+    const R = calcularEpc({ ...cisBase, cisQa: 0 });
+    expect(R.cis?.repOk).toBe(false);
+    expect(R.cis?.tLlen).toBeNull();
+  });
+
+  it('redondeo c05: el lado exacto en 1,90 m se queda; apenas por encima sube a 1,95 m', () => {
+    // hu 2 m, un compartimento → Ac = vcisCons/2000 y bC = c05(√(Ac/2)).
+    const exacto = calcularEpc({
+      ...cisBase,
+      cisDc: false,
+      vincendio: 0,
+      usos: [{ k: 0, c: 14440, d: 1 }], // Ac = 7,22 → bC exacto 1,90
+    });
+    expect(exacto.cis?.bC).toBeCloseTo(1.9, 6);
+    expect(exacto.cis?.lC).toBeCloseTo(3.8, 6);
+    const arriba = calcularEpc({
+      ...cisBase,
+      cisDc: false,
+      vincendio: 0,
+      usos: [{ k: 0, c: 14440.00152, d: 1 }], // √(Ac/2) = 1,9000001 → siguiente paso 0,05
+    });
+    expect(arriba.cis?.bC).toBeCloseTo(1.95, 6);
+    expect(arriba.cis?.lC).toBeCloseTo(3.75, 6);
+  });
+});
+
 describe('regresiones de la auditoría (hallazgos cerrados V9→actual)', () => {
   it('β Boyle CON precarga: Vt entrega el volumen pedido (28,8 L útiles por ciclo)', () => {
     const R = calcularEpc(base);

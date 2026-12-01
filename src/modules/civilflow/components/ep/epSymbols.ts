@@ -2,7 +2,6 @@
  *  de referencia): la tabla de PRESIONES EN APARATOS (3 niveles, ya viva en epAparatos.ts) y la
  *  SIMBOLOGÍA de 32 términos en 6 grupos filtrable por montaje. Ej: simbHtml('red') filtra
  *  las filas de cisterna para el modal Simbología en modo red. */
-import { EP_APARATOS } from './epAparatos.ts';
 
 export type SimbFila = [
   grupo: string,
@@ -201,9 +200,4 @@ export const EP_SIMB: SimbFila[] = [
 /** Filtra la simbología por montaje. Ej: simbDe('red') excluye las filas exclusivas de cisterna. */
 export function simbDe(modo: 'red' | 'cis'): SimbFila[] {
   return EP_SIMB.filter((x) => !x[4] || x[4] === (modo === 'cis' ? 'cis' : 'red'));
-}
-
-/** Filas de la tabla de presiones en aparatos (reutiliza EP_APARATOS). */
-export function aparatosFilas(): typeof EP_APARATOS {
-  return EP_APARATOS;
 }

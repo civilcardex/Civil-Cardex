@@ -11,6 +11,9 @@
  *  sumergencia ANSI/HI 9.8, reposición). TODO en m.c.a. — la unidad del proyecto es solo
  *  presentación (regla de la HU). */
 import { apLim } from './epAparatos.ts';
+import { calcularCisterna, type EpcCis } from './epCistern.ts';
+
+export type { EpcCis };
 
 // ── Materiales del cuarto de bombas: dInt por DN (12, hasta 300) + presión admisible ──
 const PSI = 0.70307; // psi → m.c.a.
@@ -276,39 +279,6 @@ export interface EpcDn {
   fuera?: boolean;
 }
 
-/** Geometría y operación de la cisterna calculadas: alturas por banda (hs/hrci/subS/hu/hbl),
- *  dimensiones internas (nC compartimentos de lC×bC), sumergencia ANSI/HI 9.8 (dS/vS/frS/subS),
- *  volúmenes (vuR útil, vmuerto muerto, vgeo construido), cotas (zFondo/zToma/zNAV/zLosa) y
- *  reposición (qrep necesario vs qa acometida; repOk veredicto; tLlen horas de llenado). */
-export interface EpcCis {
-  hu: number;
-  hs: number;
-  hbl: number;
-  hsum: number;
-  qa: number | null;
-  nC: number;
-  bC: number;
-  lC: number;
-  An: number;
-  A: number;
-  vuR: number;
-  hrci: number;
-  dS: number;
-  vS: number;
-  frS: number;
-  subS: number;
-  hTot: number;
-  vgeo: number;
-  vmuerto: number;
-  zToma: number;
-  zFondo: number;
-  zNAV: number;
-  zLosa: number;
-  qrep: number;
-  repOk: boolean | null;
-  tLlen: number | null;
-}
-
 /** RESULTADO COMPLETO del motor EPC (todo en m.c.a. — la unidad del proyecto convierte en
  *  la UI). Incluye entradas ecoadas (qac/pmin/…), cadena de alturas (hg/pdesc/hsuc/hmt/hcero),
  *  potencias (phid/pb/pbhp/pins/pinkw), control variador (ponMca/pset/poffMca/pn2Mca/vu/vtk/alfa),
@@ -446,8 +416,6 @@ function hfCuarto(
   return { tot, suc, p };
 }
 
-const c05 = (x: number): number => Math.ceil(x / 0.05 - 1e-9) * 0.05;
-
 /** MOTOR COMPLETO. Ej: calcularEpc({...HU caso red...}) → R con pdesc 53,23 y 0 alertas. */
 export function calcularEpc(ep: EpcIn): EpcR {
   const red = ep.modo === 'red';
@@ -509,66 +477,22 @@ export function calcularEpc(ep: EpcIn): EpcR {
   const potComHp = ep.potSel && ep.potSel >= pins ? ep.potSel : sug;
   const potComKw = EP_HP2KW[potComHp] || potComHp * 0.7457;
 
-  // ── Cisterna (geometría, sumergencia ANSI/HI 9.8, reposición) ──
-  const cdia = ep.usos.reduce((a, u) => a + (u.c || 0) * (u.d || 0), 0);
-  const vcisCons = cdia * ep.diasauto;
-  const vcisTot = vcisCons + ep.vincendio;
-  let cis: EpcCis | null = null;
-  if (!red) {
-    const hu = Math.max(0.3, ep.cisHu);
-    const hs = Math.max(0, ep.cisHs);
-    const hbl = Math.max(0, ep.cisBl);
-    const hsum = Math.min(24, Math.max(1, ep.cisHsum));
-    const nC = ep.cisDc ? 2 : 1;
-    const cAreaN = vcisCons / 1000 / hu;
-    const Ac = cAreaN / nC;
-    const bC = Ac > 0 ? c05(Math.sqrt(Ac / 2)) : 0;
-    const lC = bC > 0 ? c05(Ac / bC) : 0;
-    const A = nC * bC * lC;
-    const hrci = A > 0 ? ep.vincendio / 1000 / A : 0;
-    const dS = dnSuc.di / 1000;
-    const vS = qd / 1000 / ((Math.PI * dS * dS) / 4);
-    const frS = vS / Math.sqrt(9.81 * dS);
-    const subS = dS * (1 + 2.3 * frS);
-    const hTot = hs + hrci + subS + hu + hbl;
-    const vgeo = A * hTot;
-    const vmuerto = A * (hs + subS);
-    const zToma = ep.zcis - subS;
-    const zFondo = zToma - hrci - hs;
-    const zNAV = ep.zcis + hu;
-    const zLosa = zNAV + hbl;
-    const qrep = cdia / (hsum * 3600);
-    const repOk = ep.cisQa == null ? null : ep.cisQa >= qrep - 1e-9;
-    const tLlen = ep.cisQa != null && ep.cisQa > 0 ? vcisCons / ep.cisQa / 3600 : null;
-    cis = {
-      hu,
-      hs,
-      hbl,
-      hsum,
-      qa: ep.cisQa,
-      nC,
-      bC,
-      lC,
-      An: cAreaN,
-      A,
-      vuR: A * hu,
-      hrci,
-      dS,
-      vS,
-      frS,
-      subS,
-      hTot,
-      vgeo,
-      vmuerto,
-      zToma,
-      zFondo,
-      zNAV,
-      zLosa,
-      qrep,
-      repOk,
-      tLlen,
-    };
-  }
+  // ── Cisterna (geometría, sumergencia ANSI/HI 9.8, reposición) — módulo epCistern ──
+  const { cdia, vcisCons, vcisTot, cis } = calcularCisterna({
+    modo: ep.modo,
+    usos: ep.usos,
+    diasauto: ep.diasauto,
+    vincendio: ep.vincendio,
+    cisHu: ep.cisHu,
+    cisHs: ep.cisHs,
+    cisBl: ep.cisBl,
+    cisHsum: ep.cisHsum,
+    cisQa: ep.cisQa,
+    cisDc: ep.cisDc,
+    zcis: ep.zcis,
+    qd,
+    dSucMm: dnSuc.di,
+  });
 
   // ── Alertas [er/wa/in, qué pasa, cómo resolverlo[], campo, fix] — port de las 19 del HTML ──
   const A: EpcAlerta[] = [];
