@@ -41,7 +41,8 @@ function CalculoUD() {
       return {
         id,
         nombre: def?.nombre || id,
-        ud: fromAps?.ud || def?.ud || 0,
+        /* Cero guardado válido (plan aparatos 2026-11-30): ?? en vez de ||. */
+        ud: fromAps?.ud ?? def?.ud ?? 0,
         _disabled: (def?.ud || 0) === 0,
       };
     });

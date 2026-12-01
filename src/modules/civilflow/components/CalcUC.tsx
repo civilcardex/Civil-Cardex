@@ -54,7 +54,14 @@ function CalculoUC({ tipo }: CalculoUCProps) {
         const a = APARATOS_DEF.find((x) => x.id === id);
         if (!a) return null;
         const fromAps = aps.find((p) => p.id === id);
-        const merged = fromAps ? { ...a, [field]: fromAps[apField] || a[field] } : a;
+        /* Plan aparatos 2026-11-30: el CERO guardado es válido (no se sustituye por el de
+         * fábrica); solo null/undefined cae al default. */
+        const merged = fromAps
+          ? {
+              ...a,
+              [field]: fromAps[apField] ?? a[field as keyof typeof a],
+            }
+          : a;
         return { ...merged, _disabled: (a[field] || 0) === 0 };
       })
       .filter((x): x is NonNullable<typeof x> => x != null);

@@ -49,8 +49,10 @@ function NumericInput({
     <LazyDecimalInput
       value={fmt(value, decimals)}
       onCommit={(raw) => {
+        /* Plan aparatos 2026-11-30: texto inválido se RECHAZA sin commit (la celda vuelve
+         * a su valor anterior) — no se convierte en 0 (un 0 es un dato válido y distinto). */
         const n = parseFloat(raw);
-        onCommit(Number.isFinite(n) ? n : 0);
+        if (Number.isFinite(n) && n >= 0) onCommit(n);
       }}
       ariaLabel={ariaLabel || (decimals === 0 ? 'Valor entero' : 'Valor numérico')}
       className="ni"

@@ -101,8 +101,10 @@ export const APARATOS_DEF = [
     sigla: 'Lvro:',
     nombre: 'Lavadero',
     grupo: 'h',
-    uc_af: 1.0,
-    uc_ac: 1.0,
+    /* NTC 1500 T1 (matriz MATRIZ_APS): 0.75 AF / 0.75 AC — alineado con Normativa
+     * (regulationsData.NTC1500_UC); antes el catálogo base traía 1.00 divergiendo. */
+    uc_af: 0.75,
+    uc_ac: 0.75,
     ud: 2,
     pmin: 0.51,
     pmax: 5.63,
@@ -403,6 +405,174 @@ export const APARATO_IMG = {
  *  control (llave/válvula…) y UC (Unidades de Consumo) base en af (Agua Fría) y ac (Agua
  *  Caliente). Ej: inodoro 2.2 af / 0 ac. Lo consumen DesignParameters y la selección de
  *  calentadores. */
+/**
+ * MATRIZ ÚNICA de referencia (plan aparatos 2026-11-30): la fuente de verdad de las UC
+ * (Unidades de Consumo) y UD (Unidades de Desagüe) por aparato. Fuente: NTC 1500 T1
+ * (la misma tabla que publica Normativa/regulationsData.NTC1500_UC). Clasificación:
+ *   · 'norma' — valor verificado en la tabla NTC (carga tal cual en proyectos nuevos).
+ *   · 'criterio' — la NTC no cubre la combinación aparato/abastecimiento; la cifra es
+ *     criterio de CivilFlow (NO se atribuye a la norma del país).
+ * Ej: lavadero 0.75/0.75 AF/AC (antes el catálogo base traía 1.00 divergiendo de Normativa).
+ */
+export const MATRIZ_APS: Array<{
+  id: string;
+  nombre: string;
+  sigla: string;
+  grupo: string;
+  ctrl: string;
+  ucaf: number;
+  ucac: number;
+  ud: number;
+  pmin: number;
+  pmax: number;
+  qgas: number;
+  fuente: 'norma' | 'criterio';
+}> = [
+  {
+    id: 'san',
+    nombre: 'Inodoro',
+    sigla: 'Ino',
+    grupo: 'h',
+    ctrl: 'Tanque',
+    ucaf: 2.2,
+    ucac: 0,
+    ud: 4,
+    pmin: 0.71,
+    pmax: 14.1,
+    qgas: 0,
+    fuente: 'norma',
+  },
+  {
+    id: 'lvm',
+    nombre: 'Lavamanos',
+    sigla: 'Lvm',
+    grupo: 'h',
+    ctrl: 'Llave',
+    ucaf: 0.5,
+    ucac: 0.5,
+    ud: 2,
+    pmin: 0.51,
+    pmax: 5.63,
+    qgas: 0,
+    fuente: 'norma',
+  },
+  {
+    id: 'duc',
+    nombre: 'Ducha',
+    sigla: 'Duc',
+    grupo: 'h',
+    ctrl: 'Válvula de mezclado',
+    ucaf: 1.0,
+    ucac: 1.0,
+    ud: 2,
+    pmin: 1.02,
+    pmax: 5.63,
+    qgas: 0,
+    fuente: 'norma',
+  },
+  {
+    id: 'lvp',
+    nombre: 'Lavaplatos cocina',
+    sigla: 'Lvp',
+    grupo: 'h',
+    ctrl: 'Grifería',
+    ucaf: 1.0,
+    ucac: 1.0,
+    ud: 2,
+    pmin: 0.51,
+    pmax: 5.63,
+    qgas: 0,
+    fuente: 'norma',
+  },
+  {
+    id: 'tin',
+    nombre: 'Tina',
+    sigla: 'Tina',
+    grupo: 'h',
+    ctrl: 'Grifería',
+    ucaf: 1.0,
+    ucac: 1.0,
+    ud: 2,
+    pmin: 0.51,
+    pmax: 14.1,
+    qgas: 0,
+    fuente: 'norma',
+  },
+  {
+    id: 'lvro',
+    nombre: 'Lavadero',
+    sigla: 'Lvro',
+    grupo: 'h',
+    ctrl: 'Grifería',
+    ucaf: 0.75,
+    ucac: 0.75,
+    ud: 2,
+    pmin: 0.51,
+    pmax: 5.63,
+    qgas: 0,
+    fuente: 'norma',
+  },
+  {
+    id: 'lvra',
+    nombre: 'Lavadora',
+    sigla: 'Lvra',
+    grupo: 'h',
+    ctrl: 'Automático',
+    ucaf: 1.0,
+    ucac: 0,
+    ud: 2,
+    pmin: 0.51,
+    pmax: 5.63,
+    qgas: 0,
+    fuente: 'norma',
+  },
+  {
+    id: 'nev',
+    nombre: 'Nevera',
+    sigla: 'Nev',
+    grupo: 'h',
+    ctrl: 'Llave',
+    ucaf: 0.5,
+    ucac: 0,
+    ud: 0,
+    pmin: 0,
+    pmax: 0,
+    qgas: 0,
+    fuente: 'criterio',
+  },
+  {
+    id: 'lavav',
+    nombre: 'Lavavajillas',
+    sigla: 'Lavav',
+    grupo: 'h',
+    ctrl: 'Llave',
+    ucaf: 1.5,
+    ucac: 1.5,
+    ud: 2,
+    pmin: 0.51,
+    pmax: 5.63,
+    qgas: 0,
+    fuente: 'criterio',
+  },
+  {
+    id: 'sif',
+    nombre: 'Sifones',
+    sigla: 'Sif',
+    grupo: 'h',
+    ctrl: 'N.A.',
+    ucaf: 0,
+    ucac: 0,
+    ud: 2,
+    pmin: 0,
+    pmax: 0,
+    qgas: 0,
+    fuente: 'criterio',
+  },
+];
+
+/** Catálogo base histórico (catálogo global de Supabase / valores de fábrica). MANTIENE los
+ *  ids y cifras de fábrica para resolver proyectos legados y rellenar la copia por proyecto.
+ *  Nueva referencia de autoridad para valores activados: MATRIZ_APS. */
 export const CAT_APS = [
   { id: 'sif', n: 'Sifones', s: 'Sif', ctrl: 'N.A.', af: 0, ac: 0 },
   { id: 'san', n: 'Inodoro', s: 'Ino', ctrl: 'Tanque', af: 2.2, ac: 0 },
