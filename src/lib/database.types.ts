@@ -444,6 +444,78 @@ export interface Database {
         };
         Relationships: [];
       };
+      cf_aparatos_proyecto: {
+        Row: {
+          proyecto_id: string;
+          user_id: string;
+          client_id: string;
+          s: string;
+          n: string;
+          g: string;
+          ucaf: number;
+          ucac: number;
+          ud: number;
+          pmin: number;
+          pmax: number;
+          qg: number;
+          ctrl: string;
+          blk_ud: boolean;
+          procedencia: string;
+          check: unknown | null;
+          init_pais: string;
+          init_uso: string;
+          ref_version: string;
+          updated_at: string;
+          primary: unknown | null;
+        };
+        Insert: {
+          proyecto_id: string;
+          user_id: string;
+          client_id: string;
+          s?: string;
+          n?: string;
+          g?: string;
+          ucaf?: number;
+          ucac?: number;
+          ud?: number;
+          pmin?: number;
+          pmax?: number;
+          qg?: number;
+          ctrl?: string;
+          blk_ud?: boolean;
+          procedencia?: string;
+          check?: unknown | null;
+          init_pais?: string;
+          init_uso?: string;
+          ref_version?: string;
+          updated_at?: string;
+          primary?: unknown | null;
+        };
+        Update: {
+          proyecto_id?: string;
+          user_id?: string;
+          client_id?: string;
+          s?: string;
+          n?: string;
+          g?: string;
+          ucaf?: number;
+          ucac?: number;
+          ud?: number;
+          pmin?: number;
+          pmax?: number;
+          qg?: number;
+          ctrl?: string;
+          blk_ud?: boolean;
+          procedencia?: string;
+          check?: unknown | null;
+          init_pais?: string;
+          init_uso?: string;
+          ref_version?: string;
+          updated_at?: string;
+          primary?: unknown | null;
+        };
+        Relationships: [];
+      };
       cf_aparatos_ud_base_global: {
         Row: {
           id: string | null;
@@ -2461,6 +2533,10 @@ export interface Database {
       save_aparatos_usuario: {
         Args: { p_aps: unknown };
         Returns: unknown;
+      };
+      save_aparatos_proyecto: {
+        Args: { p_proyecto_id: string; p_aps: unknown; p_revision?: string | null };
+        Returns: string;
       };
       save_bomba_datos: {
         Args: { p_proyecto_id: string; p_datos: unknown };

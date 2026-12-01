@@ -8,6 +8,7 @@ export const CF_TABLES = {
   aparatosUdBase: 'cf_aparatos_ud_base_global',
   aparatosCatalogo: 'cf_aparatos_catalogo_global',
   aparatosUsuario: 'cf_aparatos_usuario',
+  aparatosProyecto: 'cf_aparatos_proyecto',
   gasDatos: 'cf_gas_datos_proyecto',
   rciDatos: 'cf_rci_datos_proyecto',
   epDatos: 'cf_ep_datos_proyecto',

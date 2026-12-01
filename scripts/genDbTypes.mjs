@@ -209,6 +209,7 @@ const FUNCTIONS = [
   ['obtener_catalogo', 'Record<string, never>', 'Record<string, { precio_mensual_centavos: number; precio_semestral_centavos: number; precio_anual_centavos: number }>'],
   ['quitar_puesto', '{ p_suscripcion_id: number; p_user_id: string }'],
   ['save_aparatos_usuario', '{ p_aps: unknown }'],
+  ['save_aparatos_proyecto', '{ p_proyecto_id: string; p_aps: unknown; p_revision?: string | null }', 'string'],
   ['save_bomba_datos', '{ p_proyecto_id: string; p_datos: unknown }'],
   ['save_ep_datos', '{ p_proyecto_id: string; p_datos: unknown }'],
   ['save_gas_datos', '{ p_proyecto_id: string; p_datos: unknown }'],
