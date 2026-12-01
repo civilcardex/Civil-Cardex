@@ -18,7 +18,7 @@ import PlanoEngine, { type ElementItem } from '../lib/PlanoEngine/PlanoEngine.ts
 import type { ProbedElement } from './pdfViewer/tramoEditor/context.ts';
 import type { Piso } from '../lib/shared/projectTypes.ts';
 import type { PlanItem } from '../context/PlansContext.tsx';
-import { DEFAULT_PENDIENTE_PCT } from '../constants';
+import { useViewerSelectionState } from './pdfViewer/useViewerSelectionState.ts';
 import { useProject } from '../context/ProjectContext.tsx';
 import { usePlans } from '../context/PlansContext.tsx';
 import {
@@ -488,48 +488,15 @@ function PdfViewer_({
 
   useKeyboardShortcuts({ setSnapOn, setTool, setTipoTramo, setGridOn, engineRef });
 
-  const prevSelId = useRef(selElement?.id);
-  const prevActiveNetForDiam = useRef(activeNet);
-  useEffect(() => {
-    if (selElement?.id === prevSelId.current && activeNet === prevActiveNetForDiam.current) return;
-    prevSelId.current = selElement?.id;
-    prevActiveNetForDiam.current = activeNet;
-    if (engineRef.current && selElement && selElement.net === activeNet) {
-      const diametro = selElement.diametro;
-      if (diametro) setDiamSel((prev) => ({ ...prev, [activeNet]: diametro }));
-      const pendiente = selElement.pendiente;
-      if (pendiente !== undefined) {
-        // Ítem 4 (fix): solo reflejar la pendiente del ramal seleccionado en el INPUT de
-        // display — NO la copiamos a pendSel, porque pendSel es el default que DEFAULT_PENDIENTE_PCT
-        // (2%) quiere para ramales nuevos, y llevarla aquí hacía que un ramal viejo con 3%
-        // contaminara el default de los siguientes. El default de creación es siempre 2% salvo
-        // que el usuario escriba otra en el input.
-        setPendInput(pendiente > 0 ? String(pendiente) : '');
-      }
-    } else if (!selElement) {
-      setDiamSel((prev) => (prev[activeNet] ? { ...prev, [activeNet]: '' } : prev));
-      // Espejo del default real usado al crear el ramal (setRamalDefaults / syncEngine) para que
-      // el campo no aparezca vacío cuando un ramal san/ll nuevo se dibujaría de hecho al 2%.
-      const fallback =
-        activeNet === 'san' || activeNet === 'll' ? DEFAULT_PENDIENTE_PCT : undefined;
-      const p = pendSel[activeNet] !== undefined ? pendSel[activeNet] : fallback;
-      setPendInput(p !== undefined && p > 0 ? String(p) : '');
-    }
-  }, [activeNet, pendSel, selElement]);
-  const prevSelIdForRender = useRef(selElement?.id);
-  useEffect(() => {
-    if (selElement?.id === prevSelIdForRender.current) return;
-    prevSelIdForRender.current = selElement?.id;
-    engineRef.current?.scheduleRender();
-  }, [selElement?.id]);
-  const prevSelForDrawn = useRef(selElement);
-  const prevActiveForDrawn = useRef(activeNet);
-  useEffect(() => {
-    if (selElement === prevSelForDrawn.current && activeNet === prevActiveForDrawn.current) return;
-    prevSelForDrawn.current = selElement;
-    prevActiveForDrawn.current = activeNet;
-    if (engineRef.current) setDrawnElements(engineRef.current.getElementsByNet(activeNet));
-  }, [activeNet, selElement]);
+  useViewerSelectionState({
+    engineRef,
+    activeNet,
+    selElement,
+    pendSel,
+    setDiamSel,
+    setPendInput,
+    setDrawnElements,
+  });
   useEffect(() => {
     const c = drawCanvasRef.current;
     if (c) c.style.cursor = tool === 'pan' ? 'grab' : tool === 'sel' ? 'default' : 'crosshair';
