@@ -98,8 +98,6 @@ export const CLAVES_CM = [
   'categorias_apu',
 ] as const;
 
-export type ClaveCm = (typeof CLAVES_CM)[number];
-
 /** Mezcla H-01: sobre la base del servidor, superpone SOLO las colecciones dentro del
  *  alcance del borrador recuperado — lo que otro cliente guardó fuera del alcance sobrevive.
  *  Ej: borrador con alcance ['insumos'] + remoto con equipos nuevos de otro cliente →

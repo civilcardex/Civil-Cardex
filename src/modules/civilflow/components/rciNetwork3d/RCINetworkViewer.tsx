@@ -7,7 +7,8 @@ import { useRciRedCarga } from './useRCINetworkLoad.ts';
 import { useLupa } from '../rci3d/useMagnifier';
 import { vistaOrto, resetVista, type VistaKey } from '../rci3d/viewsRCI.ts';
 import MiniVisorRed from './MiniViewerNetwork';
-import { BOTONES_VISTA, btnVista } from '../shared/viewButtons';
+import { BOTONES_VISTA } from '../shared/viewButtons';
+import { Visor3DCargaError, Visor3DVistaYGizmo } from '../shared/viewer3DOverlays.tsx';
 
 // ponytail: MONO_3D (components/shared/config3d.ts) es 'Geist', NO esta fuente — usarlo
 // cambiaría el render; se deduplica con una const local conservando 'JetBrains Mono'.
@@ -348,153 +349,20 @@ function RciRedInner({ onReintentar }: { onReintentar: () => void }): React.JSX.
           </div>
         </div>
 
-        {!ready && error == null && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              background: '#0d1117',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 16,
-              zIndex: 200,
-            }}
-          >
-            <span
-              style={{
-                fontSize: '0.72rem',
-                color: '#7d8590',
-                letterSpacing: '.04em',
-                fontFamily: FONT_MONO,
-              }}
-            >
-              {cargaTxt || 'Procesando modelo 3D…'}
-            </span>
-            <div
-              style={{
-                width: 200,
-                height: 2,
-                background: '#30363d',
-                borderRadius: 1,
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  height: '100%',
-                  background: '#1f6feb',
-                  width: `${pct}%`,
-                  transition: 'width .3s',
-                  borderRadius: 1,
-                }}
-              />
-            </div>
-          </div>
-        )}
-
-        {error != null && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              background: '#0d1117',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 12,
-              zIndex: 200,
-            }}
-          >
-            <span
-              style={{
-                fontSize: '0.72rem',
-                color: '#f85149',
-                maxWidth: 320,
-                textAlign: 'center',
-                fontFamily: FONT_MONO,
-              }}
-            >
-              {error}
-            </span>
-            <button type="button" style={btnVista(false)} onClick={onReintentar}>
-              Reintentar
-            </button>
-          </div>
-        )}
-
-        {/* Cluster de vistas + reset */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: 20,
-            left: 16,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-            zIndex: 100,
-            pointerEvents: 'none',
-          }}
-        >
-          <div
-            style={{
-              fontSize: '0.60rem',
-              color: '#7d8590',
-              marginBottom: 2,
-              letterSpacing: '.04em',
-              textTransform: 'uppercase',
-            }}
-          >
-            vista
-          </div>
-          <div style={{ display: 'flex', gap: 4, pointerEvents: 'auto' }}>
-            {BOTONES_VISTA.map((b) => (
-              <button
-                key={b.key}
-                type="button"
-                style={btnVista(vista === b.key)}
-                onClick={() => handleVista(b.key)}
-              >
-                {b.label}
-              </button>
-            ))}
-            <span
-              style={{
-                width: 1,
-                background: '#30363d',
-                margin: '0 2px',
-                display: 'inline-block',
-                height: 26,
-              }}
-            />
-            <button
-              type="button"
-              style={{ ...btnVista(false), color: '#388bfd' }}
-              onClick={handleReset}
-              title="Resetear vista"
-            >
-              ⟳
-            </button>
-          </div>
-        </div>
-
-        {/* Gizmo de ejes */}
-        <canvas
-          ref={gizmoRef}
-          width={80}
-          height={80}
-          style={{
-            position: 'absolute',
-            bottom: 80,
-            right: 16,
-            width: 80,
-            height: 80,
-            zIndex: 100,
-            pointerEvents: 'none',
-            opacity: 0.85,
-          }}
+        <Visor3DCargaError
+          ready={ready}
+          error={error}
+          pct={pct}
+          cargaTxt={cargaTxt}
+          mono={FONT_MONO}
+          onReintentar={onReintentar}
+        />
+        <Visor3DVistaYGizmo
+          vista={vista}
+          botones={BOTONES_VISTA}
+          onVista={handleVista}
+          onReset={handleReset}
+          gizmoRef={gizmoRef}
         />
 
         {ready && selectedId != null && (

@@ -191,3 +191,36 @@ it('Editar el nombre en el ★ Propaga el renombre a todo el tipo', async () => 
   expect(renombrar).toHaveBeenCalledWith('A', 'OFICINAS');
   await r.unmount();
 });
+
+it('ficha huérfana: aviso con el conteo y reasignación explícita', async () => {
+  const st = ejemploVerificacion();
+  st.pisos.rows.forEach((p, i) => {
+    p.planId = `plano-${i}`;
+  });
+  st.clas.zonasAlmacenamiento = [
+    { id: 'ok', piso: 'plano-0', nombre: 'Archivo' },
+    { id: 'h1', piso: 'plano-borrado', nombre: 'Vieja' },
+    { id: 'h2', piso: '', nombre: 'Sin piso' },
+  ];
+  const r = await montarTabla(
+    ctxStub(st),
+    filasTipologias(st, clasificar(st)),
+    vi.fn(),
+    () => null,
+  );
+  try {
+    const aviso = r.container.querySelector('[data-campo="zonas-reasignar"]');
+    expect(aviso?.textContent).toContain('2 ficha(s)');
+    const boton = Array.from(r.container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Reasignar zonas',
+    );
+    boton!.click();
+    await r.flush();
+    const modal = document.querySelector('[aria-label="Zonas de almacenamiento"]');
+    expect(modal?.textContent).toContain('Por reasignar');
+    expect(modal?.textContent).toContain('Vieja');
+    expect(modal?.textContent).toContain('Sin piso');
+  } finally {
+    await r.unmount();
+  }
+});

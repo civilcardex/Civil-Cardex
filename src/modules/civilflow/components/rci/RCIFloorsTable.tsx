@@ -19,7 +19,8 @@ import { RCIStorageZonesModal } from './RCIStorageZonesModal.tsx';
 import { RciHelpModal } from './RCIHelpModal.tsx';
 import type { RciCtx } from './RCIUI.tsx';
 import { HZ, RIESGOS_BAJO_MINIMO_ALMACENAMIENTO } from '../../lib/rci/tables.ts';
-import type { PisoRow, RciState, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
+import type { PisoRow, RciState } from '../../lib/rci/types.ts';
+import { indexarZonasPorPiso, pisoDeZona } from '../../lib/rci/storageZones.ts';
 import { esRepDeTipo, normalizarTipo, repDeTipo } from '../../utils/rci/rciTypes.ts';
 /** Columnas de la tabla de pisos (tooltip = ayuda resumida del HTML de referencia). Las que
  *  traen `ph` llevan el botón «Ver ayuda» (el panel del HTML, PISOS_PHELP). */
@@ -342,12 +343,10 @@ function TablaPisos({
   /* Almacenamiento POR PISO: la restricción de G2 aplica solo a los pisos con «Sí». */
   const conAlmacenDe = (f: FilaTipologia): boolean => String(f.almacen) === 'Sí';
   /* Fichas de zonas por piso (contador de la celda) y huérfanas (piso que ya no existe). */
-  const claveDe = (f: FilaTipologia): string => f.planId || f.planta;
   const zonas = ctx.estado.clas.zonasAlmacenamiento ?? [];
-  const clavesVivas = new Set(filas.map(claveDe).filter(Boolean));
-  const zonasDe = (f: FilaTipologia): ZonaAlmacenamientoRci[] =>
-    zonas.filter((z) => z.piso === claveDe(f));
-  const huerfanas = zonas.filter((z) => !z.piso || !clavesVivas.has(z.piso));
+  const clavesVivas = new Set(filas.map(pisoDeZona).filter(Boolean));
+  const { porPiso, huerfanas } = indexarZonasPorPiso(clavesVivas, zonas);
+  const zonasDe = (f: FilaTipologia) => porPiso.get(pisoDeZona(f)) ?? [];
   /* Un piso asignado a un tipo se calcula con la RED del ★. Si su plano tiene trazos propios,
      avisamos: siguen guardados pero el motor no los usa (nada de silencios). */
   const estadoVivo = globalEstado ?? ctx.estado;
@@ -886,7 +885,7 @@ function TablaPisos({
           ctx={ctx}
           puedeAgregar={edit}
           piso={{
-            clave: claveDe(filas[zonasPiso]),
+            clave: pisoDeZona(filas[zonasPiso]),
             nombre: filas[zonasPiso].nombre,
           }}
           onClose={() => setZonasPiso(null)}

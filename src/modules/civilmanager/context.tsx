@@ -11,13 +11,8 @@ import {
 } from 'react';
 import { devError } from '../../utils/devError.ts';
 import { emitErrorGuardado } from '../../utils/saveToCloud.ts';
-import {
-  calcAPU,
-  calcCargos,
-  configurarMoneda,
-  esHoraPais,
-  sumFactorPrestacional,
-} from './calc.ts';
+import { configurarMoneda } from './calc.ts';
+import { useCivilManagerCosts } from './useCivilManagerCosts.ts';
 import {
   civilManagerLoad,
   civilManagerSave,
@@ -202,74 +197,8 @@ export function CivilManagerProvider({ children }: { children?: ReactNode }) {
 
   const patch = (p: Partial<CivilManagerState>) => dispatch({ type: 'PATCH', patch: p });
 
-  const factorPrest = useMemo(
-    () => sumFactorPrestacional(state.factoresPrestaciones),
-    [state.factoresPrestaciones],
-  );
-  const esHora = useMemo(
-    () => esHoraPais(state.config.pais, state.config_listas.perfiles_pais),
-    [state.config.pais, state.config_listas.perfiles_pais],
-  );
-  const cargosCalc = useMemo(
-    () => calcCargos(state.cargos, state.config, factorPrest, state.config_listas.perfiles_pais),
-    [state.cargos, state.config, factorPrest, state.config_listas.perfiles_pais],
-  );
-
-  const apusBasicoCalc = useMemo(() => {
-    const basicos = state.apus.filter((a) => a.es_basico);
-    const usarFP = state.config.usar_fp_en_apu;
-    return basicos.map((a) =>
-      calcAPU(
-        a,
-        cargosCalc,
-        state.equipos,
-        state.insumos,
-        null,
-        state.config.herr_pct,
-        factorPrest,
-        usarFP,
-        esHora,
-      ),
-    );
-  }, [
-    state.apus,
-    state.equipos,
-    state.insumos,
-    cargosCalc,
-    state.config.herr_pct,
-    state.config.usar_fp_en_apu,
-    factorPrest,
-    esHora,
-  ]);
-
-  const apusCalc = useMemo(() => {
-    const usarFP = state.config.usar_fp_en_apu;
-    return state.apus.map((a) =>
-      calcAPU(
-        a,
-        cargosCalc,
-        state.equipos,
-        state.insumos,
-        apusBasicoCalc,
-        state.config.herr_pct,
-        factorPrest,
-        usarFP,
-        esHora,
-      ),
-    );
-  }, [
-    state.apus,
-    state.equipos,
-    state.insumos,
-    cargosCalc,
-    apusBasicoCalc,
-    state.config.herr_pct,
-    state.config.usar_fp_en_apu,
-    factorPrest,
-    esHora,
-  ]);
-
-  const apuCalcMap = useMemo(() => new Map(apusCalc.map((a) => [a.id, a])), [apusCalc]);
+  const { factorPrest, esHora, cargosCalc, apusBasicoCalc, apusCalc, apuCalcMap } =
+    useCivilManagerCosts(state);
 
   const value = useMemo<CivilManagerContextValue>(
     () => ({
