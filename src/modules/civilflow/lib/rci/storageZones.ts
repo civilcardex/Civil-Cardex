@@ -8,7 +8,8 @@ export const MISCELANEO_ZONA = 'Misceláneo';
 export const OTRO_ZONA = 'Otro caso';
 export const MIXTO_ZONA = 'Mercancía mixta';
 
-export const pisoDeZona = (piso: PisoRow): string => String(piso.planId || piso.planta || '');
+export const pisoDeZona = (piso: { planId?: string; planta: string }): string =>
+  String(piso.planId || piso.planta || '');
 export const nuevoIdZona = (): string =>
   [...crypto.getRandomValues(new Uint32Array(2))].map((x) => x.toString(36)).join('-');
 export const llevaRepisas = (z: ZonaAlmacenamientoRci): boolean =>
@@ -17,6 +18,36 @@ export const esPlasticoA = (z: ZonaAlmacenamientoRci): boolean =>
   z.mercancia === 'Plástico grupo A';
 export const necesitaDetalleZona = (z: ZonaAlmacenamientoRci): boolean =>
   [z.mercancia, z.disposicion, z.embalaje, z.pale].some((v) => v === OTRO_ZONA);
+
+/** Fichas de zonas agrupadas por la clave del piso (planId, o planta si el plano aún no tiene
+ *  id) más las huérfanas: sin piso o con una clave que ya no existe. Ambos grupos conservan el
+ *  orden original de las fichas. Ej: 2 fichas de '12' → porPiso.get('12') = [f1, f2]. */
+export interface ZonasIndexadas {
+  porPiso: Map<string, ZonaAlmacenamientoRci[]>;
+  huerfanas: ZonaAlmacenamientoRci[];
+}
+
+/** Indexa las fichas para la tabla de tipologías. Una ficha sin clave o con clave ausente NO
+ *  se asigna a nadie: queda como huérfana para reasignación explícita (nunca por nombre).
+ *  Ej: claves {'12','13'} y fichas de '99' → huérfanas ['99']. */
+export function indexarZonasPorPiso(
+  clavesVivas: ReadonlySet<string>,
+  zonas: readonly ZonaAlmacenamientoRci[],
+): ZonasIndexadas {
+  const porPiso = new Map<string, ZonaAlmacenamientoRci[]>();
+  const huerfanas: ZonaAlmacenamientoRci[] = [];
+  for (const z of zonas) {
+    const clave = z.piso || '';
+    if (!clave || !clavesVivas.has(clave)) {
+      huerfanas.push(z);
+      continue;
+    }
+    const grupo = porPiso.get(clave);
+    if (grupo) grupo.push(z);
+    else porPiso.set(clave, [z]);
+  }
+  return { porPiso, huerfanas };
+}
 
 /** Distingue falta de datos y alcance del módulo; nunca certifica el almacenamiento. */
 export function evaluarZona(z: ZonaAlmacenamientoRci, piso: PisoRow | undefined) {

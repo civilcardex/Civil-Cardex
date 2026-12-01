@@ -12,18 +12,20 @@ import globals from 'globals';
 import typescriptEslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
-import prettier from 'eslint-config-prettier';
 
 export default [
   // Ignorados globales (antes: ignorePatterns). node_modules y dist van explícitos por claridad.
   { ignores: ['dist', 'node_modules', '*.config.*'] },
-
-  // Presets base (mismo orden que el extends viejo).
+  // no-unexpected-multiline off (H ponytail 2026-12-01): era la ÚNICA regla activa que
+  // eslint-config-prettier apagaba (verificado contra los presets de arriba) — sin el paquete,
+  // se apaga explícito para que Prettier siga mandando el formato.
+  {
+    rules: { 'no-unexpected-multiline': 'off' },
+  },
   js.configs.recommended,
   ...typescriptEslint.configs.recommended,
   reactHooks.configs.flat.recommended,
   jsxA11y.flatConfigs.recommended,
-  prettier,
 
   // Entorno: equivalente a env { browser: true, es2023: true } + parserOptions del config viejo.
   {

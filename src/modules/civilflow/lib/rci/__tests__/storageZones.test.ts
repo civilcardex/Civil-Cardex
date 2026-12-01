@@ -1,7 +1,7 @@
 /** Guardar zonas exige TODOS los campos: `faltan` detecta cualquier vacío; las alturas
  *  inválidas se reportan aparte. Ej: ficha sin palé → faltan=true, no se puede guardar. */
 import { describe, expect, it } from 'vitest';
-import { evaluarZona, MISCELANEO_ZONA } from '../storageZones.ts';
+import { evaluarZona, indexarZonasPorPiso, MISCELANEO_ZONA, pisoDeZona } from '../storageZones.ts';
 import { ejemploVerificacion } from '../example.ts';
 import type { ZonaAlmacenamientoRci } from '../types.ts';
 
@@ -55,5 +55,35 @@ describe('evaluarZona: validación de ficha completa', () => {
 
   it('arrume ≥ techo → alturasInvalidas=true', () => {
     expect(evaluarZona({ ...completa(), arrume: '5' }, piso).alturasInvalidas).toBe(true);
+  });
+});
+
+describe('indexarZonasPorPiso: agrupa por clave viva y aparta huérfanas', () => {
+  const z = (id: string, piso: string): ZonaAlmacenamientoRci => ({ ...completa(), id, piso });
+
+  it('agrupa por clave conservando el orden original de las fichas', () => {
+    const { porPiso, huerfanas } = indexarZonasPorPiso(new Set(['p1', 'p2']), [
+      z('a', 'p1'),
+      z('b', 'p2'),
+      z('c', 'p1'),
+    ]);
+    expect(porPiso.get('p1')?.map((x) => x.id)).toEqual(['a', 'c']);
+    expect(porPiso.get('p2')?.map((x) => x.id)).toEqual(['b']);
+    expect(huerfanas).toEqual([]);
+  });
+
+  it('ficha sin piso o con piso que ya no existe → huérfana, en su orden original', () => {
+    const { porPiso, huerfanas } = indexarZonasPorPiso(new Set(['p1']), [
+      z('x', 'p9'),
+      z('y', ''),
+      z('z', 'p1'),
+    ]);
+    expect(porPiso.get('p1')?.map((x) => x.id)).toEqual(['z']);
+    expect(huerfanas.map((x) => x.id)).toEqual(['x', 'y']);
+  });
+
+  it('pisoDeZona prefiere el planId y cae a la planta cuando no hay id', () => {
+    expect(pisoDeZona({ planId: '12', planta: 'P1' })).toBe('12');
+    expect(pisoDeZona({ planId: '', planta: 'P1' })).toBe('P1');
   });
 });

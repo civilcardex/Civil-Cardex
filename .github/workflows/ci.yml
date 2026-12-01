@@ -93,11 +93,6 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
-      # Advisory informativo complementario: lista los archivos >700 l que NO estén en el
-      # baseline (el budget ya falla por los congelados; esto avisa si uno NUEVO engorda).
-      - name: Size report (advisory)
-        run: node scripts/sizeReport.mjs
-
   # Deploy producción: SOLO si el job ci (typecheck+lint+tests+build+budget) Y el job e2e
   # salieron verdes. La integración Git de Vercel está apagada (github.enabled false en
   # vercel.json) — este CLI es el único camino a prod.

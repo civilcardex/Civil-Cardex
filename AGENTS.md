@@ -144,8 +144,8 @@ El patrón de IDOR es el mismo en todas las tablas de contenido (cf_*, cm_*, app
 - Escritura por RPCs SECURITY DEFINER con ownership check interno (`save_plano_data`,
   `save_ep_datos`, `save_rci_datos`, `cm_save_state`, …).
 - Miembros de empresa: policies con `empresa_lectura/empresa_escritura` (familia 20261004/05).
-Esquema final recreable: `supabase/migrations/_consolidated/civilflow-schema-final.sql`
-(+ regla de `Migración nueva → node scripts/genDbTypes.mjs` en la sección Mapa).
+El esquema vive SOLO en las migraciones (`supabase/migrations/` en orden): el snapshot
+`_consolidated/` se retiró — para volcar el esquema, `supabase db reset --local` + `supabase db dump --local --schema public`. Tipos de BD: `node scripts/genDbTypes.mjs` tras cada migración (delega en `supabase gen types typescript --local`).
 
 ## Secrets requeridos por el CI (.github/workflows/ci.yml)
 
