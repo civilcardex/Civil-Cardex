@@ -499,6 +499,7 @@ export function GrupoTabla({
                           <button
                             type="button"
                             onClick={abrirModal}
+                            disabled={!edit}
                             className="rci-scheme-link"
                             style={{ marginLeft: 6 }}
                           >

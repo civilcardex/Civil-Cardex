@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Edificio: agrupa los pisos en tipologías (clasificar) y calcula una red por tipología
  * (edificio), generando la ruta del montante NFPA 14 (standpipe) desde la derivación de cada
  * piso hasta la brida de la bomba, más la ruta de gabinetes. Ej: los 3 pisos del ejemplo
@@ -14,6 +14,7 @@ import {
 import { isSi, num, route, suggestDn } from './hydraulics';
 import { criterios } from './criteria';
 import { computeRed } from './network';
+import { normalizarTipo, repDeTipo } from '../../utils/rci/rciTypes.ts';
 import type {
   CalcCtx,
   Criterios,
@@ -49,12 +50,15 @@ const critKey = (
     techoIncl: string;
     ocultoComb: string;
     K: NumIn;
+    Pmin?: NumIn;
     S: NumIn;
     L: NumIn;
     Dmuro?: NumIn;
     planta?: string;
   },
   planta = true,
+  dmuroGlobal?: NumIn,
+  pminGlobal?: NumIn,
 ): string | null =>
   p.riesgo === 'Sin rociadores'
     ? null
@@ -67,9 +71,14 @@ const critKey = (
         p.techoIncl,
         p.ocultoComb,
         r2(p.K),
+        /* Pmin EFECTIVA: la red compartida calcula con la del representante; dos pisos con
+           7 y 12 psi no pueden agruparse aunque el resto de criterios coincida. */
+        r2(p.Pmin === undefined || p.Pmin === '' || p.Pmin === null ? pminGlobal : p.Pmin),
         r2(p.S),
         r2(p.L),
-        r2(p.Dmuro),
+        /* DMR EFECTIVO: vacío hereda la global, igual que en el cálculo — si no, un piso con
+           DMR vacío y otro con la global escrita se separarían pese a calcular igual. */
+        r2(p.Dmuro === undefined || p.Dmuro === '' || p.Dmuro === null ? dmuroGlobal : p.Dmuro),
         ...(planta
           ? [
               String(p.planta || '')
@@ -91,17 +100,22 @@ export function clasificar(st: RciState): Tips {
   const idx = rows.map((_, i) => i).sort((a, b) => nv(a) - nv(b));
   const groups: Tipologia[] = [],
     byKey: Record<string, Tipologia> = {},
+    byTipoKey: Record<string, Tipologia> = {},
     tipOf: (string | null)[] = rows.map(() => null);
-  /* Índice id → tipología: mismo papel del groups.find del HTML (los ids son únicos T1..Tn). */
+  /* Los grupos por «Nivel tipo» usan ids TTn: los forzados legados (tip='T1') siguen
+     apuntando a los automáticos Tn y nunca se mezclan con un tipo recién creado. */
   const porId = new Map<string, Tipologia>();
-  const newGroup = (k: string | null): Tipologia => {
+  let nTipo = 0,
+    nAuto = 0;
+  const newGroup = (k: string | null, tipo?: string): Tipologia => {
     const g: Tipologia = {
-      id: 'T' + (groups.length + 1),
+      id: tipo ? `TT${++nTipo}` : `T${++nAuto}`,
       key: k,
+      ...(tipo ? { tipo, variante: false } : {}),
       pisos: [],
       mixed: [],
       base: 0,
-      auto: true,
+      auto: !tipo,
       highest: 0,
       rep: 0,
       roc: null as unknown as Criterios,
@@ -112,45 +126,81 @@ export function clasificar(st: RciState): Tips {
     };
     groups.push(g);
     porId.set(g.id, g);
-    if (k) byKey[k] = byKey[k] || g;
+    if (k) {
+      if (tipo) byTipoKey[k] = byTipoKey[k] || g;
+      else byKey[k] = byKey[k] || g;
+    }
     return g;
   };
+
+  /* 1) «Nivel tipo»: mismo tipo + mismos criterios (sin planta) comparten UNA red (la del ★).
+     Si un piso del tipo difiere en criterios, cae en otro grupo (variante) con su propia red. */
   idx.forEach((i) => {
     const p = rows[i],
-      k = critKey(p);
+      tipo = normalizarTipo(p.pisoTipo);
+    if (!tipo) return;
+    const k = critKey(p, false, st.roc.Dmuro, st.roc.Pmin);
+    if (k === null) return;
+    const llave = `${tipo}|${k}`;
+    (byTipoKey[llave] || newGroup(llave, tipo)).pisos.push(i);
+  });
+
+  /* 2) Pisos SIN tipo: agrupamiento clásico por criterios (+ planta) y forzados legados. */
+  idx.forEach((i) => {
+    const p = rows[i];
+    if (normalizarTipo(p.pisoTipo)) return;
+    const k = critKey(p, true, st.roc.Dmuro, st.roc.Pmin);
     if (k === null || (p.tip && p.tip !== 'auto')) return;
     (byKey[k] || newGroup(k)).pisos.push(i);
   });
   idx.forEach((i) => {
-    const p = rows[i],
-      k = critKey(p);
+    const p = rows[i];
+    if (normalizarTipo(p.pisoTipo)) return;
+    const k = critKey(p, true, st.roc.Dmuro, st.roc.Pmin);
     if (k === null || !p.tip || p.tip === 'auto') return;
-    const g = (p.tip ? porId.get(p.tip) : undefined) || byKey[k] || newGroup(k);
+    const g = porId.get(p.tip) || byKey[k] || newGroup(k);
     g.pisos.push(i);
   });
   groups.forEach((g) => {
     g.pisos.sort((a, b) => nv(a) - nv(b));
     g.pisos.forEach((i) => (tipOf[i] = g.id));
-    /* Criterios de la tipología: los de sus pisos en "Auto" (o los del primer piso, si todos fueron forzados).
-       Una sola pasada arma mixed (difieren de la llave) y base (coinciden), cada lista en el orden de pisos. */
+    /* Criterios: los del ★ en un «Nivel tipo»; en Auto, los del piso base clásico.
+       Una sola pasada arma mixed (difieren de la llave) y base (coinciden). */
+    const conTipo = !!g.tipo;
     g.mixed = [];
     const base: number[] = [];
     g.pisos.forEach((i) => {
-      if (critKey(rows[i]) !== g.key) g.mixed.push(i);
+      const k = conTipo
+        ? `${g.tipo}|${critKey(rows[i], false, st.roc.Dmuro, st.roc.Pmin)}`
+        : critKey(rows[i], true, st.roc.Dmuro, st.roc.Pmin);
+      if (k !== g.key) g.mixed.push(i);
       else base.push(i);
     });
-    g.base = base[base.length - 1];
-    const repName = (P.rep || {})[g.id];
     let repI: number | undefined;
-    for (const i of g.pisos) {
-      if (rows[i].nombre && rows[i].nombre === repName) {
-        repI = i;
-        break;
+    if (conTipo) {
+      /* El ★ es el PRIMERO que definió el tipo (guardado en tipoRep). Si no está en este
+         grupo, es una variante: manda el primer piso del grupo y su propia red. */
+      const nombre = repDeTipo(st, g.tipo!);
+      for (const i of g.pisos) {
+        if (rows[i].nombre && rows[i].nombre === nombre) {
+          repI = i;
+          break;
+        }
       }
+      g.variante = repI === undefined;
+    } else {
+      const repName = (P.rep || {})[g.id];
+      for (const i of g.pisos) {
+        if (rows[i].nombre && rows[i].nombre === repName) {
+          repI = i;
+          break;
+        }
+      }
+      g.auto = repI === undefined;
     }
-    g.auto = repI === undefined;
     g.highest = g.pisos[g.pisos.length - 1];
-    g.rep = g.auto ? g.highest : repI!;
+    g.rep = conTipo ? (repI ?? g.pisos[0]) : repI === undefined ? g.highest : repI;
+    g.base = conTipo ? g.rep : (base[base.length - 1] ?? g.rep);
     const rp = rows[g.base];
     g.roc = criterios(
       {
@@ -180,10 +230,7 @@ export function clasificar(st: RciState): Tips {
      * arriba): si comparara el crudo, una fila sin DMR no matchearía Entradas aunque el
      * criterio con el que se calcula sea idéntico. */
     g.enEntradas =
-      critKey(
-        { ...rp, Dmuro: rp.Dmuro === undefined || rp.Dmuro === '' ? st.roc.Dmuro : rp.Dmuro },
-        false,
-      ) ===
+      critKey(rp, false, st.roc.Dmuro, st.roc.Pmin) ===
       critKey(
         {
           riesgo: st.clas.riesgo,
@@ -194,11 +241,14 @@ export function clasificar(st: RciState): Tips {
           techoIncl: st.clas.techoIncl,
           ocultoComb: st.clas.ocultoComb,
           K: st.roc.K,
+          Pmin: st.roc.Pmin,
           S: st.roc.S,
           L: st.roc.L,
           Dmuro: st.roc.Dmuro,
         },
         false,
+        st.roc.Dmuro,
+        st.roc.Pmin,
       );
     g.planta =
       String(rows[g.base].planta || '')
@@ -207,14 +257,26 @@ export function clasificar(st: RciState): Tips {
     g.sistema = rows[g.base].sistema;
     g.riesgo = rp.riesgo;
   });
+  /* Proyectos viejos guardaron `activa`/`rep` con ids Tn. Si el piso activo pasó a un
+     «Nivel tipo» (TTn), el id ya no existe: se recupera por el NOMBRE del representativo. */
+  const resolver = (id: string): string => {
+    /* Primero la IDENTIDAD del piso que se estaba revisando: un Tn reutilizado por otro
+       representativo no debe robarle la selección. Si no hay rep guardado, cae al id legado. */
+    const nombre = (P.rep || {})[id];
+    const porRep = nombre && groups.find((x) => rows[x.rep]?.nombre === nombre);
+    if (porRep) return porRep.id;
+    if (groups.some((g) => g.id === id)) return id;
+    return id;
+  };
+  const activaId = resolver(P.activa || '');
   /* Si varias tipologías tienen los mismos criterios (difieren solo en la planta), "En cálculo" es la que se cargó */
   const match = groups.filter((g) => g.enEntradas);
-  if (match.length > 1 && match.some((g) => g.id === P.activa))
+  if (match.length > 1 && match.some((g) => g.id === activaId))
     match.forEach((g) => {
-      g.enEntradas = g.id === P.activa;
+      g.enEntradas = g.id === activaId;
     });
   /* activeId replica el activeTipId() del HTML: la tipología activa de la UI o la primera */
-  const activeId = (groups.find((x) => x.id === P.activa) || groups[0] || { id: 'T1' }).id;
+  const activeId = (groups.find((x) => x.id === activaId) || groups[0] || { id: 'T1' }).id;
   return { groups, tipOf, idx, activeId };
 }
 

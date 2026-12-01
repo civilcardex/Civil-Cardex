@@ -119,6 +119,9 @@ export interface RciClas {
 export interface ZonaAlmacenamientoRci {
   id: string;
   piso: string;
+  /** Identidad de la ficha base; una ficha personalizada conserva su versión local. */
+  zonaBaseId?: string;
+  personalizada?: boolean;
   nombre: string;
   tipo?: string;
   mercancia?: string;
@@ -304,6 +307,10 @@ export interface PisoRow {
   /** Almacenamiento por piso: '' = Por definir, 'No', 'Sí'. Con 'Sí' el riesgo mínimo es
    *  G2 y las fichas del piso (clas.zonasAlmacenamiento con piso = planId) se revisan. */
   almacen?: string;
+  /** Evita volver a copiar zonas si el piso ya inicializó o guardó sus fichas propias. */
+  zonasInicializadas?: boolean;
+  /** Fichas heredadas que se quitaron solo en este piso. */
+  zonasOmitidas?: string[];
   riesgo: string;
   sistema: string;
   htecho: NumIn;
@@ -334,6 +341,8 @@ export interface RciPisos {
   activa: string;
   /** Representativo elegido a mano por tipología: id de tipología → nombre del piso. */
   rep: Record<string, string>;
+  /** ★ de cada «Nivel tipo» (nombre de tipo → nombre del piso). El primero que se define manda. */
+  tipoRep?: Record<string, string>;
   estado: Record<string, string>;
   gen: PisoGen;
   rows: PisoRow[];
@@ -549,6 +558,10 @@ export interface Criterios {
 export interface Tipologia {
   id: string;
   key: string | null;
+  /** «Nivel tipo» digitado por el usuario (A, B…). Vacío en las tipologías automáticas. */
+  tipo?: string;
+  /** true cuando el piso ★ del tipo no está en este grupo (criterios divergentes). */
+  variante?: boolean;
   pisos: number[];
   mixed: number[];
   base: number;

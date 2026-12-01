@@ -10,6 +10,7 @@ import {
   RCI_STANDPIPE_DEFAULT,
 } from '../../../lib/rci/tables.ts';
 import type { PisoRow, RciState } from '../../../lib/rci/types.ts';
+import { normalizarTipo } from '../rciTypes.ts';
 
 /* ============================ Catálogos de los desplegables ============================ */
 
@@ -103,8 +104,38 @@ export function sembrarRci(est: RciState, metaProyecto = ''): RciState {
       cambio = true;
       fila = { ...fila, Dmuro: roc.Dmuro };
     }
+    /* P mínima del rociador por piso: nace con el valor EFECTIVO (la global del proyecto o
+       7 psi, mínimo NFPA 13), para que la celda no aparezca vacía. Un valor digitado antes,
+       aunque sea menor, NO se toca (los históricos se conservan y el check los avisa). */
+    if (vacio(r.Pmin)) {
+      cambio = true;
+      fila = { ...fila, Pmin: vacio(roc.Pmin) ? 7 : roc.Pmin };
+    }
     return fila;
   });
+
+  /* Proyectos guardados ANTES del «Nivel tipo» tenían `pisoTipo` (como planta) pero no
+     `tipoRep`: sin esto el ★ caía en el primer piso de la tabla, que no era quien lo definió.
+     Se normaliza EN CARGA (idempotente, sin migración): cada tipo apunta a su primer piso vivo. */
+  const tipos = [...new Set(rows.map((r) => normalizarTipo(r.pisoTipo)).filter(Boolean))];
+  const tipoRep: Record<string, string> = {};
+  for (const t of tipos) {
+    const guardado = String(est.pisos.tipoRep?.[t] || '').trim();
+    const delTipo = rows.filter((r) => normalizarTipo(r.pisoTipo) === t);
+    tipoRep[t] = delTipo.find((r) => r.nombre === guardado)?.nombre || delTipo[0]?.nombre || '';
+  }
+  const actual = est.pisos.tipoRep || {};
+  /* Comparar POR TIPO, no por JSON: el orden de las claves guardadas no debe provocar un
+     cambio (y por tanto un autoguardado) en cada carga. */
+  if (
+    tipos.some(
+      (t) =>
+        !actual[t] || !rows.some((r) => normalizarTipo(r.pisoTipo) === t && r.nombre === actual[t]),
+    ) ||
+    Object.keys(actual).some((t) => !tipos.includes(t))
+  ) {
+    cambio = true;
+  }
 
   /* El material de cada red y de sus filas NO se siembra (ped. usuario 2026-11-20): nace
      vacío y el diseñador elige (el motor cae a Acero SCH 40 al calcular). */
@@ -121,6 +152,6 @@ export function sembrarRci(est: RciState, metaProyecto = ''): RciState {
     sia,
     bomba,
     mont,
-    pisos: { ...est.pisos, rows },
+    pisos: { ...est.pisos, rows, tipoRep: tipos.length ? tipoRep : est.pisos.tipoRep },
   };
 }

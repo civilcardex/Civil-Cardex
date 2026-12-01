@@ -56,7 +56,8 @@ function ModalClases({ cerrar }: { cerrar: () => void }) {
             Cerrar ✕
           </button>
         </div>
-        <div style={{ overflowX: 'auto' }}>
+        {/* Ligero margen horizontal interno: la tabla no queda pegada al borde izquierdo. */}
+        <div style={{ overflowX: 'auto', padding: '0 12px 8px' }}>
           <table className="tbl" style={{ fontSize: 12, borderCollapse: 'collapse' }}>
             <thead>
               <tr>
@@ -94,9 +95,12 @@ function ModalClases({ cerrar }: { cerrar: () => void }) {
             </tbody>
           </table>
         </div>
-        <p style={NOTA}>
-          Válvula de 2½" sola = Clase I; manguera de 1½" sola = Clase II; las dos = Clase III. Las
-          Clases I y III suelen gobernar la bomba (500 gpm a 100 psi en la salida más alta).
+        <p style={{ ...NOTA, lineHeight: 1.5, paddingInline: 12 }}>
+          Válvula de 2½" sola = Clase I; manguera de 1½" sola = Clase II; las dos = Clase III.
+          {/* Ligero gap interno entre la regla de equivalencia y la nota de bomba. */}
+          <span style={{ display: 'block', marginTop: 6 }}>
+            Las Clases I y III suelen gobernar la bomba (500 gpm a 100 psi en la salida más alta).
+          </span>
         </p>
       </div>
     </ModalOverlay>

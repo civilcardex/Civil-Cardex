@@ -392,6 +392,9 @@ describe('mezclarOverrides — lo amarillo sobrevive por id estable', () => {
     prev.notas = 'mis notas';
     prev.pisos.rows[0].riesgo = 'Riesgo ordinario';
     prev.pisos.rows[0].Dmuro = '1.75';
+    prev.pisos.rows[0].pisoTipo = 'A';
+    prev.pisos.rows[0].zonasInicializadas = true;
+    prev.pisos.tipoRep = { A: prev.pisos.rows[0].nombre };
 
     /* Renombrar en el DIBUJO (code/label): el id interno no cambia. */
     const docRen = docP1();
@@ -414,6 +417,8 @@ describe('mezclarOverrides — lo amarillo sobrevive por id estable', () => {
     /* DMR digitada por piso sobrevive a la re-extracción (antes caía y sembrarRci
      * re-sembraba la global — el valor "volvía a 2" al re-ingresar). */
     expect(m2.estado.pisos.rows[0].Dmuro).toBe('1.75');
+    expect(m2.estado.pisos.rows[0].zonasInicializadas).toBe(true);
+    expect(m2.estado.pisos.tipoRep).toEqual(prev.pisos.tipoRep);
     expect(m2.estado.montantes[0].nombre).toBe('MRCI-2');
     expect(m2.huerfanos).toEqual([]);
   });

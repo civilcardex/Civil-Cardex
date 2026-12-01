@@ -61,14 +61,12 @@ function TablaTipologias({
   /** Fija el piso representativo de una tipología (el rep select del HTML). */
   onRep: (tipId: string, nombre: string) => void;
 }) {
-  /* Columnas del HTML de referencia (buildTipos): 12 datos + acción. N.º y Nivel sobran
-     (Pisos ya los muestra); faltaban Riesgo·sistema, H techo, S×L, Densidad, Área,
-     Rociadores, Q teórico y NPT rep. */
+  /* El techo se define por ZONA de almacenamiento (no hay una altura única por tipología):
+     la columna H techo ya no va aquí. */
   const COLS_T = [
     'Tipología',
     'Pisos',
     'Riesgo',
-    'H techo (m)',
     'S × L (m)',
     'Densidad (gpm/ft²)',
     'Área de diseño (m²)',
@@ -112,14 +110,16 @@ function TablaTipologias({
           <tbody>
             {grupos.map((g) => {
               const rep = rows[g.rep];
-              const htsDistintas = new Set(g.hts).size > 1;
               const o = g.roc;
               const t = typ[g.id];
               const nptRep = rows[g.rep] ? Number(rows[g.rep].npt) : null;
               return (
                 <tr key={g.id}>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
-                    <span style={{ ...TCHIP, background: colorTip(g.id) }}>{g.id}</span>
+                    <span style={{ ...TCHIP, background: colorTip(g.id) }}>
+                      {g.tipo || g.id}
+                      {g.variante ? ' *' : ''}
+                    </span>
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
                     {rangoTipologia(g, rows)}
@@ -130,10 +130,6 @@ function TablaTipologias({
                     title="Criterios de los pisos en Auto de esta tipología"
                   >
                     {rep ? `${rep.riesgo} · ${rep.sistema}` : '—'}
-                  </td>
-                  <td className="c" style={{ ...TD, fontSize: 13 }}>
-                    {Number(o.HtFt) / 3.28084 ? (Number(o.HtFt) / 3.28084).toFixed(2) : '—'}
-                    {htsDistintas ? ' *' : ''}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
                     {Number(o.S) ? `${Number(o.S).toFixed(2)} × ${Number(o.L).toFixed(2)}` : '—'}
@@ -151,19 +147,35 @@ function TablaTipologias({
                     {o.Qteo ? o.Qteo.toFixed(0) : '—'}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
-                    <select
-                      value={rep ? String(rep.nombre || '') : ''}
-                      onChange={(e) => onRep(g.id, e.target.value)}
-                      aria-label={`Representativo de ${g.id}`}
-                      style={{ ...CELDA12, width: 120, textAlign: 'center' }}
-                    >
-                      {g.pisos.toReversed().map((i) => (
-                        <option key={i} value={String(rows[i].nombre || '')}>
-                          {rows[i].nombre || '(sin nombre)'}
-                          {i === g.highest ? ' (más alto)' : ''}
-                        </option>
-                      ))}
-                    </select>
+                    {g.tipo ? (
+                      /* En un «Nivel tipo» el ★ es el primero que lo definió: no se cambia
+                         aquí. Las variantes muestran el piso que gobierna su propia red. */
+                      <span
+                        style={{ ...TD, fontSize: 12, textAlign: 'center' }}
+                        title={
+                          g.variante
+                            ? 'Variante: criterios distintos al ★ del tipo'
+                            : '★ del tipo: primero que lo definió'
+                        }
+                      >
+                        {rep?.nombre || '—'}
+                        {g.variante ? ' (variante)' : ' ★'}
+                      </span>
+                    ) : (
+                      <select
+                        value={rep ? String(rep.nombre || '') : ''}
+                        onChange={(e) => onRep(g.id, e.target.value)}
+                        aria-label={`Representativo de ${g.id}`}
+                        style={{ ...CELDA12, width: 120, textAlign: 'center' }}
+                      >
+                        {g.pisos.toReversed().map((i) => (
+                          <option key={i} value={String(rows[i].nombre || '')}>
+                            {rows[i].nombre || '(sin nombre)'}
+                            {i === g.highest ? ' (más alto)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
                     {nptRep !== null && !isNaN(nptRep) ? nptRep.toFixed(2) : '—'}
@@ -195,7 +207,7 @@ function TablaTipologias({
             {grupos.length === 0 && (
               <tr>
                 <td
-                  colSpan={13}
+                  colSpan={COLS_T.length}
                   style={{ ...TD, fontSize: 13, color: 'var(--txt3)', textAlign: 'center' }}
                 >
                   Sin tipologías todavía.
@@ -206,8 +218,8 @@ function TablaTipologias({
         </table>
       </TableScroll>
       <p style={{ margin: '6px 0 0', fontSize: 11, color: 'var(--txt3)' }}>
-        ★ Representativo: por defecto el piso más alto (recibe menos presión). * Alturas de techo
-        distintas dentro de la tipología.
+        ★ Representativo: en un «Nivel tipo» es el primero que lo definió; en Auto, por defecto el
+        piso más alto (recibe menos presión). * Variante: criterios distintos al ★ del tipo.
       </p>
     </SecRci>
   );

@@ -302,9 +302,13 @@ input[type='number'].ni {
     background 0.15s ease,
     border-color 0.15s ease;
 }
-.rci-scheme-link:hover {
+.rci-scheme-link:not(:disabled):hover {
   background: rgba(37, 99, 235, 0.28);
   border-color: var(--acc, #3b82f6);
+}
+.rci-scheme-link:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 @media (any-pointer: coarse) {
   .rci-scheme-link {

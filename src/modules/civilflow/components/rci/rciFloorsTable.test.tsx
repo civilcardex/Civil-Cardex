@@ -1,46 +1,109 @@
 // @vitest-environment jsdom
-/** Regresión del «Piso tipo»: el input muestra el dato DIGITADO (pisoTipo), no la `planta`
- *  que el motor rellena sola. Si muestra `planta`, borrar no se ve y la siguiente letra nunca
- *  entra en el input controlado. */
-import { expect, it } from 'vitest';
+/** Regresión del «Nivel tipo»: el input muestra el dato DIGITADO (pisoTipo), no la `planta`
+ *  que el motor rellena sola. El cambio se confirma al salir del input (blur), no por tecla,
+ *  para no crear/renombrar tipos intermedios mientras se escribe. */
+import { expect, it, vi } from 'vitest';
 import { renderEnJsdom } from '../../../../test/render.tsx';
 import { TablaPisos } from './RCIFloorsTable.tsx';
 import type { RciCtx } from './RCIUI.tsx';
 import { clasificar } from '../../lib/rci/index.ts';
 import { ejemploVerificacion } from '../../lib/rci/example.ts';
 import { filasTipologias } from '../../utils/rci/RCIRowsModel.ts';
+import { asignarTipo } from '../../utils/rci/rciTypes.ts';
 
+/** React 19 escucha `input` para onChange y `focusout` para onBlur. */
 const escribir = (input: HTMLInputElement, valor: string): void => {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
   setter?.call(input, valor);
   input.dispatchEvent(new Event('input', { bubbles: true }));
 };
+const salir = (input: HTMLInputElement): void => {
+  input.dispatchEvent(new Event('focusout', { bubbles: true }));
+};
 
-it('Piso tipo: nace vacío, se puede borrar, se reescribe y siempre en mayúscula', async () => {
-  const st = ejemploVerificacion();
-  const filas = filasTipologias(st, clasificar(st))
-    .slice(0, 2)
-    .map((f, i) => ({ ...f, planta: `P${i + 1}`, pisoTipo: i === 0 ? 'A' : '' }));
-  const escrituras: Array<[number, string, string]> = [];
-  /* Stub del ctx: la tabla solo lee clas.zonasAlmacenamiento y abriría el modal con editar. */
-  const ctx = {
-    estado: st,
+function montarTabla(
+  ctx: RciCtx,
+  filas: ReturnType<typeof filasTipologias>,
+  asignar: (i: number, v: string) => void,
+  renombrar: (viejo: string, nuevo: string) => string | null,
+) {
+  return renderEnJsdom(
+    <TablaPisos
+      ctx={ctx}
+      filas={filas}
+      nota="2 piso(s)"
+      tipos={[{ tipo: 'A', rep: 'P3', count: 2 }]}
+      asignar={asignar}
+      renombrar={renombrar}
+      globalEstado={ctx.estado}
+      setPiso={() => () => {}}
+    />,
+  );
+}
+
+/** Stub mínimo: la tabla solo lee clas.zonasAlmacenamiento y el estado para saber quién es ★. */
+function ctxStub(ctxEstado: ReturnType<typeof ejemploVerificacion>): RciCtx {
+  return {
+    estado: ctxEstado,
     R: null,
     tips: null,
     edit: false,
     editar: () => {},
   } as unknown as RciCtx;
-  const r = await renderEnJsdom(
-    <TablaPisos
-      ctx={ctx}
-      filas={filas}
-      nota="2 piso(s)"
-      grupos={[]}
-      globalEstado={st}
-      setPiso={(i, k) => (v) => escrituras.push([i, String(k), v])}
-    />,
+}
+
+it('almacenamiento inicia vacío y un piso vinculado puede abrir sus propias zonas', async () => {
+  const base = ejemploVerificacion();
+  base.pisos.rows.forEach((p, i) => {
+    p.planId = `plano-${i}`;
+  });
+  base.pisos.rows[0].pisoTipo = 'A';
+  base.pisos.rows[0].almacen = 'Sí';
+  base.pisos.rows[2].almacen = '';
+  base.clas.zonasAlmacenamiento = [{ id: 'base', piso: 'plano-0', nombre: 'Archivo' }];
+  const st = asignarTipo(base, 1, 'A');
+  const r = await montarTabla(
+    ctxStub(st),
+    filasTipologias(st, clasificar(st)),
+    vi.fn(),
+    () => null,
   );
-  // Uso y Piso tipo solo se editan con EDITAR activado.
+  try {
+    const buscarBoton = (raiz: ParentNode, texto: string) =>
+      Array.from(raiz.querySelectorAll('button')).find((b) => b.textContent?.trim() === texto);
+    buscarBoton(r.container, 'EDITAR')!.click();
+    await r.flush();
+    const select = r.container.querySelector<HTMLSelectElement>(
+      `[aria-label="Almacenamiento de ${st.pisos.rows[2].nombre}"]`,
+    )!;
+    expect(select.value).toBe('');
+    expect(select.selectedOptions[0].textContent).toBe('');
+    expect(
+      Array.from(select.options)
+        .filter((o) => !o.disabled)
+        .map((o) => o.value),
+    ).toEqual(['No', 'Sí']);
+
+    const celda = r.container.querySelector('[data-campo="piso:1:zonas"]')!;
+    buscarBoton(celda, '1 zona')!.click();
+    await r.flush();
+    const modal = document.querySelector('[aria-label="Zonas de almacenamiento"]')!;
+    expect(modal.textContent).toContain('Archivo');
+    expect(buscarBoton(modal, 'Agregar zona')?.disabled).toBe(false);
+  } finally {
+    await r.unmount();
+  }
+});
+
+it('Nivel tipo: nace vacío, se escribe en MAYÚSCULA y se confirma al salir', async () => {
+  const st = ejemploVerificacion();
+  const filas = filasTipologias(st, clasificar(st))
+    .slice(0, 2)
+    .map((f, i) => ({ ...f, planta: `P${i + 1}`, pisoTipo: i === 0 ? 'A' : '' }));
+  const asignar = vi.fn();
+  const ctx = ctxStub(st);
+  const r = await montarTabla(ctx, filas, asignar, () => null);
+
   const usoAntes = r.container.querySelector('input.ds-px-84') as HTMLInputElement | null;
   expect(usoAntes?.readOnly).toBe(true);
   const editar = Array.from(r.container.querySelectorAll('button')).find(
@@ -51,19 +114,80 @@ it('Piso tipo: nace vacío, se puede borrar, se reescribe y siempre en mayúscul
   await r.flush();
 
   const inputs = Array.from(r.container.querySelectorAll('input')).filter((el) =>
-    el.getAttribute('aria-label')?.startsWith('Piso tipo'),
+    el.getAttribute('aria-label')?.startsWith('Nivel tipo'),
   ) as HTMLInputElement[];
   expect(inputs).toHaveLength(2);
   expect(inputs[0].readOnly).toBe(false);
-  // Fila 1: digitado 'A' aunque la planta del motor sea 'P1'. Fila 2: vacía aunque planta='P2'.
   expect(inputs[0].value).toBe('A');
   expect(inputs[1].value).toBe('');
-  expect(r.container.textContent).toContain('Piso tipo pendiente');
-  expect(r.container.textContent).toContain('P2. Completa la columna');
+  expect(r.container.textContent).toContain('Nivel tipo pendiente');
 
-  escribir(inputs[0], '');
-  expect(escrituras.at(-1)).toEqual([0, 'pisoTipo', '']);
-  escribir(inputs[0], 'b');
-  expect(escrituras.at(-1)).toEqual([0, 'pisoTipo', 'B']);
+  escribir(inputs[1], 'b');
+  expect(inputs[1].value).toBe('B'); // borrador ya en mayúscula
+  expect(asignar).not.toHaveBeenCalled(); // aún NO se aplica
+  salir(inputs[1]);
+  expect(asignar).toHaveBeenCalledWith(1, 'B');
+  await r.unmount();
+});
+
+it('Escape cancela el borrador: onBlur NO confirma el valor escrito', async () => {
+  const st = ejemploVerificacion();
+  const filas = filasTipologias(st, clasificar(st)).slice(0, 2);
+  const asignar = vi.fn();
+  const r = await montarTabla(ctxStub(st), filas, asignar, () => null);
+  const editar = Array.from(r.container.querySelectorAll('button')).find(
+    (b) => b.textContent?.trim() === 'EDITAR',
+  );
+  editar!.click();
+  await r.flush();
+  const input = Array.from(r.container.querySelectorAll('input')).find(
+    (el) => el.getAttribute('aria-label') === `Nivel tipo de ${st.pisos.rows[0].nombre}`,
+  ) as HTMLInputElement;
+  escribir(input, 'ZZZ');
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  salir(input);
+  expect(asignar).not.toHaveBeenCalled();
+  expect(input.value).toBe('');
+  await r.unmount();
+});
+
+it('Asignación lista el nivel tipo y el piso base sin estrella ni ids del motor', async () => {
+  const st = ejemploVerificacion();
+  const filas = filasTipologias(st, clasificar(st)).slice(0, 2);
+  const r = await montarTabla(
+    ctxStub(st),
+    filas,
+    () => {},
+    () => null,
+  );
+  const sel = Array.from(r.container.querySelectorAll('select')).find((s) =>
+    s.getAttribute('aria-label')?.startsWith('Asignación'),
+  ) as HTMLSelectElement | undefined;
+  expect(sel).toBeTruthy();
+  const opciones = Array.from(sel!.options).map((o) => o.textContent);
+  expect(opciones[0]).toBe('Auto');
+  expect(opciones).toContain('A · P3');
+  expect(opciones.join(' ')).not.toContain('★');
+  await r.unmount();
+});
+
+it('Editar el nombre en el ★ Propaga el renombre a todo el tipo', async () => {
+  const st = ejemploVerificacion();
+  st.pisos.rows[0].pisoTipo = 'A';
+  st.pisos.tipoRep = { A: st.pisos.rows[0].nombre };
+  const filas = filasTipologias(st, clasificar(st)).slice(0, 2);
+  const renombrar = vi.fn(() => null);
+  const r = await montarTabla(ctxStub(st), filas, () => {}, renombrar);
+  const editar = Array.from(r.container.querySelectorAll('button')).find(
+    (b) => b.textContent?.trim() === 'EDITAR',
+  );
+  editar!.click();
+  await r.flush();
+  const input = Array.from(r.container.querySelectorAll('input')).find(
+    (el) => el.getAttribute('aria-label') === `Nivel tipo de ${st.pisos.rows[0].nombre}`,
+  ) as HTMLInputElement;
+  escribir(input, 'oficinas');
+  salir(input);
+  expect(renombrar).toHaveBeenCalledWith('A', 'OFICINAS');
   await r.unmount();
 });

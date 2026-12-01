@@ -130,13 +130,14 @@ export function TipologyHeader({
         >
           {grupos.map((x) => (
             <option key={x.id} value={x.id}>
-              {x.id} · {rangoTipologia(x, rows)}
+              {x.tipo || x.id} · {rangoTipologia(x, rows)}
             </option>
           ))}
         </select>
       ) : (
         <b style={{ fontSize: 12.5, color: 'var(--txt)' }}>
-          {g.id} · {rangoTipologia(g, rows)}
+          {g.tipo || g.id} · {rangoTipologia(g, rows)}
+          {g.variante ? ' (variante)' : ''}
         </b>
       )}
       <button type="button" onClick={irAlBase} style={ENLACE}>

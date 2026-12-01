@@ -1008,6 +1008,10 @@ tr.rt-subrow-selected > td {
   background: var(--bg3);
   vertical-align: middle;
 }
+.tbl th.ds-th-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .tbl td.ds-td-13 {
   font-size: 13px;
   font-family: var(--mono);
@@ -1044,9 +1048,9 @@ tr.rt-subrow-selected > td {
 /* Anchos de los inputs de la tabla de pisos (doctrina 2026-11-17: ceden bajo presión —
  * el px queda como MAX en vez de fijo; en pantallas anchas se ven igual y al estrechar
  * comprimen en vez de empujar scroll horizontal). */
-.ds-px-46 {
+.ds-px-32 {
   width: 100%;
-  max-width: 46px;
+  max-width: 32px;
 }
 .ds-px-58 {
   width: 100%;
@@ -1056,10 +1060,6 @@ tr.rt-subrow-selected > td {
   width: 100%;
   max-width: 60px;
 }
-.ds-px-76 {
-  width: 100%;
-  max-width: 76px;
-}
 .ds-px-84 {
   width: 100%;
   max-width: 84px;
@@ -1067,6 +1067,10 @@ tr.rt-subrow-selected > td {
 .ds-px-96 {
   width: 100%;
   max-width: 96px;
+}
+.ds-px-104 {
+  width: 100%;
+  max-width: 104px;
 }
 .ds-px-116 {
   width: 100%;

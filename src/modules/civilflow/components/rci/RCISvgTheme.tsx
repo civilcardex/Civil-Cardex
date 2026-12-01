@@ -129,8 +129,14 @@ const TCOL = [
   '#7A8B2E',
 ];
 
-/** Color de una tipología por su id ("T3" → tercera de la lista, cíclico). Ej: colorTip('T11') === TCOL[0]. */
-export const colorTip = (id: string): string => TCOL[(+id.slice(1) - 1) % TCOL.length] || TCOL[0];
+/** Color de una tipología por su id (T1, TT1…): los dígitos finales dan el color y la doble T
+ *  de un «Nivel tipo» lo desplaza para que no choque con la tipología automática del mismo orden.
+ *  Ej: colorTip('T11') === TCOL[0], colorTip('TT1') !== colorTip('T1'). */
+export const colorTip = (id: string): string => {
+  const n = Number(/\d+$/.exec(id)?.[0] ?? 1) - 1;
+  const salto = id.startsWith('TT') ? Math.floor(TCOL.length / 2) : 0;
+  return TCOL[(n + salto) % TCOL.length] || TCOL[0];
+};
 
 /* ---------------- Números ---------------- */
 

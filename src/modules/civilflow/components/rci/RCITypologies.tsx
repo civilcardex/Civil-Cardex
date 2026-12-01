@@ -9,6 +9,14 @@
 import { type CSSProperties } from 'react';
 import { SecRci, SubTabsRci, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';
 import { filasTipologias, resumenTipologias } from '../../utils/rci/RCIRowsModel.ts';
+import {
+  asignarTipo,
+  normalizarTipo,
+  propagarCambioDeBase,
+  reactivarZonasDeTipo,
+  renombrarTipo,
+  tiposDe,
+} from '../../utils/rci/rciTypes.ts';
 import { ElevSvg } from './RCISvgBuilding.tsx';
 import { TablaPisos } from './RCIFloorsTable.tsx';
 import { TablaTipologias } from './RCITypologiesTable.tsx';
@@ -85,15 +93,37 @@ export function RciTipologias({ ctx }: { ctx: RciCtx }) {
   const resumen = resumenTipologias(tips, R.edif);
 
   const setPiso = (i: number, k: keyof PisoRow) => (v: string) =>
-    editar((e) => ({
-      ...e,
-      pisos: {
-        ...e.pisos,
-        rows: e.pisos.rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)),
-      },
-    }));
+    editar((e) => {
+      const siguiente = {
+        ...e,
+        pisos: {
+          ...e.pisos,
+          rows: e.pisos.rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)),
+        },
+      };
+      const actualizado =
+        k === 'almacen' && v === 'Sí' ? reactivarZonasDeTipo(siguiente, i) : siguiente;
+      return propagarCambioDeBase(e, actualizado, i);
+    });
   const setRep = (tipId: string, nombre: string) =>
     editar((e) => ({ ...e, pisos: { ...e.pisos, rep: { ...e.pisos.rep, [tipId]: nombre } } }));
+  /* Los niveles tipo se gestionan en la tabla de pisos; el motor y el desplegable leen la
+     misma lista derivada del estado (★ incluido). */
+  const tipos = tiposDe(estado);
+  const asignar = (i: number, v: string): void => editar((e) => asignarTipo(e, i, v));
+  /** Renombrar propaga a TODOS los pisos del tipo. Nombre duplicado → error sin tocar estado. */
+  const renombrar = (viejo: string, nuevo: string): string | null => {
+    let error: string | null = null;
+    editar((e) => {
+      const next = renombrarTipo(e, viejo, nuevo);
+      if (!next) {
+        error = `El nivel tipo «${normalizarTipo(nuevo)}» ya existe. Elija otro nombre.`;
+        return e;
+      }
+      return next;
+    });
+    return error;
+  };
 
   return (
     <SubTabsRci subs={SUBS} sub={activa} setSub={(id) => irA('tipologias', id)}>
@@ -103,7 +133,9 @@ export function RciTipologias({ ctx }: { ctx: RciCtx }) {
           globalEstado={estado}
           filas={filas}
           nota={`${filas.length} piso(s) · ${resumen.length} tipología(s)`}
-          grupos={tips.groups.map((g) => g.id)}
+          tipos={tipos}
+          asignar={asignar}
+          renombrar={renombrar}
           setPiso={setPiso}
         />
       ) : null}

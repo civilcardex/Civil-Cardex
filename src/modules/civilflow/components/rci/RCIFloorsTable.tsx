@@ -1,8 +1,8 @@
 /** Bloque "Pisos del edificio" de la pestaña Tipologías RCI (extraído de RCITypologies por el
  *  guard de líneas): la tabla de pisos del PLANO con EDITAR en el header y los paneles «Ver
- *  ayuda» de sus columnas. El ALMACENAMIENTO es por piso (Por definir/No/Sí) y su celda «Zonas»
- *  abre el modal de fichas sin necesidad de EDITAR. Ej: <TablaPisos ctx={ctx} filas={filas} ... />. */
-import { useState, type ReactElement, type ReactNode } from 'react';
+ *  ayuda» de sus columnas. El ALMACENAMIENTO es por piso (vacío/No/Sí) y su celda «Zonas»
+ *  abre el modal de fichas al activar EDITAR. Ej: <TablaPisos ctx={ctx} filas={filas} ... />. */
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { EditTablaBtn, SecRci, useEditarTabla } from './RCIUI.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { celdaEditable } from './RCIEditableCell.tsx';
@@ -20,6 +20,7 @@ import { RciHelpModal } from './RCIHelpModal.tsx';
 import type { RciCtx } from './RCIUI.tsx';
 import { HZ, RIESGOS_BAJO_MINIMO_ALMACENAMIENTO } from '../../lib/rci/tables.ts';
 import type { PisoRow, RciState, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
+import { esRepDeTipo, normalizarTipo, repDeTipo } from '../../utils/rci/rciTypes.ts';
 /** Columnas de la tabla de pisos (tooltip = ayuda resumida del HTML de referencia). Las que
  *  traen `ph` llevan el botón «Ver ayuda» (el panel del HTML, PISOS_PHELP). */
 const COLS: { l: string; tip?: string; ph?: string }[] = [
@@ -27,12 +28,12 @@ const COLS: { l: string; tip?: string; ph?: string }[] = [
   { l: 'NPT (m)', tip: 'Nivel de Piso Terminado. Necesario para el perfil de presiones.' },
   { l: 'Uso', tip: 'Uso del piso (texto libre, informativo). Se edita con EDITAR activado.' },
   {
-    l: 'Piso tipo',
-    tip: 'Letra de la planta del edificio (A, B…). Se guarda en MAYÚSCULA. No es la tipología calculada: esa se asigna automáticamente según criterios y planta. Vacío por defecto; se edita con EDITAR activado; al completar una celda, todos los pisos deben tenerla.',
+    l: 'Nivel tipo',
+    tip: 'Nombre del tipo de piso (A, OFICINAS…). Se guarda en MAYÚSCULA. El PRIMER piso que lo define es el ★ y aporta sus criterios; al asignar ese tipo a otro piso se COPIAN los criterios del ★ (editables). Cambiar el nombre en el ★ renombra a todos.',
   },
   {
     l: 'Almacenamiento',
-    tip: 'Decisión POR PISO: Por definir, No o Sí. Con Sí el riesgo mínimo es Riesgo ordinario G2 y se registran las zonas en la columna Zonas.',
+    tip: 'Decisión por piso: elija No o Sí. Con Sí el riesgo mínimo es Riesgo ordinario G2 y se registran las zonas en la columna Zonas.',
   },
   {
     l: 'Zonas',
@@ -65,7 +66,7 @@ const COLS: { l: string; tip?: string; ph?: string }[] = [
   { l: 'K', tip: 'Factor K del rociador del piso (gpm/psi½). Vacío = la global del proyecto.' },
   {
     l: 'Pmin (psi)',
-    tip: 'Presión mínima de operación del rociador del piso. Vacío = la global del proyecto (7 psi o la del listado).',
+    tip: 'Presión mínima de operación del rociador del piso (psi). Nace en 7 psi (o la global del proyecto). No baje del valor del listado del rociador.',
   },
   { l: 'S (m)', tip: 'Separación entre rociadores en el ramal del piso.' },
   { l: 'L (m)', tip: 'Separación entre ramales del piso.' },
@@ -83,8 +84,8 @@ const COLS: { l: string; tip?: string; ph?: string }[] = [
     tip: 'Válvula reductora de presión en la derivación. Auto: se incluye donde la estática supera la presión de los componentes.',
   },
   {
-    l: 'Tipo',
-    tip: 'Tipología que agrupa el piso (T1…). ★ = piso representativo: donde se calcula su red.',
+    l: 'Asignación',
+    tip: 'Nivel tipo que se le asigna al piso. Al elegir uno se copian las características editables del piso base. «Auto» lo deja sin tipo y agrupa por criterios.',
   },
 ];
 
@@ -97,7 +98,7 @@ const GRUPOS_PISOS: [string, number][] = [
   ['Rociador', 3], // Resp. rápida (QR) · K · Pmin
   ['Separación (rociador/ramal)', 2], // S (m) · L (m)
   ['Montante', 3], // Salidas · V.reg · VRP
-  ['Asignación', 1], // Tip.
+  ['Tipología', 1], // Asignación (nivel tipo).
 ];
 
 /** Ayudas «Ver ayuda» de las columnas con panel (portadas del PHELP del HTML de referencia).
@@ -276,7 +277,9 @@ const CONSTR_CORTO: [string, string][] = [
 function TablaPisos({
   filas,
   nota,
-  grupos,
+  tipos = [],
+  asignar,
+  renombrar,
   setPiso,
   globalEstado,
   ctx,
@@ -284,8 +287,12 @@ function TablaPisos({
   filas: FilaTipologia[];
   /** Nota del header: cuántos pisos y tipologías hay. */
   nota: string;
-  /** Ids de tipología existentes (T1…): opciones del desplegable de Asignación. */
-  grupos: string[];
+  /** Niveles tipo existentes con su ★ y número de pisos: opciones de Asignación. */
+  tipos: { tipo: string; rep: string; count: number }[];
+  /** Asigna un nivel tipo (copia criterios del ★) o lo quita con ''. */
+  asignar: (i: number, tipo: string) => void;
+  /** Renombra el tipo en todos sus pisos; devuelve un mensaje si el nombre ya existe. */
+  renombrar: (viejo: string, nuevo: string) => string | null;
   setPiso: (i: number, k: keyof PisoRow) => (v: string) => void;
   /** Estado completo del proyecto (para los placeholders de la global). */
   globalEstado?: RciState | null;
@@ -295,8 +302,7 @@ function TablaPisos({
   const [edit, toggleEdit] = useEditarTabla();
   /* Panel «Ver ayuda» de las columnas (el phelp del HTML): una clave a la vez. */
   const [ph, setPh] = useState<string | null>(null);
-  /* Modal de zonas: índice del piso abierto (o reasignación de huérfanas). La celda Zonas lo
-   * abre SIN activar EDITAR (ped. del plan). */
+  /* Modal de zonas: índice del piso abierto (o reasignación de huérfanas). */
   const [zonasPiso, setZonasPiso] = useState<number | null>(null);
   const [reasignar, setReasignar] = useState(false);
   /* Chequeo de RANGOS en S/L/DMR (mismo gesto que GrupoTabla: inválido se ve rojo pero NO se
@@ -304,14 +310,33 @@ function TablaPisos({
    * piso: S 1,8–S máx · L 1,8–L máx · DMR ≤ S máx/2 (NFPA 13, mismos de Verificaciones). */
   const [borrador, setBorrador] = useState<{ i: number; k: string; val: string } | null>(null);
   const [err, setErr] = useState<{ i: number; k: string; msg: string } | null>(null);
-  /* Piso tipo: vacío por defecto. En cuanto una fila trae planta, TODAS deben traerla — pero la
-     validación es SOLO VISUAL: la celda se puede borrar y reescribir libremente (si se bloquea,
-     el borrado no se ve y el siguiente carácter nunca entra en el input controlado). */
+  /* Nivel tipo: borrador local con commit en blur/Enter. Escribir carácter a carácter crearía
+     y renombraría tipos intermedios («A» → «AB») propagando el cambio a todos los pisos. */
+  const [tipoDraft, setTipoDraft] = useState<{ i: number; val: string } | null>(null);
+  /* Enter dispara commit y blur en la misma pulsación: la firma evita aplicar dos veces. */
+  const tipoCommitRef = useRef<string | null>(null);
+  /* Vacío por defecto. En cuanto una fila trae tipo, TODAS deben traerlo — validación SOLO
+     VISUAL: la celda se puede borrar y reescribir libremente. */
   const conPlanta = filas.some((f) => String(f.pisoTipo ?? '').trim() !== '');
   const sinPlanta = conPlanta ? filas.filter((f) => !String(f.pisoTipo ?? '').trim()) : [];
-  const onChangePlanta = (f: FilaTipologia, v: string): void => {
+  const commitTipo = (f: FilaTipologia, v: string): void => {
+    setTipoDraft(null);
+    const nuevo = v.trim().toUpperCase();
+    const firma = `${f.i}:${nuevo}`;
+    if (tipoCommitRef.current === firma) return;
+    tipoCommitRef.current = firma;
+    const actual = String(f.pisoTipo ?? '')
+      .trim()
+      .toUpperCase();
+    if (nuevo === actual) return;
     setErr(null);
-    setPiso(f.i, 'pisoTipo')(v.toUpperCase());
+    /* Editar el nombre en el ★ renombra el tipo en TODOS sus pisos (incluidas variantes). */
+    if (actual && esRepDeTipo(ctx.estado, f.i) && nuevo) {
+      const mensaje = renombrar(actual, nuevo);
+      if (mensaje) setErr({ i: f.i, k: 'pisoTipo', msg: mensaje });
+      return;
+    }
+    asignar(f.i, nuevo);
   };
   const hzDe = (riesgo: string): (typeof HZ)[string] => HZ[riesgo] || HZ['Riesgo leve'];
   /* Almacenamiento POR PISO: la restricción de G2 aplica solo a los pisos con «Sí». */
@@ -323,6 +348,26 @@ function TablaPisos({
   const zonasDe = (f: FilaTipologia): ZonaAlmacenamientoRci[] =>
     zonas.filter((z) => z.piso === claveDe(f));
   const huerfanas = zonas.filter((z) => !z.piso || !clavesVivas.has(z.piso));
+  /* Un piso asignado a un tipo se calcula con la RED del ★. Si su plano tiene trazos propios,
+     avisamos: siguen guardados pero el motor no los usa (nada de silencios). */
+  const estadoVivo = globalEstado ?? ctx.estado;
+  const conRedPropia = filas.filter((f) => {
+    const tipo = normalizarTipo(f.pisoTipo);
+    if (!tipo) return false;
+    /* Una VARIANTE ya se calcula con su propia red: no es una red «sin usar». */
+    const gid = ctx.tips?.tipOf[f.i];
+    if (gid && ctx.tips?.groups.find((g) => g.id === gid)?.variante) return false;
+    const nombreRep = repDeTipo(estadoVivo, tipo);
+    if (!nombreRep || nombreRep === f.nombre) return false;
+    const repFila = estadoVivo.pisos.rows.find((r) => r.nombre === nombreRep);
+    const plantaRep = String(repFila?.planta || '')
+      .trim()
+      .toUpperCase();
+    const plantaFila = String(f.planta || '')
+      .trim()
+      .toUpperCase();
+    return plantaFila !== plantaRep && !!estadoVivo.redes?.[plantaFila];
+  });
   /** Valor GLOBAL del proyecto para un campo (placeholder de K/Pmin/S/L cuando la fila está vacía). */
   const sProy = (k: 'K' | 'Pmin' | 'S' | 'L' | 'Dmuro'): string => {
     const v = globalEstado?.roc?.[k];
@@ -360,7 +405,7 @@ function TablaPisos({
     setErr(null);
     setPiso(f.i, k)(v);
   };
-  const numCel = (f: FilaTipologia, k: 'S' | 'L', px = 60): ReactElement => (
+  const numCel = (f: FilaTipologia, k: 'S' | 'L'): ReactElement => (
     <input
       type="number"
       step="any"
@@ -371,7 +416,7 @@ function TablaPisos({
         setErr(null);
       }}
       title={err && err.i === f.i && err.k === k ? err.msg : undefined}
-      className={`ds-celda12 ds-px-${px}${err && err.i === f.i && err.k === k ? ' ds-err-border' : ''}`}
+      className={`ds-celda12 ds-px-32${err && err.i === f.i && err.k === k ? ' ds-err-border' : ''}`}
     />
   );
   const ayudaDe = (c: { l: string; ph?: string }): ReactNode =>
@@ -403,7 +448,12 @@ function TablaPisos({
           <thead>
             <tr>
               {GRUPOS_PISOS.map(([g, n]) => (
-                <th key={g} colSpan={n} scope="colgroup" className="ds-th">
+                <th
+                  key={g}
+                  colSpan={n}
+                  scope="colgroup"
+                  className={g.startsWith('Separación') ? 'ds-th ds-th-wrap' : 'ds-th'}
+                >
                   {g}
                 </th>
               ))}
@@ -439,21 +489,39 @@ function TablaPisos({
                   )}
                 </td>
                 <td className="ds-td-13 c">
-                  {/* Piso tipo DIGITADO: nace vacío, se guarda en MAYÚSCULA y es distinto de
-                      `planta` (que el motor rellena solo con el plano para encontrar su red).
-                      Solo se edita con EDITAR activado. */}
+                  {/* Nivel tipo DIGITADO: nace vacío, MAYÚSCULA, distinto de `planta` (el id del
+                      plano que el motor usa para su red). El ★ se decide al crearlo y manda. */}
                   {celdaEditable(
                     edit,
                     <input
-                      value={f.pisoTipo ?? ''}
-                      onChange={(e) => onChangePlanta(f, e.target.value)}
+                      value={tipoDraft?.i === f.i ? tipoDraft.val : (f.pisoTipo ?? '')}
+                      onChange={(e) => {
+                        setErr(null);
+                        tipoCommitRef.current = null;
+                        setTipoDraft({ i: f.i, val: e.target.value.toUpperCase() });
+                      }}
+                      onBlur={(e) => commitTipo(f, e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitTipo(f, e.currentTarget.value);
+                          e.currentTarget.blur();
+                        } else if (e.key === 'Escape') {
+                          /* React aún no ha re-renderizado: devolver el valor persistido ANTES
+                             del blur, si no onBlur confirmaría el borrador que se está cancelando. */
+                          e.currentTarget.value = f.pisoTipo ?? '';
+                          tipoCommitRef.current = `${f.i}:${normalizarTipo(f.pisoTipo)}`;
+                          setTipoDraft(null);
+                          e.currentTarget.blur();
+                        }
+                      }}
                       className={`ds-celda12 ds-px-60${
                         sinPlanta.some((x) => x.i === f.i) ||
                         (err && err.i === f.i && err.k === 'pisoTipo')
                           ? ' ds-err-border'
                           : ''
                       }`}
-                      aria-label={`Piso tipo de ${f.nombre}`}
+                      aria-label={`Nivel tipo de ${f.nombre}`}
                       aria-invalid={
                         sinPlanta.some((x) => x.i === f.i) ||
                         Boolean(err && err.i === f.i && err.k === 'pisoTipo')
@@ -480,17 +548,14 @@ function TablaPisos({
                       }}
                       className="ds-celda12 ds-px-58"
                     >
-                      {['', 'No', 'Sí'].map((o) => (
-                        <option key={o || 'pd'} value={o}>
-                          {o || 'Por definir'}
-                        </option>
-                      ))}
+                      <option value="" disabled />
+                      <option value="No">No</option>
+                      <option value="Sí">Sí</option>
                     </select>,
                   )}
                 </td>
                 <td className="ds-td-13 c" data-campo={`piso:${f.i}:zonas`}>
-                  {/* Celda Zonas: el botón abre el modal SIN activar EDITAR (plan 2026-11-27);
-                      con No/Por definir queda «—». */}
+                  {/* Sin almacenamiento no se ofrecen fichas de zona. */}
                   {conAlmacenDe(f) ? (
                     /* La celda Zonas SOLO abre el modal con EDITAR activo (ped. 2026-11-27);
                        sin EDITAR muestra el conteo como texto plano, sin botón. */
@@ -689,8 +754,8 @@ function TablaPisos({
                     />,
                   )}
                 </td>
-                <td className="ds-td-13 c">{celdaEditable(edit, numCel(f, 'S', 46))}</td>
-                <td className="ds-td-13 c">{celdaEditable(edit, numCel(f, 'L', 46))}</td>
+                <td className="ds-td-13 c">{celdaEditable(edit, numCel(f, 'S'))}</td>
+                <td className="ds-td-13 c">{celdaEditable(edit, numCel(f, 'L'))}</td>
 
                 <td className="ds-td-13 ds-td-nowrap c">
                   {celdaEditable(
@@ -741,19 +806,27 @@ function TablaPisos({
                   )}
                 </td>
                 <td className="ds-td-13 ds-td-nowrap c">
-                  {/* Asignación DESPLEGABLE (ped. usuario): Auto agrupa por criterios; forzar
-                     un T$n clava el piso dentro de esa tipología (p.tip del HTML). */}
+                  {/* Lista los niveles tipo y el nombre del piso base, no los ids del motor. */}
                   {celdaEditable(
                     edit,
                     <select
-                      value={f.tip || 'auto'}
-                      onChange={(e) => setPiso(f.i, 'tip')(e.target.value)}
-                      className="ds-celda12 ds-px-76"
+                      value={f.pisoTipo || 'auto'}
+                      aria-label={`Asignación de ${f.nombre}`}
+                      onChange={(e) => {
+                        setErr(null);
+                        asignar(f.i, e.target.value === 'auto' ? '' : e.target.value);
+                      }}
+                      title="Auto = sin tipo (agrupa por criterios). Al elegir un tipo se copian las características editables del piso base."
+                      className="ds-celda12 ds-px-104"
                     >
                       <option value="auto">Auto</option>
-                      {grupos.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
+                      {tipos.map((t) => (
+                        <option
+                          key={t.tipo}
+                          value={t.tipo}
+                          title={`Piso base: ${t.rep || '—'} · ${t.count} piso(s)`}
+                        >
+                          {t.tipo} · {t.rep || '—'}
                         </option>
                       ))}
                     </select>,
@@ -780,8 +853,15 @@ function TablaPisos({
       ) : null}
       {sinPlanta.length > 0 && !err ? (
         <p role="alert" className="rci-err-note rci-err-note-highlight">
-          <b>Piso tipo pendiente</b> en {sinPlanta.length} de {filas.length} piso(s):{' '}
+          <b>Nivel tipo pendiente</b> en {sinPlanta.length} de {filas.length} piso(s):{' '}
           {sinPlanta.map((f) => f.nombre).join(', ')}. Completa la columna {COLS[3].l}.
+        </p>
+      ) : null}
+      {conRedPropia.length > 0 ? (
+        <p role="status" className="rci-err-note rci-err-note-highlight">
+          <b>Red propia sin usar</b>: {conRedPropia.map((f) => f.nombre).join(', ')} tiene(n) trazos
+          en su plano, pero al pertenecer a un nivel tipo se calcula con la red del piso ★. Asigne
+          el tipo solo a plantas iguales.
         </p>
       ) : null}
       {/* Zonas por reasignar: fichas cuyo piso ya no existe — la reasignación es explícita

@@ -15,6 +15,7 @@ import { RciRamalesTable } from '../src/modules/civilflow/components/rci/RCIRama
 import RciInputs from '../src/modules/civilflow/components/rci/RCIInputs.tsx';
 import { TablaPisos } from '../src/modules/civilflow/components/rci/RCIFloorsTable.tsx';
 import { filasTipologias } from '../src/modules/civilflow/utils/rci/RCIRowsModel.ts';
+import { tiposDe } from '../src/modules/civilflow/utils/rci/rciTypes.ts';
 import type { PisoRow } from '../src/modules/civilflow/lib/rci/types.ts';
 import { NavRciProvider, type NavRci } from '../src/modules/civilflow/components/rci/RCIUI.tsx';
 import { focusRciInput } from '../src/modules/civilflow/components/rci/RCIInputTableScroll.tsx';
@@ -42,6 +43,7 @@ function RciInputsFixture() {
       e.pisos.rows = [
         { ...p, nombre: 'Piso de prueba 1', planId: 'piso-1', htecho: 4 },
         { ...p, nombre: 'Piso de prueba 2', planId: 'piso-2', htecho: 5, npt: 4 },
+        { ...p, nombre: 'Piso de prueba 3', planId: 'piso-3', htecho: 5, npt: 8 },
       ];
     }
     return e;
@@ -86,6 +88,7 @@ function RciInputsFixture() {
           <TablaPisos
             ctx={{ estado, tips, R: compute(estado, tips), edit: false, editar }}
             filas={filasTipologias(estado, tips)}
+            tipos={tiposDe(estado)}
             nota={`${estado.pisos.rows.length} piso(s) · ${tips.groups.length} tipología(s)`}
             grupos={tips.groups.map((g) => g.id)}
             setPiso={(i: number, k: keyof PisoRow) => (v: string) =>

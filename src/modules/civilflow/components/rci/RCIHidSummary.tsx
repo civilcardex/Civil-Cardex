@@ -88,7 +88,7 @@ export function HidSummary({
         {o.Nreq} rociadores{o.Nramales > 0 ? ` (${partes.join(' + ')})` : ''}
       </Kpi>
       <Kpi
-        lbl={`Derivación del piso${tip ? ` (${tip.g.id})` : ''}`}
+        lbl={`Derivación del piso${tip ? ` (${tip.g.tipo || tip.g.id})` : ''}`}
         title="Presión y caudal en la derivación del montante (nudo raíz de la red)"
       >
         {rd && rd.rt && rd.rt.solved

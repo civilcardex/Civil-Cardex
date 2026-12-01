@@ -29,6 +29,7 @@ import { extraerGris, mezclarOverrides } from '../../utils/rci/extract.ts';
 import { TECHO_DEF } from '../../utils/rci/ExtractNetwork.ts';
 import type { PisoRciFuente } from '../../utils/rci/extract.ts';
 import { sembrarRci } from '../../utils/rci/RCIRowsModel.ts';
+import { inicializarZonasDeTipo } from '../../utils/rci/rciTypes.ts';
 import { SUBS_POR_TAB } from '../../utils/rci/RCIRowsModelExtras.ts';
 import { clasificar, compute, num } from '../../lib/rci/index.ts';
 import type { CentroRociador, DibujoPiso } from '../../lib/rci/checks.ts';
@@ -87,12 +88,15 @@ function aplicarPerfilPais(e: RciState, pais: string | undefined): RciState {
   const p = perfilRciDe(nuevo);
   if ((e.meta.pais || '').trim() === nuevo) {
     const { exigeSP, exigeRoc, reqSismo } = e.local;
+    /* Sin «Por determinar»: vacío o valor heredado viejo se resuelve con el perfil del país. */
+    const exige = (v: string | undefined, def: 'Sí' | 'No') =>
+      v === '' || v == null || v === 'Por determinar' ? def : v;
     return {
       ...e,
       local: {
         ...e.local,
-        exigeSP: exigeSP === '' || exigeSP == null ? p.exigeSP : exigeSP,
-        exigeRoc: exigeRoc === '' || exigeRoc == null ? p.exigeRoc : exigeRoc,
+        exigeSP: exige(exigeSP, p.exigeSP),
+        exigeRoc: exige(exigeRoc, p.exigeRoc),
         reqSismo: reqSismo === '' || reqSismo == null ? (p.reqSismo ? 'Sí' : 'No') : reqSismo,
       },
     };
@@ -185,7 +189,11 @@ function RciDesign() {
       if (cancelled) return;
       const base = cargadoRef.current && estadoRef.current ? estadoRef.current : prev;
       const mezcla = mezclarOverrides(gris, base);
-      const est = aplicarPerfilPais(sembrarRci(mezcla.estado, proy.nombre), proy.pais);
+      const sembrado = aplicarPerfilPais(sembrarRci(mezcla.estado, proy.nombre), proy.pais);
+      const est = sembrado.pisos.rows.reduce(
+        (actual, _, i) => inicializarZonasDeTipo(actual, i),
+        sembrado,
+      );
       estadoRef.current = est;
       setEstado(est);
       cargadoRef.current = true;

@@ -59,12 +59,12 @@ export function construirInformeRci(st: RciState): RciInforme | null {
         ? [...porTipo.entries()].map(([tp, n]) => `${n} ${tp.toLowerCase()}`).join(' + ')
         : `${f0(g.roc.Nreq)} rociadores`;
       filas.push([
-        `Tipología ${g.id} (${pisos || 'sin pisos'})`,
+        `Tipología ${g.tipo || g.id}${g.variante ? ' (variante)' : ''} (${pisos || 'sin pisos'})`,
         `Área ${f2(g.roc.Adis)} ft² · ${tiposTxt} · Derivación ${deriv}`,
       ]);
       if ((g.sistema || st.clas.sistema) === 'Seco') {
         filas.push([
-          `Sistema seco (${g.id})`,
+          `Sistema seco (${g.tipo || g.id})`,
           'Se calcula la demanda hidráulica de la red. El tiempo de llegada del agua, el volumen de la red, la válvula de tubería seca, el compresor y el drenaje se diseñan aparte (NFPA 13).',
         ]);
       }

@@ -17,7 +17,12 @@ export function verificarEdificio(ctx: ChecksCtx): void {
       'Redes de todas las tipologías calculadas',
       pend.length ? 'PENDIENTE' : 'CUMPLE',
       pend.length
-        ? pend.map((t) => `${t.g.id}${t.pend ? ' (sin red)' : ' (incompleta)'}`).join(', ')
+        ? pend
+            .map(
+              (t) =>
+                `${t.g.tipo || t.g.id}${t.g.variante ? ' (variante)' : ''}${t.pend ? ' (sin red)' : ' (incompleta)'}`,
+            )
+            .join(', ')
         : `${Object.keys(E.typ).length} tipología(s)`,
       'Perfil de presiones',
       'Seleccione cada tipología en Hidráulica y complete su red hasta la derivación del montante. Sin su red, sus pisos no entran en el perfil ni en la bomba.',
