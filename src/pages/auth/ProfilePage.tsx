@@ -74,6 +74,8 @@ function ProfilePage() {
   const [saving, setSaving] = useState<string | null>(null);
   const [editField, setEditField] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+  /** Error del guardado inline: con error se mantiene el editor abierto para no perder el borrador. */
+  const [editError, setEditError] = useState<string | null>(null);
   const [proyectosOpen, setProyectosOpen] = useState(false);
   const [proyectos, setProyectos] = useState<ProyectoRow[]>([]);
   const [cmProyectos, setCmProyectos] = useState<CmProyectoRow[]>([]);
@@ -247,6 +249,7 @@ function ProfilePage() {
   }
 
   function handleEditStart(field: string) {
+    setEditError(null);
     setEditField(field);
     setEditValue((perfil as Record<string, string>)[field] || '');
   }
@@ -254,6 +257,7 @@ function ProfilePage() {
   function handleEditCancel() {
     setEditField(null);
     setEditValue('');
+    setEditError(null);
   }
 
   async function handleEditSave(field: string) {
@@ -262,6 +266,8 @@ function ProfilePage() {
       return;
     }
     setSaving(field);
+    setEditError(null);
+    let guardado = false;
     try {
       // save_perfil (RPC SECURITY DEFINER) hace upsert del CONJUNTO editable completo —
       // hay que mandar el perfil entero o los campos omitidos se rescriben a NULL.
@@ -272,15 +278,20 @@ function ProfilePage() {
       });
       if (error) {
         devError('Error guardando:', error.message);
+        setEditError(error.message || 'No se pudo guardar. Intenta de nuevo.');
         return;
       }
       setPerfil((prev) => ({ ...prev, [field]: editValue }));
+      guardado = true;
     } catch (err) {
       devError('Error:', err);
+      setEditError('No se pudo guardar. Revisa tu conexión e intenta de nuevo.');
     } finally {
       setSaving(null);
-      setEditField(null);
-      setEditValue('');
+      if (guardado) {
+        setEditField(null);
+        setEditValue('');
+      }
     }
   }
 
@@ -484,7 +495,7 @@ function ProfilePage() {
               className="grid grid-cols-1 sm:grid-cols-2 gap-4"
               style={{ listStyle: 'none', margin: 0, padding: 0 }}
             >
-              <li className="border-l-2 border-primary pl-3 py-2">
+              <li className="border-l-2 border-primary pl-3 py-2 min-h-[92px] flex flex-col justify-center">
                 <span className="text-[11px] font-bold tracking-widest uppercase text-on-surface-variant block mb-1">
                   Correo Electrónico
                 </span>
@@ -493,46 +504,79 @@ function ProfilePage() {
                 </span>
               </li>
               {campos.map(({ key, label }) => (
-                <li key={key} className="border-l-2 border-primary pl-3 py-2 group">
-                  <span className="text-[11px] font-bold tracking-widest uppercase text-on-surface-variant block mb-1">
-                    {label}
-                  </span>
+                <li
+                  key={key}
+                  /* Al editar OCUPA LAS DOS COLUMNAS: en una sola el botón «Cancelar» y la
+                     pista de teclado se salían de la tarjeta. El resto de la rejilla se
+                     reacomoda, pero nada se desborda. */
+                  className={`border-l-2 border-primary pl-3 py-2 min-h-[92px] flex flex-col justify-center group ${
+                    editField === key ? 'sm:col-span-2' : ''
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[11px] font-bold tracking-widest uppercase text-on-surface-variant">
+                      {label}
+                    </span>
+                    {editField === key ? (
+                      <span className="text-[9px] font-bold tracking-widest uppercase text-primary">
+                        Editando
+                      </span>
+                    ) : null}
+                  </div>
                   {editField === key ? (
-                    <div className="flex items-center gap-2">
+                    /* Panel discreto: borde neutro, foco solo en el input y acciones alineadas
+                       a la derecha con la pista de teclado a la izquierda. El borrador se
+                       conserva si el guardado falla. */
+                    <div
+                      role="group"
+                      aria-label={`Editar ${label}`}
+                      aria-busy={saving === key}
+                      className="border border-outline-variant bg-surface-container-low p-2.5 flex flex-col gap-2"
+                    >
                       <input
                         type="text"
                         value={editValue}
                         aria-label={label}
+                        aria-invalid={Boolean(editError)}
                         onChange={(e) => setEditValue(e.target.value)}
                         onKeyDown={(e) => handleEditKeyDown(e, key)}
-                        // autoFocus intencional: al entrar en modo edición inline el foco debe caer en
-                        // el input editado, no quedarse en el botón que lo abrió.
+                        // autoFocus intencional: al abrir el editor inline el foco cae en el input.
                         // eslint-disable-next-line jsx-a11y/no-autofocus
                         autoFocus
-                        className="flex-1 h-8 px-2 border text-sm bg-surface-container-low text-on-surface focus:outline-none"
-                        style={{ borderColor: 'var(--primary)', fontFamily: 'var(--mono)' }}
+                        className="w-full h-9 px-2.5 border border-outline-variant bg-surface text-[13px] text-on-surface transition-colors focus:border-primary focus:outline-none"
+                        style={{ fontFamily: 'var(--mono)' }}
                       />
-                      <button
-                        type="button"
-                        aria-label="Guardar"
-                        onClick={() => handleEditSave(key)}
-                        disabled={saving === key}
-                        className="h-8 w-8 flex items-center justify-center bg-primary text-on-primary text-sm"
-                      >
-                        ✓
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Cancelar edición"
-                        onClick={handleEditCancel}
-                        className="h-8 w-8 flex items-center justify-center border border-outline-variant text-on-surface-variant text-sm hover:text-error"
-                      >
-                        ✕
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <span className="mr-auto text-[10px] text-on-surface-variant">
+                          Enter guarda · Esc cancela
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleEditCancel}
+                          disabled={saving === key}
+                          className="h-8 px-2.5 border border-outline-variant text-on-surface-variant text-[10px] font-bold tracking-wider uppercase cursor-pointer transition-colors hover:bg-surface hover:text-on-surface disabled:opacity-60"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleEditSave(key)}
+                          disabled={saving === key}
+                          className="h-8 px-2.5 bg-primary text-on-primary text-[10px] font-bold tracking-wider uppercase cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-60"
+                        >
+                          {saving === key ? 'Guardando…' : 'Guardar'}
+                        </button>
+                      </div>
+                      {editError ? (
+                        <p role="alert" className="text-[11px] text-error">
+                          {editError}
+                        </p>
+                      ) : null}
                     </div>
                   ) : (
                     <button
                       type="button"
+                      aria-label={`Editar ${label}`}
                       className="flex items-center gap-2 cursor-pointer hover:text-primary transition-colors bg-transparent border-0 p-0 text-left font-inherit w-full"
                       onClick={() => handleEditStart(key)}
                     >
@@ -543,7 +587,10 @@ function ProfilePage() {
                           </span>
                         )}
                       </span>
-                      <span className="material-symbols-outlined text-xs! text-on-surface-variant opacity-0 group-hover:opacity-60 transition-opacity">
+                      <span
+                        aria-hidden
+                        className="material-symbols-outlined text-xs! text-on-surface-variant opacity-45 group-hover:opacity-80 transition-opacity"
+                      >
                         edit
                       </span>
                     </button>
