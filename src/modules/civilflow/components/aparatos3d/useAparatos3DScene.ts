@@ -39,7 +39,7 @@ export interface Aparatos3DApi {
 export type Aparatos3DApiRef = React.MutableRefObject<Aparatos3DApi | null>;
 
 /** Monta la escena 3D de aparatos (base común threeStage: fondo 0x0d1117 + fog, sombras
- * suaves 2048², sRGB + LinearToneMapping, rig 4 luces ×π FIJO — el original NUNCA movió
+ * 2048², sRGB + LinearToneMapping, rig 4 luces ×π FIJO — el original NUNCA movió
  * key/fill por modelo (key 8,16,10 · fill -10,5,-6 · rim 2,-3,-12 · top 0,20,2). */
 export function useAparatos3DScene(
   wrapRef: React.RefObject<HTMLDivElement | null>,
@@ -65,6 +65,8 @@ export function useAparatos3DScene(
         preserveDrawingBuffer: true,
         fillPos: [-10, 5, -6],
         cmLegacy: true,
+        // Evita sampler2DShadow: algunos drivers rechazan la textura de comparación y dejan el modelo en blanco.
+        sombrasBasicas: true,
       });
       if (cancelled) {
         // CANCELLADO del race de StrictMode: sin forceContextLoss — el remonte siguiente

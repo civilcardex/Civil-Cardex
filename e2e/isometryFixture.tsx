@@ -1,4 +1,6 @@
 import { createRoot } from 'react-dom/client';
+import DetalleAparatosViewer from '../src/modules/civilflow/components/aparatos3d/DetailAparatosViewer.tsx';
+import { ProjectProvider } from '../src/modules/civilflow/context/ProjectContext.tsx';
 import { IsometriaGeneral } from '../src/modules/civilflow/components/workarea/IsometryGeneral.tsx';
 import type { useWorkAreaState } from '../src/modules/civilflow/components/useWorkAreaState.ts';
 import '../src/modules/civilflow/components/workarea/isometry.css';
@@ -21,8 +23,15 @@ const state = {
   redes: new Set(['af']),
 } as unknown as ReturnType<typeof useWorkAreaState>;
 
+const aparatos = new URLSearchParams(location.search).has('aparatos');
 createRoot(document.getElementById('root')!).render(
   <div className="iso-workspace" style={{ display: 'flex', height: '95dvh' }}>
-    <IsometriaGeneral state={state} />
+    {aparatos ? (
+      <ProjectProvider>
+        <DetalleAparatosViewer />
+      </ProjectProvider>
+    ) : (
+      <IsometriaGeneral state={state} />
+    )}
   </div>,
 );

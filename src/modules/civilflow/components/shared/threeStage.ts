@@ -30,6 +30,8 @@ export interface EscenaOpts {
   shadowBias?: { bias: number; normalBias: number };
   /** Escena estática: autoUpdate=false + needsUpdate inicial (rci; epc lo marca tras la carga). */
   sombrasEstaticas?: boolean;
+  /** Sombras con lectura de profundidad sin comparación por la GPU; optativo por visor. */
+  sombrasBasicas?: boolean;
 }
 
 /** Base común de un visor 3D: todo lo que los 3 mounts construyen igual salvo opts. */
@@ -66,8 +68,7 @@ export async function montarEscena(
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
-  // PCFSoft fue REMOVIDO de three moderno (aviso en consola, cae a PCF igual): PCF directo.
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = opts.sombrasBasicas ? THREE.BasicShadowMap : THREE.PCFShadowMap;
   if (opts.sombrasEstaticas) {
     // La escena es estática: las sombras se pintan solo cuando la carga las marca.
     renderer.shadowMap.autoUpdate = false;

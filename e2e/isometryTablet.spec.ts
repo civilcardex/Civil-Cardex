@@ -1,5 +1,61 @@
 import { expect, test } from '@playwright/test';
 
+test('Aparatos dibuja con sombras sin comparación de profundidad del driver', async ({
+  page,
+  baseURL,
+}) => {
+  const erroresGL: string[] = [];
+  page.on('console', (msg) => {
+    if (/GL_INVALID_OPERATION|Mismatch between texture format and sampler type/.test(msg.text())) {
+      erroresGL.push(msg.text());
+    }
+  });
+  const local = new URL(baseURL!).origin;
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).origin === local ? route.continue() : route.abort(),
+  );
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const texParameteri = proto.texParameteri;
+    // Simula un driver que no activa el modo de comparación de texturas de profundidad.
+    proto.texParameteri = function (target, pname, param) {
+      if (pname !== this.TEXTURE_COMPARE_MODE || param !== this.COMPARE_REF_TO_TEXTURE) {
+        texParameteri.call(this, target, pname, param);
+      }
+    };
+  });
+  await page.goto('/e2e/isometry.html?aparatos', { waitUntil: 'commit' });
+  await expect(page.getByText(/Seleccione un aparato/)).toBeVisible({ timeout: 45_000 });
+  const selector = page.getByLabel('Aparato:', { exact: true });
+  const canvas = page.locator('[data-tour="iso-canvas"] canvas').first();
+  for (const id of ['1', '5']) {
+    await selector.selectOption(id);
+    await expect
+      .poll(() =>
+        canvas.evaluate((el: HTMLCanvasElement) => {
+          const gl = el.getContext('webgl2');
+          if (!gl || gl.isContextLost()) return false;
+          const ancho = gl.drawingBufferWidth;
+          const alto = gl.drawingBufferHeight;
+          const pixels = new Uint8Array(ancho * alto * 4);
+          gl.readPixels(0, 0, ancho, alto, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          for (let i = 4; i < pixels.length; i += 4) {
+            if (
+              pixels[i] !== pixels[0] ||
+              pixels[i + 1] !== pixels[1] ||
+              pixels[i + 2] !== pixels[2]
+            ) {
+              return true;
+            }
+          }
+          return false;
+        }),
+      )
+      .toBe(true);
+  }
+  expect(erroresGL).toEqual([]);
+});
+
 for (const [width, height] of [
   [744, 1133],
   [1180, 820],
