@@ -15,9 +15,11 @@ import {
   evaluarZona,
   llevaRepisas,
   necesitaDetalleZona,
+  nuevoIdZona,
   pisoDeZona,
 } from '../../lib/rci/storageZones.ts';
-import type { PisoRow, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
+import type { PisoRow, RciState, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
+import { propagarCambioDeBase } from '../../utils/rci/rciTypes.ts';
 import type { RciCtx } from './RCIUI.tsx';
 import './rciStorageZones.css';
 import type { CSSProperties } from 'react';
@@ -85,7 +87,7 @@ const DISPOSICIONES = [
   OTRO_ZONA,
 ];
 
-type Campo = Exclude<keyof ZonaAlmacenamientoRci, 'id'>;
+type Campo = Exclude<keyof ZonaAlmacenamientoRci, 'id' | 'zonaBaseId' | 'personalizada'>;
 type Opcion = string | { valor: string; texto: string };
 
 /** Guía COMPLETA por campo (title del control, ped. 2026-11-27): qué significa cada opción y
@@ -120,10 +122,6 @@ const GUIA: Partial<Record<Campo, string>> = {
   separacion:
     'Separación mínima en METROS: paso libre entre los bordes más cercanos de pilas vecinas. Solo si hay más de una pila.',
 };
-
-/** Id nuevo para una ficha (mismo formato que la tarjeta antigua). */
-const nuevoId = (): string =>
-  [...crypto.getRandomValues(new Uint32Array(2))].map((x) => x.toString(36)).join('-');
 
 function CampoZona({
   zona,
@@ -429,8 +427,8 @@ export function RCIStorageZonesModal({
     setErr(null);
   };
   const agregar = (): void => {
-    const id = nuevoId();
-    cambiar((prev) => [...prev, { id, piso: piso?.clave ?? '', nombre: '' }]);
+    const id = nuevoIdZona();
+    cambiar((prev) => [...prev, { id, piso: piso?.clave ?? '', nombre: '', personalizada: true }]);
     setAbierta(id);
   };
   const quitar = (id: string): void => {
@@ -442,6 +440,11 @@ export function RCIStorageZonesModal({
   const pisoDeFicha = (z: ZonaAlmacenamientoRci): PisoRow | undefined =>
     pisos.find((p) => pisoDeZona(p) === z.piso);
   const invalidas = borrador.filter((z) => evaluarZona(z, pisoDeFicha(z)).alturasInvalidas);
+  /* TODOS los campos son obligatorios para guardar (ped. usuario): antes solo se bloqueaban
+     alturas inválidas y la ficha se guardaba incompleta. `faltan` incluye nombre, tipo,
+     mercancía, disposición, embalaje, palé, repisa/expansión/encapsulado cuando aplican,
+     arrume/techo y las medidas de Misceláneo (recinto, área, pila y separación). */
+  const incompletas = borrador.filter((z) => evaluarZona(z, pisoDeFicha(z)).faltan);
   const arrumes = borrador
     .map((z) => (z.arrume ? Number(z.arrume) : NaN))
     .filter((v) => Number.isFinite(v) && v > 0);
@@ -454,20 +457,45 @@ export function RCIStorageZonesModal({
       );
       return;
     }
-    ctx.editar((e) => ({
-      ...e,
-      clas: {
-        ...e.clas,
-        /* H-04: fuera las del borrador (por si cambiaron de piso) Y las eliminadas
-         * explícitamente; dentro el borrador completo. */
-        zonasAlmacenamiento: [
-          ...(e.clas.zonasAlmacenamiento ?? []).filter(
-            (z) => !borrador.some((b) => b.id === z.id) && !eliminadas.has(z.id),
-          ),
-          ...borrador,
-        ],
-      },
-    }));
+    if (incompletas.length) {
+      setErr(
+        `No se puede guardar: complete TODOS los campos de ${incompletas
+          .map((z) => z.nombre.trim() || 'Zona sin nombre')
+          .join(', ')}. La ficha no se guarda hasta que esté completa.`,
+      );
+      return;
+    }
+    ctx.editar((e) => {
+      const i = piso ? e.pisos.rows.findIndex((p) => pisoDeZona(p) === piso.clave) : -1;
+      const filas = e.pisos.rows;
+      const zonas = e.clas.zonasAlmacenamiento ?? [];
+      const omitidas = new Set(filas[i]?.zonasOmitidas);
+      for (const z of zonas) {
+        if (eliminadas.has(z.id) && z.zonaBaseId) omitidas.add(z.zonaBaseId);
+      }
+      const siguiente = {
+        ...e,
+        pisos:
+          i >= 0
+            ? {
+                ...e.pisos,
+                rows: filas.map((p, j) =>
+                  j === i ? { ...p, zonasInicializadas: true, zonasOmitidas: [...omitidas] } : p,
+                ),
+              }
+            : e.pisos,
+        clas: {
+          ...e.clas,
+          zonasAlmacenamiento: [
+            ...zonas.filter((z) => !borrador.some((b) => b.id === z.id) && !eliminadas.has(z.id)),
+            ...borrador,
+          ],
+        },
+      };
+      return i < 0
+        ? filas.reduce<RciState>((actual, _, j) => propagarCambioDeBase(e, actual, j), siguiente)
+        : propagarCambioDeBase(e, siguiente, i);
+    });
     /* Desde la FICHA: «Guardar zona» escribe y vuelve a la LISTA sin cerrar el modal
      * (ped. usuario 2026-11-27). En la lista, «Guardar zonas» confirma y cierra. */
     if (fichaAbierta) {
@@ -551,7 +579,7 @@ export function RCIStorageZonesModal({
           }}
         >
           {piso
-            ? 'Una ficha por sector. Las fichas pueden guardarse incompletas; los cambios se aplican al guardar.'
+            ? 'Una ficha por sector. TODOS los campos son obligatorios para guardar; los cambios se aplican al guardar.'
             : 'Estas fichas quedaron sin piso válido. Elíjale piso a cada una y guarde; los datos se conservan.'}
         </p>
         <div
@@ -630,7 +658,13 @@ export function RCIStorageZonesModal({
               onRemove={piso ? () => quitar(fichaAbierta.id) : undefined}
               onChange={(campo, val) =>
                 cambiar((prev) =>
-                  prev.map((z) => (z.id === fichaAbierta.id ? { ...z, [campo]: val } : z)),
+                  prev.map((z) => {
+                    if (z.id !== fichaAbierta.id || z[campo] === val) return z;
+                    if (campo === 'piso') {
+                      return { ...z, piso: val, zonaBaseId: undefined, personalizada: true };
+                    }
+                    return { ...z, [campo]: val, ...(z.zonaBaseId ? { personalizada: true } : {}) };
+                  }),
                 )
               }
             />

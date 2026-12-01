@@ -628,6 +628,56 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     ).toBeNull();
   });
 
+  it('ZONAS apiladas: muro paralelo cercano cumple aunque otro muro paralelo en banda quede descubierto', () => {
+    // Muro superior (y=0) a 80 px (1,06 m) del trazo y otro muro horizontal de otra zona a
+    // 200 px (2,65 m), dentro de la banda 3·Dmuro: el ramal debe PASAR porque el más cercano
+    // ya cumple; no se exige cumplir con todos los muros paralelos (caso usuario).
+    const eng = motorDe(
+      [],
+      [
+        {
+          id: 'GL-CERCA',
+          net: 'rci',
+          esMuro: true,
+          pts: [
+            [0, 0],
+            [400, 0],
+          ],
+        },
+        {
+          id: 'GL-OTRA-ZONA',
+          net: 'rci',
+          esMuro: true,
+          pts: [
+            [0, 300],
+            [400, 300],
+          ],
+        },
+      ],
+    );
+    expect(
+      chequeoMurosTrazo(
+        eng,
+        [
+          [0, 80],
+          [400, 80],
+        ],
+        1.7,
+      ),
+    ).toBeNull();
+    // Y si el muro más cercano también supera DMR, sigue bloqueando con ESA distancia.
+    expect(
+      chequeoMurosTrazo(
+        eng,
+        [
+          [0, 150],
+          [400, 150],
+        ],
+        1.7,
+      ),
+    ).toBeTruthy();
+  });
+
   it('RED EXISTENTE lejana NO excusa: pegarse al ramal no sustituye la distancia al muro', () => {
     // Muro en y=0 y ramal rci existente en y=300 (a 3,97 m del muro). El trazo nuevo pegado
     // AL RAMAL (y=310) queda a 4,10 m del muro: la red cercana NO cubre ese muro, así que

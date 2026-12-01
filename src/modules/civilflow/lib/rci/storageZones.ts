@@ -9,6 +9,8 @@ export const OTRO_ZONA = 'Otro caso';
 export const MIXTO_ZONA = 'Mercancía mixta';
 
 export const pisoDeZona = (piso: PisoRow): string => String(piso.planId || piso.planta || '');
+export const nuevoIdZona = (): string =>
+  [...crypto.getRandomValues(new Uint32Array(2))].map((x) => x.toString(36)).join('-');
 export const llevaRepisas = (z: ZonaAlmacenamientoRci): boolean =>
   /^(Estantería|Rack)/.test(z.disposicion ?? '');
 export const esPlasticoA = (z: ZonaAlmacenamientoRci): boolean =>
@@ -55,5 +57,5 @@ export function evaluarZona(z: ZonaAlmacenamientoRci, piso: PisoRow | undefined)
     : faltan
       ? 'Pendiente de datos'
       : 'Datos completos · requiere revisión técnica';
-  return { estado, fuera, arrume, techo, alturasInvalidas };
+  return { estado, fuera, faltan, arrume, techo, alturasInvalidas };
 }

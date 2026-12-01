@@ -605,19 +605,67 @@ export function chequeoMurosTrazo(
     for (const lado of ['fin', 'inicio'] as const)
       if (mejor[lado].i >= 0) juzgar.add(mejor[lado].i);
   }
-  for (let i = 0; i < aristas.length; i++) {
-    const edge = aristas[i];
-    const esPerp = perpIdx.includes(i);
-    if (esPerp && !juzgar.has(i)) continue; // muro lejano del mismo lado: espera su ramal
-    let d = Infinity;
-    for (const tramo of tramos) d = Math.min(d, dArista(edge, tramo));
-    if (d <= dmPx + 1e-9) continue;
-    if (!esPerp && d > 3 * dmPx + 1e-9) continue;
-    /* Excusa SOLO en pares paralelos: otro ramal rci corre junto al muro y lo cubre. En los
-     * PERPENDICULARES la cobertura se exige AL TRAZO NUEVO con sus extremos — la esquina o el
-     * extremo de la red existente NO tapa un muro vertical entero (ped. usuario 2026-11-27). */
-    if (!esPerp && otros.some((tramo) => dArista(edge, tramo) <= dmPx + 1e-9)) continue;
-    peor = Math.max(peor, d);
+  /* POR TRAMO se juzga el MURO MÁS CERCANO, no todos los muros de la banda: si el ramal ya
+     queda a ≤ Dmuro de un muro, otro muro lejano de la misma dirección espera SU ramal. Antes
+     se tomaba el MÁXIMO de todas las distancias y un muro de otra zona (aunque estuviera dentro
+     de 3·Dmuro) bloqueaba un ramal que sí cumplía con el muro cercano. */
+  for (const t of tramos) {
+    const juzgarT = new Set<number>();
+    const u = [t[1][0] - t[0][0], t[1][1] - t[0][1]];
+    const lu2 = u[0] * u[0] + u[1] * u[1] || 1;
+    const proy = (p: number[]): number => ((p[0] - t[0][0]) * u[0] + (p[1] - t[0][1]) * u[1]) / lu2;
+    const tMin = Math.min(proy(t[0]), proy(t[1]));
+    const tMax = Math.max(proy(t[0]), proy(t[1]));
+    const mejor: Record<'fin' | 'inicio', { i: number; d: number }> = {
+      fin: { i: -1, d: Infinity },
+      inicio: { i: -1, d: Infinity },
+    };
+    for (let i = 0; i < aristas.length; i++) {
+      if (cosCon(aristas[i], t) > 0.15) continue;
+      const [a, b] = aristas[i];
+      const pa = proy(a);
+      const pb = proy(b);
+      const lado =
+        Math.max(pa, pb) <= tMin + 1e-9 ? 'inicio' : Math.min(pa, pb) >= tMax - 1e-9 ? 'fin' : null;
+      if (lado === null) {
+        juzgarT.add(i); // queda enmedio del recorrido: siempre se juzga
+        continue;
+      }
+      const d = dArista(aristas[i], t);
+      if (d < mejor[lado].d) mejor[lado] = { i, d };
+    }
+    for (const lado of ['fin', 'inicio'] as const)
+      if (mejor[lado].i >= 0) juzgarT.add(mejor[lado].i);
+
+    /* Nearest wall per DIRECTION: un muro paralelo cercano NO excusa un perpendicular lejano
+       (muro en L), y un muro paralelo de otra zona NO bloquea si el más cercano ya cumple. */
+    let dPar = Infinity,
+      iPar = -1;
+    for (let i = 0; i < aristas.length; i++) {
+      const esPerp = cosCon(aristas[i], t) <= 0.15;
+      if (esPerp && !juzgarT.has(i)) continue; // perpendicular lejano del mismo lado: espera su ramal
+      const d = dArista(aristas[i], t);
+      if (esPerp) {
+        /* Extremos INICIO y FIN se juzgan POR SEPARADO: tomar el mínimo de los dos ocultaba
+           un extremo a 3 m cuando el otro estaba a 1 m (H-06). */
+        const lado: 'inicio' | 'fin' | null =
+          mejor.inicio.i === i ? 'inicio' : mejor.fin.i === i ? 'fin' : null;
+        if (lado && mejor[lado].d > dmPx + 1e-9) peor = Math.max(peor, mejor[lado].d);
+        else if (!lado && d > dmPx + 1e-9) peor = Math.max(peor, d);
+      } else {
+        if (d > 3 * dmPx + 1e-9) continue; // fuera de banda: espera su propio ramal
+        if (d < dPar) {
+          dPar = d;
+          iPar = i;
+        }
+      }
+    }
+    /* Paralelos: solo el MÁS CERCANO; otro ramal junto a ESE MISMO muro sí lo excusa. */
+    if (dPar < Infinity && dPar > dmPx + 1e-9) {
+      const cubierto =
+        iPar >= 0 && otros.some((tramo) => dArista(aristas[iPar], tramo) <= dmPx + 1e-9);
+      if (!cubierto) peor = Math.max(peor, dPar);
+    }
   }
   if (peor === 0) return null;
   const peorM = engine.pxToM(peor);

@@ -9,7 +9,9 @@ const R = compute(st);
  * 2026-11-27): ese chequeo vive SOLO en el dibujo (RCIAutoDraw.chequeoMurosTrazo). Quedan
  * la distancia MÍNIMA rociador–muro y el cruce de tubería. */
 const checkMin = (L: Verificacion[]) =>
-  L.find((v) => v.lab === 'Distancia mínima ramal–muro ≥ 0,10 m');
+  L.find((v) => v.lab === 'Distancia mínima rociador–muro ≥ 0,10 m');
+const checkCruce = (L: Verificacion[]) =>
+  L.find((v) => v.lab === 'Cruce de tubería con muro (criterio de diseño)');
 
 describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es solo del dibujo)', () => {
   it('sin dibujo no aparecen las verificaciones (motor puro intacto)', () => {
@@ -28,7 +30,7 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
       ],
     });
     expect(checkMin(L)).toBeUndefined();
-    expect(L.find((v) => v.lab === 'Cruce de tubería con muro')).toBeUndefined();
+    expect(checkCruce(L)).toBeUndefined();
   });
 
   it('rociador estándar pegado al muro → MÍNIMO NO CUMPLE', () => {
@@ -52,7 +54,7 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
     expect(checkMin(L)?.val).toContain('0,05 m');
   });
 
-  it('MÍNIMO: ramal pegado a 0,05 m del muro → NO CUMPLE (vértices como centros)', () => {
+  it('MÍNIMO: sin centros reales de rociadores → PENDIENTE (el vértice no es rociador)', () => {
     const dibujo: DibujoPiso = {
       muros: [
         [
@@ -69,9 +71,8 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
     };
     const L = checks(st, R, dibujo);
     const v = checkMin(L);
-    expect(v?.st).toBe('NO CUMPLE');
-    expect(v?.val).toContain('2 de 2');
-    expect(v?.val).toContain('0,05 m');
+    expect(v?.st).toBe('PENDIENTE');
+    expect(v?.val).toContain('Sin centros reales');
   });
 
   it('MÍNIMO: ramales a ≥ 0,10 m de todo muro → CUMPLE', () => {
@@ -93,7 +94,13 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
         ],
       ],
     };
-    const L = checks(st, R, dibujo);
+    const L = checks(st, R, {
+      ...dibujo,
+      rocPts: [
+        { x: 5, y: 0.15, tipo: 'colgante', fluye: true, ramalId: 'r1' },
+        { x: 5, y: 2, tipo: 'colgante', fluye: true, ramalId: 'r2' },
+      ],
+    });
     const v = checkMin(L);
     expect(v?.st).toBe('CUMPLE');
   });
@@ -134,13 +141,13 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
       ],
     };
     const L = checks(st, R, dibujo);
-    expect(checkMin(L)?.st).toBe('CUMPLE');
-    const cruce = L.find((v) => v.lab === 'Cruce de tubería con muro');
-    expect(cruce?.st).toBe('NO CUMPLE');
+    expect(checkMin(L)?.st).toBe('PENDIENTE'); // sin rociadores marcados
+    const cruce = checkCruce(L);
+    expect(cruce?.st).toBe('PENDIENTE'); // criterio de diseño, no prohibición normativa
     expect(cruce?.val).toContain('1 cruce');
   });
 
-  it('cruce de tubería–muro: CUMPLE sin cruces aunque el ramal pase cerca', () => {
+  it('cruce de tubería–muro: se informa sin cruces aunque el ramal pase cerca', () => {
     const L = checks(st, R, {
       muros: [
         [
@@ -155,7 +162,7 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
         ],
       ],
     });
-    expect(L.find((v) => v.lab === 'Cruce de tubería con muro')?.st).toBe('CUMPLE');
-    expect(checkMin(L)?.st).toBe('CUMPLE');
+    expect(checkCruce(L)?.st).toBe('PENDIENTE');
+    expect(checkMin(L)?.st).toBe('PENDIENTE');
   });
 });

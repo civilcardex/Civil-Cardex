@@ -105,12 +105,32 @@ test('zonas de almacenamiento: crear por piso, conservar al suspender y reasigna
   await modal.getByRole('button', { name: 'Guardar zona' }).click(); // ficha → lista
   await modal.getByRole('button', { name: 'Guardar zonas' }).click(); // cierra
 
-  // El piso 2 hereda la ficha y su contador; el piso 1 ya no existe en la tabla. La celda
-  // del piso 2 muestra su botón solo tras marcarlo «Sí» (su decisión era «Por definir»).
+  // El piso 2 hereda la ficha reasignada; el piso 1 ya no existe en la tabla. Al marcarlo
+  // «Sí» (era «Por definir») debe poder gestionar SUS zonas: se muestra el botón con la
+  // ficha que acaba de recibir por la reasignación explícita.
   const fila2 = page.getByRole('row', { name: /Piso de prueba 2/ });
   await fila2.getByLabel('Almacenamiento de Piso de prueba 2').selectOption('Sí');
   await expect(fila2.getByRole('button', { name: '1 zona' })).toBeVisible();
   await expect(page.getByRole('row', { name: /Piso de prueba 1/ })).toHaveCount(0);
+
+  // COPIA POR TIPOLOGÍA (ped. 2026-11-30): un piso de la MISMA tipología que otro con
+  // zonas, al activar «Sí» sin zonas propias, las copia del hermano (editables después).
+  const fila3 = page.getByRole('row', { name: /Piso de prueba 3/ });
+  if ((await fila3.count()) > 0) {
+    await fila3.getByLabel('Almacenamiento de Piso de prueba 3').selectOption('Sí');
+    await expect(fila3.getByRole('button', { name: '1 zona' })).toBeVisible();
+    // Editable por piso: abrir y cambiar el nombre no toca la del piso 2.
+    await fila3.getByRole('button', { name: '1 zona' }).click();
+    await modal.getByRole('button', { name: 'Editar' }).click();
+    await modal.getByLabel('Nombre de la zona').fill('Archivo piso 3');
+    await modal.getByRole('button', { name: 'Guardar zona' }).click();
+    await modal.getByRole('button', { name: 'Guardar zonas' }).click();
+    await fila2.getByRole('button', { name: '1 zona' }).click();
+    await modal.getByRole('button', { name: 'Editar' }).click();
+    await expect(modal.getByLabel('Nombre de la zona')).toHaveValue('Depósito de repuestos');
+    await modal.getByRole('button', { name: 'Volver a la lista' }).click();
+    await modal.getByRole('button', { name: 'Guardar zonas' }).click();
+  }
 });
 
 test('creación, guía, elección de material, cotas y carga múltiple de planos', async ({ page }) => {

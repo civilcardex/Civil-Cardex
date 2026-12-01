@@ -1,6 +1,7 @@
 /**
  * Verificaciones de dibujo (piso activo del visor): distancia MÍNIMA del centro de cada
- * rociador estándar al muro (0,10 m, NFPA 13) y el CRUCE de tubería con muro (§9.5.3). La DMR
+ * rociador estándar al muro (0,10 m, NFPA 13 10.2.6.3) y el CRUCE de tubería con muro como
+ * CRITERIO DE DISEÑO (no como prohibición normativa: 9.5.3 no regula trazado de tuberías). La DMR
  * (distancia MÁXIMA a muro) ya NO se verifica en esta tabla (ped. usuario 2026-11-27): se
  * chequea SOLO en el dibujo, en vivo al crear/mover el ramal (RCIAutoDraw.chequeoMurosTrazo).
  * Ej: centro a 0,05 m del muro → "1 de 1 rociador(es) pegados" en NO CUMPLE.
@@ -11,7 +12,7 @@ import type { CentroRociador, ChecksCtx } from './helpers';
 
 /** Norma y doctrina compartidas por las dos filas de muro. */
 const NORMA =
-  'NFPA 13-2025 §§9.5.3 y 10.2.6 — centro del rociador estándar (colgante/montante) a ≥ 0,10 m del muro. Círculos de radio S = guía visual.';
+  'NFPA 13 9.5.3.3.1 y 10.2.6.3 (edición según jurisdicción) — centro del rociador estándar (colgante/montante) a ≥ 0,10 m del muro, medido perpendicularmente. Círculos de radio S = guía visual del proyecto.';
 
 /** Distancia perpendicular del centro al muro más cercano (m). Sin muros → Infinity. */
 function distanciaCentroMuro(c: CentroRociador, muros: number[][][]): number {
@@ -29,29 +30,13 @@ export function verificarMurosDibujo(ctx: ChecksCtx): void {
   const { add, dibujo } = ctx;
   if (!dibujo) return;
 
-  /* El llamador (RCIDesign) entrega los centros reales leídos de los accesorios del doc de
-   * trazos: incluye inicio, fin y TODOS los accMed, es decir los rociadores sembrados en cada
-   * segmento de un ramal multisegmento. Los llamadores que solo pasan ramPts usan TODOS sus
-   * vértices (no solo el extremo inicial) como centros candidatos — así la DMR también se
-   * verifica a lo largo de los segmentos posteriores. */
-  /* H-05 (remediación 2026-11-27): `rocPts: []` es una lista EXPLÍCITAMENTE vacía (el visor
-   * ya resolvió que no hay rociadores) — NO se cae a los vértices del ramal como centros
-   * ficticios. El fallback a ramPts solo aplica cuando el llamador no trajo rocPts (undefined). */
-  const centros: CentroRociador[] =
-    dibujo.rocPts !== undefined
-      ? dibujo.rocPts
-      : dibujo.ramPts.flatMap((pts) =>
-          pts.map((p) => ({
-            x: p[0],
-            y: p[1],
-            tipo: 'colgante' as const,
-            fluye: true,
-            ramalId: '',
-          })),
-        );
+  /* SOLO centros reales de rociadores. Un vértice del ramal sin accesorio NO es un rociador:
+     usarlo como centro daba «Cumple» aunque no hubiera rociador junto al muro. Sin centros,
+     la verificación queda PENDIENTE. */
+  const centros: CentroRociador[] = dibujo.rocPts ?? [];
   const estandar = centros.filter((c) => c.tipo === 'colgante' || c.tipo === 'montante');
 
-  /* CRUCE de tubería con muro se cuenta PRIMERO: es una fila INDEPENDIENTE (§9.5.3) y esos
+  /* CRUCE de tubería con muro se cuenta PRIMERO: es una fila INDEPENDIENTE (9.5.3) y esos
      muros se excluyen de la regla de distancia máxima (no se juzga dos veces lo mismo). */
   const aristas = dibujo.muros.flatMap((muro) =>
     muro.slice(1).map((b, j) => ({ a: muro[j], b, cruzada: false })),
@@ -70,13 +55,22 @@ export function verificarMurosDibujo(ctx: ChecksCtx): void {
 
   if (!dibujo.muros.length) return; // sin muros no hay nada que medir (la DMR vive en el dibujo)
 
-  /* MÍNIMO (centro del rociador estándar): ni pegado ni cruzando el muro. */
-  if (estandar.length) {
+  /* MÍNIMO (centro REAL del rociador estándar): sin centros no hay conformidad que declarar. */
+  if (!estandar.length) {
+    add(
+      'Distancia mínima rociador–muro ≥ 0,10 m',
+      'PENDIENTE',
+      'Sin centros reales de rociadores en el piso activo',
+      NORMA,
+      'Marque los rociadores en el dibujo; los vértices del ramal no se cuentan como rociadores.',
+      ['rociadores', 'rectangulo'],
+    );
+  } else {
     const medidas = estandar.map((c) => ({ c, d: distanciaCentroMuro(c, dibujo.muros) }));
     const pegados = medidas.filter((m) => m.d < MIN_MURO_M - 1e-9);
     const menor = Math.min(...medidas.map((m) => m.d));
     add(
-      'Distancia mínima ramal–muro ≥ 0,10 m',
+      'Distancia mínima rociador–muro ≥ 0,10 m',
       pegados.length ? 'NO CUMPLE' : 'CUMPLE',
       `${pegados.length} de ${estandar.length} rociador(es) pegados · menor ${f1(menor, 2)} m`,
       NORMA,
@@ -87,14 +81,14 @@ export function verificarMurosDibujo(ctx: ChecksCtx): void {
     );
   }
 
-  /* CRUCE de tubería con muro: fila INDEPENDIENTE (§9.5.3), no se mezcla con la distancia
-     mínima del rociador. Un cruce es NO CUMPLE aunque el rociador esté bien separado. */
+  /* CRUCE de tubería con muro: se INFORMA como criterio de diseño de la app. NFPA 13 9.5.3
+     regula espaciado de rociadores, NO prohíbe cruzar muros: no se emite «NO CUMPLE» normativo. */
   add(
-    'Cruce de tubería con muro',
-    cruces ? 'NO CUMPLE' : 'CUMPLE',
-    `${cruces} cruce(s) tubería–muro en el piso activo`,
-    'NFPA 13-2025 §9.5.3 — la tubería no debe cruzar un muro marcado; se informa aparte de la distancia del rociador.',
-    cruces ? 'Recorte o re-route el tramo que atraviesa el muro marcado.' : '',
+    'Cruce de tubería con muro (criterio de diseño)',
+    'PENDIENTE',
+    `${cruces} cruce(s) tubería–muro en el piso activo — requiere revisión del proyectista`,
+    'Criterio de verificación de la app: conviene no cruzar muros marcados. NFPA 13 9.5.3 NO es base de esta regla; verifique la edición y la autoridad competente.',
+    cruces ? 'Revise el tramo que atraviesa el muro marcado y decida si debe re-routearse.' : '',
     ['rociadores', 'rectangulo'],
   );
 }

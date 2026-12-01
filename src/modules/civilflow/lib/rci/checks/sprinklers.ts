@@ -15,13 +15,11 @@ import type { ChecksCtx } from './helpers';
 function chequearSl(ctx: ChecksCtx, k: 'S' | 'L'): void {
   const { st, add, cita } = ctx;
   const lab = `Separación entre ${k === 'S' ? 'rociadores' : 'ramales'} 1,8 m ≤ ${k} ≤ ${k} máx. (por piso)`;
-  /* Riesgo por fila: el propio de la celda; vacío hereda el GLOBAL de Entradas (ped.
-   *  usuario 2026-11-19: «ya está clasificado y aún aparece pendiente» — el filtro viejo
-   *  contaba como sin clasificar las filas cuyo riesgo vive solo en clas.riesgo). */
-  const riesgoG = st.clas.riesgo || 'Riesgo leve';
+  /* Riesgo por fila: solo el declarado en esa fila. Un piso SIN riesgo queda PENDIENTE:
+     asignarle «Riesgo leve» en silencio producía cheques falsamente favorables. */
   const filas = (st.pisos.rows || [])
-    .map((r, i) => ({ r, i, riesgo: r.riesgo || riesgoG }))
-    .filter(({ r }) => r.riesgo !== 'Sin rociadores');
+    .map((r, i) => ({ r, i, riesgo: String(r.riesgo || '').trim() }))
+    .filter(({ riesgo }) => riesgo !== 'Sin rociadores');
   if (!filas.length) {
     add(
       lab,
@@ -36,11 +34,19 @@ function chequearSl(ctx: ChecksCtx, k: 'S' | 'L'): void {
   const pend: string[] = [];
   const mal: string[] = [];
   filas.forEach(({ r, i, riesgo }) => {
-    const hz = HZ[riesgo] || HZ['Riesgo leve'];
+    const nom = r.nombre || `Piso ${i + 1}`;
+    if (!riesgo) {
+      pend.push(`${nom} (sin riesgo)`);
+      return;
+    }
+    const hz = HZ[riesgo];
+    if (!hz) {
+      pend.push(`${nom} (riesgo desconocido)`);
+      return;
+    }
     const max = k === 'S' ? hz.s : hz.l;
     const v = num(r[k]);
-    const nom = r.nombre || `Piso ${i + 1}`;
-    if (!v) pend.push(nom);
+    if (!v || v <= 0) pend.push(nom);
     else if (v < 1.8 - 1e-9 || v > max + 1e-9)
       mal.push(`${nom}: ${f1(v)} m (rango 1,8–${f1(max)} m)`);
   });
@@ -76,6 +82,14 @@ export function verificarRociadores(ctx: ChecksCtx): void {
   chequearSl(ctx, 'L');
   addT('Área por rociador ≤ cobertura máxima', cita, ['tipologias', 'pisos'], (t) => {
     const o = t.ro;
+    /* Con S o L vacíos el área es 0: «0 ≤ cobertura» NO es cumplimiento. */
+    if (!((num(o.S) ?? 0) > 0 && (num(o.L) ?? 0) > 0))
+      return {
+        st: 'PENDIENTE',
+        val: 'Sin S o L válidos en el piso base',
+        guide:
+          'Defina S y L (separación de rociadores y de ramales) antes de verificar la cobertura.',
+      };
     return {
       st: o.Areal <= o.Acmax ? 'CUMPLE' : 'NO CUMPLE',
       val: `${f1(o.Areal, 0)} ≤ ${o.Acmax} ft²`,
@@ -85,27 +99,45 @@ export function verificarRociadores(ctx: ChecksCtx): void {
   const autoG = !!(st.auto && st.auto.on);
   addT(
     'Rociadores en operación ≥ requeridos por el área de diseño',
-    'NFPA 13-2025 cap. 28',
+    cita,
     ['hidraulica'],
-    (t) => ({
-      st: t.Nop >= t.ro.Nreq ? 'CUMPLE' : 'NO CUMPLE',
-      val: `${t.Nop} ≥ ${t.ro.Nreq}`,
-      guide: autoG
-        ? `Faltan ${t.ro.Nreq - t.Nop} rociadores con flujo conectados a la red. Agregue ramales en PLANO (del más remoto hacia el montante) o revise las conexiones de los nudos.`
-        : `Faltan ${t.ro.Nreq - t.Nop} rociadores en el cálculo. Active la red automática o conecte más ramales (columna "Ramal conectado").`,
-    }),
+    (t) => {
+      /* Nreq = 0 porque no hay S/L: 0 ≥ 0 NO acredita nada. */
+      if (!((num(t.ro.S) ?? 0) > 0 && (num(t.ro.L) ?? 0) > 0) || !(t.ro.Nreq > 0))
+        return {
+          st: 'PENDIENTE',
+          val: 'Sin área de diseño válida (S/L o Nreq)',
+          guide:
+            'Defina S y L en Pisos del edificio; sin ellos no se puede exigir un número de rociadores.',
+        };
+      return {
+        st: t.Nop >= t.ro.Nreq ? 'CUMPLE' : 'NO CUMPLE',
+        val: `${t.Nop} ≥ ${t.ro.Nreq}`,
+        guide: autoG
+          ? `Faltan ${t.ro.Nreq - t.Nop} rociadores con flujo conectados a la red. Agregue ramales en PLANO (del más remoto hacia el montante) o revise las conexiones de los nudos.`
+          : `Faltan ${t.ro.Nreq - t.Nop} rociadores en el cálculo. Active la red automática o conecte más ramales (columna «Ramal conectado»).`,
+      };
+    },
     tpsRed,
   );
   addT(
     'Caudal de rociadores ≥ densidad × área de diseño',
-    'NFPA 13-2025 Tabla 19.2.3.1.1',
+    cita,
     ['hidraulica'],
-    (t) => ({
-      st: t.Qroc >= t.ro.Qteo - 0.01 ? 'CUMPLE' : 'NO CUMPLE',
-      val: `${f1(t.Qroc, 1)} ≥ ${f1(t.ro.Qteo, 1)} gpm`,
-      guide:
-        'El caudal calculado no alcanza la densidad × área. Revise el K, la presión mínima y que todos los rociadores del área estén incluidos.',
-    }),
+    (t) => {
+      if (!((num(t.ro.S) ?? 0) > 0 && (num(t.ro.L) ?? 0) > 0) || !(t.ro.Nreq > 0))
+        return {
+          st: 'PENDIENTE',
+          val: 'Sin área de diseño válida',
+          guide: 'Defina S y L en Pisos del edificio antes de comparar caudales.',
+        };
+      return {
+        st: t.Qroc >= t.ro.Qteo - 0.01 ? 'CUMPLE' : 'NO CUMPLE',
+        val: `${f1(t.Qroc, 1)} ≥ ${f1(t.ro.Qteo, 1)} gpm`,
+        guide:
+          'El caudal calculado no alcanza la densidad × área. Revise el K, la presión mínima y que todos los rociadores del área estén incluidos.',
+      };
+    },
     tpsRed,
   );
 }
@@ -115,7 +147,7 @@ export function verificarDuracion(ctx: ChecksCtx): void {
   const { st, addT } = ctx;
   addT(
     'Duración adoptada ≥ mínima',
-    'NFPA 13-2025 Tabla 19.2.3.1.1',
+    'NFPA 13 (edición según jurisdicción) Tabla 19.2.3.1.1',
     ['entradas', 'mang.duracion'],
     (t) => {
       const o = t.ro,
@@ -137,7 +169,7 @@ export function verificarTecho(ctx: ChecksCtx): void {
   const { addT } = ctx;
   addT(
     'Techo ≤ 9,14 m (30 ft) para criterios estándar',
-    'NFPA 13-2025 cap. 19',
+    'NFPA 13 (edición según jurisdicción) cap. 19',
     ['entradas', 'clas.htecho'],
     (t) => {
       const h = t.ro.HtFt / 3.28084;
@@ -145,7 +177,7 @@ export function verificarTecho(ctx: ChecksCtx): void {
         st: h <= 9.14 ? 'CUMPLE' : 'REVISAR',
         val: `${f1(h)} m`,
         guide:
-          'Con techos de más de 9,14 m aplique los requisitos de techos altos de NFPA 13-2025 (densidad mínima y aumento de área según riesgo y K).',
+          'Con techos de más de 9,14 m aplique los requisitos de techos altos de NFPA 13 (edición según jurisdicción) (densidad mínima y aumento de área según riesgo y K).',
       };
     },
   );
