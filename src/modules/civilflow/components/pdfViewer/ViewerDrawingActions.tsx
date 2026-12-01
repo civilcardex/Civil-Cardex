@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useState, type FormEvent, type RefObject } from 'react';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
+import { handleLineDown } from '../../lib/PlanoEngine/lineTool.ts';
 
 interface Props {
   engineRef: RefObject<PlanoEngine | null>;
@@ -23,102 +24,74 @@ export function ViewerDrawingActions({
   tablet,
 }: Props) {
   const [message, setMessage] = useState('');
-  /* H-10: el keydown global del motor trata Enter/Escape como CANCELAR el trazado — sin
-   * frenarlo, enviar el form por Enter cancelaba el ramal en curso. El listener va IMPERATIVO
-   * (ref + addEventListener, sin stopPropagation en JSX) para satisfacer jsx-a11y
-   * no-noninteractive-element-interactions en <details>/<form>. */
-  const coordRef = useRef<HTMLDetailsElement | null>(null);
-  const formRef = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    const details = coordRef.current;
-    if (!details) return;
-    const frenar = (e: Event): void => e.stopPropagation();
-    details.addEventListener('keydown', frenar);
-    return () => details.removeEventListener('keydown', frenar);
-    /* `drawing` en deps: el <details> SOLO existe dibujando (montaje diferido) — sin esto el
-     * ref era null al correr el efecto y el freno nunca se adjuntaba (H-10). */
-  }, [drawing]);
-
-  /* H-10 (remediación 2026-11-27): entrada de puntos POR COORDENADAS, recuperada como opción
-   * accesible del visor de ESCRITORIO (crear/completar un ramal sin puntero). Los límites del
-   * plano se validan y el error se anuncia en el output aria-live. */
-  function addPoint(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const engine = engineRef.current;
-    if (!engine || disabled) return;
-    const data = new FormData(event.currentTarget);
-    const x = Number(data.get('x'));
-    const y = Number(data.get('y'));
-    if (
-      data.get('x') === '' ||
-      data.get('y') === '' ||
-      !Number.isFinite(x) ||
-      !Number.isFinite(y) ||
-      x < 0 ||
-      y < 0 ||
-      (engine.pageW > 0 && x > engine.pageW) ||
-      (engine.pageH > 0 && y > engine.pageH)
-    ) {
-      setMessage('El punto debe quedar dentro del plano.');
+  const [coordX, setCoordX] = useState('');
+  const [coordY, setCoordY] = useState('');
+  /** Entrada por coordenadas (H-07): usa handleLineDown, el MISMO camino que el ratón, con
+   *  snap, validación de cruces y chequeo de muros del motor. Escritorio, con EDITAR activo. */
+  const anadirPunto = (e: FormEvent): void => {
+    e.preventDefault();
+    const x = Number(coordX.replace(',', '.'));
+    const y = Number(coordY.replace(',', '.'));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      setMessage('Coordenadas no válidas.');
       return;
     }
-    const point = engine.toCvs(x, y);
-    const rect = engine._cachedRect();
-    const width = engine.canv.width / engine.dpr;
-    const height = engine.canv.height / engine.dpr;
-    if (!width || !height) return;
-    const previous = engine.activeRamal?.pts.length ?? 0;
-    engine._onDownHandler(
-      new MouseEvent('mousedown', {
-        clientX: rect.left + (point.x * rect.width) / width,
-        clientY: rect.top + (point.y * rect.height) / height,
-      }),
-    );
-    const count = engine.activeRamal?.pts.length ?? 0;
-    setMessage(
-      count > previous
-        ? `Puntos del ramal: ${count}`
-        : 'Sin puntos nuevos. Revisa el estado del lienzo.',
-    );
-  }
-
+    const engine = engineRef.current;
+    if (!engine) return;
+    handleLineDown(engine, x, y);
+    const n = engine.activeRamal?.pts.length ?? 0;
+    setMessage(n ? `Punto ${n} añadido.` : 'No se pudo añadir el punto.');
+  };
   return (
     <div className="viewer-drawing-actions" role="group" aria-label="Acciones del dibujo">
       {drawing && !tablet && (
-        <>
-          <button
-            type="button"
-            className="viewer-trace-action"
-            disabled={disabled}
-            onClick={() => {
-              const engine = engineRef.current;
-              if ((engine?.activeRamal?.pts.length ?? 0) < 2) {
-                setMessage('Coloca al menos dos puntos para terminar el ramal.');
-                return;
-              }
-              engine?.finishRamal();
-              setMessage('Trazado finalizado.');
-            }}
-          >
-            <span>Terminar</span>
+        <button
+          type="button"
+          className="viewer-trace-action"
+          disabled={disabled}
+          onClick={() => {
+            const engine = engineRef.current;
+            if ((engine?.activeRamal?.pts.length ?? 0) < 2) return;
+            engine?.finishRamal();
+            setMessage('Trazado finalizado.');
+          }}
+        >
+          <span>Terminar</span>
+        </button>
+      )}
+      {drawing && !tablet && !disabled && (
+        <form
+          className="viewer-trace-coords"
+          onSubmit={anadirPunto}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+        >
+          <span>Trazar por coordenadas</span>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+            X
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Coordenada X"
+              value={coordX}
+              onChange={(e) => setCoordX(e.target.value)}
+              style={{ width: 64 }}
+            />
+          </label>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+            Y
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Coordenada Y"
+              value={coordY}
+              onChange={(e) => setCoordY(e.target.value)}
+              style={{ width: 64 }}
+            />
+          </label>
+          <button type="submit" className="viewer-trace-action">
+            Añadir punto
           </button>
-          {/* Accesible con teclado (H-10): X/Y + Enter agrega el punto sin puntero. */}
-          <details ref={coordRef}>
-            <summary>Trazar por coordenadas</summary>
-            {/* stopPropagation: el keydown global del motor trata Enter/Escape como
-             *  CANCELAR el trazado — sin esto, enviar el form por Enter cancelaba el
-             *  ramal que se está trazando (H-10). */}
-            <form ref={formRef} onSubmit={addPoint} noValidate>
-              <label>
-                X (px) <input name="x" type="number" min="0" step="any" required />
-              </label>
-              <label>
-                Y (px) <input name="y" type="number" min="0" step="any" required />
-              </label>
-              <button disabled={disabled}>Añadir punto</button>
-            </form>
-          </details>
-        </>
+        </form>
       )}
       {drawing && (
         <button

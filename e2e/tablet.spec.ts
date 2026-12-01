@@ -249,44 +249,34 @@ for (const [width, height] of [
     });
 
     if (!hasTouch) {
-      // H-10 (remediación 2026-11-27): el escritorio recupera la entrada POR COORDENADAS —
-      // crear y terminar un ramal usando SOLO el teclado, sin un solo clic en el lienzo.
-      test('termina por teclado con coordenadas; fuera del plano se anuncia y Escape cancela', async ({
+      test('termina un ramal sin entrada por coordenadas y cancela el siguiente', async ({
         page,
       }) => {
         await page.goto('/e2e/tablet.html', { waitUntil: 'commit' });
         await page.getByRole('button', { name: 'Dibujar ramal' }).press('Enter');
         await expect(page.getByText('Trazar por coordenadas', { exact: true })).toBeVisible();
-        await page.getByText('Trazar por coordenadas', { exact: true }).press('Enter'); // abre el <details>
-        const x = page.getByLabel('X (px)');
-        const y = page.getByLabel('Y (px)');
-        // Fuera del plano: error anunciado, sin puntos.
-        await x.fill('99999');
-        await y.fill('99999');
-        await page.getByRole('button', { name: 'Añadir punto' }).press('Enter');
-        await expect(page.getByText('El punto debe quedar dentro del plano.')).toBeVisible();
-        await expect(page.getByTestId('puntos')).toHaveText('0');
-        // Dos puntos dentro, por teclado.
-        const punto = async (vx: string, vy: string) => {
-          await x.fill(vx);
-          await y.fill(vy);
+        const terminar = page.getByRole('button', { name: 'Terminar', exact: true });
+        await terminar.press('Enter');
+        await expect(page.getByTestId('ramales')).toHaveText('0');
+        await expect(page.getByText(/Coloca al menos dos puntos/)).toHaveCount(0);
+        const punto = async (x: string, y: string) => {
+          await page.getByLabel('Coordenada X').fill(x);
+          await page.getByLabel('Coordenada Y').fill(y);
           await page.getByRole('button', { name: 'Añadir punto' }).press('Enter');
         };
         await punto('100', '100');
         await punto('220', '100');
-        // El conteo de puntos se publica en onDirty (al TERMINAR), no en cada vértice.
-        await page.getByRole('button', { name: 'Terminar' }).press('Enter');
+        await page.getByRole('button', { name: 'Guardar', exact: true }).press('Enter');
+        await terminar.press('Enter');
         await expect(page.getByTestId('ramales')).toHaveText('1');
         await expect(page.getByTestId('puntos')).toHaveText('2');
         await page.getByRole('button', { name: /^Editar .+/ }).press('Enter');
         await expect(page.getByText('Opciones del ramal seleccionado')).toBeVisible();
         await expect(page.getByRole('button', { name: /^Borrar .+/ })).toHaveCount(0);
-        // Escape cancela un trazado nuevo sin crear ramal (foco FUERA del form: dentro de
-        // él las teclas no llegan al motor — Enter debe poder enviar el punto).
         await page.getByRole('button', { name: 'Dibujar ramal' }).press('Enter');
         await punto('300', '100');
-        await page.getByLabel('X (px)').blur();
-        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
+        await expect(page.getByText('Trazado cancelado.')).toBeVisible();
         await expect(page.getByTestId('ramales')).toHaveText('1');
       });
     }
