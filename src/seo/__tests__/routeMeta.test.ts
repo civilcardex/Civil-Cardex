@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ROUTE_META, metaDeRuta } from '../routeMeta.ts';
+import vercel from '../../../vercel.json';
+import { docData } from '../../modules/civilflow/pages/docs/data/index.ts';
+import { DOC_CATEGORIES, ROUTE_META, SITE_URL, docsPath, metaDeRuta } from '../routeMeta.ts';
 
 /**
  * Las metas de las rutas públicas salen de UNA sola tabla (routeMeta.ts): el prerender la
@@ -23,8 +25,29 @@ describe('ROUTE_META', () => {
     expect(new Set(paths).size).toBe(paths.length);
   });
 
-  it('hay 14 rutas (11 de producto/legal + índice /aprende + 2 artículos) — suma 1 al registrar un artículo nuevo', () => {
-    expect(ROUTE_META).toHaveLength(14);
+  it('las categorías públicas de documentación tienen ruta y metadatos únicos', () => {
+    expect(ROUTE_META).toHaveLength(14 + DOC_CATEGORIES.length);
+    expect(SITE_URL).toBe('https://www.civilcardex.com');
+    expect(DOC_CATEGORIES.map(({ id }) => id).sort()).toEqual(Object.keys(docData).sort());
+    const redirects = new Map(
+      vercel.redirects.map(({ source, destination }) => [source, destination]),
+    );
+    for (const category of DOC_CATEGORIES) {
+      const nombre = docData[category.id].name
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      const modulo = category.id.startsWith('manager') ? 'manager' : 'flow';
+      expect(category.slug).toBe(`${modulo}-${nombre}`);
+      expect(metaDeRuta(docsPath(category.id))?.title).toContain(category.title);
+      expect(redirects.get(`/docs/${category.id}`)).toBe(docsPath(category.id));
+    }
+  });
+
+  it('/docs usa exactamente «Documentación» como título', () => {
+    expect(metaDeRuta('/docs')).toMatchObject({ title: 'Documentación', titleOnly: true });
   });
 
   it('/aprende existe como índice: SIN articulo (no es un artículo)', () => {

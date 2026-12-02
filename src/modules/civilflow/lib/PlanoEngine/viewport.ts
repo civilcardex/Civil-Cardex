@@ -32,8 +32,21 @@ export function reEncuadrarContenido(engine: EngineFull): void {
   engine._encuadreKey = clave;
 }
 
-/** Ajusta la página PDF dentro del viewport con margen. */
-export function fitPage(engine: EngineFull): void {
+/** Lo único que necesita encuadrar una hoja: sus medidas, el área visible y la cámara a escribir.
+ *  No exige el motor completo (historial, eventos, colecciones): fitPage es operación de cámara. */
+export interface FitPageEngine {
+  pageW: number;
+  pageH: number;
+  cw: { clientWidth: number; clientHeight: number };
+  zoom: number;
+  offX: number;
+  offY: number;
+  render(): void;
+}
+
+/** Ajusta la página PDF dentro del viewport con margen. Escribe zoom/offX/offY y renderiza,
+ *  en ese orden; la firma acotada permite probarlo con un canvas fuera del DOM. */
+export function fitPage(engine: FitPageEngine): void {
   if (!engine.pageW || !engine.pageH) return;
   const s = Math.min(
     (engine.cw.clientWidth - 20) / engine.pageW,

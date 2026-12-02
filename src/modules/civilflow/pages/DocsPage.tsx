@@ -4,8 +4,9 @@ import { docData } from './docs/data';
 import { practicalGuides, type DocCategory } from './docs/data/practicalGuides.ts';
 import SectionAccordion from './docs/SectionAccordion.tsx';
 import { usePageMeta } from '../../../hooks/usePageMeta.ts';
-import { metaDeRuta } from '../../../seo/routeMeta.ts';
+import { DOC_CATEGORIES, docsPath, metaDeRuta } from '../../../seo/routeMeta.ts';
 import { sinAcentos } from '../constants/helpers.ts';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 /** Saca el texto plano de un bloque de la doc para poder buscarlo: baja por los hijos de
  *  cada pieza de React y junta solo letras y números (sin clases ni etiquetas). */
@@ -25,8 +26,9 @@ const domId = (key: string): string => sinAcentos(key.toLowerCase()).replace(/[^
 /** Agrupación de categorías por módulo (pedido del cliente: la doc se navega por módulo).
  *  Las claves SON las de docData (data/index.ts) — aunque el archivo fuente se llame
  *  hydraulics.tsx etc., la clave exportada sigue en español. */
-const MODULOS: { label: string; nota: string; cats: string[] }[] = [
+const MODULOS: { id: 'flow' | 'manager'; label: string; nota: string; cats: DocCategory[] }[] = [
   {
+    id: 'flow',
     label: 'Civil Flow',
     nota: 'Diseño hidrosanitario',
     cats: [
@@ -45,9 +47,10 @@ const MODULOS: { label: string; nota: string; cats: string[] }[] = [
     ],
   },
   {
+    id: 'manager',
     label: 'Civil Manager',
     nota: 'Costos y presupuestos',
-    cats: ['manager'],
+    cats: ['manager', 'manager-catalogs', 'manager-apu', 'manager-budgets', 'manager-config'],
   },
 ];
 
@@ -115,18 +118,20 @@ const categories = (Object.entries(docData) as [DocCategory, (typeof docData)[Do
               conversion_path
             </span>
             <span>Continúa con</span>
-            <a href={`#${guide.relacionada}`}>
+            <Link to={docsPath(guide.relacionada)}>
               {docData[guide.relacionada].name}
               <span className="material-symbols-outlined" aria-hidden="true">
                 arrow_forward
               </span>
-            </a>
+            </Link>
           </footer>
         </div>
       ),
     };
     const sections = [...data.sections, practical].map((section) => ({
       ...section,
+      flowAccent: !id.startsWith('manager') && section === practical,
+      managerStyle: id.startsWith('manager') && section !== practical,
       categoryColor: data.color,
       categoryName: data.name,
       categoryId: id,
@@ -142,39 +147,46 @@ const searchableText = new Map<string, string>(
   ),
 );
 
-function categoryFromHash(): DocCategory {
-  const hash = typeof window === 'undefined' ? '' : window.location.hash.slice(1);
-  return categories.find((category) => category.id === hash)?.id ?? 'hidraulica';
+function categoryFromLocation(pathname: string, hash: string): DocCategory {
+  const segment = pathname.startsWith('/docs/') ? pathname.slice('/docs/'.length) : hash.slice(1);
+  return (
+    DOC_CATEGORIES.find((item) => item.slug === segment || item.id === segment)?.id ?? 'hidraulica'
+  );
 }
 
-/** Documentación por módulo, con búsqueda en la categoría activa. Ej.: /docs#gas abre la red de gas. */
+/** Documentación por módulo, con una URL por subpestaña. Ej.: /docs/flow-red-de-gas. */
 function DocsPage() {
-  const [activeCat, setActiveCat] = useState(categoryFromHash);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeCat = categoryFromLocation(location.pathname, location.hash);
   const categoryHeading = useRef<HTMLHeadingElement>(null);
   const [search, setSearch] = useState('');
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
-  // Acordeones por módulo del panel izquierdo (orig. usuario), ambos abiertos por defecto.
-  const [modsOpen, setModsOpen] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(MODULOS.map((m) => [m.label, true])),
-  );
-  usePageMeta(metaDeRuta('/docs')?.title, metaDeRuta('/docs')?.description);
+  const [modsOpen, setModsOpen] = useState<Record<string, boolean>>(() => ({
+    'Civil Flow': !activeCat.startsWith('manager'),
+    'Civil Manager': activeCat.startsWith('manager'),
+  }));
+  const routeMeta = metaDeRuta(location.pathname) ?? metaDeRuta('/docs');
+  usePageMeta(routeMeta?.title, routeMeta?.description, false, routeMeta?.titleOnly);
+
+  useEffect(() => {
+    const oldPath =
+      location.pathname.startsWith('/docs/') && location.pathname !== docsPath(activeCat);
+    const oldHash =
+      location.pathname === '/docs' &&
+      DOC_CATEGORIES.some((item) => item.id === location.hash.slice(1));
+    if (oldPath || oldHash) navigate(docsPath(activeCat), { replace: true });
+  }, [activeCat, location.pathname, location.hash, navigate]);
 
   const activeCategory = categories.find((c) => c.id === activeCat);
   useEffect(() => {
-    let frame = 0;
-    const syncHash = () => {
-      setActiveCat(categoryFromHash());
+    const frame = window.requestAnimationFrame(() => {
       setOpenSections({});
       setSearch('');
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => categoryHeading.current?.focus());
-    };
-    window.addEventListener('hashchange', syncHash);
-    return () => {
-      window.removeEventListener('hashchange', syncHash);
-      window.cancelAnimationFrame(frame);
-    };
-  }, []);
+      categoryHeading.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.pathname, location.hash]);
 
   const toggleSection = (sectionKey: string) => {
     setOpenSections((prev) => ({ ...prev, [sectionKey]: !prev[sectionKey] }));
@@ -194,13 +206,6 @@ function DocsPage() {
 
   // En búsqueda el listado queda dentro de la categoría activa: el hero sigue representándola.
 
-  const selectCat = (id: DocCategory) => {
-    setActiveCat(id);
-    setSearch('');
-    setOpenSections({});
-    history.replaceState(null, '', `#${id}`);
-  };
-
   // Expandir/colapsar todo lo visible (orig. usuario: lectura comparativa rápida).
   const setAllOpen = (open: boolean) => {
     const next: Record<string, boolean> = {};
@@ -209,16 +214,7 @@ function DocsPage() {
   };
 
   return (
-    <div className="landing-root min-h-screen bg-surface-bg flex flex-col">
-      <script type="application/ld+json">
-        {JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'TechArticle',
-          headline: 'Documentación — CivilFlow',
-          description: 'Documentación técnica de normas y estándares de ingeniería hidrosanitaria.',
-          about: 'NTC 1500, RAS 2000, NSR-10, NFPA 13, ingeniería hidrosanitaria',
-        })}
-      </script>
+    <div className="docs-page landing-root min-h-screen bg-surface-bg flex flex-col">
       <Navbar />
       <div className="flex flex-col md:flex-row gap-4 h-[calc(100vh-64px)] pt-16 overflow-y-auto md:overflow-hidden">
         <nav
@@ -234,7 +230,7 @@ function DocsPage() {
             {MODULOS.map((mod) => {
               const on = modsOpen[mod.label] ?? true;
               return (
-                <div key={mod.label}>
+                <div key={mod.id} data-doc-module={mod.id}>
                   {/* Acordeón de módulo (orig. usuario: doc agrupada por módulo, sin contadores) */}
                   <button
                     type="button"
@@ -251,14 +247,9 @@ function DocsPage() {
                     >
                       chevron_right
                     </span>
-                    <span
-                      data-cat={mod.label === 'Civil Flow' ? 'manual' : 'manager'}
-                      className="docs-mod-label text-[12px] font-bold tracking-widest uppercase"
-                    >
-                      {mod.label}
-                    </span>
-                    <span className="text-[10px] font-mono text-on-surface-variant/60">
-                      {mod.nota}
+                    <span className="docs-mod-heading">
+                      <span className="docs-mod-label">{mod.label}</span>
+                      <span className="docs-mod-note">{mod.nota}</span>
                     </span>
                   </button>
                   {on && (
@@ -269,27 +260,21 @@ function DocsPage() {
                         const sel = activeCat === cid;
                         return (
                           <li key={cid}>
-                            <button
-                              type="button"
-                              onClick={() => selectCat(cat.id)}
+                            <Link
+                              to={docsPath(cat.id)}
+                              aria-current={sel ? 'page' : undefined}
                               data-cat={cid}
                               data-selected={sel ? 'true' : 'false'}
-                              className={`docs-cat-btn w-full flex items-center gap-3 pl-8 pr-3 py-2.5 text-left transition-colors ${
-                                sel
-                                  ? 'bg-surface-container-high text-on-surface'
-                                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low'
-                              }`}
+                              className="docs-cat-btn"
                             >
                               <span
-                                data-selected={sel ? 'true' : 'false'}
-                                className="docs-cat-icon material-symbols-outlined text-[19px]! rounded-md"
+                                aria-hidden="true"
+                                className="docs-cat-icon material-symbols-outlined"
                               >
                                 {cat.icon}
                               </span>
-                              <span className="text-[13px] font-medium leading-tight">
-                                {cat.name}
-                              </span>
-                            </button>
+                              <span className="docs-cat-label">{cat.name}</span>
+                            </Link>
                           </li>
                         );
                       })}
@@ -305,6 +290,7 @@ function DocsPage() {
           {/* Encabezado de categoría: hero con color — tile grande + gradiente + sombra. */}
           <div
             data-cat={activeCategory?.id}
+            data-flow-accent={activeCat.startsWith('manager') ? undefined : ''}
             className="docs-hero mb-4 rounded-xl border border-outline-variant px-5 py-4"
           >
             <div className="flex items-center gap-4 flex-wrap">
@@ -321,6 +307,11 @@ function DocsPage() {
                 </h1>
                 <p className="text-[12px] text-on-surface-variant mt-0.5 leading-snug">
                   {activeCategory?.desc}
+                </p>
+                <p className="text-[12px] text-on-surface-variant mt-2 leading-snug">
+                  {activeCat.startsWith('manager')
+                    ? 'Los ejemplos explican el uso de la aplicación. Confirme precios, prestaciones, impuestos y condiciones del contrato antes de emitir una oferta.'
+                    : 'Los criterios de la guía son referencias técnicas. Compruebe la norma vigente y las condiciones locales de su proyecto antes de usarlos como requisito.'}
                 </p>
               </div>
               <div className="w-full md:w-72">
@@ -353,7 +344,7 @@ function DocsPage() {
             </div>
             <div className="flex items-center gap-3 mt-3 flex-wrap">
               <span className="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant border border-outline-variant rounded-full px-2.5 py-0.5">
-                {`${filteredSections.length} secciones · categoría ${activeCategory?.id}`}
+                {`${filteredSections.length} secciones`}
               </span>
               <button
                 type="button"
@@ -385,6 +376,8 @@ function DocsPage() {
                     onToggle={toggleSection}
                     showCategory={search.trim() !== ''}
                     query={search}
+                    flowAccent={section.flowAccent}
+                    managerStyle={section.managerStyle}
                   />
                 </div>
               );

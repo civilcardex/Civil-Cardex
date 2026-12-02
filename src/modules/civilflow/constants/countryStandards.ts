@@ -194,6 +194,9 @@ export const NORMAS_PAIS: PerfNormas[] = [
     id: 'BO',
     nombre: 'Bolivia',
     ref: true,
+    /* H sanPendMin propio (plan 2026-12-01): RENISDA §descarga 2 % para DN 75 y 1 % para
+     *  DN ≥ 100. DN menores SIN fila local → chequeo PENDIENTE (no heredar CO en silencio). */
+    sanPendMin: { '3': 2.0, '4': 1.0 },
     af: {
       vMin: 0.6,
       vMax: 2.5,
@@ -285,4 +288,58 @@ export function ftTxt(pais: string | undefined): string {
 export function gasTxt(pais: string | undefined): string {
   const p = perfilDe(pais);
   return `V ≤ ${p.gas.vMax} m/s · ΔP acumulada ≤ ${String(p.gas.dpMax).replace('.', ',')} mbar ${cita(p, p.norma.gas)}`;
+}
+
+/** Estados de un chequeo contra norma: O.K. / NO CUMPLE / PENDIENTE (sin fila o sin dato). */
+export type EstadoChequeo = 'O.K.' | 'NO CUMPLE' | 'PENDIENTE';
+
+export interface ChequeoVelDn {
+  estado: EstadoChequeo;
+  /** Límite de velocidad aplicado (m/s); null cuando el DN no tiene fila en la tabla. */
+  vMaxAplicada: number | null;
+  /** Cita normativa que gobernó el resultado (para tooltip y memoria). */
+  cita: string;
+}
+
+/** Chequeo de velocidad POR DIÁMETRO NOMINAL (plan 2026-12-01, Entrega 2): cuando el perfil
+ *  trae tabla por DN (vMaxPorDn), cada DN con fila evalúa contra SU límite y un DN sin fila
+ *  queda PENDIENTE (p.ej. BO DN 32 sin fila en RENISDA Tab.1.5). Sin tabla, el límite es el
+ *  plano del perfil (af.vMax). El mínimo (af.vMin) aplica en todos los casos con fila.
+ *  Ej: PE DN15 a 1,90 m/s -> O.K.; a 2,20 -> NO CUMPLE. BO DN15 a 1,60 -> O.K. en el límite. */
+export function chequeoVelocidadDn(
+  perfil: PerfNormas,
+  vmms: number,
+  pulg: number | null,
+): ChequeoVelDn {
+  const tabla = perfil.af.vMaxPorDn;
+  if (tabla && Object.keys(tabla).length > 0) {
+    if (pulg == null || !Number.isFinite(pulg)) {
+      return {
+        estado: 'PENDIENTE',
+        vMaxAplicada: null,
+        cita: `${perfil.norma.af}: DN sin diámetro resuelto — revisión manual requerida`,
+      };
+    }
+    const clave = Object.keys(tabla).find((k) => Math.abs(parseFloat(k) - pulg) < 0.01);
+    if (clave == null) {
+      return {
+        estado: 'PENDIENTE',
+        vMaxAplicada: null,
+        cita: `${perfil.norma.af}: sin fila para DN ${pulg}" — revisión manual requerida`,
+      };
+    }
+    const vMax = tabla[clave];
+    const cumple = vmms >= perfil.af.vMin && vmms <= vMax;
+    return {
+      estado: cumple ? 'O.K.' : 'NO CUMPLE',
+      vMaxAplicada: vMax,
+      cita: `${perfil.norma.af} — v máx ${String(vMax).replace('.', ',')} m/s para DN ${pulg}"`,
+    };
+  }
+  const cumple = vmms >= perfil.af.vMin && vmms <= perfil.af.vMax;
+  return {
+    estado: cumple ? 'O.K.' : 'NO CUMPLE',
+    vMaxAplicada: perfil.af.vMax,
+    cita: perfil.norma.af,
+  };
 }

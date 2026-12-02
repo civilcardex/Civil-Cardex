@@ -13,6 +13,8 @@ import { downloadPlanosPdf } from '../../utils/exportPlans.ts';
 import type { useWorkAreaState } from '../useWorkAreaState.ts';
 import { useInfTablas } from './useReportTables.ts';
 import { REDES } from '../../constants/uiConfig';
+import { NormativeInfo, etiquetaEstado, textoAyuda } from '../shared/NormativeInfo.tsx';
+import { REGLAS_NORMATIVAS } from '../../lib/normative/rules.ts';
 
 const ANEXO_PDF_URL = '/docs/detalle-instalacion-aparatos-hsg.pdf';
 // Altura, en puntos PDF (espacio de página, independiente de la escala de renderizado), del
@@ -174,6 +176,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
   const items = tables.items;
   const estadoLabel = tables.estadoLabel;
   const estadoColor = tables.estadoColor;
+  const normChecks = tables.normChecks;
   const buildBombaTables = tables.buildBombaTables;
   const buildEpTables = tables.buildEpTables;
   const handleDescargarMemoria = async () => {
@@ -182,6 +185,20 @@ export function InfTab({ state }: { state: WorkAreaState }) {
     try {
       const tag = (arr: (MemoriaTable | null)[], red: string): MemoriaTable[] =>
         arr.filter((t): t is MemoriaTable => t !== null).map((t) => ({ ...t, red }));
+      const normativa: MemoriaTable = {
+        title: 'Normativa aplicable y resultados',
+        headers: ['Regla', 'Requisito', 'Estado', 'Valor', 'Límite', 'Unidad', 'Cita', 'Enlace'],
+        rows: normChecks.map((c) => [
+          c.reglaId,
+          REGLAS_NORMATIVAS.find((r) => r.id === c.reglaId)?.titulo ?? c.reglaId,
+          etiquetaEstado(c),
+          c.valor ?? '—',
+          c.limite ?? '—',
+          c.unidad || '—',
+          `${c.cita}. ${textoAyuda(c)}`,
+          c.url || '—',
+        ]),
+      };
       const tables = [
         ...tag([ucSanTable, sanTable, bajVentSanTable, sanAccTable, tuberiasSanTable], 'san'),
         ...tag([llTable, llBajTable, llCanalTable, tuberiasLlTable], 'll'),
@@ -195,6 +212,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
         ...tag(buildBombaTables(), 'bom'),
         ...tag(buildEpTables(), 'ep'),
         ...tag([rciTable], 'rci'),
+        normativa,
         // "Redes a descargar" filtra TAMBIÉN las memorias (orig. usuario): el mismo selector
         // gobierna planos de red y memorias finales — y las redes NO activas tampoco entran
         // (regla "activa y chequeada"; bom/ep SÍ se filtran — están en REDES. Solo aco,
@@ -334,6 +352,20 @@ export function InfTab({ state }: { state: WorkAreaState }) {
                 </div>
               ))}
             </dl>
+            {normChecks.length > 0 ? (
+              <details style={{ marginTop: 10, fontSize: 12 }}>
+                <summary style={{ cursor: 'pointer' }}>
+                  Normativa aplicable ({normChecks.length}) — cita, estado y fuente por requisito
+                </summary>
+                <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+                  {normChecks.map((c) => (
+                    <li key={c.reglaId} style={{ marginBottom: 4 }}>
+                      <code style={{ fontSize: 11 }}>{c.reglaId}</code> <NormativeInfo check={c} />
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
           </div>
         </section>
 

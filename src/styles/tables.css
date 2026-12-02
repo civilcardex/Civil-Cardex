@@ -150,14 +150,10 @@
     background: var(--bg3);
   }
 }
-/* RCI en pantalla alta (útil ≥ 48 rem = 768 px): sin scroll VERTICAL interno — desplaza la
- * SECCIÓN completa (el pie de red queda debajo de la tabla). El scroll HORIZONTAL sigue en la
- * tabla para no apretar columnas. */
+/* RCI en pantalla alta: la sección desplaza todas las filas y la tabla conserva su eje horizontal. */
 @media (min-height: 48rem) {
   [data-rci-tab-content] .cf-table-scroll {
     max-block-size: none;
-    overflow-y: visible;
-    overflow-x: auto;
   }
   [data-rci-tab-content] .cf-table-scroll tfoot {
     position: static;
@@ -202,6 +198,23 @@
   .ar-half {
     flex: 1 1 100%;
     min-width: 100%;
+  }
+}
+
+/* En tableta, la sección es dueña del desplazamiento vertical. La tabla crece con sus filas
+ * y conserva el desplazamiento horizontal, incluso con poca altura en modo apaisado. */
+@media (any-pointer: coarse) and (min-width: 640px) and (max-width: 1366px) {
+  .cf-network-sheet .cf-table-scroll,
+  [data-rci-tab-content] .cf-table-scroll {
+    max-block-size: none;
+  }
+  .cf-network-sheet .cf-table-scroll tfoot {
+    position: static;
+  }
+  .cf-table-scroll
+    .tbl:where(:not(.tbl-calc-fixed, .rain-table-fix, .scroll-inner .tbl))
+    :is(th:not(.ds-th-wrap), td.c, td.tbl-v) {
+    white-space: nowrap;
   }
 }
 

@@ -20,7 +20,7 @@ import {
 import { isAf, isAC1, isAC2, isContador } from '../utils/waterNetworkRows.ts';
 import { calcLeAcces } from '../utils/fittingsUtils.ts';
 import { chequeoPresionAparato } from '../utils/waterRowsShared.ts';
-import { perfilDe } from '../constants/countryStandards';
+import { chequeoVelocidadDn, perfilDe } from '../constants/countryStandards';
 import { fracAscii } from '../utils/formatUtils.ts';
 import { leerLibrosPresion, propagarAparatosPresion } from '../utils/propagation';
 import { avisarDiametroInvalido } from '../utils/diameterValidation.ts';
@@ -406,11 +406,6 @@ function WaterNetworkDesign({
   //      la versión dirigida del mismo grafo de conectividad usado para totales UD).
   //   4. Los tramos huérfanos/desconectados caen a pRed, igual que hoy.
   // Límites de velocidad del país (mm/s) — identidad estable para el memo de fila.
-  const velLim = useMemo(
-    () =>
-      [perfilDe(proy.pais).af.vMin * 1000, perfilDe(proy.pais).af.vMax * 1000] as [number, number],
-    [proy.pais],
-  );
 
   const pressureByKey = useMemo(
     () =>
@@ -480,9 +475,10 @@ function WaterNetworkDesign({
         diamIntMap,
         lookupFn,
       });
-      const vMinMms = perfilDe(proy.pais).af.vMin * 1000;
-      const vMaxMms = perfilDe(proy.pais).af.vMax * 1000;
-      const velCumple = c.Vmms > 0 ? c.Vmms >= vMinMms && c.Vmms <= vMaxMms : true;
+      // Chequeo por DIÁMETRO NOMINAL del país (plan 2026-12-01): mismo criterio que la
+      // celda de velocidad de la tabla. Un DN sin fila queda PENDIENTE → no verdecito.
+      const chkV = chequeoVelocidadDn(perfilDe(proy.pais), c.Vmms, c.realPulg || null);
+      const velCumple = c.Vmms > 0 ? chkV.estado === 'O.K.' : true;
       if (t.velCumple !== velCumple) updTramo(ownKey, 'velCumple', velCumple);
       let presionOkT: boolean;
       if (isAf(networkType)) {
@@ -639,7 +635,6 @@ function WaterNetworkDesign({
                       setPresFin={setPresFin}
                       pRed={pRed}
                       pressureByKey={pressureByKey}
-                      velLim={velLim}
                       pais={proy.pais}
                     />
                   ))}

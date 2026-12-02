@@ -1,5 +1,7 @@
 ﻿import { useEffect } from 'react';
 
+import { SITE_URL } from '../seo/routeMeta.ts';
+
 function setMeta(prop: string, name: string, content: string, prev: Record<string, string | null>) {
   const sel = prop === 'property' ? `meta[property="${name}"]` : `meta[name="${name}"]`;
   let el = document.querySelector(sel) as HTMLMetaElement | null;
@@ -17,10 +19,15 @@ function setMeta(prop: string, name: string, content: string, prev: Record<strin
  * al desmontar (una SPA de un solo document.html; sin restauración cada página heredaba el título de la anterior).
  * Ej: usePageMeta('Precios', 'Planes de Civil Cardex') en la página de precios.
  */
-export function usePageMeta(title?: string, description?: string, noindex?: boolean) {
+export function usePageMeta(
+  title?: string,
+  description?: string,
+  noindex?: boolean,
+  titleOnly?: boolean,
+) {
   useEffect(() => {
     const prev: Record<string, string | null> = {};
-    const fullTitle = title ? `${title} | Civil Cardex` : 'Civil Cardex';
+    const fullTitle = title ? (titleOnly ? title : `${title} | Civil Cardex`) : 'Civil Cardex';
 
     const prevTitle = document.title;
     document.title = fullTitle;
@@ -38,10 +45,11 @@ export function usePageMeta(title?: string, description?: string, noindex?: bool
     }
 
     // sin query ni fragment: en /restablecer el hash contiene tokens de recovery
-    const url = window.location.href.split(/[?#]/)[0];
+    const path = window.location.pathname.replace(/\/+$/, '') || '/';
+    const url = SITE_URL + path;
     setMeta('property', 'og:url', url, prev);
 
-    const canonical = window.location.origin + window.location.pathname;
+    const canonical = url;
     let link = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
     if (!link) {
       link = document.createElement('link');
@@ -65,5 +73,5 @@ export function usePageMeta(title?: string, description?: string, noindex?: bool
         else link.remove(); // el canonical lo creó este mount: no debe sobrevivirlo
       }
     };
-  }, [title, description, noindex]);
+  }, [title, description, noindex, titleOnly]);
 }

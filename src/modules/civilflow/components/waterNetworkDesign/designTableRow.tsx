@@ -5,7 +5,7 @@ import { fmt, sectorDe } from '../../utils/formatUtils.ts';
 import { parseDecimalInput } from '../../utils/parseDecimal.ts';
 import { computeDesignRow } from './rowPhysics.ts';
 import { chequeoPresionAparato } from '../../utils/waterRowsShared.ts';
-import { perfilDe } from '../../constants/countryStandards';
+import { chequeoVelocidadDn, perfilDe } from '../../constants/countryStandards';
 import { leerHeredadosPresion } from '../../utils/propagation';
 import { LazyDecimalInput } from '../shared/LazyDecimalInput.tsx';
 import ChipList from '../shared/ChipList.tsx';
@@ -99,7 +99,6 @@ export function DesignTableRow({
   setPresFin,
   pRed,
   pressureByKey,
-  velLim,
   pais,
 }: {
   t: Tramo;
@@ -121,8 +120,6 @@ export function DesignTableRow({
   setPresFin: (tramoId: string, v: number | undefined) => void;
   pRed: number;
   pressureByKey: Record<string, { Pin: number; Pfin: number }>;
-  /** Límites de velocidad del país (mm/s) — normasPais. */
-  velLim?: [number, number];
   /** País del proyecto: el chequeo por aparato usa el catálogo NTC hasta que haya catálogo por país. */
   pais?: string;
 }) {
@@ -145,7 +142,13 @@ export function DesignTableRow({
     lookupFn,
   });
   const { Pin, Pfin } = pressureByKey[ownKey] ?? { Pin: pRed, Pfin: pRed };
-  const vCumple = calc.Vmms >= (velLim?.[0] ?? 500) && calc.Vmms <= (velLim?.[1] ?? 2500);
+  /* Chequeo por DIÁMETRO NOMINAL (plan 2026-12-01): el límite por DN del país manda; un
+   * DN sin fila (p.ej. BO DN 32) queda PENDIENTE, no verde.
+   * para el caso sin país resuelto. */
+  const paisChequeo = pais || 'CO';
+  const chkV = chequeoVelocidadDn(perfilDe(paisChequeo), calc.Vmms, calc.realPulg || null);
+  const vCumple = chkV.estado === 'O.K.';
+  const vPendiente = chkV.estado === 'PENDIENTE';
   // Chequeo de presión en el aparato conectado (catálogo NTC 1500: pmin ≤ P ≤ pmax en el
   // extremo). Sin catálogo por país todavía: si el país es referencia, el tooltip lo dice.
   const chkP = chequeoPresionAparato(t.ini, t.fin, Pin, Pfin);
@@ -215,10 +218,13 @@ export function DesignTableRow({
           background:
             calc.Vmms > 0 && vCumple
               ? 'rgba(34,197,94,.25)'
-              : calc.Vmms > 0
+              : calc.Vmms > 0 && !vPendiente
                 ? 'rgba(239,68,68,.25)'
-                : 'transparent',
+                : calc.Vmms > 0
+                  ? 'rgba(234,179,8,.18)'
+                  : 'transparent',
         }}
+        title={calc.Vmms > 0 ? `${chkV.estado} · ${chkV.cita}` : undefined}
       >
         {calc.Vmms > 0 ? fmt(calc.Vmms, 2) : '—'}
       </td>

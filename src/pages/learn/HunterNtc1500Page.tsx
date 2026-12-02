@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import ArticlePage from './ArticlePage.tsx';
 
-/** Artículo "El método de Hunter": contenido editorial de /aprende/hunter-ntc-1500.
+/** Artículo "El método de Hunter": contenido editorial de /aprende/metodo-hunter.
  *  TEORÍA GENERAL (ped. usuario 2026-11-16): sin normas de país — la curva y sus valores son
  *  los de Roy Hunter, que muchos códigos de fontanería adoptan. Los números que cita son los
  *  mismos que calcula el módulo CivilFlow — el artículo no contradice a la app. */
@@ -9,7 +9,7 @@ function HunterNtc1500Page() {
   return (
     <ArticlePage
       data={{
-        path: '/aprende/hunter-ntc-1500',
+        path: '/aprende/metodo-hunter',
         titulo: 'El método de Hunter: por qué a partir de 240 UC cambia la fórmula',
         bajada:
           'Dimensionar una red de agua fría no es sumar los caudales de todos los aparatos. El método de Hunter convierte unidades de consumo en un caudal probable mediante una curva probabilística — y esa curva tiene dos tramos, con frontera en 240 UC.',
@@ -242,6 +242,18 @@ function HunterNtc1500Page() {
         ],
         cierre: (
           <>
+            <h2 className="text-[18px] font-bold text-on-surface leading-snug mb-1">
+              Fuente y alcance
+            </h2>
+            <p>
+              El{' '}
+              <a href="https://www.nist.gov/el/beed/premise-plumbing/history-plumbing-research-nist">
+                NIST documenta la historia de la investigación de Roy Hunter y las unidades de
+                consumo
+              </a>
+              . La curva numérica presentada aquí describe el cálculo implementado por Civil Flow;
+              confirme la tabla de aparatos y el método que exige el proyecto antes de diseñar.
+            </p>
             <h2 className="text-[18px] font-bold text-on-surface leading-snug mb-1">
               Calcula esto automáticamente
             </h2>

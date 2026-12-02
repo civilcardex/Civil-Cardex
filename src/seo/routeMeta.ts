@@ -6,6 +6,8 @@ import { MODULES_DATA } from '../pages/moduleData.ts';
 export interface RouteMeta {
   path: string;
   title: string;
+  /** Muestra el título tal cual en la pestaña, sin el sufijo de marca. */
+  titleOnly?: boolean;
   description: string;
   changefreq: 'monthly' | 'weekly' | 'yearly';
   priority: string;
@@ -30,17 +32,148 @@ export interface ArticuloMeta {
 }
 
 /** Dominio canónico del sitio: arma canonical/og:url del prerender y del sitemap. */
-export const SITE_URL = 'https://civilcardex.com';
+export const SITE_URL = 'https://www.civilcardex.com';
 
-/** Las 14 rutas públicas con su title/description y señales de sitemap (changefreq/priority). Ej: la ruta '/' prioridad 1.0. */
+/** Categorías de la documentación con URL propia y contenido prerenderizado. */
+export const DOC_CATEGORIES = [
+  {
+    id: 'hidraulica',
+    slug: 'flow-principios-de-hidraulica',
+    title: 'Principios de hidráulica',
+    description:
+      'Documentación de principios de hidráulica de Civil Flow: caudal, velocidad, pérdidas y criterios de cálculo de redes.',
+  },
+  {
+    id: 'sanitarias',
+    slug: 'flow-redes-sanitarias',
+    title: 'Redes sanitarias',
+    description:
+      'Documentación de redes sanitarias de Civil Flow: unidades de desagüe, pendientes, ventilación y comprobaciones por tramo.',
+  },
+  {
+    id: 'lluvias',
+    slug: 'flow-aguas-lluvias',
+    title: 'Aguas lluvias',
+    description:
+      'Documentación de aguas lluvias de Civil Flow: captación, intensidad local de lluvia, caudales y dimensionamiento de la red.',
+  },
+  {
+    id: 'agua_fria',
+    slug: 'flow-agua-fria',
+    title: 'Agua fría',
+    description:
+      'Documentación de agua fría de Civil Flow: aparatos, unidades de consumo, caudal probable, pérdidas y presión disponible.',
+  },
+  {
+    id: 'agua_caliente',
+    slug: 'flow-agua-caliente',
+    title: 'Agua caliente',
+    description:
+      'Documentación de agua caliente de Civil Flow: demanda, equipos, trazado y verificación hidráulica.',
+  },
+  {
+    id: 'gas',
+    slug: 'flow-red-de-gas',
+    title: 'Red de gas',
+    description:
+      'Documentación de gas de Civil Flow: caudales por aparato, método de Renouard, presión y comprobaciones de diseño.',
+  },
+  {
+    id: 'rci',
+    slug: 'flow-contra-incendios',
+    title: 'Red contra incendio',
+    description:
+      'Documentación de red contra incendio de Civil Flow: componentes, caudales, presión y criterios de diseño aplicables.',
+  },
+  {
+    id: 'equipos',
+    slug: 'flow-bombas-tanques-y-equipos',
+    title: 'Equipos de presión',
+    description:
+      'Documentación de equipos de presión de Civil Flow: selección, datos de entrada y lectura de resultados.',
+  },
+  {
+    id: 'normas_pais',
+    slug: 'flow-normativa-por-pais',
+    title: 'Normas por país',
+    description:
+      'Documentación de los criterios por país de Civil Flow y del alcance de sus verificaciones técnicas.',
+  },
+  {
+    id: 'tablas',
+    slug: 'flow-tablas-y-verificaciones',
+    title: 'Tablas de diseño',
+    description:
+      'Guía de las tablas de diseño de Civil Flow: datos calculados, controles y lectura de resultados por red.',
+  },
+  {
+    id: 'formulas',
+    slug: 'flow-formulas-del-sistema',
+    title: 'Fórmulas de cálculo',
+    description:
+      'Fórmulas hidráulicas y sanitarias usadas en la documentación de Civil Flow, con variables y unidades.',
+  },
+  {
+    id: 'manual',
+    slug: 'flow-manual-de-usuario',
+    title: 'Manual de Civil Flow',
+    description:
+      'Manual de Civil Flow: recorrido de trabajo, planos, redes y resultados del proyecto.',
+  },
+  {
+    id: 'manager',
+    slug: 'manager-informacion-general',
+    title: 'Civil Manager: guía general',
+    description:
+      'Guía general de Civil Manager: del catálogo de recursos al análisis de precios unitarios y al presupuesto de obra.',
+  },
+  {
+    id: 'manager-catalogs',
+    slug: 'manager-catalogos-de-recursos',
+    title: 'Catálogos de Civil Manager',
+    description:
+      'Cómo organizar colaboradores, cuadrillas, insumos, equipos y proveedores para los análisis de precios unitarios de Civil Manager.',
+  },
+  {
+    id: 'manager-apu',
+    slug: 'manager-analisis-de-precios-unitarios',
+    title: 'APU de Civil Manager',
+    description:
+      'Guía de análisis de precios unitarios en Civil Manager: recursos, consumos, rendimientos y revisión del costo directo.',
+  },
+  {
+    id: 'manager-budgets',
+    slug: 'manager-presupuestos-y-entregables',
+    title: 'Presupuestos de Civil Manager',
+    description:
+      'Guía de presupuestos de Civil Manager: proyectos, ítems, resumen AIU, importación de formularios y entregables.',
+  },
+  {
+    id: 'manager-config',
+    slug: 'manager-configuracion-y-criterios',
+    title: 'Configuración de Civil Manager',
+    description:
+      'Configura el perfil de país, factores prestacionales, unidades y parámetros económicos de Civil Manager antes de cotizar.',
+  },
+] as const;
+
+/** Ruta pública de una subpestaña; las claves de docData siguen siendo internas. */
+export function docsPath(id: (typeof DOC_CATEGORIES)[number]['id']): string {
+  const category = DOC_CATEGORIES.find((item) => item.id === id);
+  if (!category) throw new Error(`Categoría de documentación sin ruta: ${id}`);
+  return `/docs/${category.slug}`;
+}
+
+/** Rutas públicas con su title/description y señales de sitemap. */
 export const ROUTE_META: RouteMeta[] = [
   {
     path: '/',
-    title: 'Inicio',
-    description: 'Plataforma de ingeniería civil para diseño hidráulico, sanitario y estructural',
+    title: 'Diseño hidrosanitario y presupuestos de obra',
+    description:
+      'Civil Flow diseña redes hidrosanitarias sobre planos y Civil Manager organiza APU y presupuestos de obra. Conozca los módulos y sus guías técnicas.',
     changefreq: 'monthly',
     priority: '1.0',
-    lastmod: '2026-10-20',
+    lastmod: '2026-12-02',
   },
   {
     path: '/pricing',
@@ -54,19 +187,28 @@ export const ROUTE_META: RouteMeta[] = [
   {
     path: '/docs',
     title: 'Documentación',
+    titleOnly: true,
     description:
-      'Guía completa de CivilCardex. Normas NTC 1500, RAS 2000, NTC 3728. Tutoriales de diseño hidrosanitario y estructural.',
+      'Guías de Civil Flow para redes hidrosanitarias y de Civil Manager para catálogos, análisis de precios unitarios y presupuestos de obra.',
     changefreq: 'weekly',
     priority: '0.7',
-    lastmod: '2026-10-20',
+    lastmod: '2026-12-02',
   },
+  ...DOC_CATEGORIES.map((category) => ({
+    path: docsPath(category.id),
+    title: `${category.title} | Documentación`,
+    description: category.description,
+    changefreq: 'monthly' as const,
+    priority: '0.6',
+    lastmod: '2026-12-02',
+  })),
   {
     path: '/civilflow',
     title: 'Civil Flow',
     description: MODULES_DATA.flow.description,
     changefreq: 'monthly',
     priority: '0.8',
-    lastmod: '2026-10-20',
+    lastmod: '2026-12-02',
   },
   {
     path: '/civilstructure',
@@ -74,7 +216,7 @@ export const ROUTE_META: RouteMeta[] = [
     description: MODULES_DATA.structure.description,
     changefreq: 'monthly',
     priority: '0.8',
-    lastmod: '2026-10-20',
+    lastmod: '2026-12-02',
   },
   {
     path: '/civilterrain',
@@ -82,7 +224,7 @@ export const ROUTE_META: RouteMeta[] = [
     description: MODULES_DATA.terrain.description,
     changefreq: 'monthly',
     priority: '0.8',
-    lastmod: '2026-10-20',
+    lastmod: '2026-12-02',
   },
   {
     path: '/civilmanager',
@@ -90,7 +232,7 @@ export const ROUTE_META: RouteMeta[] = [
     description: MODULES_DATA.manage.description,
     changefreq: 'monthly',
     priority: '0.8',
-    lastmod: '2026-10-20',
+    lastmod: '2026-12-02',
   },
   {
     path: '/civilroads',
@@ -98,7 +240,7 @@ export const ROUTE_META: RouteMeta[] = [
     description: MODULES_DATA.roads.description,
     changefreq: 'monthly',
     priority: '0.8',
-    lastmod: '2026-10-20',
+    lastmod: '2026-12-02',
   },
   {
     path: '/terminos',
@@ -129,41 +271,41 @@ export const ROUTE_META: RouteMeta[] = [
   },
   {
     path: '/aprende',
-    title: 'Aprende — artículos técnicos de diseño hidrosanitario',
+    title: 'Aprende: métodos de diseño hidrosanitario',
     description:
-      'Índice de artículos técnicos de diseño hidrosanitario colombiano: método Hunter y NTC 1500, fuerza tractiva y RAS 2000, con ejemplos numéricos.',
+      'Artículos técnicos con ejemplos de caudal probable por el método de Hunter y autolimpieza por fuerza tractiva. Verifique la norma local aplicable.',
     changefreq: 'monthly',
     priority: '0.5',
-    lastmod: '2026-11-11',
+    lastmod: '2026-12-02',
   },
   {
-    path: '/aprende/hunter-ntc-1500',
-    title: 'Método Hunter en LATAM: el quiebre de 240 UC',
+    path: '/aprende/metodo-hunter',
+    title: 'Método Hunter: caudal probable y cambio en 240 UC',
     description:
-      'Cómo la curva de Hunter convierte UC (Unidades de Consumo) en caudal de diseño: la fórmula 0.1163·UC^0.6875 cambia a 0.074·UC^0.7504 a partir de 240 UC. Normas que la adoptan en LATAM, ejemplo numérico completo y errores comunes.',
+      'Cómo Civil Flow convierte unidades de consumo en caudal probable mediante una curva de dos tramos. Ejemplo numérico y límites de aplicación.',
     changefreq: 'monthly',
     priority: '0.6',
-    lastmod: '2026-11-11',
+    lastmod: '2026-12-02',
     articulo: {
       autor: 'Equipo CivilCardex',
       fechaPublicacion: '2026-11-11',
       descripcion:
-        'Qué es la probabilidad de uso simultáneo, cómo se asignan UC a cada aparato según la norma de cada país (NTC 1500, RNE IS.010, NEC-11, NCh 2485…), por qué la fórmula de Hunter cambia en 240 UC y cómo calcular el caudal de diseño paso a paso con un baño completo de ejemplo.',
+        'Qué es la probabilidad de uso simultáneo, cómo se suman las unidades de consumo y cómo Civil Flow calcula el caudal probable con su curva de dos tramos y un ejemplo numérico.',
     },
   },
   {
     path: '/aprende/fuerza-tractiva-sanitaria',
-    title: 'Fuerza tractiva en redes sanitarias: autolimpieza y RAS 2000',
+    title: 'Fuerza tractiva en redes sanitarias: autolimpieza',
     description:
-      'Qué es la fuerza tractiva (τ = ρ·g·Rh·S), por qué decide la autolimpieza de una red sanitaria, el error de subir el diámetro "por si acaso" y los criterios de verificación de RAS 2000 y NTC 1500, con ejemplo numérico.',
+      'Qué es la fuerza tractiva (τ = ρ·g·Rh·S), cómo influye en la autolimpieza de una red sanitaria y cómo interpretar un ejemplo de cálculo.',
     changefreq: 'monthly',
     priority: '0.6',
-    lastmod: '2026-11-11',
+    lastmod: '2026-12-02',
     articulo: {
       autor: 'Equipo CivilCardex',
       fechaPublicacion: '2026-11-11',
       descripcion:
-        'Qué es la tensión tractiva, cómo se calcula con τ = ρ·g·Rh·S, qué criterios de autolimpieza aplican en Colombia (RAS 2000 y NTC 1500) y cómo influyen diámetro y pendiente, con un ejemplo numérico completo.',
+        'Qué es la tensión tractiva, cómo se calcula con τ = ρ·g·Rh·S y cómo influyen el diámetro y la pendiente, con un ejemplo numérico y la advertencia de verificar el criterio local.',
     },
   },
 ];
@@ -177,9 +319,11 @@ export const ROUTE_META: RouteMeta[] = [
  * @param path - la ruta (con o sin barra inicial).
  * @returns título y descripción, o null si la ruta no está en el catálogo.
  */
-export function metaDeRuta(path: string): { title: string; description: string } | null {
+export function metaDeRuta(
+  path: string,
+): Pick<RouteMeta, 'title' | 'description' | 'titleOnly'> | null {
   const limpio = path.replace(/\/+$/, '') || '/';
   const meta = ROUTE_META.find((m) => m.path === limpio);
   if (!meta) return null;
-  return { title: meta.title, description: meta.description };
+  return { title: meta.title, description: meta.description, titleOnly: meta.titleOnly };
 }

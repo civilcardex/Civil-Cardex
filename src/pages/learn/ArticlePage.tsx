@@ -10,9 +10,9 @@ export interface ArticleSection {
   cuerpo: ReactNode;
 }
 
-/** Datos que una instancia de artículo le pasa al cascarón. Ej: { path: '/aprende/hunter-ntc-1500', titulo: '…', secciones: [...] }. */
+/** Datos que una instancia de artículo le pasa al cascarón. Ej: { path: '/aprende/metodo-hunter', titulo: '…', secciones: [...] }. */
 export interface ArticleData {
-  /** Ruta registrada en ROUTE_META: de ahí salen el title/description del cliente. Ej: '/aprende/hunter-ntc-1500'. */
+  /** Ruta registrada en ROUTE_META: de ahí salen el title/description del cliente. Ej: '/aprende/metodo-hunter'. */
   path: string;
   /** Título único del artículo (el <h1>). Ej: 'Método Hunter en la NTC 1500'. */
   titulo: string;

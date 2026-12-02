@@ -3,6 +3,12 @@ import { useNavigate } from 'react-router';
 import { createCmProyecto } from '../../services/cmProjectsService.ts';
 import { devError } from '../../../../utils/devError.ts';
 import { useSuscripciones } from '../../../../hooks/useSubscriptions.ts';
+import {
+  esCodigoPais,
+  NOMBRES_PAIS,
+  PAISES_ADMITIDOS,
+  type PaisCodigo,
+} from '../../../civilflow/constants/jurisdiction.ts';
 import { NombreProyectoDialog } from '../../../../components/shared/NombreProyectoDialog.tsx';
 import SuscripcionInactivaModal, {
   codigoProyecto,
@@ -16,15 +22,16 @@ interface Props {
 /** Diálogo "Nuevo proyecto" del módulo CM (Civil Manager): nombre -> createCmProyecto y navegación al área de trabajo. Con suscripciones apagadas (VITE_SUSCRIPCIONES) entra directo, sin candado. */
 export default function ProjectCreateDialogCM({ open, onClose }: Props) {
   const [creating, setCreating] = useState(false);
+  const [pais, setPais] = useState<PaisCodigo | ''>('');
   const navigate = useNavigate();
   const { activos, loading: subsLoading, bloqueando: subsBloqueando } = useSuscripciones();
 
   async function handleCreate(name: string) {
-    if (!name || creating) return;
+    if (!name || creating || !esCodigoPais(pais)) return;
     setCreating(true);
     try {
       const codigo = codigoProyecto('CM');
-      const proyecto = await createCmProyecto(codigo, name);
+      const proyecto = await createCmProyecto(codigo, name, pais);
       if (!proyecto) {
         devError('Error creando proyecto CM');
         return;
@@ -56,6 +63,25 @@ export default function ProjectCreateDialogCM({ open, onClose }: Props) {
       ariaLabel="Nuevo proyecto — Civil Manager"
       creating={creating}
       onCreate={(n) => void handleCreate(n)}
+      extraValid={esCodigoPais(pais)}
+      extra={
+        <label htmlFor="cm-new-country">
+          País del proyecto
+          <select
+            id="cm-new-country"
+            value={pais}
+            onChange={(e) => setPais(e.target.value as PaisCodigo | '')}
+            disabled={creating}
+          >
+            <option value="">Selecciona un país</option>
+            {PAISES_ADMITIDOS.map((c) => (
+              <option key={c} value={c}>
+                {NOMBRES_PAIS[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+      }
       onClose={onClose}
     />
   );

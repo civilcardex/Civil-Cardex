@@ -11,6 +11,7 @@ import CookiesPage from '../pages/CookiesPage.tsx';
 import HunterNtc1500Page from '../pages/learn/HunterNtc1500Page.tsx';
 import SanTractiveForcePage from '../pages/learn/SanTractiveForcePage.tsx';
 import LearnIndexPage from '../pages/learn/LearnIndexPage.tsx';
+import { DOC_CATEGORIES, docsPath } from './routeMeta.ts';
 
 /** Páginas públicas prerenderizables — las mismas rutas de ROUTE_META (src/seo/routeMeta.ts).
  *  Import DIRECTO (no lazy): renderToString de un lazy renderiza el fallback vacío. */
@@ -18,6 +19,7 @@ const PAGES: Record<string, React.ReactNode> = {
   '/': <LandingPage />,
   '/pricing': <PricingPage />,
   '/docs': <DocsPage />,
+  ...Object.fromEntries(DOC_CATEGORIES.map(({ id }) => [docsPath(id), <DocsPage />])),
   '/civilflow': <ModulePage moduleId="flow" />,
   '/civilstructure': <ModulePage moduleId="structure" />,
   '/civilterrain': <ModulePage moduleId="terrain" />,
@@ -27,7 +29,7 @@ const PAGES: Record<string, React.ReactNode> = {
   '/privacidad': <PrivacyPage />,
   '/cookies': <CookiesPage />,
   '/aprende': <LearnIndexPage />,
-  '/aprende/hunter-ntc-1500': <HunterNtc1500Page />,
+  '/aprende/metodo-hunter': <HunterNtc1500Page />,
   '/aprende/fuerza-tractiva-sanitaria': <SanTractiveForcePage />,
 };
 

@@ -268,6 +268,17 @@ function SanTractiveForcePage() {
         cierre: (
           <>
             <h2 className="text-[18px] font-bold text-on-surface leading-snug mb-1">
+              Fuente y alcance
+            </h2>
+            <p>
+              Para proyectos del sector de agua y saneamiento en Colombia, consulte la{' '}
+              <a href="https://normas.cra.gov.co/gestor/docs/resolucion_minviviendact_0330_2017.htm">
+                Resolución 330 de 2017 y sus modificaciones en el gestor normativo oficial
+              </a>
+              . La fórmula hidráulica del ejemplo es general; los valores de aceptación deben
+              comprobarse para la red y jurisdicción concretas.
+            </p>
+            <h2 className="text-[18px] font-bold text-on-surface leading-snug mb-1">
               Calcula esto automáticamente
             </h2>
             <p>

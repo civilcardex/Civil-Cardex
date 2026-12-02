@@ -748,3 +748,10 @@
     overscroll-behavior-x: contain;
   }
 }
+
+@media (any-pointer: coarse) and (min-width: 640px) and (max-width: 1366px) {
+  /* La pestaña desplaza las filas y deja el desplazamiento horizontal en cada tabla. */
+  .cm-xl-scroll {
+    max-height: none;
+  }
+}

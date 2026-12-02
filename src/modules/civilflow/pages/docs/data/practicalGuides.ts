@@ -251,6 +251,69 @@ export const practicalGuides: Record<
     ],
     resultado:
       'Un presupuesto cuyo costo unitario y cantidad de obra se pueden rastrear hasta sus recursos.',
-    relacionada: 'manual',
+    relacionada: 'manager-catalogs',
+  },
+  'manager-catalogs': {
+    caso: 'Vas a cotizar una actividad de concreto y necesitas recursos actuales.',
+    prepara:
+      'Reúne cotizaciones con precio, unidad, proveedor y fecha; define los cargos y equipos.',
+    revisa: 'Comprueba que la unidad cotizada coincide con la que consumirá el análisis.',
+    evita: 'Mezclar precio por saco con consumo en kilogramos sin convertir la unidad.',
+    pasos: [
+      'Registra el insumo con su unidad y origen.',
+      'Guarda proveedor, precio y fecha de la cotización.',
+      'Completa cargos, cuadrilla y tarifa de equipos.',
+      'Convierte unidades cuando la compra y el consumo se expresan distinto.',
+      'Verifica los recursos antes de llevarlos al APU.',
+    ],
+    resultado: 'Un catálogo cuyos precios y unidades pueden rastrearse hasta la cotización.',
+    relacionada: 'manager-apu',
+  },
+  'manager-apu': {
+    caso: 'Necesitas el costo por m³ de una actividad de concreto.',
+    prepara:
+      'Define el alcance de la actividad y reúne los recursos con unidades y precios revisados.',
+    revisa: 'Cada consumo y tiempo debe describir solo un m³; comprueba los subtotales por grupo.',
+    evita: 'Incluir en el APU la cantidad total de obra que pertenece al presupuesto.',
+    pasos: [
+      'Crea el APU con código, nombre y unidad m³.',
+      'Agrega mano de obra, equipos, insumos y transporte necesarios.',
+      'Indica consumos, tiempos y desperdicios por m³.',
+      'Revisa herramienta y parámetros para evitar cargos duplicados.',
+      'Compara el costo unitario con una cotización independiente.',
+    ],
+    resultado: 'Un costo por m³ que se puede explicar recurso por recurso.',
+    relacionada: 'manager-budgets',
+  },
+  'manager-budgets': {
+    caso: 'El cliente pide una oferta para 25 m³ de excavación.',
+    prepara: 'Reúne el metrado y el APU de excavación en la misma unidad.',
+    revisa:
+      'Contrasta costo directo, AIU, impuestos configurados y total con el alcance del contrato.',
+    evita: 'Enviar el Excel sin comprobar cantidades, unidades y estado del presupuesto.',
+    pasos: [
+      'Crea el proyecto y organiza sus capítulos.',
+      'Agrega el ítem, selecciona el APU y registra 25 m³.',
+      'Revisa el costo directo del ítem y el resumen AIU.',
+      'Cierra el presupuesto cuando los precios estén aprobados.',
+      'Exporta y abre el entregable para comparar los totales.',
+    ],
+    resultado: 'Una oferta revisada con cantidades y precios trazables.',
+    relacionada: 'manager-config',
+  },
+  'manager-config': {
+    caso: 'Cambias el país del proyecto antes de elaborar una oferta.',
+    prepara: 'Reúne las condiciones del contrato y los valores económicos vigentes aplicables.',
+    revisa: 'Confirma moneda, unidades, factor prestacional, porcentajes y reglas tributarias.',
+    evita: 'Conservar precios y factores del país anterior cambiando solo el símbolo monetario.',
+    pasos: [
+      'Selecciona el perfil de país y revisa los parámetros APU.',
+      'Contrasta el factor prestacional con la fuente aplicable.',
+      'Verifica unidades y clasificaciones de recursos.',
+      'Actualiza cotizaciones y revisa los análisis afectados.',
+      'Comprueba el resumen antes de emitir el presupuesto.',
+    ],
+    resultado: 'Una configuración documentada para el país y contrato de la oferta.',
+    relacionada: 'manager',
   },
 };

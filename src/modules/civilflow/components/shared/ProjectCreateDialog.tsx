@@ -13,6 +13,7 @@ import { devError } from '../../../../utils/devError.ts';
 import { useSuscripciones } from '../../../../hooks/useSubscriptions.ts';
 import { ModalShell } from '../../../../components/shared/ModalShell.tsx';
 import { NORMAS_PAIS } from '../../constants/countryStandards.ts';
+import { esCodigoPais } from '../../constants/jurisdiction.ts';
 import { USOS } from '../../constants/uiConfig.ts';
 import SuscripcionInactivaModal, {
   codigoProyecto,
@@ -74,7 +75,7 @@ export default function ProjectCreateDialog({ open, onClose }: Props) {
     const uso = String(fields.get('uso') ?? '');
     const invalidFields = {
       nombre: !trimmed,
-      pais: !NORMAS_PAIS.some((p) => p.nombre === pais),
+      pais: !esCodigoPais(pais),
       uso: !USOS.includes(uso),
     };
     const firstInvalid = (Object.keys(invalidFields) as ProjectField[]).find(
@@ -191,7 +192,9 @@ export default function ProjectCreateDialog({ open, onClose }: Props) {
             Selecciona un país
           </option>
           {NORMAS_PAIS.map((p) => (
-            <option key={p.id}>{p.nombre}</option>
+            <option key={p.id} value={p.id}>
+              {p.nombre}
+            </option>
           ))}
         </select>
         {fieldMessage('pais', 'cf-new-country')}

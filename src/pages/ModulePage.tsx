@@ -3,7 +3,7 @@ import ModulePageLayout from '../components/ModulePageLayout.tsx';
 import FlowHero from '../modules/civilflow/components/modulePage/FlowHero.tsx';
 import ManageHero from '../components/modulePage/ManageHero.tsx';
 import { usePageMeta } from '../hooks/usePageMeta.ts';
-import { metaDeRuta } from '../seo/routeMeta.ts';
+import { docsPath, metaDeRuta } from '../seo/routeMeta.ts';
 import { MODULES_DATA, type ModuleHeroProps } from './moduleData.ts';
 import ProjectCreateDialog from '../modules/civilflow/components/shared/ProjectCreateDialog.tsx';
 import ProjectCreateDialogCM from '../modules/civilmanager/components/shared/ProjectCreateDialogCM.tsx';
@@ -60,11 +60,7 @@ export default function ModulePage({ moduleId }: ModulePageProps) {
     description: cfg?.description || '',
     applicationCategory: 'EngineeringApplication',
     operatingSystem: 'Web',
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'USD',
-    },
+    url: `https://www.civilcardex.com${cfg?.ruta || ''}`,
   };
 
   if (!cfg) return null;
@@ -80,7 +76,6 @@ export default function ModulePage({ moduleId }: ModulePageProps) {
         moduleId={moduleId}
         fitViewport
       >
-        <script type="application/ld+json">{JSON.stringify(softwareAppJsonLd)}</script>
         <section className="relative flex flex-col items-center justify-center text-center gap-5 flex-1 px-6">
           <div className="module-badge inline-flex items-center gap-2 px-3 py-1 border">
             <img
@@ -307,6 +302,39 @@ export default function ModulePage({ moduleId }: ModulePageProps) {
             </div>
           </section>
         )}
+      </section>
+
+      <section
+        className="px-6 lg:px-8 py-10 max-w-6xl mx-auto w-full"
+        aria-labelledby="module-guides-title"
+      >
+        <h2
+          id="module-guides-title"
+          className="font-hanken text-xl font-semibold text-on-surface mb-4"
+        >
+          {moduleId === 'flow' ? 'Guías de diseño de redes' : 'Guías de costos y presupuestos'}
+        </h2>
+        <ul className="flex flex-wrap gap-3 text-sm">
+          {(moduleId === 'flow'
+            ? [
+                [docsPath('agua_fria'), 'Agua fría'],
+                [docsPath('sanitarias'), 'Redes sanitarias'],
+                [docsPath('lluvias'), 'Aguas lluvias'],
+                [docsPath('gas'), 'Red de gas'],
+                [docsPath('rci'), 'Red contra incendio'],
+              ]
+            : [[docsPath('manager'), 'APU y presupuestos']]
+          ).map(([path, label]) => (
+            <li key={path}>
+              <Link
+                to={path}
+                className="inline-block border border-outline-variant rounded-md px-3 py-2 text-primary hover:bg-surface-container-low"
+              >
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <ProjectCreateDialog open={showCreate} onClose={() => setShowCreate(false)} />

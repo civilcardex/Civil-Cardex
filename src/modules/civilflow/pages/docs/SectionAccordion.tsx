@@ -16,6 +16,8 @@ interface SectionAccordionProps {
   isOpen: boolean;
   onToggle: (key: string) => void;
   showCategory: boolean;
+  flowAccent?: boolean;
+  managerStyle?: boolean;
   /** Término de búsqueda a resaltar en el título (opcional). */
   query?: string;
 }
@@ -43,6 +45,8 @@ export default function SectionAccordion({
   isOpen,
   onToggle,
   showCategory,
+  flowAccent,
+  managerStyle,
   query,
 }: SectionAccordionProps) {
   const domContentId = `section-content-${contentId ?? sectionKey}`;
@@ -52,6 +56,8 @@ export default function SectionAccordion({
       data-section-color
       data-cat={section.categoryId}
       data-open={isOpen ? 'true' : 'false'}
+      data-flow-accent={flowAccent ? '' : undefined}
+      data-manager-section={managerStyle ? '' : undefined}
     >
       <button
         type="button"
@@ -60,12 +66,7 @@ export default function SectionAccordion({
         aria-controls={domContentId}
         className="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-container-high"
       >
-        <span
-          className={`material-symbols-outlined text-lg! transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`}
-        >
-          chevron_right
-        </span>
-        <span className="text-[13px] font-semibold text-on-surface">
+        <span className="docs-section-title text-[13px] font-semibold text-on-surface">
           {resaltar(section.title, query)}
         </span>
         {showCategory && (
@@ -73,8 +74,11 @@ export default function SectionAccordion({
             {section.categoryName}
           </span>
         )}
-        <span className="ml-auto material-symbols-outlined text-on-surface-variant text-sm!">
-          {isOpen ? 'expand_less' : 'expand_more'}
+        <span
+          className="ml-auto material-symbols-outlined text-on-surface-variant text-sm!"
+          aria-hidden="true"
+        >
+          {managerStyle ? (isOpen ? 'remove' : 'add') : isOpen ? 'expand_less' : 'expand_more'}
         </span>
       </button>
       {/* Cuerpo SIEMPRE montado (SEO: crawlers sin JS leen la documentación cerrada);

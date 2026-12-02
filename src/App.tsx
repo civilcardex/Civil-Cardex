@@ -171,7 +171,7 @@ function App() {
 
             {/* Rutas lazy públicas (envoltura idéntica → mapa; las de envoltura distinta van aparte) */}
             <Route
-              path="/docs"
+              path="/docs/:category?"
               element={
                 <Guarded>
                   <DocsPage />
@@ -200,7 +200,7 @@ function App() {
             {(
               [
                 ['/aprende', LearnIndexPage],
-                ['/aprende/hunter-ntc-1500', HunterNtc1500Page],
+                ['/aprende/metodo-hunter', HunterNtc1500Page],
                 ['/aprende/fuerza-tractiva-sanitaria', SanTractiveForcePage],
               ] as const
             ).map(([path, Pagina]) => (

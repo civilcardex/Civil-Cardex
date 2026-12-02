@@ -8,6 +8,7 @@ import { useRciInforme } from './useRCIReport.ts';
 import { pisoLbl } from '../../constants';
 import { useRainwater } from '../../context/RainwaterContext.tsx';
 import { perfilDe } from '../../constants/countryStandards';
+import { checksDelProyecto, gateNormativo } from '../../lib/normative/reportGate.ts';
 import { epAlertas } from '../../utils/equipmentRows.ts';
 import {
   useSanCumple,
@@ -141,6 +142,13 @@ export function useInfTablas(state: WorkAreaState) {
   });
 
   const hasCheckedNet = hasSan || hasLl || hasAf || hasAc || hasGas || hasEp || hasBom || hasRci;
+  // La cita no basta: cada regla aplicable debe tener su verificación resuelta en la tabla.
+  // Las reglas aún sin entrada de proyecto quedan PENDIENTE y bloquean la memoria final.
+  const normChecks = checksDelProyecto(
+    proy.pais,
+    redesActivas.map((r) => r.id),
+  );
+  const normGate = gateNormativo(normChecks);
   // Gate ÚNICO: derivado de los mismos labs que alimentan el resumen (auditoría F-4).
   // Sin verificar (materiales sin elegir): la tabla no chequea, pero no es OK. Los chips se
   // calculan UNA vez — son insumo del gate Y de la lista del resumen (antes vivían 2 veces).
@@ -168,7 +176,8 @@ export function useInfTablas(state: WorkAreaState) {
     (!hasBom || alertasBomba === null || alertasBomba.length === 0) &&
     // RCI: sin datos guardados no bloquea (paralelo a gas con 0 filas); con datos, alguna
     // verificación NO CUMPLE sí bloquea la descarga.
-    (!hasRci || rciInf === null || rciInf.fallos.length === 0);
+    (!hasRci || rciInf === null || rciInf.fallos.length === 0) &&
+    normGate.ok;
 
   const items = useMemo<[string, string, string[]?][]>(() => {
     const rows: [string, string, string[]?][] = [
@@ -176,6 +185,13 @@ export function useInfTablas(state: WorkAreaState) {
       ['DIRECCIÓN', proy.dir || '—'],
       ['USO', proy.uso],
       ['REDES', redesActivas.map((r) => r.lbl).join(' · ')],
+      [
+        'NORMATIVA',
+        normGate.ok ? '✓ Requisitos resueltos' : normGate.label,
+        normGate.ok
+          ? []
+          : [...normGate.incumplimientos, ...normGate.revisiones, ...normGate.pendientes],
+      ],
       [
         'NIVELES',
         pisos
@@ -264,6 +280,7 @@ export function useInfTablas(state: WorkAreaState) {
   }, [
     proy,
     redesActivas,
+    normGate,
     pisos,
     okAF,
     okAC,
@@ -301,10 +318,18 @@ export function useInfTablas(state: WorkAreaState) {
   ]);
   const estadoLabel = !hasCheckedNet
     ? '—'
-    : allOk
-      ? '✓ Listo para descargar'
-      : '✗ Revisar redes con errores';
-  const estadoColor = !hasCheckedNet ? 'var(--txt3)' : allOk ? 'var(--ok)' : 'var(--err)';
+    : !normGate.ok
+      ? normGate.label
+      : allOk
+        ? '✓ Listo para descargar'
+        : '✗ Revisar redes con errores';
+  const estadoColor = !hasCheckedNet
+    ? 'var(--txt3)'
+    : !normGate.ok
+      ? normGate.color
+      : allOk
+        ? 'var(--ok)'
+        : 'var(--err)';
 
   return {
     proy,
@@ -359,6 +384,8 @@ export function useInfTablas(state: WorkAreaState) {
     rciTable: rciInf?.tabla ?? null,
     hasCheckedNet,
     allOk,
+    normChecks,
+    normGate,
     items,
     estadoLabel,
     estadoColor,

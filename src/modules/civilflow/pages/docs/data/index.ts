@@ -9,6 +9,10 @@ import tablas from './tables.tsx';
 import formulas from './formulas';
 import manual from './manual';
 import manager from './manager.tsx';
+import managerCatalogs from './managerCatalogs.tsx';
+import managerApu from './managerApu.tsx';
+import managerBudgets from './managerBudgets.tsx';
+import managerConfig from './managerConfig.tsx';
 import rci from './rci';
 import normas_pais from './countryStandards';
 
@@ -25,6 +29,10 @@ export const docData = {
   formulas,
   manual,
   manager,
+  'manager-catalogs': managerCatalogs,
+  'manager-apu': managerApu,
+  'manager-budgets': managerBudgets,
+  'manager-config': managerConfig,
   rci,
   normas_pais,
 };

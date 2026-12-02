@@ -1,5 +1,5 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router';
 import Navbar from '../components/Navbar.tsx';
 import { usePageMeta } from '../hooks/usePageMeta.ts';
 import { metaDeRuta } from '../seo/routeMeta.ts';
@@ -35,7 +35,7 @@ const MODULOS_HERO = [
     name: 'CivilStructure',
     color: '#7f8c8d',
     path: '/civilstructure',
-    desc: 'Diseño estructural y análisis de elementos como puentes, losas y marcos. Cálculo de cargas y resistencia.',
+    desc: 'Módulo de diseño estructural en construcción.',
   },
   {
     id: 'terrain',
@@ -43,7 +43,7 @@ const MODULOS_HERO = [
     name: 'CivilTerrain',
     color: '#27ae60',
     path: '/civilterrain',
-    desc: 'Topografía digital, perfiles de terreno y cálculo de movimiento de tierras. Modelos 3D del suelo.',
+    desc: 'Módulo de topografía y terreno en construcción.',
   },
   {
     id: 'roads',
@@ -51,7 +51,7 @@ const MODULOS_HERO = [
     name: 'CivilRoads',
     color: '#f1c40f',
     path: '/civilroads',
-    desc: 'Diseño geométrico de vías, urbanismo, peraltes y alineamientos horizontales y verticales.',
+    desc: 'Módulo de diseño vial en construcción.',
   },
 ];
 
@@ -135,7 +135,6 @@ function LandingPage() {
     () => !!(globalThis as { __CIVILCARDEX_PRERENDER__?: boolean }).__CIVILCARDEX_PRERENDER__,
   );
   const heroRef = useRef<HTMLElement>(null);
-  const navigate = useNavigate();
   usePageMeta(metaDeRuta('/')?.title, metaDeRuta('/')?.description);
 
   useEffect(() => {
@@ -153,8 +152,6 @@ function LandingPage() {
       window.removeEventListener('scroll', handleScroll);
     };
   }, []);
-
-  const handleClick = useCallback((path: string) => navigate(path), [navigate]);
 
   return (
     <div className="landing-root min-h-screen">
@@ -230,39 +227,37 @@ function LandingPage() {
                     className="hero-mod-slot relative w-[140px] sm:w-[150px] md:w-[160px]"
                   >
                     <Tilt3DCard className="hero-mod-card hero-card-entrance flex flex-col items-center justify-center text-center p-3 border rounded-lg h-full w-full relative">
-                      <div className="mod-tooltip">
-                        <p className="mod-tooltip-title text-base font-bold mb-2">
+                      <Link
+                        to={m.path}
+                        className="flex flex-col items-center justify-center h-full w-full relative"
+                      >
+                        <div className="mod-tooltip">
+                          <p className="mod-tooltip-title text-base font-bold mb-2">
+                            <span className="mod-civil">Civil </span>
+                            {nameRest}
+                          </p>
+                          <p className="mod-desc text-xs leading-relaxed">{m.desc}</p>
+                        </div>
+
+                        <div className="mod-glow absolute inset-0 rounded-lg pointer-events-none" />
+                        <div className="mod-logo-wrap w-14 h-14 sm:w-20 sm:h-20 md:w-24 md:h-24 relative z-10 rounded-xl">
+                          <img
+                            src={m.logo}
+                            alt={m.name}
+                            width={56}
+                            height={56}
+                            loading="lazy"
+                            className="mod-logo-img mod-logo"
+                          />
+                        </div>
+                        <span className="mod-name text-[10px] sm:text-xs md:text-sm font-bold uppercase tracking-wider relative z-10">
                           <span className="mod-civil">Civil </span>
                           {nameRest}
-                        </p>
-                        <p className="mod-desc text-xs leading-relaxed">{m.desc}</p>
-                      </div>
-
-                      <div className="mod-glow absolute inset-0 rounded-lg pointer-events-none" />
-                      <div className="mod-logo-wrap w-14 h-14 sm:w-20 sm:h-20 md:w-24 md:h-24 relative z-10 rounded-xl">
-                        <img
-                          src={m.logo}
-                          alt={m.name}
-                          width={56}
-                          height={56}
-                          loading="lazy"
-                          className="mod-logo-img mod-logo"
-                        />
-                      </div>
-                      <span className="mod-name text-[10px] sm:text-xs md:text-sm font-bold uppercase tracking-wider relative z-10">
-                        <span className="mod-civil">Civil </span>
-                        {nameRest}
-                      </span>
-                      <span className="mod-sub text-[8px] sm:text-[9px] md:text-[10px] text-center mt-1 md:mt-1.5 relative z-10 uppercase tracking-wider leading-tight">
-                        {(MOD_SUB as Record<string, string>)[m.id]}
-                      </span>
-
-                      <button
-                        type="button"
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
-                        aria-label={`${m.name}: ${m.desc}`}
-                        onClick={() => handleClick(m.path)}
-                      />
+                        </span>
+                        <span className="mod-sub text-[8px] sm:text-[9px] md:text-[10px] text-center mt-1 md:mt-1.5 relative z-10 uppercase tracking-wider leading-tight">
+                          {(MOD_SUB as Record<string, string>)[m.id]}
+                        </span>
+                      </Link>
                     </Tilt3DCard>
                   </li>
                 );

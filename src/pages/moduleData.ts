@@ -50,9 +50,9 @@ export const MODULES_DATA: Record<string, ModuleConfig> = {
     accent: '#00dce5',
     logo: '/logos/civilFlowlogo.webp',
     badgeLabel: 'Módulo Principal',
-    headline: 'Diseño hidrosanitario con Verificación Normativa',
+    headline: 'Diseño hidrosanitario con revisión técnica por tramo',
     description:
-      'Diseñe redes de agua fría, caliente, sanitaria, lluvias, gas y contra incendio sobre planos reales. Cálculo de unidades de consumo y descarga, pérdida de presión por Renouard, verificación contra IPC/UPC, ASCE, NFPA 54 y NFPA 13, y exportación de memorias de cálculo completas.',
+      'Diseñe redes de agua fría, caliente, sanitaria, lluvias, gas y contra incendio sobre planos. Calcule caudales y pérdidas, revise criterios técnicos por tramo y exporte memorias de cálculo. Confirme la norma local aplicable a cada proyecto.',
     features: [
       {
         icon: 'design_services',
@@ -62,22 +62,22 @@ export const MODULES_DATA: Record<string, ModuleConfig> = {
       {
         icon: 'speed',
         title: 'Cálculo hidráulico en tiempo real',
-        desc: 'Unidades de consumo (Hunter) y descarga por aparato, caudales y pérdidas de carga actuales mientras diseña. Indicador verde/rojo de cumplimiento de ΔP de gas según NFPA 54.',
+        desc: 'Unidades de consumo (Hunter) y descarga por aparato, caudales y pérdidas de carga mientras diseña. Indicadores de revisión para la pérdida de presión en gas.',
       },
       {
         icon: 'description',
         title: 'Memorias de cálculo exportables',
-        desc: 'Generación automática de la memoria con datos del proyecto, materiales por red, aparatos, cálculo de cubierta (método racional ASCE), diseño de gas (Renouard), selección de calentadores y validación normativa.',
+        desc: 'Generación de memorias con datos del proyecto, materiales por red, aparatos, cálculo de cubierta, diseño de gas, selección de calentadores y resultados de revisión técnica.',
       },
     ],
     specs: [
       {
         param: 'Método de cálculo',
         hid: 'Hunter',
-        san: 'Manning (ASCE)',
-        gas: 'Renouard (NFPA 54)',
-        vent: 'IPC/UPC (ventilación)',
-        rci: 'NFPA 13 (Densidad/Área)',
+        san: 'Manning',
+        gas: 'Renouard',
+        vent: 'Cálculo de ventilación',
+        rci: 'Densidad/Área',
       },
       {
         param: 'Redes soportadas',
@@ -88,12 +88,12 @@ export const MODULES_DATA: Record<string, ModuleConfig> = {
         rci: 'Contra incendio',
       },
       {
-        param: 'Verificación normativa',
-        hid: 'IPC / UPC',
-        san: 'ASCE / Manning',
-        gas: 'NFPA 54 (ΔP)',
-        vent: 'IPC/UPC (vent)',
-        rci: 'NFPA 13 / 14',
+        param: 'Chequeos de diseño',
+        hid: 'Caudal y presión',
+        san: 'Velocidad y llenado',
+        gas: 'Velocidad y pérdida de presión',
+        vent: 'Longitud y diámetro',
+        rci: 'Caudal y presión',
       },
     ],
     customLayout: 'flow',
@@ -106,7 +106,7 @@ export const MODULES_DATA: Record<string, ModuleConfig> = {
     badgeLabel: 'Módulo Estructural',
     headline: 'CivilStructure: Análisis de Elementos Finitos sobre Terreno Real',
     description:
-      'Diseño estructural avanzado y simulación física integrada. Analiza puentes, edificaciones y obras civiles complejas con interoperabilidad topográfica directa para cimentaciones precisas.',
+      'Módulo de diseño estructural en construcción. Todavía no está disponible para crear proyectos.',
   },
   terrain: {
     title: 'Civil Terrain',
@@ -116,7 +116,7 @@ export const MODULES_DATA: Record<string, ModuleConfig> = {
     badgeLabel: 'Módulo CivilTerrain',
     headline: 'Modelado Digital de Elevación de Próxima Generación',
     description:
-      'Herramientas avanzadas para topografía, cálculo preciso de movimiento de tierras y análisis de alta densidad, integradas en un flujo de trabajo brutalmente eficiente.',
+      'Módulo de topografía y terreno en construcción. Todavía no está disponible para crear proyectos.',
   },
   manage: {
     title: 'Civil Manager',
@@ -136,7 +136,8 @@ export const MODULES_DATA: Record<string, ModuleConfig> = {
     logo: '/logos/civilRoadslogo.webp',
     badgeLabel: 'CivilRoads Module',
     headline: 'Infraestructura Vial de Alta Precisión.',
-    description: 'Diseño geométrico de carreteras y urbanismo sobre gemelos digitales.',
+    description:
+      'Módulo de diseño vial en construcción. Todavía no está disponible para crear proyectos.',
     features: [
       {
         icon: 'design_services',

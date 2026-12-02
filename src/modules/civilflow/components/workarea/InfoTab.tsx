@@ -95,7 +95,7 @@ function InfoTab({ state }: InfoTabProps) {
       <div className="cf-info-layout">
         <UsageGuideCard />
         <div className="cf-info-settings">
-          <ProjectIdCard proy={proy} setP={setP} />
+          <ProjectIdCard proy={proy} setP={setP} corregirPais={state.corregirPais} />
           <div className="cf-info-active">
             <ActiveNetsCard
               redes={redes}

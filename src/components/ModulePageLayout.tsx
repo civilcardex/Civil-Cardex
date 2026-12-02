@@ -1,14 +1,4 @@
-import { useRef, useEffect } from 'react';
-import { useLocation } from 'react-router';
 import Navbar from './Navbar.tsx';
-
-const MODULE_NAMES: Record<string, string> = {
-  civilflow: 'Civil Flow',
-  civilstructure: 'Civil Structure',
-  civilterrain: 'Civil Terrain',
-  civilmanager: 'Civil Manager',
-  civilroads: 'Civil Roads',
-};
 
 interface ModulePageLayoutProps {
   title: string;
@@ -21,37 +11,13 @@ interface ModulePageLayoutProps {
   fitViewport?: boolean;
 }
 
-/** Esqueleto de las páginas de módulo: Navbar + footer + JSON-LD BreadcrumbList (Inicio > Módulo) y enlace "saltar al contenido" (a11y). */
+/** Esqueleto de las páginas de módulo: Navbar, contenido, footer y enlace para saltar al contenido. */
 export default function ModulePageLayout({
-  title: _title,
   children,
   mainClassName = '',
   moduleId,
   fitViewport = false,
 }: ModulePageLayoutProps) {
-  const loc = useLocation();
-  const breadRef = useRef<HTMLScriptElement>(null);
-
-  const path = loc.pathname.replace(/^\//, '').split('/')[0];
-  const moduleName = MODULE_NAMES[path] || _title;
-
-  useEffect(() => {
-    if (!breadRef.current) return;
-    breadRef.current.textContent = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'BreadcrumbList',
-      itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Inicio', item: 'https://civilcardex.com/' },
-        {
-          '@type': 'ListItem',
-          position: 2,
-          name: moduleName,
-          item: `https://civilcardex.com/${path}`,
-        },
-      ],
-    });
-  }, [moduleName, path]);
-
   return (
     <>
       <a
@@ -60,7 +26,6 @@ export default function ModulePageLayout({
       >
         Saltar al contenido principal
       </a>
-      <script ref={breadRef} type="application/ld+json" />
       <Navbar />
       <main
         id="main-content"
