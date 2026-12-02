@@ -172,7 +172,7 @@ test('creación, guía, elección de material, cotas y carga múltiple de planos
   await expect(useError).toBeHidden();
   await create.click();
   await expect(page.getByText('NPT significa Nivel de Piso Terminado.')).toBeVisible();
-  await expect(page.getByLabel('País', { exact: true })).toHaveValue('Perú');
+  await expect(page.getByLabel('País', { exact: true })).toHaveValue('PE'); // doctrina código canónico: value=PE, etiqueta visible 'Perú'
   await expect(
     page.getByText('2.1. Contra incendio: primero Diseño de redes, después Dibujo.'),
   ).toBeVisible();
@@ -231,7 +231,7 @@ test('creación, guía, elección de material, cotas y carga múltiple de planos
     )
     .toBe('PVC C900 RDE 18');
   await page.goto('/e2e/tablet.html?cf-setup=1');
-  await expect(page.getByLabel('País', { exact: true })).toHaveValue('Perú');
+  await expect(page.getByLabel('País', { exact: true })).toHaveValue('PE'); // doctrina código canónico: value=PE, etiqueta visible 'Perú'
   await page.getByRole('button', { name: 'Parámetros de diseño' }).click();
   await expect(page.getByLabel('Material de Contra incendio')).toHaveValue('PVC C900 RDE 18');
   await page.getByRole('button', { name: 'Carga de planos' }).click();
