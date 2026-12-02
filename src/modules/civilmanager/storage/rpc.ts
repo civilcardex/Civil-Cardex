@@ -169,6 +169,13 @@ export async function saveToSupabase(
     p_state,
   });
   if (error) throw new Error(`cm_save_state: ${error.message}`);
+  if (enviadas.includes('config')) {
+    const { error: ecoError } = await supabase.rpc('cm_save_economia_proyecto', {
+      p_proyecto_id: proyectoUid,
+      p_config: state.config,
+    });
+    if (ecoError) throw new Error(`cm_save_economia_proyecto: ${ecoError.message}`);
+  }
   // Aceptado: la base avanza SOLO con lo enviado (las colecciones omitidas conservan la suya).
   if (key) {
     const previa = basesConfirmadas.get(key);

@@ -1,8 +1,8 @@
-/** GENERADO — no editar a mano.
+﻿/** GENERADO ÔÇö no editar a mano.
  *  Fuente: supabase/migrations/*.sql (node scripts/genDbTypes.mjs).
- *  Regenerar tras cada migración nueva: node scripts/genDbTypes.mjs
- *  Nota: derivado por parseo estático + 1 patch documentado (proyecto_id uuid, DO de
- *  20261005000007). jsonb → unknown: tipar blobs es trabajo de interfaces de dominio. */
+ *  Regenerar tras cada migraci├│n nueva: node scripts/genDbTypes.mjs
+ *  Nota: derivado por parseo est├ítico + 1 patch documentado (proyecto_id uuid, DO de
+ *  20261005000007). jsonb ÔåÆ unknown: tipar blobs es trabajo de interfaces de dominio. */
 
 export type Json = string | number | boolean | null | { [key: string]: Json | Json[] } | Json[];
 
@@ -2453,6 +2453,8 @@ export interface Database {
           nombre: string;
           created_at: string;
           updated_at: string;
+          pais_codigo?: string | null;
+          economia?: Record<string, unknown>;
         };
         Insert: {
           id?: string | null;
@@ -2461,6 +2463,8 @@ export interface Database {
           nombre: string;
           created_at?: string;
           updated_at?: string;
+          pais_codigo?: string | null;
+          economia?: Record<string, unknown>;
         };
         Update: {
           id?: string | null;
@@ -2469,6 +2473,8 @@ export interface Database {
           nombre?: string;
           created_at?: string;
           updated_at?: string;
+          pais_codigo?: string | null;
+          economia?: Record<string, unknown>;
         };
         Relationships: [];
       };
@@ -2605,6 +2611,14 @@ export interface Database {
       cm_get_data: {
         Args: { p_proyecto_id?: string | null };
         Returns: unknown;
+      };
+      cm_asignar_pais_proyecto: {
+        Args: { p_proyecto_id: string; p_pais_codigo: string };
+        Returns: undefined;
+      };
+      cm_save_economia_proyecto: {
+        Args: { p_proyecto_id: string; p_config: unknown; p_updated_at?: string | null };
+        Returns: string;
       };
       cm_save_state: {
         Args: { p_proyecto_id: string; p_state: unknown; p_updated_at?: string | null };

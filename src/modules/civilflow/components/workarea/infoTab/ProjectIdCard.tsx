@@ -3,6 +3,7 @@
 import React from 'react';
 import { USOS } from '../../../constants';
 import { NORMAS_PAIS } from '../../../constants/countryStandards';
+import { esCodigoPais, normalizarPais, type PaisCodigo } from '../../../constants/jurisdiction.ts';
 import EditButton from '../../shared/EditButton.tsx';
 import { devError } from '../../../../../utils/devError.ts';
 import { getActiveProyectoId } from '../../../services/storageService.ts';
@@ -13,6 +14,8 @@ interface ProjectIdInfo {
   dir: string;
   ciudad: string;
   pais: string;
+  paisCodigo?: PaisCodigo | null;
+  paisOriginal?: string;
   tipoGas?: 'gn' | 'glp';
   uso: string;
 }
@@ -20,9 +23,11 @@ interface ProjectIdInfo {
 const ProjectIdCard = React.memo(function ProjectIdCard({
   proy,
   setP,
+  corregirPais,
 }: {
   proy: ProjectIdInfo;
   setP: (k: string, v: string) => void;
+  corregirPais: (codigo: PaisCodigo, confirmado: boolean) => void;
 }) {
   const [isEditing, setIsEditing] = React.useState(false);
   /* Si el rename falla, el valor escrito se conserva (sigue en el borrador local) y se avisa:
@@ -31,7 +36,8 @@ const ProjectIdCard = React.memo(function ProjectIdCard({
   const wasEditingRef = React.useRef(isEditing);
   const countryRef = React.useRef<HTMLSelectElement>(null);
   const usageRef = React.useRef<HTMLSelectElement>(null);
-  const pais = NORMAS_PAIS.some((p) => p.nombre === proy.pais) ? proy.pais : '';
+  const jurisdiccion = normalizarPais(proy.paisCodigo ?? proy.pais);
+  const pais = jurisdiccion.pendiente ? '' : jurisdiccion.nombre;
   const uso = USOS.includes(proy.uso) ? proy.uso : '';
 
   const setEdit: React.Dispatch<React.SetStateAction<boolean>> = (next) => {
@@ -138,24 +144,33 @@ const ProjectIdCard = React.memo(function ProjectIdCard({
             ref={countryRef}
             required
             disabled={!isEditing}
-            value={pais}
+            value={jurisdiccion.codigo ?? ''}
             aria-invalid={!pais}
             aria-describedby={pais ? undefined : 'proj-pais-error'}
-            onChange={(e) => setP('pais', e.target.value)}
+            onChange={(e) => {
+              const codigo = e.target.value;
+              if (!esCodigoPais(codigo) || codigo === jurisdiccion.codigo) return;
+              const confirmado = window.confirm(
+                'Corregir el país del proyecto? Se conservan planos y datos, pero se invalidan los resultados derivados y los ajustes manuales quedan para revisión.',
+              );
+              if (confirmado) corregirPais(codigo, true);
+            }}
             style={{ fontSize: 12, padding: '3px 6px', opacity: isEditing ? 1 : 0.7 }}
           >
             <option value="" disabled>
               —
             </option>
             {NORMAS_PAIS.map((p) => (
-              <option key={p.id} value={p.nombre}>
+              <option key={p.id} value={p.id}>
                 {p.nombre}
               </option>
             ))}
           </select>
           {!pais && (
             <p id="proj-pais-error" className="cf-project-field-error">
-              Selecciona un país.
+              {proy.paisOriginal
+                ? `País pendiente: «${proy.paisOriginal}». Corrígelo aquí antes de emitir.`
+                : 'Selecciona un país.'}
             </p>
           )}
         </div>

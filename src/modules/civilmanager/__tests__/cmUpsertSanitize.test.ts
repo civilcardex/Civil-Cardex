@@ -160,11 +160,15 @@ describe('civilManagerSave sanea payloads Supabase', () => {
 
   // ─── Camino RPC cm_save_state (LWW): una llamada, cero olas ───
 
-  it('UNA llamada cm_save_state con el estado completo, sin reloj y cero olas', async () => {
+  it('cm_save_state con el estado completo + cm_save_economia_proyecto cuando viaja config (sin reloj y cero olas)', async () => {
     await saveToSupabase(seedState(), { userId: 'u1', proyectoId: PROYECTO });
-    expect(rpcSaveState.captured).toHaveLength(1);
-    const { fn, args } = rpcSaveState.captured[0];
-    expect(fn).toBe('cm_save_state');
+    expect(rpcSaveState.captured).toHaveLength(2);
+    const [stateCall, ecoCall] = rpcSaveState.captured;
+    expect(stateCall.fn).toBe('cm_save_state');
+    expect(ecoCall.fn).toBe('cm_save_economia_proyecto');
+    expect(ecoCall.args.p_proyecto_id).toBe(PROYECTO);
+    expect(ecoCall.args.p_config).toEqual(seedState().config);
+    const { args } = stateCall;
     expect(args.p_proyecto_id).toBe(PROYECTO);
     expect('p_updated_at' in args).toBe(false);
     const st = args.p_state as Record<string, unknown>;

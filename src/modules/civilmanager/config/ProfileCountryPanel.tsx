@@ -1,4 +1,6 @@
 import { useCivilManager } from '../context.tsx';
+import { useState } from 'react';
+import { supabase } from '../../../lib/supabase.ts';
 import { NumInput } from '../shared/NumInput.tsx';
 import { XlRowNum, XlScroll, XlWrap } from '../shared/XlTable.tsx';
 import { DimEnLectura, TableHeader } from '../shared/EditLock.tsx';
@@ -30,6 +32,7 @@ function fpDePais(codigo: string): FactorPrestacional[] {
 /** Panel de perfiles por país: salario mínimo, IVA, moneda, días/horas del mes y si se cotiza por hora. Ej: Colombia mes/30 días; jornal sobre 25 días. "Usar" copia salario/moneda/jornadas/IVA y, si los FP siguen semilla (sin editar a mano), siembra los FP del país. */
 export function PerfilPaisPanel() {
   const { state, patch } = useCivilManager();
+  const [fijandoPais, setFijandoPais] = useState(false);
   const editable = useEditable();
   const items = state.config_listas.perfiles_pais;
   // Vista alfabética; conserva el índice real para upd(i) sobre el estado sin ordenar.
@@ -64,9 +67,32 @@ export function PerfilPaisPanel() {
     }
   }
 
+  async function fijarPaisDelProyecto(): Promise<void> {
+    const proyectoId = localStorage.getItem('cm_proyecto_activo_id');
+    if (!proyectoId) {
+      showToast('Abre un proyecto antes de fijar su país.');
+      return;
+    }
+    setFijandoPais(true);
+    try {
+      const { error } = await supabase.rpc('cm_asignar_pais_proyecto', {
+        p_proyecto_id: proyectoId,
+        p_pais_codigo: state.config.pais,
+      });
+      showToast(
+        error ? `No se fijó el país: ${error.message}` : `País del proyecto: ${state.config.pais}`,
+      );
+    } finally {
+      setFijandoPais(false);
+    }
+  }
+
   return (
     <XlWrap>
       <TableHeader title="Perfiles de país" icon="perfiles_de_pais" />
+      <button type="button" onClick={() => void fijarPaisDelProyecto()} disabled={fijandoPais}>
+        {fijandoPais ? 'Fijando…' : `Fijar país del proyecto (${state.config.pais})`}
+      </button>
       <DimEnLectura>
         <XlScroll>
           <fieldset disabled={!editable} className="cm-fieldset-flush">
