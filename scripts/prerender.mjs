@@ -39,8 +39,18 @@ globalThis.__CIVILCARDEX_PRERENDER__ = true;
 globalThis.localStorage = localStorage;
 globalThis.sessionStorage = storageStub();
 globalThis.matchMedia = matchMedia;
-globalThis.location = globalThis.location ?? { hash: '', pathname: '/', origin: 'https://civilcardex.com', href: 'https://civilcardex.com/', search: '' };
-try { globalThis.navigator = globalThis.navigator ?? { userAgent: 'civilcardex-prerender' }; } catch { /* getter-only en node moderno */ }
+globalThis.location = globalThis.location ?? {
+  hash: '',
+  pathname: '/',
+  origin: 'https://www.civilcardex.com',
+  href: 'https://www.civilcardex.com/',
+  search: '',
+};
+try {
+  globalThis.navigator = globalThis.navigator ?? { userAgent: 'civilcardex-prerender' };
+} catch {
+  /* getter-only en node moderno */
+}
 globalThis.document = globalThis.document ?? {
   createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {} }),
   querySelector: () => null,
@@ -65,9 +75,10 @@ async function main() {
   for (const meta of ROUTE_META) {
     try {
       const html = renderPage(meta.path);
-      if (!html || html.length < 200) throw new Error(`render vacío o sospechoso (${html.length}B)`);
+      if (!html || html.length < 200)
+        throw new Error(`render vacío o sospechoso (${html.length}B)`);
       const url = SITE_URL + meta.path;
-      const title = `${meta.title} | Civil Cardex`;
+      const title = meta.titleOnly ? meta.title : `${meta.title} | Civil Cardex`;
       let out = template;
       // 1) contenido del #root: preload → HTML prerenderizado
       const a = out.indexOf(ROOT_OPEN);
@@ -80,7 +91,9 @@ async function main() {
       const swap = (re, reemplazo, tag) => {
         if (!re.test(out)) {
           const n = (out.match(/<link rel="canonical"/g) || []).length;
-          throw new Error(`head: no matchea ${tag} (canonical en out: ${n}, len out: ${out.length})`);
+          throw new Error(
+            `head: no matchea ${tag} (canonical en out: ${n}, len out: ${out.length})`,
+          );
         }
         out = out.replace(re, reemplazo);
       };
@@ -88,17 +101,53 @@ async function main() {
       const desc = meta.description.replace(/"/g, '&quot;');
       for (const [re, contenido, tag] of [
         [/<title>[\s\S]*?<\/title>/s, `<title>${title}</title>`, 'title'],
-        [/<meta name="description" content="[^"]*"/, `<meta name="description" content="${desc}"`, 'description'],
-        [/<meta property="og:title" content="[^"]*"/, `<meta property="og:title" content="${title}"`, 'og:title'],
-        [/<meta property="og:description" content="[^"]*"/, `<meta property="og:description" content="${desc}"`, 'og:description'],
-        [/<meta property="og:url" content="[^"]*"/, `<meta property="og:url" content="${url}"`, 'og:url'],
-        [/<link rel="canonical" [^>]*href="[^"]*"/, `<link rel="canonical" id="canonical-link" href="${url}"`, 'canonical'],
-        [/<meta name="twitter:title" content="[^"]*"/, `<meta name="twitter:title" content="${title}"`, 'twitter:title'],
-        [/<meta name="twitter:description" content="[^"]*"/, `<meta name="twitter:description" content="${desc}"`, 'twitter:description'],
+        [
+          /<meta name="description" content="[^"]*"/,
+          `<meta name="description" content="${desc}"`,
+          'description',
+        ],
+        [
+          /<meta property="og:title" content="[^"]*"/,
+          `<meta property="og:title" content="${title}"`,
+          'og:title',
+        ],
+        [
+          /<meta property="og:description" content="[^"]*"/,
+          `<meta property="og:description" content="${desc}"`,
+          'og:description',
+        ],
+        [
+          /<meta property="og:url" content="[^"]*"/,
+          `<meta property="og:url" content="${url}"`,
+          'og:url',
+        ],
+        [
+          /<link rel="canonical" [^>]*href="[^"]*"/,
+          `<link rel="canonical" id="canonical-link" href="${url}"`,
+          'canonical',
+        ],
+        [
+          /<meta name="twitter:title" content="[^"]*"/,
+          `<meta name="twitter:title" content="${title}"`,
+          'twitter:title',
+        ],
+        [
+          /<meta name="twitter:description" content="[^"]*"/,
+          `<meta name="twitter:description" content="${desc}"`,
+          'twitter:description',
+        ],
         // hreflang: la plantilla trae es + x-default a la HOME → cada ruta apunta a sí misma
         // (un hreflang global a la home contradice el canonical por ruta).
-        [/<link rel="alternate" hreflang="es" [^>]*href="[^"]*"/, `<link rel="alternate" hreflang="es" href="${url}"`, 'hreflang-es'],
-        [/<link rel="alternate" hreflang="x-default" [^>]*href="[^"]*"/, `<link rel="alternate" hreflang="x-default" href="${url}"`, 'hreflang-x'],
+        [
+          /<link rel="alternate" hreflang="es" [^>]*href="[^"]*"/,
+          `<link rel="alternate" hreflang="es" href="${url}"`,
+          'hreflang-es',
+        ],
+        [
+          /<link rel="alternate" hreflang="x-default" [^>]*href="[^"]*"/,
+          `<link rel="alternate" hreflang="x-default" href="${url}"`,
+          'hreflang-x',
+        ],
       ]) {
         swap(re, contenido, tag);
       }
@@ -111,7 +160,7 @@ async function main() {
           '@type': 'Article',
           headline: meta.title,
           description: meta.articulo.descripcion || meta.description,
-          author: { '@type': 'Person', name: meta.articulo.autor },
+          author: { '@type': 'Organization', name: meta.articulo.autor },
           publisher: {
             '@type': 'Organization',
             name: 'Civil Cardex',
@@ -141,10 +190,7 @@ async function main() {
             { '@type': 'ListItem', position: 2, name: meta.title, item: url },
           ],
         });
-        out = out.replace(
-          '</body>',
-          `<script type="application/ld+json">${crumb}</script></body>`,
-        );
+        out = out.replace('</body>', `<script type="application/ld+json">${crumb}</script></body>`);
       }
       // 5) destino: '/' sobrescribe dist/index.html; resto dist/<ruta>/index.html
       const destino = meta.path === '/' ? DIST : join(DIST, meta.path);
@@ -168,7 +214,9 @@ async function main() {
   writeFileSync(join(ROOT, 'dist', 'sitemap.xml'), sitemap, 'utf8');
 
   if (fallos.length) {
-    console.warn(`[prerender] ${fallos.length}/${ROUTE_META.length} rutas fallaron (dist intacto para el resto):`);
+    console.warn(
+      `[prerender] ${fallos.length}/${ROUTE_META.length} rutas fallaron (dist intacto para el resto):`,
+    );
     for (const f of fallos) console.warn('  -', f);
   } else {
     console.log(`[prerender] ${ok}/${ROUTE_META.length} rutas prerenderizadas ✓`);
@@ -186,7 +234,10 @@ main()
     }
   })
   .catch((e) => {
-    console.error('[prerender] FALLÓ (dist sigue siendo válido):', e instanceof Error ? e.message : e);
+    console.error(
+      '[prerender] FALLÓ (dist sigue siendo válido):',
+      e instanceof Error ? e.message : e,
+    );
     process.exitCode = 1;
   })
   .finally(() => {

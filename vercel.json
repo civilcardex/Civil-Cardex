@@ -4,6 +4,14 @@
   },
   "headers": [
     {
+      "source": "/:path(login|register|restablecer|perfil|empresa|welcome|dashboard|planos|catalogomaestro|visor|dibujoRedes|civilflowareatrabajo|civilmanagerareatrabajo)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/:path(visor|dibujoRedes|civilflowareatrabajo|civilmanagerareatrabajo)/:rest*",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
       "source": "/iconos_civilflow/(.*)",
       "headers": [
         {
@@ -69,6 +77,71 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/docs/hidraulica",
+      "destination": "/docs/flow-principios-de-hidraulica",
+      "permanent": true
+    },
+    { "source": "/docs/manual", "destination": "/docs/flow-manual-de-usuario", "permanent": true },
+    {
+      "source": "/docs/sanitarias",
+      "destination": "/docs/flow-redes-sanitarias",
+      "permanent": true
+    },
+    { "source": "/docs/lluvias", "destination": "/docs/flow-aguas-lluvias", "permanent": true },
+    { "source": "/docs/agua_fria", "destination": "/docs/flow-agua-fria", "permanent": true },
+    {
+      "source": "/docs/agua_caliente",
+      "destination": "/docs/flow-agua-caliente",
+      "permanent": true
+    },
+    { "source": "/docs/gas", "destination": "/docs/flow-red-de-gas", "permanent": true },
+    { "source": "/docs/rci", "destination": "/docs/flow-contra-incendios", "permanent": true },
+    {
+      "source": "/docs/equipos",
+      "destination": "/docs/flow-bombas-tanques-y-equipos",
+      "permanent": true
+    },
+    {
+      "source": "/docs/normas_pais",
+      "destination": "/docs/flow-normativa-por-pais",
+      "permanent": true
+    },
+    {
+      "source": "/docs/tablas",
+      "destination": "/docs/flow-tablas-y-verificaciones",
+      "permanent": true
+    },
+    {
+      "source": "/docs/formulas",
+      "destination": "/docs/flow-formulas-del-sistema",
+      "permanent": true
+    },
+    {
+      "source": "/docs/manager",
+      "destination": "/docs/manager-informacion-general",
+      "permanent": true
+    },
+    {
+      "source": "/docs/manager-catalogs",
+      "destination": "/docs/manager-catalogos-de-recursos",
+      "permanent": true
+    },
+    {
+      "source": "/docs/manager-apu",
+      "destination": "/docs/manager-analisis-de-precios-unitarios",
+      "permanent": true
+    },
+    {
+      "source": "/docs/manager-budgets",
+      "destination": "/docs/manager-presupuestos-y-entregables",
+      "permanent": true
+    },
+    {
+      "source": "/docs/manager-config",
+      "destination": "/docs/manager-configuracion-y-criterios",
+      "permanent": true
+    },
     {
       "source": "/civilbim",
       "destination": "/",

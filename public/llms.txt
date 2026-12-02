@@ -1,33 +1,34 @@
 # Civil Cardex
 
-> Plataforma de ingeniería civil en la web para el diseño y cálculo de redes hidrosanitarias, estructuras, terreno, gestión de obra y vías, con verificación normativa automática (normas colombianas NTC, RAS e internacionales IPC/UPC, ASCE, NFPA) y exportación de memorias de cálculo.
+Civil Cardex es una aplicación web para diseño de redes hidrosanitarias y gestión de presupuestos de obra. El contenido público explica los métodos y la operación de los módulos disponibles. La norma aplicable depende del país, la jurisdicción y el proyecto; los ejemplos técnicos no sustituyen su comprobación.
 
-Civil Cardex es una aplicación web por módulos dirigida a ingenieros civiles, diseñadores hidrosanitarios, consultores y constructores de América Latina. Funciona directamente en el navegador sobre planos PDF reales.
+## Módulos disponibles
 
-## Módulos
+- [Civil Flow](https://www.civilcardex.com/civilflow): diseño de redes de agua, desagüe, lluvias, gas y contra incendio sobre planos.
+- [Civil Manager](https://www.civilcardex.com/civilmanager): análisis de precios unitarios (APU) y presupuestos de obra.
 
-- [Civil Flow](https://civilcardex.com/civilflow): diseño y cálculo de redes hidrosanitarias (agua fría, agua caliente, sanitaria, lluvias, gas, contra incendio) con método Hunter, Renouard, Manning y verificación NTC 1500 / IPC / UPC / NFPA.
-- [Estructuras](https://civilcardex.com/civilstructure): diseño y verificación de elementos estructurales.
-- [Terreno](https://civilcardex.com/civilterrain): análisis y movimiento de tierras.
-- [Civil Manager](https://civilcardex.com/civilmanager): gestión y administración de proyectos de obra.
-- [Vías](https://civilcardex.com/civilroads): diseño geométrico vial.
+## Módulos en construcción
 
-## Documentación
+- [Civil Structure](https://www.civilcardex.com/civilstructure)
+- [Civil Terrain](https://www.civilcardex.com/civilterrain)
+- [Civil Roads](https://www.civilcardex.com/civilroads)
 
-- [Documentación completa](https://civilcardex.com/docs): normas NTC 1500, RAS 2000, NTC 3728; tutoriales de diseño hidrosanitario y estructural.
+## Documentación pública
 
-## Aprende (artículos técnicos)
+- [Diseño hidráulico y categorías](https://www.civilcardex.com/docs)
+- [Redes sanitarias](https://www.civilcardex.com/docs/flow-redes-sanitarias)
+- [Aguas lluvias](https://www.civilcardex.com/docs/flow-aguas-lluvias)
+- [Red de gas](https://www.civilcardex.com/docs/flow-red-de-gas)
+- [Red contra incendio](https://www.civilcardex.com/docs/flow-contra-incendios)
+- [Información general de Civil Manager](https://www.civilcardex.com/docs/manager-informacion-general)
+- [Catálogos de recursos de Civil Manager](https://www.civilcardex.com/docs/manager-catalogos-de-recursos)
+- [Análisis de precios unitarios de Civil Manager](https://www.civilcardex.com/docs/manager-analisis-de-precios-unitarios)
+- [Presupuestos y entregables de Civil Manager](https://www.civilcardex.com/docs/manager-presupuestos-y-entregables)
+- [Configuración de Civil Manager](https://www.civilcardex.com/docs/manager-configuracion-y-criterios)
 
-- [Aprende (índice)](https://civilcardex.com/aprende): artículos técnicos de diseño hidrosanitario colombiano (NTC 1500, RAS 2000, método Hunter) con ejemplos numéricos paso a paso.
-- [Método Hunter en LATAM: por qué a partir de 240 UC cambia la fórmula](https://civilcardex.com/aprende/hunter-ntc-1500): cómo la curva de Hunter convierte UC (Unidades de Consumo) en caudal de diseño, qué norma la adopta en cada país (NTC 1500, RNE IS.010, NEC-11, NCh 2485…), el quiebre de la fórmula en 240 UC y un ejemplo numérico completo con errores comunes.
-- [Fuerza tractiva en redes sanitarias: autolimpieza y RAS 2000](https://civilcardex.com/aprende/fuerza-tractiva-sanitaria): qué es la tensión tractiva (τ = ρ·g·Rh·S), los criterios de autolimpieza (0.10–0.15 kg/m²), por qué subir el diámetro "por si acaso" mata la autolimpieza y los límites de velocidad y llenado del RAS 2000 con ejemplo numérico.
+## Artículos técnicos
 
-## Precios
+- [Método Hunter y caudal probable](https://www.civilcardex.com/aprende/metodo-hunter)
+- [Fuerza tractiva y autolimpieza](https://www.civilcardex.com/aprende/fuerza-tractiva-sanitaria)
 
-- Suscripción por módulo: 25 USD/mes, 150 USD/6 meses o 300 USD/año, con descuentos acumulativos por módulos adicionales. Detalles en [Precios](https://civilcardex.com/pricing).
-
-## Legal
-
-- [Términos y Condiciones](https://civilcardex.com/terminos)
-- [Política de Privacidad](https://civilcardex.com/privacidad)
-- [Política de Cookies](https://civilcardex.com/cookies)
+[Precios y disponibilidad](https://www.civilcardex.com/pricing) · [Términos](https://www.civilcardex.com/terminos) · [Privacidad](https://www.civilcardex.com/privacidad)

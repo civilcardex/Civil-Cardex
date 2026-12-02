@@ -2,12 +2,11 @@ import { expect, test } from '@playwright/test';
 
 test.use({ viewport: { width: 820, height: 620 }, hasTouch: true });
 
-test('las tablas de diseño se desplazan sin mover la barra de redes', async ({
+test('en tableta la sección desplaza las filas sin mover la barra de redes', async ({
   page,
   baseURL,
   browserName,
 }) => {
-  test.setTimeout(180_000);
   const origin = new URL(baseURL!).origin;
   await page.route('**/*', (route) =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
@@ -53,7 +52,9 @@ test('las tablas de diseño se desplazan sin mover la barra de redes', async ({
         );
       });
     }
-    await chips.getByRole('button', { name: red, exact: true }).tap();
+    const chip = chips.getByRole('button', { name: red, exact: true });
+    await chip.tap();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
     if (nav) await page.getByRole('button', { name: nav, exact: true }).tap();
     const region = page.getByRole('region', { name: label, exact: true });
     const table = region.getByRole('table').first();
@@ -65,14 +66,33 @@ test('las tablas de diseño se desplazan sin mover la barra de redes', async ({
         tbody.insertRow().insertCell().textContent = `Fila de prueba ${i + 1}`;
       }
     });
-    await region.scrollIntoViewIfNeeded();
     const sheet = region.locator('xpath=ancestor::*[contains(@class,"cf-network-sheet")][1]');
-    await region.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
-    const sheetTop = await sheet.evaluate((el) => el.scrollTop);
-    if (touch && red === 'Sanitaria') {
-      const box = (await region.boundingBox())!;
-      const x = Math.round(box.x + box.width / 2);
-      const y = Math.floor(Math.min(footerTop, box.y + box.height) - 20);
+    expect(
+      await region.evaluate((el) => el.scrollHeight - el.clientHeight),
+      red,
+    ).toBeLessThanOrEqual(1);
+    const lastRow = table.getByRole('row').filter({ hasText: 'Fila de prueba 60' });
+    await lastRow.scrollIntoViewIfNeeded();
+    await expect(lastRow).toBeInViewport();
+    expect(await region.evaluate((el) => el.scrollTop), red).toBe(0);
+    expect(await sheet.evaluate((el) => el.scrollTop), red).toBeGreaterThan(0);
+    await expect(footer).toBeInViewport({ ratio: 0.99 });
+    expect((await footer.boundingBox())!.y).toBe(footerTop);
+    if (red === 'Agua fría') {
+      expect(await region.evaluate((el) => el.scrollWidth)).toBeGreaterThan(
+        await region.evaluate((el) => el.clientWidth),
+      );
+      await region.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+      expect(await region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    }
+    if (touch && red === 'Equipo presión') {
+      // El gesto queda al final para que su inercia no absorba el toque de otra pestaña.
+      const firstRow = table.getByRole('row').first();
+      await firstRow.scrollIntoViewIfNeeded();
+      const box = (await firstRow.boundingBox())!;
+      const x = Math.round((Math.max(0, box.x) + Math.min(820, box.x + box.width)) / 2);
+      const y = Math.min(footerTop - 10, Math.ceil(box.y + box.height + 30));
+      const sheetTop = await sheet.evaluate((el) => el.scrollTop);
       await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
       for (const delta of [20, 40, 60, 80, 100]) {
         await touch.send('Input.dispatchTouchEvent', {
@@ -81,23 +101,9 @@ test('las tablas de diseño se desplazan sin mover la barra de redes', async ({
         });
       }
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-      await region.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+      await expect.poll(() => sheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(sheetTop);
+      await expect(footer).toBeInViewport({ ratio: 0.99 });
     }
-    await page.keyboard.press('End');
-    /* Fijar el fondo EXPLÍCITO dentro del poll: en CI (Linux) la inercia del touch y las
-     * métricas de fuente dejaban un residual de ~35 px tras un solo 'End'. */
-    await expect
-      .poll(() =>
-        region.evaluate((el) => {
-          el.scrollTop = el.scrollHeight;
-          return el.scrollHeight - el.clientHeight - el.scrollTop;
-        }),
-      )
-      .toBeLessThanOrEqual(1);
-    expect(await region.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    expect(await sheet.evaluate((el) => el.scrollTop), red).toBe(sheetTop);
-    await expect(footer).toBeInViewport({ ratio: 0.99 });
-    expect((await footer.boundingBox())!.y).toBe(footerTop);
   }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(820);
 });

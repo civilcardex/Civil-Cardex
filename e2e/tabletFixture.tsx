@@ -329,7 +329,14 @@ createRoot(document.getElementById('root')!).render(
   isManager ? (
     <BrowserRouter>
       <Routes>
-        <Route path="/civilmanagerareatrabajo/*" element={<WorkAreaCivilManager />} />
+        <Route
+          path="/civilmanagerareatrabajo/*"
+          element={
+            <div style={{ height: '100dvh' }}>
+              <WorkAreaCivilManager />
+            </div>
+          }
+        />
       </Routes>
     </BrowserRouter>
   ) : cfSetup ? (

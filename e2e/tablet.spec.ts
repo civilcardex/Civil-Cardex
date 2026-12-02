@@ -246,6 +246,18 @@ for (const [width, height] of [
           ),
         )
         .toBe(1234.56);
+
+      if (width === 820) {
+        const grid = page.locator('.cm-xl-scroll').filter({ hasText: 'Mezcladora portátil' });
+        await grid.locator('tbody').evaluate((body: HTMLTableSectionElement) => {
+          for (let i = 1; i <= 60; i++) body.insertRow().insertCell().textContent = `Equipo ${i}`;
+        });
+        const lastRow = grid.getByRole('row').filter({ hasText: 'Equipo 60' });
+        await lastRow.scrollIntoViewIfNeeded();
+        await expect(lastRow).toBeInViewport();
+        expect(await grid.evaluate((el) => el.scrollTop)).toBe(0);
+        expect(await page.locator('.cm-main').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      }
     });
 
     if (!hasTouch) {

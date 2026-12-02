@@ -41,7 +41,7 @@ const RUTAS: RutaPublica[] = [
     clave: (page) => page.getByRole('heading', { name: 'Aprende', exact: true }),
   },
   {
-    ruta: '/aprende/hunter-ntc-1500',
+    ruta: '/aprende/metodo-hunter',
     // Título del artículo (h1 en ArticlePage).
     clave: (page) => page.getByRole('heading', { name: /El método de Hunter/ }),
   },
@@ -71,21 +71,23 @@ for (const { ruta, clave } of RUTAS) {
   });
 }
 
-test('las 13 categorías de /docs tienen una guía y los enlaces actualizan la categoría', async ({
-  page,
-}) => {
-  await page.goto('/docs#manual');
+test('las 17 subpestañas de /docs tienen URL en español y guía práctica', async ({ page }) => {
+  await page.goto('/docs/flow-manual-de-usuario');
   await aceptarBannerCookies(page);
-  const links = page
-    .getByRole('navigation', { name: 'Categorías de documentación' })
-    .locator('ul button[data-cat]');
-  await expect(links).toHaveCount(13);
-  const ids = await links.evaluateAll((buttons) =>
-    buttons.map((button) => button.getAttribute('data-cat')!),
+  const nav = page.getByRole('navigation', { name: 'Categorías de documentación' });
+  await nav.getByRole('button', { name: /Civil Manager/ }).click();
+  const links = nav.locator('ul a[data-cat]');
+  await expect(links).toHaveCount(17);
+  const ids = await links.evaluateAll((anchors) =>
+    anchors.map((anchor) => anchor.getAttribute('data-cat')!),
   );
-  expect(ids).toHaveLength(13);
+  expect(ids).toHaveLength(17);
   for (const id of ids) {
-    await page.locator(`ul button[data-cat="${id}"]`).click();
+    const link = nav.locator(`ul a[data-cat="${id}"]`);
+    const href = await link.getAttribute('href');
+    expect(href).toMatch(/^\/docs\/(flow|manager)-[a-z0-9-]+$/);
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
     const practical = page.locator('main .docs-section').last();
     await practical.getByRole('button', { name: /En la práctica/ }).click();
     await expect(practical.getByRole('heading', { name: 'Antes de empezar' })).toBeVisible();
@@ -103,7 +105,10 @@ test('las 13 categorías de /docs tienen una guía y los enlaces actualizan la c
       practical.locator('.docs-practical-flow li > span[aria-hidden="true"]'),
     ).toHaveText(['1', '2', '3', '4', '5']);
     await expect(practical.getByText('AL TERMINAR')).toBeVisible();
-    await expect(practical.getByRole('link')).toHaveAttribute('href', /^#/);
+    await expect(practical.getByRole('link')).toHaveAttribute(
+      'href',
+      /^\/docs\/(flow|manager)-[a-z0-9-]+$/,
+    );
     const cardStyles = await practical
       .locator('.docs-practical-grid .docs-practical-card')
       .evaluateAll((cards) =>
@@ -124,16 +129,31 @@ test('las 13 categorías de /docs tienen una guía y los enlaces actualizan la c
       .evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
     expect(columnCount).toBe((page.viewportSize()?.width ?? 0) < 760 ? 1 : 2);
   }
-  await page.locator('ul button[data-cat="manual"]').click();
+  await nav.locator('ul a[data-cat="manual"]').click();
   const search = page.getByRole('textbox', { name: 'Buscar documentación' });
   await search.fill('distancia conocida');
   const guide = page.locator('main .docs-section').last();
   await guide.getByRole('button', { name: /En la práctica/ }).click();
   await guide.getByRole('link', { name: 'Tablas y verificaciones' }).click();
-  await expect(page).toHaveURL(/\/docs#tablas$/);
+  await expect(page).toHaveURL(/\/docs\/flow-tablas-y-verificaciones$/);
   await expect(page.getByRole('heading', { name: 'Tablas y verificaciones' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Tablas y verificaciones' })).toBeFocused();
   await expect(search).toHaveValue('');
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Manual de usuario' })).toBeVisible();
+});
+
+test('/docs muestra solo «Documentación» en la pestaña', async ({ page }) => {
+  await page.goto('/docs');
+  await expect(page).toHaveTitle('Documentación');
+});
+
+test('los enlaces antiguos de documentación abren su nueva URL', async ({ page }) => {
+  await page.goto('/docs/gas');
+  await expect(page).toHaveURL(/\/docs\/flow-red-de-gas$/);
+  await expect(page.getByRole('heading', { name: 'Red de gas' })).toBeVisible();
+
+  await page.goto('/docs#manager');
+  await expect(page).toHaveURL(/\/docs\/manager-informacion-general$/);
+  await expect(page.getByRole('heading', { name: 'Información general' })).toBeVisible();
 });

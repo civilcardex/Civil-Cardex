@@ -6,7 +6,8 @@
  * 'unsafe-inline', que anula por completo la restricción de script-src.
  */
 (function () {
-  var currentUrl = window.location.origin + window.location.pathname;
+  var path = window.location.pathname.replace(/\/+$/, '') || '/';
+  var currentUrl = 'https://www.civilcardex.com' + path;
   var canonical = document.getElementById('canonical-link');
   if (canonical) canonical.setAttribute('href', currentUrl);
   var ogUrl = document.querySelector('meta[property="og:url"]');

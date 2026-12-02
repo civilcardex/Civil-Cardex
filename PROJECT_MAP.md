@@ -129,6 +129,6 @@ civilmanager/
 |---|---|
 | `scripts/` | prerender.mjs (SSR post-build), bundleBudget.mjs (presupuesto de bundle), sizeReport.mjs |
 | `e2e/` | 4 specs Playwright: public, auth, checkout-mock, csp |
-| `docs/` | sesiones/historial.md (archivado de sesiones) |
+| `docs/` | sesiones/historial.md (archivado de sesiones) · `normative/` inventario de fuentes verificadas por fecha |
 | `graphify-out/` | grafo de conocimiento: consultar con `graphify query/explain/path` (ver regla graphify en AGENTS.md); GRAPH_REPORT.md solo para review de arquitectura |
 | `.agents/skills/` | skills de dominio (ing. civil, seo, supabase…) — conocimiento del agente, no código de la app |
