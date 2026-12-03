@@ -404,6 +404,86 @@ try {
   assert.equal((await rename()).rows.length, 0);
   await addPdf();
   assert.equal((await pdfs()).rows.length, 2);
+  // ── Caracterización LWW (última escritura gana) del guardado de DIBUJO de Flow ──
+  // Decisión de producto: LWW se MANTIENE. Esto DOCUMENTA el contrato vigente en SQL, no lo
+  // cambia (sin rechazo de escrituras obsoletas en el cliente ni RPC nuevo). Plano sintético
+  // del owner (id 2), reloj adelantado como el plano 1 del fixture: cada guardado de dibujo
+  // avanza el token exactamente +1 microsegundo, así que comparar tokens como TEXTO ordena
+  // igual que en el tiempo (el texto ISO de timestamptz es de ancho fijo).
+  // cf_planos NO tiene INSERT para authenticated (la escritura va SOLO por RPCs security
+  // definer): el insert sintético se hace como el rol de sesión, igual que el fixture.
+  await db.exec('reset role');
+  await db.exec(`insert into public.cf_planos (id,user_id,updated_at,payload,proyecto_id)
+    values (2,'${owner}',date_trunc('milliseconds', clock_timestamp()) + interval '1 day 456 microseconds','{}','${project}')`);
+  await db.exec('set role authenticated');
+  const versionPlano2 = async () =>
+    (
+      await db.query(
+        "select to_jsonb(updated_at) #>> '{}' as token from public.cf_planos where id=2",
+      )
+    ).rows[0].token;
+  const guardaPlano2 = async (data, token) =>
+    (
+      await db.query('select public.save_plano_data_versioned(2, $1, $2) as token', [
+        JSON.stringify(data),
+        token,
+      ])
+    ).rows[0].token;
+  const autorPlano2 = async () =>
+    (
+      await db.query("select payload #>> '{autor}' as autor from public.cf_planos where id=2")
+    ).rows[0].autor;
+  await as(owner);
+  // 1) Reloj del dibujo vs metadatos: A guarda por la versioned con el token actual -> t2.
+  //    save_planos_meta (lista/calibración de planos) NO adelanta el reloj del dibujo
+  //    (20261124000000 quitó `updated_at = now()` del upsert de metadatos).
+  const t1 = await versionPlano2(); // el token que el "Cliente B" del bloque 2 conservará viejo
+  const t2 = await guardaPlano2({ v: 1, autor: 'A' }, t1);
+  assert.notEqual(t2, t1);
+  const metasPlano = JSON.stringify([
+    { id: 1, name: 'Piso 1', scale: 66.6667, origen_x_px: 12 },
+    { id: 2, name: 'Piso 2', scale: 50 },
+  ]);
+  await db.query('select public.save_planos_meta($1, $2)', [project, metasPlano]);
+  assert.equal(
+    (await db.query('select name from public.cf_planos where id = 2')).rows[0].name,
+    'Piso 2',
+    'el guardado de metadatos sí persistió',
+  );
+  assert.equal(await versionPlano2(), t2, 'los metadatos NO adelantan el reloj del dibujo');
+  // 2) LWW legacy documentada (la ruta que usa el cliente HOY, strokesDb con 2 args):
+  //    "Cliente B" (mismo owner, OTRO proceso lógico) partió con el token viejo t1 y guarda
+  //    SIN p_updated_at (el default null BYPASA el chequeo de conflicto). La escritura ENTRA:
+  //    su dato pisa el de A y el reloj avanza. Última escritura gana, sin aviso.
+  await db.query('select public.save_plano_data(2, $1)', [JSON.stringify({ v: 9, autor: 'B' })]);
+  const t3 = await versionPlano2();
+  assert.equal(await autorPlano2(), 'B', 'ganó el payload de B');
+  assert.ok(t3 > t2, 'el guardado legacy sin token también avanza el reloj');
+  // 3) Camino versioned disponible: el MISMO guardado de B pero declarando p_updated_at = t1
+  //    (stale) es RECHAZADO con conflicto_concurrencia. La ruta existe hoy, sin llamadores
+  //    en src/ — adoptarla sería la migración del cliente, no de la BD.
+  await assert.rejects(guardaPlano2({ v: 9, autor: 'B' }, t1), /conflicto_concurrencia/);
+  assert.equal(await versionPlano2(), t3, 'el rechazo no mueve el reloj');
+  assert.equal(await autorPlano2(), 'B', 'el rechazo conservó el payload de B');
+  // 4) Encadenado sin falso conflicto: guardados propios CONSECUTIVOS encadenando el token
+  //    devuelto (t3->t4->t5) confirman ambos — el cliente nuevo no tropieza consigo mismo.
+  const t4 = await guardaPlano2({ v: 2, autor: 'A' }, t3);
+  const t5 = await guardaPlano2({ v: 3, autor: 'A' }, t4);
+  assert.notEqual(t4, t3);
+  assert.notEqual(t5, t4);
+  assert.equal(await autorPlano2(), 'A', 'la cadena versioned dejó el último dato');
+  // 5) Monotonía: entre guardados de dibujo el token crece ESTRICTAMENTE (como texto), y DOS
+  //    guardados de metadatos consecutivos dejan el token del dibujo INTACTO.
+  for (const [antes, despues] of [[t1, t2], [t2, t3], [t3, t4], [t4, t5]]) {
+    assert.ok(despues > antes, `token de dibujo estrictamente creciente: ${antes} < ${despues}`);
+  }
+  const t5Releido = await versionPlano2();
+  await db.query('select public.save_planos_meta($1, $2)', [project, metasPlano]);
+  await db.query('select public.save_planos_meta($1, $2)', [project, metasPlano]);
+  assert.equal(await versionPlano2(), t5Releido, 'dos metadatos seguidos no mueven el reloj');
+  console.log(
+    'Caracterización LWW plano: metadatos no adelantan reloj, legacy sin token = última escritura gana, versioned rechaza stale OK',
+  );
   await as(stranger);
   assert.equal(await read(project), null);
   assert.equal((await rename()).rows.length, 0);

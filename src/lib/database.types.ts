@@ -2633,6 +2633,10 @@ export interface Database {
         Args: { p_proyecto_id: string; p_state: unknown };
         Returns: undefined;
       };
+      cm_save_project_state_patch: {
+        Args: { p_proyecto_id: string; p_state: unknown; p_presupuestos_patch: unknown };
+        Returns: undefined;
+      };
       cf_set_project_country: {
         Args: { p_proyecto_id: string; p_pais_codigo: string };
         Returns: undefined;
@@ -2653,6 +2657,10 @@ export interface Database {
       cm_save_economia_proyecto: {
         Args: { p_proyecto_id: string; p_config: unknown; p_updated_at?: string | null };
         Returns: string;
+      };
+      cm_apply_presupuestos: {
+        Args: { p_proyecto_id: string; p_presupuestos: unknown; p_owner: string };
+        Returns: undefined;
       };
       cm_save_state: {
         Args: { p_proyecto_id: string; p_state: unknown; p_updated_at?: string | null };
