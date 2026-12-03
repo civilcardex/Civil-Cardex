@@ -1,65 +1,46 @@
 // Prerender post-build: escribe dist/<ruta>/index.html para las rutas públicas usando el
 // bundle SSR (dist-ssr/prerenderEntry.js, generado con `vite build --ssr`).
-// SIN dependencias nuevas. Fallo = exit 1 (build rojo en Vercel); el dist preexistente
-// no se corrompe — solo se sobreescribe lo prerenderizado con éxito.
+// Fallo = exit 1 (build rojo en Vercel); el dist preexistente no se corrompe — solo se
+// sobreescribe lo prerenderizado con éxito.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 
-// ── Stubs de browser ANTES de cargar el bundle SSR (crawlers y node no tienen DOM) ──
-const storageStub = () => {
-  const m = new Map();
-  return {
-    getItem: (k) => (m.has(k) ? m.get(k) : null),
-    setItem: (k, v) => m.set(k, String(v)),
-    removeItem: (k) => m.delete(k),
-    clear: () => m.clear(),
-    key: (i) => [...m.keys()][i] ?? null,
-    get length() {
-      return m.size;
-    },
-  };
-};
-const localStorage = storageStub();
-const matchMedia = () => ({
+// DOM real (jsdom ya es devDependency): crawlers y node no tienen window/document, y los
+// módulos de cliente del bundle SSR los tocan al importarse. Antes había ~45 líneas de
+// stubs a mano (storage, matchMedia, document) que divergían del DOM real.
+const dom = new JSDOM('<!doctype html><html><head></head><body><div id="root"></div></body></html>', {
+  url: 'https://www.civilcardex.com/',
+  pretendToBeVisual: true,
+});
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+globalThis.localStorage = dom.window.localStorage;
+globalThis.sessionStorage = dom.window.sessionStorage;
+// jsdom no implementa matchMedia: el stub mínimo (cualquier media query = false) basta
+// para los módulos de cliente que lo consultan al importarse durante el prerender.
+globalThis.matchMedia = dom.window.matchMedia ?? (() => ({
   matches: false,
   addEventListener: () => {},
   removeEventListener: () => {},
   addListener: () => {},
   removeListener: () => {},
+}));
+globalThis.location = dom.window.location;
+// Node 22 trae navigator como getter sin setter: defineProperty lo sobrescribe sin lanzar.
+Object.defineProperty(globalThis, 'navigator', {
+  value: dom.window.navigator,
+  configurable: true,
+  writable: true,
 });
-globalThis.window = globalThis;
 // Flag para seeds de estado que en SSR deben nacer "listo" (ej. hero del landing:
 // sin JS no hay timer de 250 ms — el HTML debe traer el hero, no el skeleton).
 globalThis.__CIVILCARDEX_PRERENDER__ = true;
-globalThis.localStorage = localStorage;
-globalThis.sessionStorage = storageStub();
-globalThis.matchMedia = matchMedia;
-globalThis.location = globalThis.location ?? {
-  hash: '',
-  pathname: '/',
-  origin: 'https://www.civilcardex.com',
-  href: 'https://www.civilcardex.com/',
-  search: '',
-};
-try {
-  globalThis.navigator = globalThis.navigator ?? { userAgent: 'civilcardex-prerender' };
-} catch {
-  /* getter-only en node moderno */
-}
-globalThis.document = globalThis.document ?? {
-  createElement: () => ({ style: {}, setAttribute: () => {}, appendChild: () => {} }),
-  querySelector: () => null,
-  querySelectorAll: () => [],
-  addEventListener: () => {},
-  removeEventListener: () => {},
-  head: { appendChild: () => {} },
-  body: { appendChild: () => {} },
-};
 
 async function main() {
   const ssr = await import(pathToFileURL(join(ROOT, 'dist-ssr', 'prerenderEntry.js')).href);
