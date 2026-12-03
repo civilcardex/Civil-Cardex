@@ -1,3 +1,10 @@
+import { NOMBRES_PAIS, PAISES_ADMITIDOS } from '../modules/civilflow/constants/jurisdiction.ts';
+
+/** Lista pública de países tomada del mismo catálogo que usan los proyectos. */
+export const PAISES_PROYECTO_TEXTO = new Intl.ListFormat('es').format(
+  PAISES_ADMITIDOS.map((codigo) => NOMBRES_PAIS[codigo]),
+);
+
 /** Tarjeta de funcionalidad del módulo (icono + título + descripción) que pinta ModulePage. */
 export interface Feature {
   icon: string;
@@ -51,8 +58,7 @@ export const MODULES_DATA: Record<string, ModuleConfig> = {
     logo: '/logos/civilFlowlogo.webp',
     badgeLabel: 'Módulo Principal',
     headline: 'Diseño hidrosanitario con revisión técnica por tramo',
-    description:
-      'Diseñe redes de agua fría, caliente, sanitaria, lluvias, gas y contra incendio sobre planos. Calcule caudales y pérdidas, revise criterios técnicos por tramo y exporte memorias de cálculo. Confirme la norma local aplicable a cada proyecto.',
+    description: `Diseñe redes hidrosanitarias, de gas y contra incendio sobre planos en ${PAISES_PROYECTO_TEXTO}. Revise criterios por tramo según el país del proyecto.`,
     features: [
       {
         icon: 'design_services',
@@ -125,8 +131,7 @@ export const MODULES_DATA: Record<string, ModuleConfig> = {
     logo: '/logos/civilManagelogo.webp',
     badgeLabel: 'Módulo de Gestión',
     headline: 'Presupuestos y APU de Obra Civil',
-    description:
-      'Construya análisis de precios unitarios con mano de obra, insumos, equipo y transporte. Gestione catálogos de proveedores, insumos, equipos, cuadrillas y colaboradores, con configuración de perfil país, factor prestacional e importación desde Excel.',
+    description: `Gestione presupuestos y análisis de precios unitarios con catálogos y perfiles de país para ${PAISES_PROYECTO_TEXTO}.`,
     customLayout: 'manage',
   },
   roads: {

@@ -13,7 +13,11 @@ import { MATS_DEFAULT, CRIT0, PROFS_DEFAULT, normalizarMatsRci } from '../consta
 import { NOMBRES_PAIS, normalizarPais, type PaisCodigo } from '../constants/jurisdiction.ts';
 import { CHEQUEOS_PRESION_KEY } from '../constants/storage-keys.ts';
 import { getActiveProyectoId } from '../services/storageService.ts';
-import { saveProyectoCoreData, loadProyectoData } from '../services/projectDataService.ts';
+import {
+  saveProyectoCoreData,
+  loadProyectoData,
+  saveProjectCountry,
+} from '../services/projectDataService.ts';
 import { useDebouncedEffect } from '../../../hooks/useDebouncedEffect.ts';
 import type { Piso } from '../lib/shared/projectTypes.ts';
 
@@ -28,6 +32,8 @@ export interface Proyecto {
   paisOriginal?: string;
   /** Sube al corregir el país: invalida resultados derivados y bloquea respuestas viejas. */
   paisRevision?: number;
+  /** Referencia profesional de una revisión manual o de su no aplicación, por regla. */
+  evidenciaNormativa?: Record<string, { aplica: boolean; referencia: string }>;
   /** Tipo de gas de la red (redes gas): 'gn' gas natural | 'glp' gas licuado de petróleo. Define qué columna del catálogo NTC 3728 alimenta el consumo por aparato. */
   tipoGas: 'gn' | 'glp';
   uso: string;
@@ -117,7 +123,7 @@ const CRITS_CLONED: CritItem[] = structuredClone(CRIT0);
 // mapean una sola vez al cargar para que los proyectos existentes no parezcan perder ciudad/país.
 function recoverProyecto(saved: unknown): Proyecto {
   const s = saved as Partial<Proyecto> & { mun?: string; dep?: string };
-  const j = normalizarPais(s.pais ?? s.dep);
+  const j = normalizarPais(s.paisCodigo ?? s.pais ?? s.dep);
   return {
     ...PROY_DEFAULTS,
     ...s,
@@ -140,7 +146,7 @@ interface ProjectContextValue {
   setProyAll: (p: Proyecto) => void;
   /** Corrige el país SOLO con confirmación: conserva planos/datos, invalida derivados y marca
    *  los ajustes manuales para revisión. Ej: corregir un proyecto con 'México' a PE. */
-  corregirPais: (codigo: PaisCodigo, confirmado: boolean) => void;
+  corregirPais: (codigo: PaisCodigo, confirmado: boolean) => Promise<boolean>;
   setProy: React.Dispatch<React.SetStateAction<Proyecto>>;
   setMats: React.Dispatch<React.SetStateAction<Record<string, MaterialItem[]>>>;
   setProfs: React.Dispatch<React.SetStateAction<ProfItem[]>>;
@@ -176,6 +182,19 @@ export function ProjectProvider({ children }: { children?: ReactNode }) {
   );
   const [profs, setProfs] = usePersistedState<ProfItem[]>('civilflow_profs', PROFS_CLONED);
   const [crits, setCrits] = usePersistedState<CritItem[]>('civilflow_crits', CRITS_CLONED);
+  const latestCoreRef = useRef('');
+  useEffect(() => {
+    latestCoreRef.current = JSON.stringify([
+      pisos,
+      proy.nombre,
+      proy.paisCodigo ?? proy.pais,
+      proy.paisRevision ?? 0,
+      proy.evidenciaNormativa,
+      mats,
+      profs,
+      crits,
+    ]);
+  }, [pisos, proy, mats, profs, crits]);
 
   const setP = useCallback(
     (k: string, v: string | number) => setProy((p) => ({ ...p, [k]: v })),
@@ -184,12 +203,15 @@ export function ProjectProvider({ children }: { children?: ReactNode }) {
   const setProyAll = useCallback((p: Proyecto) => setProy(p), [setProy]);
 
   const corregirPais = useCallback(
-    (codigo: PaisCodigo, confirmado: boolean) => {
-      if (!confirmado) return; // sin confirmación NO se reescribe la identificación del proyecto
+    async (codigo: PaisCodigo, confirmado: boolean) => {
+      if (!confirmado) return false;
+      const proyectoId = getActiveProyectoId();
+      if (!proyectoId || !(await saveProjectCountry(proyectoId, codigo))) return false;
       setProy((p) => ({
         ...p,
         pais: NOMBRES_PAIS[codigo],
         paisCodigo: codigo,
+        evidenciaNormativa: p.paisCodigo === codigo ? p.evidenciaNormativa : {},
         paisOriginal: undefined,
         paisRevision: (p.paisRevision ?? 0) + 1,
       }));
@@ -200,6 +222,7 @@ export function ProjectProvider({ children }: { children?: ReactNode }) {
         /* sin storage: nada que invalidar */
       }
       setCrits((cs) => cs.map((c) => ({ ...c, cumple: 'Revisar tras corregir país' })));
+      return true;
     },
     [setProy, setCrits],
   );
@@ -302,23 +325,11 @@ export function ProjectProvider({ children }: { children?: ReactNode }) {
     let ignore = false;
     // Firma local antes del fetch: si el usuario editó durante la red (los sets absolutos de
     // abajo son reemplazos, no merges), aplicar el respaldo desharía esas ediciones.
-    const firmaPre = JSON.stringify([
-      pisos,
-      proy.nombre,
-      proy.paisCodigo ?? proy.pais,
-      proy.paisRevision ?? 0,
-    ]);
+    const firmaPre = latestCoreRef.current;
     (async () => {
       const data = await loadProyectoData(proyectoId);
       if (ignore) return;
-      if (
-        JSON.stringify([
-          pisos,
-          proy.nombre,
-          proy.paisCodigo ?? proy.pais,
-          proy.paisRevision ?? 0,
-        ]) !== firmaPre
-      ) {
+      if (latestCoreRef.current !== firmaPre) {
         setRestoreDone(true);
         return;
       }
@@ -333,7 +344,7 @@ export function ProjectProvider({ children }: { children?: ReactNode }) {
       if (data?.pisos && data.pisos.length > 0 && !tumba) setPisos(data.pisos);
       // Datos generales: solo si el local no tiene nombre (estado parcial sin nada propio) —
       // un nombre recién tecleado en un proyecto nuevo no debe pisarse con el respaldo.
-      if (data?.proy && proy.nombre.trim() === '') {
+      if (data?.proy) {
         // El mapper de filas del RPC devuelve Partial<Proyecto> con campos undefined para
         // las columnas faltantes — se filtran para que los defaults de PROY_DEFAULTS
         // sobrevivan al merge.
@@ -342,13 +353,17 @@ export function ProjectProvider({ children }: { children?: ReactNode }) {
         ) as Partial<Proyecto>;
         // Corrección de país hecha en este dispositivo: una respuesta iniciada con el perfil
         // anterior NO puede restablecer sus resultados ni la identificación ya corregida.
-        if ((proy.paisRevision ?? 0) > 0) {
-          delete patch.pais;
-          delete patch.paisCodigo;
-          delete patch.paisOriginal;
-          delete patch.paisRevision;
-        }
-        setProy((p) => ({ ...p, ...patch }));
+        setProy((p) => {
+          if (p.nombre.trim() !== '') return p;
+          const safePatch = { ...patch };
+          if ((p.paisRevision ?? 0) > 0) {
+            delete safePatch.pais;
+            delete safePatch.paisCodigo;
+            delete safePatch.paisOriginal;
+            delete safePatch.paisRevision;
+          }
+          return { ...p, ...safePatch };
+        });
       }
       if (data?.mats && Object.keys(data.mats).length > 0) setMats(data.mats);
       if (data?.profs && data.profs.length > 0) setProfs(data.profs);

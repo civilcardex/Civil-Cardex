@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { chequeoVelocidadDn, perfilDe } from '../countryStandards.ts';
+import {
+  chequeoVelocidadDn,
+  chequeoVelocidadFila,
+  chequeoVelocidadProyecto,
+  perfilDe,
+} from '../countryStandards.ts';
+import { computeDesignRow } from '../../components/waterNetworkDesign/rowPhysics.ts';
+import type { Tramo } from '../../context/tramosReducer.ts';
 
 // Casos mínimos de aceptación del plan normativo 2026-12-01 (Entrega 2, fila "Agua fría
 // y caliente"): Perú DN 15 a 1,90 cumple y a 2,20 falla; DN 20 a 2,20 cumple. Bolivia
@@ -23,6 +30,24 @@ describe('chequeoVelocidadDn — Perú (RNE IS.010 2.3.f, tabla por DN)', () => 
   });
   it('por debajo del mínimo (0,3 m/s) NO CUMPE aunque el máximo dé margen', () => {
     expect(chequeoVelocidadDn(pe, 0.3, 0.5).estado).toBe('NO CUMPLE');
+  });
+  it.each(['af', 'ac'])('%s: la fila DN 15 usa m/s para el chequeo', (red) => {
+    for (const [velocidadMms, esperado] of [
+      [1800, 'O.K.'],
+      [1900, 'O.K.'],
+      [2200, 'NO CUMPLE'],
+    ] as const) {
+      const dInt = 15;
+      const qprob = (velocidadMms * ((Math.PI / 4) * dInt * dInt)) / 1_000_000;
+      const fila = computeDesignRow({ id: `${red}-1`, diamDisPulg: 0.5 } as Tramo, {
+        qprob,
+        diamOpts: [{ pulg: 0.5, nominal: 'DN 15', dInt }],
+        diamNomMap: {},
+        diamIntMap: {},
+        lookupFn: () => dInt,
+      });
+      expect(chequeoVelocidadFila(pe, fila.Vmms, fila.realPulg).estado).toBe(esperado);
+    }
   });
 });
 
@@ -50,6 +75,9 @@ describe('chequeoVelocidadDn — Bolivia (RENISDA Tab.1.5)', () => {
 });
 
 describe('chequeoVelocidadDn — país con límite plano (sin tabla por DN)', () => {
+  it('un país histórico desconocido no recibe el límite de Colombia', () => {
+    expect(chequeoVelocidadProyecto('México', 1800, 0.5).estado).toBe('PENDIENTE');
+  });
   it('Colombia (NTC 1500, sin vMaxPorDn): evalúa contra af.vMax 2,5', () => {
     const co = perfilDe('CO');
     expect(chequeoVelocidadDn(co, 2.0, 0.5).estado).toBe('O.K.');

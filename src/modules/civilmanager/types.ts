@@ -286,6 +286,8 @@ export interface CivilManagerConfig {
 /** Raíz del estado persistido del módulo: todos los catálogos + config + presupuestos. schemaVersion permite migrar datos viejos al cargar. */
 export interface CivilManagerState {
   schemaVersion: number;
+  /** La economía recuperada necesita que el dueño confirme sus parámetros. */
+  economiaRevision?: boolean;
   factoresPrestaciones: FactorPrestacional[];
   cargos: Cargo[];
   cuadrillas: Cuadrilla[];

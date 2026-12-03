@@ -25,6 +25,8 @@ export interface CmProyectoFila {
   nombre: string;
   created_at: string;
   updated_at: string;
+  pais_codigo?: string | null;
+  economia_revision?: boolean;
 }
 
 /**

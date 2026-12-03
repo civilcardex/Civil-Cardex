@@ -3,6 +3,7 @@
  *  valor numérico del chequeo, el valor se declara como criterio de verificación de la app con
  *  su referencia técnica. Ej: Perú separa 10 en red (OS.050 4.8) de 2 en aparato (IS.010 2.3.d).
  *  Fuentes: investigación 2026-10. */
+import { normalizarPais } from './jurisdiction.ts';
 
 export interface FuenteNorma {
   /** Cita exacta por red: artículo + URL + fecha de consulta, o 'criterio de verificación de la
@@ -308,7 +309,7 @@ export interface ChequeoVelDn {
  *  Ej: PE DN15 a 1,90 m/s -> O.K.; a 2,20 -> NO CUMPLE. BO DN15 a 1,60 -> O.K. en el límite. */
 export function chequeoVelocidadDn(
   perfil: PerfNormas,
-  vmms: number,
+  velocidadMps: number,
   pulg: number | null,
 ): ChequeoVelDn {
   const tabla = perfil.af.vMaxPorDn;
@@ -329,17 +330,39 @@ export function chequeoVelocidadDn(
       };
     }
     const vMax = tabla[clave];
-    const cumple = vmms >= perfil.af.vMin && vmms <= vMax;
+    const cumple = velocidadMps >= perfil.af.vMin && velocidadMps <= vMax;
     return {
       estado: cumple ? 'O.K.' : 'NO CUMPLE',
       vMaxAplicada: vMax,
       cita: `${perfil.norma.af} — v máx ${String(vMax).replace('.', ',')} m/s para DN ${pulg}"`,
     };
   }
-  const cumple = vmms >= perfil.af.vMin && vmms <= perfil.af.vMax;
+  const cumple = velocidadMps >= perfil.af.vMin && velocidadMps <= perfil.af.vMax;
   return {
     estado: cumple ? 'O.K.' : 'NO CUMPLE',
     vMaxAplicada: perfil.af.vMax,
     cita: perfil.norma.af,
   };
+}
+
+/** Convierte la velocidad de una fila de diseño (mm/s) antes del límite por diámetro (m/s). Ej: 1900 mm/s en PE DN 15 cumple. */
+export function chequeoVelocidadFila(
+  perfil: PerfNormas,
+  velocidadMms: number,
+  pulg: number | null,
+): ChequeoVelDn {
+  return chequeoVelocidadDn(perfil, velocidadMms / 1000, pulg);
+}
+
+/** Verifica la fila solo cuando el país está identificado. Ej: 'México' queda pendiente y no usa límites de Colombia. */
+export function chequeoVelocidadProyecto(
+  pais: string | undefined,
+  velocidadMms: number,
+  pulg: number | null,
+): ChequeoVelDn {
+  const j = normalizarPais(pais);
+  if (!j.codigo) {
+    return { estado: 'PENDIENTE', vMaxAplicada: null, cita: 'País pendiente de identificación' };
+  }
+  return chequeoVelocidadFila(perfilDe(j.codigo), velocidadMms, pulg);
 }

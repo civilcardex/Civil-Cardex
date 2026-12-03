@@ -4,7 +4,7 @@ import FlowHero from '../modules/civilflow/components/modulePage/FlowHero.tsx';
 import ManageHero from '../components/modulePage/ManageHero.tsx';
 import { usePageMeta } from '../hooks/usePageMeta.ts';
 import { docsPath, metaDeRuta } from '../seo/routeMeta.ts';
-import { MODULES_DATA, type ModuleHeroProps } from './moduleData.ts';
+import { MODULES_DATA, PAISES_PROYECTO_TEXTO, type ModuleHeroProps } from './moduleData.ts';
 import ProjectCreateDialog from '../modules/civilflow/components/shared/ProjectCreateDialog.tsx';
 import ProjectCreateDialogCM from '../modules/civilmanager/components/shared/ProjectCreateDialogCM.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -166,8 +166,10 @@ export default function ModulePage({ moduleId }: ModulePageProps) {
           <h2 className="font-hanken text-xl font-semibold text-on-surface">
             Capacidades del sistema
           </h2>
-          <p className="font-geist-mono text-[13px] text-outline uppercase">
-            Módulos de integración activos
+          <p className="text-sm text-on-surface-variant">
+            {moduleId === 'flow'
+              ? `Civil Flow incluye criterios de diseño por país para proyectos en ${PAISES_PROYECTO_TEXTO}.`
+              : `Civil Manager incluye perfiles de país para presupuestar obras en ${PAISES_PROYECTO_TEXTO}.`}
           </p>
         </div>
 
@@ -322,8 +324,12 @@ export default function ModulePage({ moduleId }: ModulePageProps) {
                 [docsPath('lluvias'), 'Aguas lluvias'],
                 [docsPath('gas'), 'Red de gas'],
                 [docsPath('rci'), 'Red contra incendio'],
+                [docsPath('normas_pais'), 'Normativa por país'],
               ]
-            : [[docsPath('manager'), 'APU y presupuestos']]
+            : [
+                [docsPath('manager'), 'APU y presupuestos'],
+                [docsPath('manager-config'), 'Configuración y criterios'],
+              ]
           ).map(([path, label]) => (
             <li key={path}>
               <Link

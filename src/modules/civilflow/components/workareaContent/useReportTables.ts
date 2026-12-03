@@ -9,6 +9,7 @@ import { pisoLbl } from '../../constants';
 import { useRainwater } from '../../context/RainwaterContext.tsx';
 import { perfilDe } from '../../constants/countryStandards';
 import { checksDelProyecto, gateNormativo } from '../../lib/normative/reportGate.ts';
+import type { EntradaRegla } from '../../lib/normative/evaluate.ts';
 import { epAlertas } from '../../utils/equipmentRows.ts';
 import {
   useSanCumple,
@@ -120,6 +121,7 @@ export function useInfTablas(state: WorkAreaState) {
   });
   const {
     tramosAfJ,
+    filasVelAf,
     tramosAcJ,
     okAF,
     okAC,
@@ -128,7 +130,7 @@ export function useInfTablas(state: WorkAreaState) {
     sinVerificarAf,
     sinVerificarAc,
     acometidaOk,
-  } = usePresionAfAc({ plans, tramosAf, tramosAc, pais: proy.pais, perfil });
+  } = usePresionAfAc({ plans, tramosAf, tramosAc, pais: proy.paisCodigo ?? proy.pais });
   const { gasRowsCalc, gasTable, fallosGas } = useGasInforme({
     hasGas,
     plans,
@@ -142,11 +144,49 @@ export function useInfTablas(state: WorkAreaState) {
   });
 
   const hasCheckedNet = hasSan || hasLl || hasAf || hasAc || hasGas || hasEp || hasBom || hasRci;
+  const entradaManual = (reglaId: 'EC-RCI-VISTO' | 'PE-RCI-OBLIG'): EntradaRegla => {
+    const registro = proy.evidenciaNormativa?.[reglaId];
+    return {
+      aplica: registro?.aplica,
+      evidencia: Boolean(registro?.referencia?.trim()),
+      referencia: registro?.referencia,
+    };
+  };
   // La cita no basta: cada regla aplicable debe tener su verificación resuelta en la tabla.
   // Las reglas aún sin entrada de proyecto quedan PENDIENTE y bloquean la memoria final.
+  const entradasNorma: Record<string, EntradaRegla[]> = {
+    'PE-AF-VMAX': filasVelAf,
+    'BO-AF-VMAX': filasVelAf,
+    'PE-AF-PRED': [{ valor: Number(proy.p_red) > 0 ? Number(proy.p_red) : null }],
+    'PE-AF-PAPARATO': tramosAfJ
+      .filter((t) => t.tipo !== 'montante')
+      .map((t) => ({ valor: t.pFin && t.pFin > 0 ? t.pFin : null, tramo: t._key || t.id })),
+    'PE-SAN-PEND': (sanRowsCalc ?? []).map((r) => ({
+      valor: r.sVal > 0 ? r.sVal : null,
+      dn: r.DdisPulg || null,
+      tramo: r.tKey || r.id,
+    })),
+    'BO-SAN-PEND': (sanRowsCalc ?? []).map((r) => ({
+      valor: r.sVal > 0 ? r.sVal : null,
+      tramo: r.tKey || r.id,
+    })),
+    'BO-LL-PEND': [
+      ...(llRowsCalc ?? []).map((r) => ({
+        valor: r.sVal > 0 ? r.sVal : null,
+        tramo: r.tKey || r.id,
+      })),
+      ...(canalesLl ?? []).map((c) => ({
+        valor: c.pendiente > 0 ? c.pendiente : null,
+        tramo: c.id,
+      })),
+    ],
+    'EC-RCI-VISTO': [entradaManual('EC-RCI-VISTO')],
+    'PE-RCI-OBLIG': [entradaManual('PE-RCI-OBLIG')],
+  };
   const normChecks = checksDelProyecto(
     proy.pais,
     redesActivas.map((r) => r.id),
+    entradasNorma,
   );
   const normGate = gateNormativo(normChecks);
   // Gate ÚNICO: derivado de los mismos labs que alimentan el resumen (auditoría F-4).
@@ -187,10 +227,15 @@ export function useInfTablas(state: WorkAreaState) {
       ['REDES', redesActivas.map((r) => r.lbl).join(' · ')],
       [
         'NORMATIVA',
-        normGate.ok ? '✓ Requisitos resueltos' : normGate.label,
-        normGate.ok
+        normGate.label,
+        normGate.ok && normGate.sinCobertura.length === 0
           ? []
-          : [...normGate.incumplimientos, ...normGate.revisiones, ...normGate.pendientes],
+          : [
+              ...normGate.incumplimientos,
+              ...normGate.revisiones,
+              ...normGate.pendientes,
+              ...normGate.sinCobertura,
+            ],
       ],
       [
         'NIVELES',
@@ -321,14 +366,18 @@ export function useInfTablas(state: WorkAreaState) {
     : !normGate.ok
       ? normGate.label
       : allOk
-        ? '✓ Listo para descargar'
+        ? normGate.sinCobertura.length
+          ? '◌ Descarga disponible; revisar cobertura local'
+          : '✓ Listo para descargar'
         : '✗ Revisar redes con errores';
   const estadoColor = !hasCheckedNet
     ? 'var(--txt3)'
     : !normGate.ok
       ? normGate.color
       : allOk
-        ? 'var(--ok)'
+        ? normGate.sinCobertura.length
+          ? 'var(--warn)'
+          : 'var(--ok)'
         : 'var(--err)';
 
   return {

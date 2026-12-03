@@ -6,11 +6,17 @@
  * `supabase db reset --local && node scripts/genDbTypes.mjs`.
  */
 import { execSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 
 const SALIDA = 'src/lib/database.types.ts';
 
 try {
-  execSync(`npx supabase gen types typescript --local > ${SALIDA}`, { stdio: 'inherit' });
+  const tipos = execSync('npx supabase gen types typescript --local', {
+    encoding: 'utf8',
+    maxBuffer: 10 * 1024 * 1024,
+  });
+  if (!tipos.includes('export type')) throw new Error('Salida de tipos vacía o inesperada');
+  writeFileSync(SALIDA, tipos);
   console.log(`[genDbTypes] Tipos generados en ${SALIDA}`);
 } catch {
   console.error(

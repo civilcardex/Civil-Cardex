@@ -49,7 +49,7 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
     await civilManagerLoad(scope);
   });
 
-  it('cada guardado llama cm_save_state SIN reloj y deja el borrador confirmado', async () => {
+  it('cada guardado llama cm_save_project_state SIN reloj y deja el borrador confirmado', async () => {
     rpc.mockResolvedValue({ data: null, error: null });
     await Promise.all([
       civilManagerSave(defaultState(), scope),
@@ -57,7 +57,7 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
     ]);
     const saves = rpc.mock.calls
       .slice(1)
-      .filter(([fn]) => fn === 'cm_save_state')
+      .filter(([fn]) => fn === 'cm_save_project_state')
       .map(([, args]) => args);
     expect(saves).toHaveLength(2);
     for (const args of saves) {
@@ -145,8 +145,8 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
     // El guardado de B envía SOLO su alcance: el equipo de A no vuelve a subirse.
     rpc.mockResolvedValue({ data: null, error: null });
     await civilManagerSave(cargado!, scope);
-    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_state').at(-1)![1].p_state as
-      Record<string, unknown> | undefined;
+    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
+      .p_state as Record<string, unknown> | undefined;
     expect(Object.keys(enviado!)).toContain('insumos');
     expect(Object.keys(enviado!)).not.toContain('equipos');
   });
@@ -204,8 +204,8 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
     expect(cargado).toBe(legado); // sin alcance: estado entero del borrador
     rpc.mockResolvedValue({ data: null, error: null });
     await civilManagerSave(legado, scope);
-    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_state').at(-1)![1].p_state as
-      Record<string, unknown> | undefined;
+    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
+      .p_state as Record<string, unknown> | undefined;
     // Solo lo que difiere de la base sube: nada ambiguo se reenvía entero.
     expect(Object.keys(enviado!)).toContain('config');
     expect(Object.keys(enviado!)).not.toContain('equipos');

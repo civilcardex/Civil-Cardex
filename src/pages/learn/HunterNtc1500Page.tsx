@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import ArticlePage from './ArticlePage.tsx';
 
-/** Artículo "El método de Hunter": contenido editorial de /aprende/metodo-hunter.
+/** Artículo "El método de Hunter": contenido editorial de /aprender/metodo-hunter.
  *  TEORÍA GENERAL (ped. usuario 2026-11-16): sin normas de país — la curva y sus valores son
  *  los de Roy Hunter, que muchos códigos de fontanería adoptan. Los números que cita son los
  *  mismos que calcula el módulo CivilFlow — el artículo no contradice a la app. */
@@ -9,7 +9,7 @@ function HunterNtc1500Page() {
   return (
     <ArticlePage
       data={{
-        path: '/aprende/metodo-hunter',
+        path: '/aprender/metodo-hunter',
         titulo: 'El método de Hunter: por qué a partir de 240 UC cambia la fórmula',
         bajada:
           'Dimensionar una red de agua fría no es sumar los caudales de todos los aparatos. El método de Hunter convierte unidades de consumo en un caudal probable mediante una curva probabilística — y esa curva tiene dos tramos, con frontera en 240 UC.',

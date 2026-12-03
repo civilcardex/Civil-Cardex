@@ -1,7 +1,13 @@
 import { Link } from 'react-router';
 import Navbar from '../../components/Navbar.tsx';
 import { usePageMeta } from '../../hooks/usePageMeta.ts';
-import { metaDeRuta, ROUTE_META, type ArticuloMeta, type RouteMeta } from '../../seo/routeMeta.ts';
+import {
+  docsPath,
+  metaDeRuta,
+  ROUTE_META,
+  type ArticuloMeta,
+  type RouteMeta,
+} from '../../seo/routeMeta.ts';
 
 /** Fecha ISO (YYYY-MM-DD) a texto legible en español con mes largo. Ej: '2026-11-11' -> '11 de noviembre de 2026'.
  *  El 'T00:00:00' fuerza medianoche LOCAL: sin él, JS lee la fecha como UTC y en Colombia (UTC-5) muestra el día anterior. */
@@ -33,11 +39,12 @@ export default function LearnIndexPage() {
             </p>
             <h1 className="text-headline-sm font-bold text-on-surface leading-tight">Aprende</h1>
             <p className="text-[14px] text-on-surface-variant mt-3 leading-relaxed">
-              Artículos técnicos sobre diseño hidrosanitario a la colombiana: NTC 1500 (Norma
-              Técnica Colombiana de instalaciones hidráulicas en edificaciones), RAS 2000
-              (Reglamento Técnico del Sector de Agua Potable y Saneamiento Básico) y el método
-              Hunter (probabilidad de uso simultáneo), con ejemplos numéricos paso a paso. Cada
-              artículo va del concepto al cálculo, listo para aplicar en un proyecto real.
+              Guías de diseño hidrosanitario para América Latina con ejemplos de caudal probable y
+              fuerza tractiva. Consulta la{' '}
+              <Link to={docsPath('normas_pais')} className="text-primary underline">
+                normativa por país
+              </Link>{' '}
+              antes de aplicar un criterio a tu proyecto.
             </p>
           </header>
 

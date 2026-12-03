@@ -9,6 +9,7 @@ import type { Proyecto, MaterialItem, ProfItem, CritItem } from '../context/Proj
 import type { PlanMeta } from '../lib/shared/projectTypes.ts';
 import type { GasDatosGenerales } from '../utils/gasRows.ts';
 import type { RciState } from '../lib/rci/index.ts';
+import type { PaisCodigo } from '../constants/jurisdiction.ts';
 
 /** Lectura/escritura del dataset core del proyecto en la BD (proyecto_general, pisos, materiales, profundidades, criterios, metadatos de planos y datos de gas) — una sola puerta para los RPCs (funciones seguras del servidor) de contenido. */
 
@@ -39,6 +40,8 @@ interface ProyectoGeneralRow {
   dir?: string;
   ciudad?: string;
   pais?: string;
+  pais_codigo?: string | null;
+  normative_evidence?: Proyecto['evidenciaNormativa'];
   uso?: string;
   empresa?: string;
   p_red?: string;
@@ -119,6 +122,8 @@ const CAMPOS_GENERAL: Array<[keyof ProyectoGeneralRow, keyof Proyecto]> = [
   ['dir', 'dir'],
   ['ciudad', 'ciudad'],
   ['pais', 'pais'],
+  ['pais_codigo', 'paisCodigo'],
+  ['normative_evidence', 'evidenciaNormativa'],
   ['uso', 'uso'],
   ['empresa', 'empresa'],
   ['p_red', 'p_red'],
@@ -204,6 +209,33 @@ async function conSesion(
     devError(`proyectoDataService ${etiqueta} exception:`, e);
     return false;
   }
+}
+
+/** Guarda juntos país y código, incluso antes de crear pisos. Ej: CO→PE deja ambos en Perú. */
+export async function saveProjectCountry(proyectoId: string, codigo: PaisCodigo): Promise<boolean> {
+  return conSesion('save-country', () =>
+    supabase.rpc('cf_set_project_country', {
+      p_proyecto_id: proyectoId,
+      p_pais_codigo: codigo,
+    }),
+  );
+}
+
+/** Registra una referencia profesional para una revisión manual. Ej: expediente RCI-42 de Quito. */
+export async function saveNormativeEvidence(
+  proyectoId: string,
+  reglaId: 'EC-RCI-VISTO' | 'PE-RCI-OBLIG',
+  aplica: boolean,
+  referencia: string,
+): Promise<boolean> {
+  return conSesion('save-normative-evidence', () =>
+    supabase.rpc('cf_set_normative_evidence', {
+      p_proyecto_id: proyectoId,
+      p_regla_id: reglaId,
+      p_aplica: aplica,
+      p_referencia: referencia,
+    }),
+  );
 }
 
 /**

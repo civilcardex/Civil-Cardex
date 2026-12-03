@@ -5,7 +5,7 @@ import { fmt, sectorDe } from '../../utils/formatUtils.ts';
 import { parseDecimalInput } from '../../utils/parseDecimal.ts';
 import { computeDesignRow } from './rowPhysics.ts';
 import { chequeoPresionAparato } from '../../utils/waterRowsShared.ts';
-import { chequeoVelocidadDn, perfilDe } from '../../constants/countryStandards';
+import { chequeoVelocidadProyecto, perfilDe } from '../../constants/countryStandards';
 import { leerHeredadosPresion } from '../../utils/propagation';
 import { LazyDecimalInput } from '../shared/LazyDecimalInput.tsx';
 import ChipList from '../shared/ChipList.tsx';
@@ -145,8 +145,7 @@ export function DesignTableRow({
   /* Chequeo por DIÁMETRO NOMINAL (plan 2026-12-01): el límite por DN del país manda; un
    * DN sin fila (p.ej. BO DN 32) queda PENDIENTE, no verde.
    * para el caso sin país resuelto. */
-  const paisChequeo = pais || 'CO';
-  const chkV = chequeoVelocidadDn(perfilDe(paisChequeo), calc.Vmms, calc.realPulg || null);
+  const chkV = chequeoVelocidadProyecto(pais, calc.Vmms, calc.realPulg || null);
   const vCumple = chkV.estado === 'O.K.';
   const vPendiente = chkV.estado === 'PENDIENTE';
   // Chequeo de presión en el aparato conectado (catálogo NTC 1500: pmin ≤ P ≤ pmax en el

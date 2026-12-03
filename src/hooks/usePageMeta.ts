@@ -24,13 +24,14 @@ export function usePageMeta(
   description?: string,
   noindex?: boolean,
   titleOnly?: boolean,
+  browserTitle?: string,
 ) {
   useEffect(() => {
     const prev: Record<string, string | null> = {};
     const fullTitle = title ? (titleOnly ? title : `${title} | Civil Cardex`) : 'Civil Cardex';
 
     const prevTitle = document.title;
-    document.title = fullTitle;
+    document.title = browserTitle ?? fullTitle;
     setMeta('property', 'og:title', fullTitle, prev);
     setMeta('name', 'twitter:title', fullTitle, prev);
 
@@ -73,5 +74,5 @@ export function usePageMeta(
         else link.remove(); // el canonical lo creó este mount: no debe sobrevivirlo
       }
     };
-  }, [title, description, noindex, titleOnly]);
+  }, [title, description, noindex, titleOnly, browserTitle]);
 }

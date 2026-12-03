@@ -158,16 +158,13 @@ describe('civilManagerSave sanea payloads Supabase', () => {
     expect(rpcSaveState.captured).toHaveLength(0);
   });
 
-  // ─── Camino RPC cm_save_state (LWW): una llamada, cero olas ───
+  // ─── Camino RPC cm_save_project_state (LWW): una llamada atómica ───
 
-  it('cm_save_state con el estado completo + cm_save_economia_proyecto cuando viaja config (sin reloj y cero olas)', async () => {
+  it('cm_save_project_state recibe el estado completo en una sola llamada (sin reloj)', async () => {
     await saveToSupabase(seedState(), { userId: 'u1', proyectoId: PROYECTO });
-    expect(rpcSaveState.captured).toHaveLength(2);
-    const [stateCall, ecoCall] = rpcSaveState.captured;
-    expect(stateCall.fn).toBe('cm_save_state');
-    expect(ecoCall.fn).toBe('cm_save_economia_proyecto');
-    expect(ecoCall.args.p_proyecto_id).toBe(PROYECTO);
-    expect(ecoCall.args.p_config).toEqual(seedState().config);
+    expect(rpcSaveState.captured).toHaveLength(1);
+    const [stateCall] = rpcSaveState.captured;
+    expect(stateCall.fn).toBe('cm_save_project_state');
     const { args } = stateCall;
     expect(args.p_proyecto_id).toBe(PROYECTO);
     expect('p_updated_at' in args).toBe(false);
@@ -207,7 +204,7 @@ describe('civilManagerSave sanea payloads Supabase', () => {
     rpcSaveState.error = { code: '23503', message: 'violates foreign key constraint' };
     await expect(
       saveToSupabase(seedState(), { userId: 'u1', proyectoId: PROYECTO }),
-    ).rejects.toThrow(/cm_save_state/);
+    ).rejects.toThrow(/cm_save_project_state/);
     expect(rpcSaveState.captured).toHaveLength(0);
   });
 });

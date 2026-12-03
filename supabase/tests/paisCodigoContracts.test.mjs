@@ -43,10 +43,11 @@ test('código de país canónico: backfill histórico y paridad cliente/BD', asy
       insert into public.cf_proyecto_general(proyecto_id, user_id, nombre, pais, uso)
         select id, '${owner}', 'Proyecto viejo', 'México', 'Comercial'
         from public.cf_proyectos where codigo = 'LEGADO';
-      set role authenticated;
     `);
 
     await db.exec(await migration('20261202000000_pais_codigo_normativo'));
+    await db.exec('grant select on public.cf_proyectos, public.cf_proyecto_general to authenticated');
+    await db.exec('set role authenticated');
     const legacy = (
       await db.query("select pais, pais_codigo from public.cf_proyecto_general where proyecto_id = (select id from public.cf_proyectos where codigo='LEGADO')")
     ).rows[0];
@@ -83,6 +84,47 @@ test('código de país canónico: backfill histórico y paridad cliente/BD', asy
     }
     await assert.rejects(save('INVALIDO', 'No existe'), /pais_invalido/);
     await assert.rejects(save('VACIO', ''), /pais_invalido/);
+    await db.exec('set role postgres');
+    // La migración 03 exige que la reparación de Manager (02) exista antes de publicar.
+    // Este contrato aísla Flow, por eso representa su RPC sin crear todo el esquema CM.
+    await db.exec(`create function public.cm_save_project_state(uuid, jsonb)
+      returns void language plpgsql as $$ begin null; end; $$`);
+    await db.exec(await migration('20261202000003_cf_project_country_correction'));
+    await db.exec('set role anon');
+    assert.equal((await db.query('select public.deployment_schema_version() as version')).rows[0].version, 20261202000003);
+    await db.exec('set role authenticated');
+    const legacyId = (await db.query("select id from public.cf_proyectos where codigo='LEGADO'")).rows[0].id;
+    await db.query('select public.cf_set_project_country($1,$2)', [legacyId, 'PE']);
+    assert.deepEqual(
+      (await db.query('select pais, pais_codigo from public.cf_proyecto_general where proyecto_id=$1', [legacyId])).rows[0],
+      { pais: 'Perú', pais_codigo: 'PE' },
+    );
+    await db.query('select public.cf_set_normative_evidence($1,$2,$3,$4)', [
+      legacyId, 'PE-RCI-OBLIG', true, 'Expediente RCI-42',
+    ]);
+    assert.deepEqual(
+      (await db.query('select normative_evidence from public.cf_proyecto_general where proyecto_id=$1', [legacyId])).rows[0].normative_evidence,
+      { 'PE-RCI-OBLIG': { aplica: true, referencia: 'Expediente RCI-42' } },
+    );
+    await assert.rejects(
+      db.query('select public.cf_set_normative_evidence($1,$2,$3,$4)', [legacyId, 'PE-RCI-OBLIG', false, '']),
+      /referencia_requerida/,
+    );
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", ['10000000-0000-4000-8000-000000000099']);
+    await assert.rejects(
+      db.query('select public.cf_set_project_country($1,$2)', [legacyId, 'CO']),
+      /no_autorizado/,
+    );
+    await assert.rejects(
+      db.query('select public.cf_set_normative_evidence($1,$2,$3,$4)', [legacyId, 'PE-RCI-OBLIG', false, 'Fuera de alcance']),
+      /no_autorizado/,
+    );
+    await db.exec('set role postgres');
+    await db.query('update public.cf_proyecto_general set pais=$1 where proyecto_id=$2', ['Colombia', legacyId]);
+    assert.deepEqual(
+      (await db.query('select pais, pais_codigo from public.cf_proyecto_general where proyecto_id=$1', [legacyId])).rows[0],
+      { pais: 'Perú', pais_codigo: 'PE' },
+    );
   } finally {
     await db.close();
   }

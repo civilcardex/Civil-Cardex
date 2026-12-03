@@ -1,11 +1,12 @@
 /** Fuente ÚNICA de metas de las rutas públicas prerenderizables: la consume el prerender
  *  (scripts/prerender.mjs vía dist-ssr) y sirve de referencia para los usePageMeta de cada
  *  página — servidor y cliente no divergen. Las rutas privadas NO van aquí. */
-import { MODULES_DATA } from '../pages/moduleData.ts';
+import { MODULES_DATA, PAISES_PROYECTO_TEXTO } from '../pages/moduleData.ts';
 
 export interface RouteMeta {
   path: string;
   title: string;
+  browserTitle?: string;
   /** Muestra el título tal cual en la pestaña, sin el sufijo de marca. */
   titleOnly?: boolean;
   description: string;
@@ -168,9 +169,9 @@ export function docsPath(id: (typeof DOC_CATEGORIES)[number]['id']): string {
 export const ROUTE_META: RouteMeta[] = [
   {
     path: '/',
-    title: 'Diseño hidrosanitario y presupuestos de obra',
-    description:
-      'Civil Flow diseña redes hidrosanitarias sobre planos y Civil Manager organiza APU y presupuestos de obra. Conozca los módulos y sus guías técnicas.',
+    title: 'Diseño hidrosanitario y presupuestos para América Latina',
+    browserTitle: 'Civil Cardex',
+    description: `Civil Flow y Civil Manager para proyectos de diseño de redes y presupuestos de obra en ${PAISES_PROYECTO_TEXTO}.`,
     changefreq: 'monthly',
     priority: '1.0',
     lastmod: '2026-12-02',
@@ -178,11 +179,10 @@ export const ROUTE_META: RouteMeta[] = [
   {
     path: '/pricing',
     title: 'Precios',
-    description:
-      'Compre CivilCardex por módulo: CivilFlow y CivilManager, mensual, semestral o anual, con descuentos acumulativos. Pago seguro con tarjeta (Paddle).',
+    description: `Conozca los planes de Civil Flow y Civil Manager para proyectos en ${PAISES_PROYECTO_TEXTO}.`,
     changefreq: 'weekly',
     priority: '0.7',
-    lastmod: '2026-10-20',
+    lastmod: '2026-12-02',
   },
   {
     path: '/docs',
@@ -279,7 +279,7 @@ export const ROUTE_META: RouteMeta[] = [
     lastmod: '2026-12-02',
   },
   {
-    path: '/aprende/metodo-hunter',
+    path: '/aprender/metodo-hunter',
     title: 'Método Hunter: caudal probable y cambio en 240 UC',
     description:
       'Cómo Civil Flow convierte unidades de consumo en caudal probable mediante una curva de dos tramos. Ejemplo numérico y límites de aplicación.',
@@ -321,9 +321,14 @@ export const ROUTE_META: RouteMeta[] = [
  */
 export function metaDeRuta(
   path: string,
-): Pick<RouteMeta, 'title' | 'description' | 'titleOnly'> | null {
+): Pick<RouteMeta, 'title' | 'description' | 'titleOnly' | 'browserTitle'> | null {
   const limpio = path.replace(/\/+$/, '') || '/';
   const meta = ROUTE_META.find((m) => m.path === limpio);
   if (!meta) return null;
-  return { title: meta.title, description: meta.description, titleOnly: meta.titleOnly };
+  return {
+    title: meta.title,
+    description: meta.description,
+    titleOnly: meta.titleOnly,
+    browserTitle: meta.browserTitle,
+  };
 }

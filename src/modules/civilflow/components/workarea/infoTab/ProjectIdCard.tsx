@@ -27,7 +27,7 @@ const ProjectIdCard = React.memo(function ProjectIdCard({
 }: {
   proy: ProjectIdInfo;
   setP: (k: string, v: string) => void;
-  corregirPais: (codigo: PaisCodigo, confirmado: boolean) => void;
+  corregirPais: (codigo: PaisCodigo, confirmado: boolean) => Promise<boolean>;
 }) {
   const [isEditing, setIsEditing] = React.useState(false);
   /* Si el rename falla, el valor escrito se conserva (sigue en el borrador local) y se avisa:
@@ -153,7 +153,10 @@ const ProjectIdCard = React.memo(function ProjectIdCard({
               const confirmado = window.confirm(
                 'Corregir el país del proyecto? Se conservan planos y datos, pero se invalidan los resultados derivados y los ajustes manuales quedan para revisión.',
               );
-              if (confirmado) corregirPais(codigo, true);
+              if (confirmado)
+                void corregirPais(codigo, true).then((ok) => {
+                  if (!ok) window.alert('No se pudo guardar el país. Vuelve a intentarlo.');
+                });
             }}
             style={{ fontSize: 12, padding: '3px 6px', opacity: isEditing ? 1 : 0.7 }}
           >

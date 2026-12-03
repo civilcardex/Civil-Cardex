@@ -53,7 +53,7 @@ const AYUDA_INTROS_CM: Record<MainSection, string> = {
 };
 
 function CivilManagerShell() {
-  const { loaded, loadError, avisoLegado, descartarAvisoLegado } = useCivilManager();
+  const { loaded, loadError, avisoLegado, descartarAvisoLegado, state } = useCivilManager();
   const navigate = useNavigate();
   const { '*': splat } = useParams<{ '*': string }>();
   const url = parseManagerSplat(splat);
@@ -138,6 +138,19 @@ function CivilManagerShell() {
   return (
     <div className="cm-shell">
       {tour}
+      {state.economiaRevision && (
+        <div className="cm-conflicto" role="status">
+          Revisa país, moneda, salario, impuesto y jornadas de este proyecto antes de usar sus
+          importes.
+          <button
+            type="button"
+            className="cm-btn"
+            onClick={() => navigate(rutaManager(url.proyectoId, 'catalogos', 'configuracion'))}
+          >
+            Revisar economía
+          </button>
+        </div>
+      )}
       {/* Respaldo legado detectado (H-08): aviso informativo, el registro IDB no se toca. */}
       {avisoLegado ? (
         <div className="cm-conflicto" role="status">

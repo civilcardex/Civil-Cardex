@@ -200,7 +200,7 @@ function App() {
             {(
               [
                 ['/aprende', LearnIndexPage],
-                ['/aprende/metodo-hunter', HunterNtc1500Page],
+                ['/aprender/metodo-hunter', HunterNtc1500Page],
                 ['/aprende/fuerza-tractiva-sanitaria', SanTractiveForcePage],
               ] as const
             ).map(([path, Pagina]) => (

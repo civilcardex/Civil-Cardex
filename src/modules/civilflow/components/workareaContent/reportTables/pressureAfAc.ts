@@ -5,7 +5,7 @@
  *  "(sin verificar)" y bloquea la descarga igual que un fallo. */
 import { useCallback, useMemo } from 'react';
 import { AF_UC_IDS, AC_UC_IDS } from '../../../constants';
-import type { PerfNormas } from '../../../constants/countryStandards';
+import { chequeoVelocidadProyecto } from '../../../constants/countryStandards';
 import { DIAMETROS_AF, DIAMETROS_AC } from '../../../constants/hydraulicsData.ts';
 import { computeDesignRow, hunterQ } from '../../waterNetworkDesign/rowPhysics.ts';
 import { useWaterNetworkGraph } from '../../waterNetworkDesign/useWaterNetworkGraph.ts';
@@ -27,9 +27,8 @@ export function usePresionAfAc(args: {
   tramosAf: WorkAreaState['tramosAf'];
   tramosAc: WorkAreaState['tramosAc'];
   pais: WorkAreaState['proy']['pais'];
-  perfil: PerfNormas;
 }) {
-  const { plans, tramosAf, tramosAc, pais, perfil } = args;
+  const { plans, tramosAf, tramosAc, pais } = args;
   // Semáforo y chips juzgan el MISMO conjunto (solo ramales — sin tributarios): si dice
   // 'Revisar', los chips de fallo aparecen al lado (ped. usuario).
   const tramosAfJ = useMemo(() => tramosAf.filter(noTrib), [tramosAf]);
@@ -79,7 +78,7 @@ export function usePresionAfAc(args: {
    *  de un tramo de presión (af/ac). null = sin dato → chip "(sin verificar)" y la fila
    *  queda en Revisar. */
   const chequeoDe = useCallback(
-    (t: Tramo, net: 'af' | 'ac'): { vel: boolean | null; pres: boolean | null } => {
+    (t: Tramo, net: 'af' | 'ac') => {
       const key = t._key || t.id;
       const stored = chequeosPresion[net]?.[key];
       // Caudal fresco del grafo (tr2 usa el Qaco de la red); el store solo como red de
@@ -89,6 +88,8 @@ export function usePresionAfAc(args: {
         net === 'af' && tr2Af && (tr2Af._key || tr2Af.id) === key ? qacoAf : hunterQ(totalAcum);
       const qLps = qFresco > 0 ? qFresco : (stored?.qLps ?? t.qLps ?? 0);
       let vel: boolean | null = null;
+      let velocidadMps: number | null = null;
+      let dn: number | null = null;
       if (qLps > 0) {
         const c = computeDesignRow(t, {
           qprob: qLps,
@@ -97,9 +98,10 @@ export function usePresionAfAc(args: {
           diamIntMap: {},
           lookupFn: (net === 'af' ? lookupInterno : lookupInternoAC) as (pulg: number) => number,
         });
-        const vMinMms = perfil.af.vMin * 1000;
-        const vMaxMms = perfil.af.vMax * 1000;
-        vel = c.Vmms > 0 ? c.Vmms >= vMinMms && c.Vmms <= vMaxMms : null;
+        const chkV = chequeoVelocidadProyecto(pais, c.Vmms, c.realPulg || null);
+        vel = c.Vmms > 0 ? chkV.estado === 'O.K.' : null;
+        velocidadMps = c.Vmms > 0 ? c.Vmms / 1000 : null;
+        dn = c.realPulg || null;
       }
       const pres =
         typeof stored?.presionOk === 'boolean'
@@ -107,9 +109,9 @@ export function usePresionAfAc(args: {
           : typeof t.presionOk === 'boolean'
             ? t.presionOk
             : null;
-      return { vel, pres };
+      return { vel, pres, velocidadMps, dn };
     },
-    [chequeosPresion, afOpts, acOpts, perfil, graphAf, graphAc, tr2Af, qacoAf],
+    [chequeosPresion, afOpts, acOpts, pais, graphAf, graphAc, tr2Af, qacoAf],
   );
   const estadoPresionDe = useCallback(
     (tramos: typeof tramosAfJ, net: 'af' | 'ac') => {
@@ -127,6 +129,16 @@ export function usePresionAfAc(args: {
     [chequeoDe],
   );
   const cheqAf = useMemo(() => estadoPresionDe(tramosAfJ, 'af'), [estadoPresionDe, tramosAfJ]);
+  const filasVelAf = useMemo(
+    () =>
+      tramosAfJ
+        .filter((t) => t.tipo !== 'montante')
+        .map((t) => {
+          const c = chequeoDe(t, 'af');
+          return { valor: c.velocidadMps, dn: c.dn, tramo: t._key || t.id };
+        }),
+    [tramosAfJ, chequeoDe],
+  );
   const cheqAc = useMemo(() => estadoPresionDe(tramosAcJ, 'ac'), [estadoPresionDe, tramosAcJ]);
   const sinVerificarAf = cheqAf.sinVerificar;
   const sinVerificarAc = cheqAc.sinVerificar;
@@ -141,6 +153,7 @@ export function usePresionAfAc(args: {
     computeAcometidaSummary(tramosAf, plans, DIAMETROS_AF, pais)?.estadoOk !== false;
   return {
     tramosAfJ,
+    filasVelAf,
     tramosAcJ,
     okAF,
     okAC,

@@ -13,7 +13,7 @@ export function textoAyuda(c: ChequeoNormativo): string {
       : '';
   switch (c.estado) {
     case 'CUMPLE':
-      return `Cumple · ${c.cita}. ${medida}`.trim();
+      return `Cumple · ${c.cita}. ${medida} ${c.nota ?? ''}`.trim();
     case 'NO CUMPLE':
       return `No cumple · ${c.cita}. ${medida}`.trim();
     case 'REFERENCIAL':

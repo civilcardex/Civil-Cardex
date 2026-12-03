@@ -1,6 +1,7 @@
 import { supabase } from '../../../lib/supabase';
 import { devError } from '../../../utils/devError.ts';
 import type { PaisCodigo } from '../../civilflow/constants/jurisdiction.ts';
+import { configForCountry } from '../storage/serialize.ts';
 
 /** Fila de la tabla cm_proyectos tal como la lee el cliente (proyecto del módulo CM (Civil Manager)). */
 export interface CmProyectoRow {
@@ -57,7 +58,13 @@ export async function createCmProyecto(
     }
     const { data, error } = await supabase
       .from('cm_proyectos')
-      .insert({ user_id: userId, codigo, nombre, pais_codigo: paisCodigo })
+      .insert({
+        user_id: userId,
+        codigo,
+        nombre,
+        pais_codigo: paisCodigo,
+        economia: { ...configForCountry(paisCodigo) },
+      })
       .select('id, user_id, codigo, nombre, created_at')
       .single();
     if (error) {

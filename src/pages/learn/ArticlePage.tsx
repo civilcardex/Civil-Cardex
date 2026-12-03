@@ -10,9 +10,9 @@ export interface ArticleSection {
   cuerpo: ReactNode;
 }
 
-/** Datos que una instancia de artículo le pasa al cascarón. Ej: { path: '/aprende/metodo-hunter', titulo: '…', secciones: [...] }. */
+/** Datos que una instancia de artículo le pasa al cascarón. Ej: { path: '/aprender/metodo-hunter', titulo: '…', secciones: [...] }. */
 export interface ArticleData {
-  /** Ruta registrada en ROUTE_META: de ahí salen el title/description del cliente. Ej: '/aprende/metodo-hunter'. */
+  /** Ruta registrada en ROUTE_META: de ahí salen el title/description del cliente. Ej: '/aprender/metodo-hunter'. */
   path: string;
   /** Título único del artículo (el <h1>). Ej: 'Método Hunter en la NTC 1500'. */
   titulo: string;
@@ -28,7 +28,7 @@ export interface ArticleData {
   cierre: ReactNode;
 }
 
-/** Página de artículo técnico (/aprende/<slug>): cascarón reutilizable con el lenguaje visual de
+/** Página de artículo técnico (/aprender/<slug>): cascarón reutilizable con el lenguaje visual de
  *  /docs (superficies oscuras, Navbar, tipografía de la app). El <article> lleva un único <h1>
  *  y un <h2> por sección; las metas salen de ROUTE_META y el JSON-LD Article lo inyecta el
  *  prerender (scripts/prerender.mjs) — aquí no se duplica. */

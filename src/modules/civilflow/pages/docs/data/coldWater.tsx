@@ -29,7 +29,7 @@ const agua_fria = {
             ]}
           />
           <p>
-            Profundiza en el método: <Link to="/aprende/metodo-hunter">El método de Hunter</Link>{' '}
+            Profundiza en el método: <Link to="/aprender/metodo-hunter">El método de Hunter</Link>{' '}
             (por qué a partir de 240 UC cambia la fórmula).
           </p>
         </div>

@@ -1,11 +1,11 @@
 # Civil Cardex
 
-Civil Cardex es una aplicación web para diseño de redes hidrosanitarias y gestión de presupuestos de obra. El contenido público explica los métodos y la operación de los módulos disponibles. La norma aplicable depende del país, la jurisdicción y el proyecto; los ejemplos técnicos no sustituyen su comprobación.
+Civil Cardex es una plataforma web de ingeniería y construcción para América Latina. Civil Flow y Civil Manager admiten proyectos en Colombia, Perú, Ecuador, Chile, Argentina y Bolivia.
 
 ## Módulos disponibles
 
-- [Civil Flow](https://www.civilcardex.com/civilflow): diseño de redes de agua, desagüe, lluvias, gas y contra incendio sobre planos.
-- [Civil Manager](https://www.civilcardex.com/civilmanager): análisis de precios unitarios (APU) y presupuestos de obra.
+- [Civil Flow](https://www.civilcardex.com/civilflow): diseño de redes de agua, desagüe, lluvias, gas y contra incendio sobre planos. Los criterios de revisión dependen del país, la red y la jurisdicción del proyecto. La documentación identifica cuándo se usa una referencia internacional.
+- [Civil Manager](https://www.civilcardex.com/civilmanager): análisis de precios unitarios (APU) y presupuestos de obra con perfiles de país para moneda, costos y parámetros configurables.
 
 ## Módulos en construcción
 
@@ -20,6 +20,7 @@ Civil Cardex es una aplicación web para diseño de redes hidrosanitarias y gest
 - [Aguas lluvias](https://www.civilcardex.com/docs/flow-aguas-lluvias)
 - [Red de gas](https://www.civilcardex.com/docs/flow-red-de-gas)
 - [Red contra incendio](https://www.civilcardex.com/docs/flow-contra-incendios)
+- [Normativa por país de Civil Flow](https://www.civilcardex.com/docs/flow-normativa-por-pais)
 - [Información general de Civil Manager](https://www.civilcardex.com/docs/manager-informacion-general)
 - [Catálogos de recursos de Civil Manager](https://www.civilcardex.com/docs/manager-catalogos-de-recursos)
 - [Análisis de precios unitarios de Civil Manager](https://www.civilcardex.com/docs/manager-analisis-de-precios-unitarios)
@@ -28,7 +29,7 @@ Civil Cardex es una aplicación web para diseño de redes hidrosanitarias y gest
 
 ## Artículos técnicos
 
-- [Método Hunter y caudal probable](https://www.civilcardex.com/aprende/metodo-hunter)
+- [Método Hunter y caudal probable](https://www.civilcardex.com/aprender/metodo-hunter)
 - [Fuerza tractiva y autolimpieza](https://www.civilcardex.com/aprende/fuerza-tractiva-sanitaria)
 
 [Precios y disponibilidad](https://www.civilcardex.com/pricing) · [Términos](https://www.civilcardex.com/terminos) · [Privacidad](https://www.civilcardex.com/privacidad)

@@ -29,7 +29,7 @@ const PAGES: Record<string, React.ReactNode> = {
   '/privacidad': <PrivacyPage />,
   '/cookies': <CookiesPage />,
   '/aprende': <LearnIndexPage />,
-  '/aprende/metodo-hunter': <HunterNtc1500Page />,
+  '/aprender/metodo-hunter': <HunterNtc1500Page />,
   '/aprende/fuerza-tractiva-sanitaria': <SanTractiveForcePage />,
 };
 

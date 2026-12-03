@@ -15,6 +15,8 @@ import { useInfTablas } from './useReportTables.ts';
 import { REDES } from '../../constants/uiConfig';
 import { NormativeInfo, etiquetaEstado, textoAyuda } from '../shared/NormativeInfo.tsx';
 import { REGLAS_NORMATIVAS } from '../../lib/normative/rules.ts';
+import { NormativeEvidenceEditor } from './NormativeEvidenceEditor.tsx';
+import { getActiveProyectoId } from '../../services/storageService.ts';
 
 const ANEXO_PDF_URL = '/docs/detalle-instalacion-aparatos-hsg.pdf';
 // Altura, en puntos PDF (espacio de página, independiente de la escala de renderizado), del
@@ -190,7 +192,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
         headers: ['Regla', 'Requisito', 'Estado', 'Valor', 'Límite', 'Unidad', 'Cita', 'Enlace'],
         rows: normChecks.map((c) => [
           c.reglaId,
-          REGLAS_NORMATIVAS.find((r) => r.id === c.reglaId)?.titulo ?? c.reglaId,
+          REGLAS_NORMATIVAS.find((r) => r.id === c.reglaId.split(':')[0])?.titulo ?? c.reglaId,
           etiquetaEstado(c),
           c.valor ?? '—',
           c.limite ?? '—',
@@ -364,6 +366,16 @@ export function InfTab({ state }: { state: WorkAreaState }) {
                     </li>
                   ))}
                 </ul>
+                {(['EC-RCI-VISTO', 'PE-RCI-OBLIG'] as const)
+                  .filter((id) => normChecks.some((c) => c.reglaId === id))
+                  .map((id) => (
+                    <NormativeEvidenceEditor
+                      key={`${getActiveProyectoId()}:${id}`}
+                      state={state}
+                      reglaId={id}
+                      titulo={REGLAS_NORMATIVAS.find((r) => r.id === id)?.titulo ?? id}
+                    />
+                  ))}
               </details>
             ) : null}
           </div>
@@ -394,11 +406,13 @@ export function InfTab({ state }: { state: WorkAreaState }) {
                 letterSpacing: 0.2,
                 background: !hasCheckedNet
                   ? 'var(--bg2)'
-                  : allOk
-                    ? 'rgba(34,197,94,.15)'
-                    : 'rgba(239,68,68,.15)',
+                  : tables.normGate.sinCobertura.length && allOk
+                    ? 'rgba(245,158,11,.15)'
+                    : allOk
+                      ? 'rgba(34,197,94,.15)'
+                      : 'rgba(239,68,68,.15)',
                 color: estadoColor,
-                border: `1px solid ${!hasCheckedNet ? 'var(--line)' : allOk ? 'var(--ok)' : 'var(--err)'}`,
+                border: `1px solid ${estadoColor}`,
               }}
             >
               {estadoLabel}

@@ -100,7 +100,7 @@ async function main() {
       // [regex, contenido, tag] — cada entrada se aserta como las swap individuales de antes.
       const desc = meta.description.replace(/"/g, '&quot;');
       for (const [re, contenido, tag] of [
-        [/<title>[\s\S]*?<\/title>/s, `<title>${title}</title>`, 'title'],
+        [/<title>[\s\S]*?<\/title>/s, `<title>${meta.browserTitle ?? title}</title>`, 'title'],
         [
           /<meta name="description" content="[^"]*"/,
           `<meta name="description" content="${desc}"`,
@@ -170,7 +170,7 @@ async function main() {
           datePublished: meta.articulo.fechaPublicacion,
           dateModified: meta.lastmod, // fuente única: el lastmod manual honesto de routeMeta
           mainEntityOfPage: { '@type': 'WebPage', '@id': url },
-          inLanguage: 'es-CO',
+          inLanguage: 'es',
         });
         out = out.replace(
           '</body>',

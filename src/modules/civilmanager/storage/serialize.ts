@@ -9,9 +9,10 @@ import {
   TRANSP_UNIDADES,
   UNIDADES,
   cargoCodigoDefault,
+  getPaisData,
   perfilesPaisDefault,
 } from '../seedData.ts';
-import type { CivilManagerState } from '../types.ts';
+import type { CivilManagerConfig, CivilManagerState, PerfilPais } from '../types.ts';
 
 /**
  * Forma del estado CM (CivilManager) y saneo de filas antes de viajar a la BD (Base de Datos):
@@ -24,6 +25,7 @@ const SCHEMA_VERSION = 1;
 export function defaultState(): CivilManagerState {
   return {
     schemaVersion: SCHEMA_VERSION,
+    economiaRevision: false,
     factoresPrestaciones: PREST_DEFAULTS.map((p) => ({ ...p, id: crypto.randomUUID() })),
     cargos: CARGOS_DEFAULTS.map((c, i) => ({
       ...c,
@@ -63,6 +65,21 @@ export function defaultState(): CivilManagerState {
       usar_fp_en_apu: false,
       comentarios_apu: { ...COMENTARIOS_APU_DEFAULTS },
     },
+  };
+}
+
+/** Arranca la economía de un proyecto con el perfil elegido. Ej: PE usa PEN y el salario peruano. */
+export function configForCountry(code: string, profiles?: PerfilPais[]): CivilManagerConfig {
+  const profile = getPaisData(code, profiles);
+  return {
+    ...defaultState().config,
+    pais: profile.codigo,
+    moneda: profile.moneda,
+    salario_base: profile.smmlv,
+    iva_pct: profile.iva_pct,
+    dias_mes: profile.dias_mes,
+    horas_mes: profile.horas_mes,
+    unidad: profile.unidad,
   };
 }
 

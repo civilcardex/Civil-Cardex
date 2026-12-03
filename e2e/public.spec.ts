@@ -41,7 +41,7 @@ const RUTAS: RutaPublica[] = [
     clave: (page) => page.getByRole('heading', { name: 'Aprende', exact: true }),
   },
   {
-    ruta: '/aprende/metodo-hunter',
+    ruta: '/aprender/metodo-hunter',
     // Título del artículo (h1 en ArticlePage).
     clave: (page) => page.getByRole('heading', { name: /El método de Hunter/ }),
   },
@@ -63,8 +63,8 @@ for (const { ruta, clave } of RUTAS) {
   test(`ruta pública ${ruta} carga sin scroll horizontal`, async ({ page }) => {
     await page.goto(ruta);
 
-    // 1) La página llegó: su elemento clave es visible (auto-espera cubre el Suspense de rutas lazy).
-    await expect(clave(page)).toBeVisible();
+    // 1) La página llegó: la primera compilación lazy de Vite puede tardar más de 5 s.
+    await expect(clave(page)).toBeVisible({ timeout: 60_000 });
 
     // 2) Sin corte lateral: en desktop 1920 y en el proyecto móvil 390×844.
     await expect.poll(() => sinScrollHorizontal(page), { timeout: 10_000 }).toBe(true);

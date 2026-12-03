@@ -20,7 +20,7 @@ import {
 import { isAf, isAC1, isAC2, isContador } from '../utils/waterNetworkRows.ts';
 import { calcLeAcces } from '../utils/fittingsUtils.ts';
 import { chequeoPresionAparato } from '../utils/waterRowsShared.ts';
-import { chequeoVelocidadDn, perfilDe } from '../constants/countryStandards';
+import { chequeoVelocidadProyecto, perfilDe } from '../constants/countryStandards';
 import { fracAscii } from '../utils/formatUtils.ts';
 import { leerLibrosPresion, propagarAparatosPresion } from '../utils/propagation';
 import { avisarDiametroInvalido } from '../utils/diameterValidation.ts';
@@ -477,7 +477,11 @@ function WaterNetworkDesign({
       });
       // Chequeo por DIÁMETRO NOMINAL del país (plan 2026-12-01): mismo criterio que la
       // celda de velocidad de la tabla. Un DN sin fila queda PENDIENTE → no verdecito.
-      const chkV = chequeoVelocidadDn(perfilDe(proy.pais), c.Vmms, c.realPulg || null);
+      const chkV = chequeoVelocidadProyecto(
+        proy.paisCodigo ?? proy.pais,
+        c.Vmms,
+        c.realPulg || null,
+      );
       const velCumple = c.Vmms > 0 ? chkV.estado === 'O.K.' : true;
       if (t.velCumple !== velCumple) updTramo(ownKey, 'velCumple', velCumple);
       let presionOkT: boolean;
@@ -515,6 +519,7 @@ function WaterNetworkDesign({
     okPresion,
     networkType,
     proy.pais,
+    proy.paisCodigo,
     pressureByKey,
     updTramo,
     pRed,

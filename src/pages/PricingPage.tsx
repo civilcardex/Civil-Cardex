@@ -5,7 +5,7 @@ import Navbar from '../components/Navbar.tsx';
 import { usePageMeta } from '../hooks/usePageMeta.ts';
 import { metaDeRuta } from '../seo/routeMeta.ts';
 import { useAuth } from '../context/AuthContext.tsx';
-import { MODULES_DATA } from './moduleData.ts';
+import { MODULES_DATA, PAISES_PROYECTO_TEXTO } from './moduleData.ts';
 import CheckoutModal from '../components/subscriptions/CheckoutModal.tsx';
 import { cargarPaddle } from '../lib/subscriptions/paddleCheckout.ts';
 import {
@@ -206,6 +206,9 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
         )}
         {/* Encabezado */}
         <PricingHero modo={modo} setModo={setModo} periodo={periodo} setPeriodo={setPeriodo} />
+        <p className="text-center text-sm text-on-surface-variant max-w-xl mx-auto mb-8">
+          Civil Flow y Civil Manager admiten proyectos en {PAISES_PROYECTO_TEXTO}.
+        </p>
 
         {/* Tarjetas de módulo */}
         <PricingPlans
@@ -282,15 +285,9 @@ function PricingPage() {
           <section className="text-center space-y-4 mb-20">
             <h1 className="pricing-title text-primary uppercase">Planes y Precios</h1>
             <p className="text-base text-on-surface-variant max-w-xl mx-auto">
-              Elija el plan que se adapte a su firma de ingeniería. Todos los planes incluyen
-              verificación automática contra normativa colombiana vigente.
+              Civil Flow y Civil Manager admiten proyectos en {PAISES_PROYECTO_TEXTO}. Los criterios
+              de diseño y los perfiles de costos se configuran según el país del proyecto.
             </p>
-            <div className="flex justify-center gap-3 pt-2">
-              <span className="pricing-badge">NTC 1500</span>
-              <span className="pricing-badge">RAS 2000</span>
-              <span className="pricing-badge">NTC 3728</span>
-              <span className="pricing-badge">NSR-10</span>
-            </div>
           </section>
 
           <section className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">

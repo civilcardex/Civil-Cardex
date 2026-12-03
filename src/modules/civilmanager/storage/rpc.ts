@@ -1,6 +1,6 @@
 import { supabase } from '../../../lib/supabase';
 import { captureCmScope, type CmStorageScope, cmScopeKey } from './session.ts';
-import { limpiarFilas, migrateState } from './serialize.ts';
+import { configForCountry, limpiarFilas, migrateState } from './serialize.ts';
 import { readCmSnapshot } from '../dto.ts';
 import type { CivilManagerState } from '../types.ts';
 
@@ -12,6 +12,8 @@ export async function loadFromSupabase(scope: CmStorageScope) {
   const snap = readCmSnapshot(data);
   const activo = snap.proyectos?.find((p) => p.id === scope.proyectoId);
   if (!activo?.updated_at) return null;
+  const pais = activo.pais_codigo;
+  const economia = snap.config?.config;
   const raw: Partial<CivilManagerState> = {
     factoresPrestaciones: snap.factores,
     cargos: snap.cargos,
@@ -24,7 +26,13 @@ export async function loadFromSupabase(scope: CmStorageScope) {
     // cm_get_data devuelve snap.config = {config, config_listas, categorias_apu} (wrapper) —
     // antes se asignaba el wrapper entero a ambas claves y categorias_apu no se extraía:
     // migrateState caía en defaults y se perdían país/salario/listas al cargar de Supabase.
-    config: snap.config?.config,
+    config:
+      economia && Object.keys(economia).length > 0
+        ? economia
+        : pais
+          ? configForCountry(pais, snap.config?.config_listas?.perfiles_pais)
+          : undefined,
+    economiaRevision: activo.economia_revision ?? false,
     config_listas: snap.config?.config_listas,
     categorias_apu: snap.config?.categorias_apu,
   };
@@ -164,18 +172,11 @@ export async function saveToSupabase(
         enviadas.push(k);
       }
   }
-  const { error } = await supabase.rpc('cm_save_state', {
+  const { error } = await supabase.rpc('cm_save_project_state', {
     p_proyecto_id: proyectoUid,
     p_state,
   });
-  if (error) throw new Error(`cm_save_state: ${error.message}`);
-  if (enviadas.includes('config')) {
-    const { error: ecoError } = await supabase.rpc('cm_save_economia_proyecto', {
-      p_proyecto_id: proyectoUid,
-      p_config: state.config,
-    });
-    if (ecoError) throw new Error(`cm_save_economia_proyecto: ${ecoError.message}`);
-  }
+  if (error) throw new Error(`cm_save_project_state: ${error.message}`);
   // Aceptado: la base avanza SOLO con lo enviado (las colecciones omitidas conservan la suya).
   if (key) {
     const previa = basesConfirmadas.get(key);

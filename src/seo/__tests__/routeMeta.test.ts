@@ -59,9 +59,9 @@ describe('ROUTE_META', () => {
     expect(ROUTE_META.filter((m) => m.articulo).length).toBeGreaterThanOrEqual(2);
   });
 
-  it('las rutas de artículo (/aprende/*) llevan articulo completo y ninguna otra lo lleva', () => {
+  it('las rutas de artículo llevan articulo completo y ninguna otra lo lleva', () => {
     for (const m of ROUTE_META) {
-      if (m.path.startsWith('/aprende/')) {
+      if (m.path.startsWith('/aprende/') || m.path.startsWith('/aprender/')) {
         expect(m.articulo, `${m.path} sin articulo`).toBeTruthy();
         expect(m.articulo?.autor.length, `${m.path} sin autor`).toBeGreaterThan(0);
         expect(m.articulo?.fechaPublicacion, `${m.path} sin fecha YYYY-MM-DD`).toMatch(
@@ -74,6 +74,23 @@ describe('ROUTE_META', () => {
       } else {
         expect(m.articulo, `${m.path} no debería llevar articulo`).toBeUndefined();
       }
+    }
+  });
+
+  it('Método Hunter usa /aprender y ambas rutas antiguas redirigen directamente', () => {
+    expect(ROUTE_META.find((m) => m.path === '/aprender/metodo-hunter')?.articulo).toBeTruthy();
+    expect(metaDeRuta('/aprende/metodo-hunter')).toBeNull();
+    const redirects = new Map(
+      vercel.redirects.map(({ source, destination, permanent }) => [
+        source,
+        { destination, permanent },
+      ]),
+    );
+    for (const anterior of ['/aprende/hunter-ntc-1500', '/aprende/metodo-hunter']) {
+      expect(redirects.get(anterior)).toEqual({
+        destination: '/aprender/metodo-hunter',
+        permanent: true,
+      });
     }
   });
 

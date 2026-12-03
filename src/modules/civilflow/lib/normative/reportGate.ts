@@ -1,7 +1,7 @@
 /** Puerta de emisión del informe: mientras haya requisitos aplicables sin resolver, la memoria
  *  final no se habilita. El borrador sigue calculándose con avisos visibles. */
 import { normalizarPais } from '../../constants/jurisdiction.ts';
-import { evaluarRegla, type ChequeoNormativo } from './evaluate.ts';
+import { evaluarRegla, type ChequeoNormativo, type EntradaRegla } from './evaluate.ts';
 import { reglasPorPaisRed, type RedNormativa } from './rules.ts';
 
 const REDES: RedNormativa[] = ['af', 'ac', 'san', 'll', 'gas', 'rci', 'ep', 'bom'];
@@ -11,6 +11,7 @@ const REDES: RedNormativa[] = ['af', 'ac', 'san', 'll', 'gas', 'rci', 'ep', 'bom
 export function checksDelProyecto(
   pais: string | null | undefined,
   redes: string[],
+  entradas: Record<string, EntradaRegla[]> = {},
 ): ChequeoNormativo[] {
   const j = normalizarPais(pais);
   if (j.pendiente || !j.codigo) {
@@ -30,9 +31,30 @@ export function checksDelProyecto(
       },
     ];
   }
-  return REDES.filter((r) => redes.includes(r)).flatMap((red) =>
-    reglasPorPaisRed(j.codigo, red).map((regla) => evaluarRegla(regla)),
-  );
+  return REDES.filter((r) => redes.includes(r)).flatMap((red) => {
+    const reglas = reglasPorPaisRed(j.codigo, red);
+    if (reglas.length === 0)
+      return [
+        {
+          reglaId: `${j.codigo}-${red.toUpperCase()}-SIN-COBERTURA`,
+          estado: 'SIN COBERTURA' as const,
+          valor: null,
+          limite: null,
+          unidad: '',
+          cita: 'Sin requisito local parametrizado',
+          url: '',
+          tabla: `Diseño de redes · ${red}`,
+          ubicacion: 'revisión normativa del proyecto',
+          faltan: ['revisar la norma local aplicable'],
+        },
+      ];
+    return reglas.flatMap((regla) => {
+      const valores = entradas[regla.id];
+      return valores?.length
+        ? valores.map((entrada) => evaluarRegla(regla, entrada))
+        : [evaluarRegla(regla)];
+    });
+  });
 }
 
 export interface GateNormativo {
@@ -44,6 +66,7 @@ export interface GateNormativo {
   incumplimientos: string[];
   referenciales: string[];
   criterios: string[];
+  sinCobertura: string[];
 }
 
 /** Prioridad del resumen: incumplimiento > revisión requerida > pendiente > sin calcular.
@@ -55,7 +78,9 @@ export function gateNormativo(checks: ChequeoNormativo[]): GateNormativo {
   const referenciales = checks.filter((c) => c.estado === 'REFERENCIAL').map((c) => c.reglaId);
   const sinCalcular = checks.filter((c) => c.estado === 'SIN CALCULAR').map((c) => c.reglaId);
   const criterios = checks.filter((c) => c.estado === 'CRITERIO').map((c) => c.reglaId);
+  const sinCobertura = checks.filter((c) => c.estado === 'SIN COBERTURA').map((c) => c.reglaId);
   const ok =
+    checks.length > 0 &&
     pendientes.length === 0 &&
     revisiones.length === 0 &&
     incumplimientos.length === 0 &&
@@ -70,15 +95,26 @@ export function gateNormativo(checks: ChequeoNormativo[]): GateNormativo {
         ? '◌ Requisitos pendientes'
         : referenciales.length || criterios.length
           ? '◌ Resultados referenciales / supuestos'
-          : '✓ Listo para descargar';
+          : sinCobertura.length
+            ? '◌ Sin cobertura normativa local; revisar antes de emitir'
+            : checks.length === 0
+              ? '◌ Sin redes para comprobar'
+              : '✓ Listo para descargar';
   return {
     ok,
     label,
-    color: ok ? 'var(--ok)' : incumplimientos.length ? 'var(--err)' : 'var(--warn)',
+    color: sinCobertura.length
+      ? 'var(--warn)'
+      : ok
+        ? 'var(--ok)'
+        : incumplimientos.length
+          ? 'var(--err)'
+          : 'var(--warn)',
     pendientes,
     revisiones,
     incumplimientos,
     referenciales,
     criterios,
+    sinCobertura,
   };
 }

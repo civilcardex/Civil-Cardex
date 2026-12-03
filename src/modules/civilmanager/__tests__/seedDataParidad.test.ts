@@ -2,12 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { FP_POR_PAIS, PREST_DEFAULTS, getPaisData, perfilesPaisDefault } from '../seedData.ts';
 import { calcAPU, calcMapParaPres } from '../calc.ts';
 import { defaultState } from '../storage.ts';
+import { configForCountry } from '../storage/serialize.ts';
 import type { Apu, CivilManagerState, Presupuesto } from '../types.ts';
 
 // Congela la doctrina de datos país verificados (auditoría CM 2026-11-17, M-05/M-06/M-10):
 // 6 países del selector de civilflow, salarios 2026, IVA por país, FP semilla por país.
 
 describe('perfiles de país (solo los 6 del selector de civilflow)', () => {
+  it('un proyecto nuevo en Perú arranca con el perfil peruano', () => {
+    const pe = getPaisData('PE');
+    expect(configForCountry('PE')).toMatchObject({
+      pais: 'PE',
+      moneda: pe.moneda,
+      salario_base: pe.smmlv,
+      iva_pct: pe.iva_pct,
+      dias_mes: pe.dias_mes,
+      horas_mes: pe.horas_mes,
+    });
+  });
   it('catálogo exacto CO/PE/EC/CL/AR/BO, CO primero', () => {
     expect(perfilesPaisDefault().map((p) => p.codigo)).toEqual([
       'CO',

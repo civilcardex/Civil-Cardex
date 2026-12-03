@@ -11,6 +11,7 @@ import HeroAurora from '../components/landing/HeroAurora.tsx';
 import TopographyBackground from '../components/landing/TopographyBackground.tsx';
 import RotatingWireframe from '../components/landing/RotatingWireframe.tsx';
 import SiteFooter from '../components/landing/SiteFooter.tsx';
+import { PAISES_PROYECTO_TEXTO } from './moduleData.ts';
 
 const MODULOS_HERO = [
   {
@@ -135,7 +136,8 @@ function LandingPage() {
     () => !!(globalThis as { __CIVILCARDEX_PRERENDER__?: boolean }).__CIVILCARDEX_PRERENDER__,
   );
   const heroRef = useRef<HTMLElement>(null);
-  usePageMeta(metaDeRuta('/')?.title, metaDeRuta('/')?.description);
+  const meta = metaDeRuta('/');
+  usePageMeta(meta?.title, meta?.description, undefined, meta?.titleOnly, meta?.browserTitle);
 
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -326,7 +328,7 @@ function LandingPage() {
                 {
                   icon: 'speed',
                   title: 'CÁLCULO EN TIEMPO REAL',
-                  desc: 'Caudales, pérdidas de carga y chequeos con retroalimentación instantánea, contra la normativa vigente del país del proyecto.',
+                  desc: 'Calcule caudales y pérdidas de carga mientras diseña. Revise los criterios aplicados en las tablas de cada red.',
                 },
                 {
                   icon: 'request_quote',
@@ -336,17 +338,17 @@ function LandingPage() {
                 {
                   icon: 'verified',
                   title: 'VERIFICACIÓN NORMATIVA',
-                  desc: 'Cumplimiento automático contra la normativa del país del proyecto y estándares internacionales para cada red y disciplina. Reducción de errores humanos al mínimo.',
+                  desc: 'Civil Flow aplica los criterios disponibles para el país del proyecto e identifica cuándo usa una referencia internacional. Verifique la norma aplicable a su obra.',
                 },
                 {
                   icon: 'description',
                   title: 'MEMORIAS EXPORTABLES',
-                  desc: 'Generación de la memoria de cálculo completa con datos del proyecto, materiales y validación normativa citada en un clic.',
+                  desc: 'Exporte memorias con los datos, los materiales y los resultados de la revisión técnica del proyecto.',
                 },
                 {
-                  icon: 'hub',
-                  title: 'COBERTURA INTEGRAL',
-                  desc: 'Redes, estructuras, terreno, vías y presupuestos bajo una misma plataforma, con datos compartidos entre módulos y disciplinas de la ingeniería civil.',
+                  icon: 'public',
+                  title: 'PAÍSES COMPATIBLES',
+                  desc: `Civil Flow y Civil Manager admiten proyectos en ${PAISES_PROYECTO_TEXTO}.`,
                 },
               ].map((f, index) => (
                 <li key={f.icon} className="h-full">
@@ -378,8 +380,8 @@ function LandingPage() {
               <span className="cta-accent">memorias de cálculo?</span>
             </h2>
             <p className="why-desc text-sm max-w-xl mx-auto">
-              CivilCardex — de los datos del proyecto a la memoria de cálculo exportable, con
-              verificación normativa automática.
+              Lleve los datos del proyecto a una memoria de cálculo con los resultados de la
+              revisión técnica.
             </p>
             <div className="flex flex-col sm:flex-row justify-center gap-4 pt-4">
               <Link

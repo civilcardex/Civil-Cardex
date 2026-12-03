@@ -11,7 +11,8 @@ export type EstadoChequeo =
   | 'NO APLICA'
   | 'REFERENCIAL'
   | 'CRITERIO'
-  | 'SIN CALCULAR';
+  | 'SIN CALCULAR'
+  | 'SIN COBERTURA';
 
 export interface EntradaRegla {
   /** Valor medido/calculado en las unidades de la regla. */
@@ -20,6 +21,10 @@ export interface EntradaRegla {
   dn?: string | number | null;
   /** Evidencia registrada para requisitos de revisión manual. */
   evidencia?: boolean;
+  /** Número de expediente o motivo profesional escrito para la revisión. */
+  referencia?: string;
+  /** Identificador de la fila que produjo el resultado. */
+  tramo?: string;
   /**false = la condición de aplicación no se cumple (se documenta en la celda). */
   aplica?: boolean;
 }
@@ -48,19 +53,24 @@ export function citaRegla(regla: ReglaNormativa): string {
  *  `pendiente` y `revision_manual` tienen estados propios y no se pintan como cumplimiento. */
 export function evaluarRegla(regla: ReglaNormativa, entrada: EntradaRegla = {}): ChequeoNormativo {
   const base = {
-    reglaId: regla.id,
+    reglaId: entrada.tramo ? `${regla.id}:${entrada.tramo}` : regla.id,
     valor: entrada.valor ?? null,
     limite: null as number | null,
     unidad: regla.magnitud?.unidad ?? '',
     cita: citaRegla(regla),
     url: regla.url,
     tabla: regla.tabla,
-    ubicacion: regla.ubicacion,
+    ubicacion: entrada.tramo ? `${regla.ubicacion} · ${entrada.tramo}` : regla.ubicacion,
     faltan: [] as string[],
-    nota: regla.nota,
+    nota: entrada.referencia
+      ? `${regla.nota ?? ''} Referencia del proyecto: ${entrada.referencia}`.trim()
+      : regla.nota,
   };
   const aplica = entrada.aplica !== false;
-  if (!aplica) return { ...base, estado: 'NO APLICA' };
+  if (!aplica)
+    return regla.clase === 'revision_manual' && !entrada.referencia?.trim()
+      ? { ...base, estado: 'REVISION', faltan: ['motivo documentado de no aplicación'] }
+      : { ...base, estado: 'NO APLICA' };
   if (regla.clase === 'referencial') return { ...base, estado: 'REFERENCIAL' };
   if (regla.clase === 'criterio') return { ...base, estado: 'CRITERIO' };
   if (regla.clase === 'pendiente')
@@ -103,6 +113,7 @@ export function peorEstado(items: ChequeoNormativo[]): EstadoChequeo {
     'SIN CALCULAR',
     'REFERENCIAL',
     'CRITERIO',
+    'SIN COBERTURA',
     'NO APLICA',
     'CUMPLE',
   ];

@@ -33,6 +33,7 @@ function fpDePais(codigo: string): FactorPrestacional[] {
 export function PerfilPaisPanel() {
   const { state, patch } = useCivilManager();
   const [fijandoPais, setFijandoPais] = useState(false);
+  const [confirmandoEconomia, setConfirmandoEconomia] = useState(false);
   const editable = useEditable();
   const items = state.config_listas.perfiles_pais;
   // Vista alfabética; conserva el índice real para upd(i) sobre el estado sin ordenar.
@@ -87,9 +88,50 @@ export function PerfilPaisPanel() {
     }
   }
 
+  async function confirmarEconomia(): Promise<void> {
+    const proyectoId = localStorage.getItem('cm_proyecto_activo_id');
+    if (!proyectoId) return;
+    setConfirmandoEconomia(true);
+    try {
+      const { error } = await supabase.rpc('cm_confirmar_economia', {
+        p_proyecto_id: proyectoId,
+      });
+      if (error) showToast(`No se confirmó la economía: ${error.message}`);
+      else {
+        patch({ economiaRevision: false });
+        showToast('Parámetros económicos confirmados');
+      }
+    } finally {
+      setConfirmandoEconomia(false);
+    }
+  }
+
   return (
     <XlWrap>
       <TableHeader title="Perfiles de país" icon="perfiles_de_pais" />
+      {state.economiaRevision && (
+        <div
+          role="status"
+          className="cm-economy-review"
+          style={{
+            border: '1px solid var(--warn)',
+            borderRadius: 8,
+            padding: 12,
+            display: 'grid',
+            gap: 8,
+          }}
+        >
+          Este proyecto conserva parámetros económicos históricos que deben revisarse. Comprueba
+          país, moneda, salario, impuesto y jornadas antes de confirmar el presupuesto.
+          <button
+            type="button"
+            onClick={() => void confirmarEconomia()}
+            disabled={!editable || confirmandoEconomia}
+          >
+            {confirmandoEconomia ? 'Confirmando…' : 'Confirmar parámetros revisados'}
+          </button>
+        </div>
+      )}
       <button type="button" onClick={() => void fijarPaisDelProyecto()} disabled={fijandoPais}>
         {fijandoPais ? 'Fijando…' : `Fijar país del proyecto (${state.config.pais})`}
       </button>

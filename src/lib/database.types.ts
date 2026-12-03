@@ -1769,6 +1769,8 @@ export interface Database {
           dir: string | null;
           ciudad: string | null;
           pais: string | null;
+          pais_codigo: string | null;
+          normative_evidence: unknown;
           uso: string | null;
           empresa: string | null;
           p_red: string | null;
@@ -1800,6 +1802,8 @@ export interface Database {
           dir?: string | null;
           ciudad?: string | null;
           pais?: string | null;
+          pais_codigo?: string | null;
+          normative_evidence?: unknown;
           uso?: string | null;
           empresa?: string | null;
           p_red?: string | null;
@@ -1831,6 +1835,8 @@ export interface Database {
           dir?: string | null;
           ciudad?: string | null;
           pais?: string | null;
+          pais_codigo?: string | null;
+          normative_evidence?: unknown;
           uso?: string | null;
           empresa?: string | null;
           p_red?: string | null;
@@ -2455,6 +2461,7 @@ export interface Database {
           updated_at: string;
           pais_codigo?: string | null;
           economia?: Record<string, unknown>;
+          economia_revision?: boolean;
         };
         Insert: {
           id?: string | null;
@@ -2465,6 +2472,7 @@ export interface Database {
           updated_at?: string;
           pais_codigo?: string | null;
           economia?: Record<string, unknown>;
+          economia_revision?: boolean;
         };
         Update: {
           id?: string | null;
@@ -2475,6 +2483,7 @@ export interface Database {
           updated_at?: string;
           pais_codigo?: string | null;
           economia?: Record<string, unknown>;
+          economia_revision?: boolean;
         };
         Relationships: [];
       };
@@ -2615,6 +2624,31 @@ export interface Database {
       cm_asignar_pais_proyecto: {
         Args: { p_proyecto_id: string; p_pais_codigo: string };
         Returns: undefined;
+      };
+      cm_confirmar_economia: {
+        Args: { p_proyecto_id: string };
+        Returns: undefined;
+      };
+      cm_save_project_state: {
+        Args: { p_proyecto_id: string; p_state: unknown };
+        Returns: undefined;
+      };
+      cf_set_project_country: {
+        Args: { p_proyecto_id: string; p_pais_codigo: string };
+        Returns: undefined;
+      };
+      cf_set_normative_evidence: {
+        Args: {
+          p_proyecto_id: string;
+          p_regla_id: string;
+          p_aplica: boolean;
+          p_referencia: string;
+        };
+        Returns: undefined;
+      };
+      deployment_schema_version: {
+        Args: Record<string, never>;
+        Returns: number;
       };
       cm_save_economia_proyecto: {
         Args: { p_proyecto_id: string; p_config: unknown; p_updated_at?: string | null };

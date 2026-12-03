@@ -78,6 +78,16 @@
   ],
   "redirects": [
     {
+      "source": "/aprende/hunter-ntc-1500",
+      "destination": "/aprender/metodo-hunter",
+      "permanent": true
+    },
+    {
+      "source": "/aprende/metodo-hunter",
+      "destination": "/aprender/metodo-hunter",
+      "permanent": true
+    },
+    {
       "source": "/docs/hidraulica",
       "destination": "/docs/flow-principios-de-hidraulica",
       "permanent": true
