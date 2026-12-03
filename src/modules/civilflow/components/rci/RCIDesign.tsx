@@ -23,11 +23,22 @@ import {
   RCI_ESTADO_VIVO_KEY,
   VISOR_ACTIVE_PLAN_ID_KEY,
 } from '../../constants/storage-keys.ts';
-import { EV_TRAZOS_SAVED, EV_PLAN_LOADED, emitRciVivoSaved } from '../../utils/fixtureEvents.ts';
-import { pisoLbl } from '../../constants/index.ts';
+import {
+  EV_TRAZOS_SAVED,
+  EV_PLAN_LOADED,
+  emitRciVivoSaved,
+  trazosSavedDe,
+} from '../../utils/fixtureEvents.ts';
 import { extraerGris, mezclarOverrides } from '../../utils/rci/extract.ts';
 import { TECHO_DEF } from '../../utils/rci/ExtractNetwork.ts';
 import type { PisoRciFuente } from '../../utils/rci/extract.ts';
+import {
+  nuevoAcumulador,
+  registrarEvento,
+  seleccionarFuentes,
+  consumir,
+  type EntradaFuenteRci,
+} from '../../utils/rci/fuentesRci.ts';
 import { sembrarRci } from '../../utils/rci/RCIRowsModel.ts';
 import { inicializarZonasDeTipo } from '../../utils/rci/rciTypes.ts';
 import { SUBS_POR_TAB } from '../../utils/rci/RCIRowsModelExtras.ts';
@@ -39,7 +50,6 @@ import { factorMPorPx } from '../../lib/PlanoEngine/planoCoords.ts';
 import { puntoEnORectangulo } from '../../lib/shared/geometry.ts';
 import { rociadorFluye } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
 import type { DrawingData } from '../../utils/drawingSyncTypes.ts';
-import type { Piso } from '../../lib/shared/projectTypes.ts';
 import {
   AvisosRci,
   NavRciProvider,
@@ -59,6 +69,14 @@ import { RciSismo } from './RCISeismic.tsx';
 import { RciVerificaciones } from './RCIChecks.tsx';
 import RciGuiaModal from './RCIGuideModal.tsx';
 import AccesoriosDiamPage from '../FittingsDiamPage.tsx';
+
+/** Índice por plano (ronda 4B): la fuente ya leída se reutiliza mientras su firma no cambie,
+ *  así un EV_TRAZOS_SAVED de UN plano no re-lee el trazo de todos. La firma lleva proyecto,
+ *  piso y nombre: cambia cualquiera de ellos y la entrada se re-lee (nunca queda rancio). */
+const cacheFuentes = new Map<string, EntradaFuenteRci>();
+/** Eventos EV_TRAZOS_SAVED agrupados entre renders (ver fuentesRci.ts): qué planos re-leer —
+ *  acumula VARIOS eventos (la marca escalar anterior pisaba a los anteriores del grupo). */
+const acumuladorTrazos = nuevoAcumulador();
 
 /** Rótulo legible de un huérfano del merge (dato digitado cuyo dibujo dejó de existir). */
 const TIPO_HUERFANO: Record<string, string> = {
@@ -143,30 +161,44 @@ function RciDesign() {
    * doc rancio de al montar (orig. usuario). Se consume en fuentes/dibujo/rectFuego. */
   const [trazosTick, setTrazosTick] = useState(0);
   useEffect(() => {
-    const h = (): void => setTrazosTick((t) => t + 1);
+    const h = (evento: Event): void => {
+      const detalle = trazosSavedDe(evento);
+      // Evento de OTRO proyecto (dos pestañas abiertas): no re-leer este (registrarEvento
+      // devuelve false y no tocamos el tick). Sin detalle (emisor antiguo) acumula la
+      // invalidación amplia, como antes. Varios eventos ANTES del render se ACUMULAN: todos
+      // re-leen (antes la marca escalar solo recordaba al último del grupo).
+      if (!registrarEvento(acumuladorTrazos, detalle, String(getActiveProyectoId() ?? ''))) return;
+      setTrazosTick((t) => t + 1);
+    };
     window.addEventListener(EV_TRAZOS_SAVED, h);
     return () => window.removeEventListener(EV_TRAZOS_SAVED, h);
   }, []);
 
-  /** Fuentes por plano confirmado: label y NPT del piso del proyecto + doc de trazos RCI. */
+  /* Consume los eventos acumulados DESPUÉS del render (nunca durante): el memo ya los usó
+     para re-leer solo los planos tocados y el resto del estado queda como estaba. Sin esto,
+     un remontaje podría reusar marcas viejas y saltarse una re-lectura. */
+  useEffect(() => {
+    consumir(acumuladorTrazos);
+  }, [trazosTick]);
+
+  /** Fuentes por plano confirmado: label y NPT del piso del proyecto + doc de trazos RCI.
+   *  Índice por plano (ronda 4B): un EV_TRAZOS_SAVED de UN plano re-lee SOLO ese plano; el
+   *  resto se reutiliza mientras su firma no cambie. La acumulación/selección/poda vive en
+   *  fuentesRci.ts (módulo puro, testeado). El caché y el acumulador son de MÓDULO a propósito:
+   *  un ref leído durante el render lo veta el linter (react-hooks/refs), y sobreviven a los
+   *  re-montajes sin quedar rancios porque la firma incluye proyecto, piso y nombre. */
   const fuentes = useMemo<PisoRciFuente[]>(() => {
-    const pisoPorNivel = new Map<string, Piso>();
-    for (const p of pisos) pisoPorNivel.set(String(p.n), p);
-    const out: PisoRciFuente[] = [];
-    for (const plano of plans) {
-      if (!plano || plano.status !== 'confirmed') continue;
-      const piso = pisoPorNivel.get(String(plano.nivel));
-      const doc = loadFromStorage<DrawingData | null>(TRAZOS_PREFIX + plano.id, null);
-      out.push({
-        planId: String(plano.id),
-        label: piso ? pisoLbl(piso.n) : plano.name,
-        npt: Number(piso?.npt) || 0,
-        doc,
-      });
-    }
-    return out;
-    // ponytail: trazosTick es la dependencia viva (EV_TRAZOS_SAVED del autosave del visor) —
-    // sin él, los ramales/muros/rociadores dibujados DESPUÉS de montar RCI no llegaban a
+    const proyecto = String(getActiveProyectoId() ?? '');
+    return seleccionarFuentes(
+      acumuladorTrazos,
+      plans,
+      pisos,
+      cacheFuentes,
+      (planId) => loadFromStorage<DrawingData | null>(TRAZOS_PREFIX + planId, null),
+      proyecto,
+    );
+    // trazosTick es la dependencia viva (EV_TRAZOS_SAVED del autosave del visor) — sin él,
+    // los ramales/muros/rociadores dibujados DESPUÉS de montar RCI no llegaban a
     // «Ramales del piso» ni a las verificaciones (doc rancio, orig. usuario).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plans, pisos, trazosTick]);

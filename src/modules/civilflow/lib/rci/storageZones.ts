@@ -8,6 +8,7 @@ export const MISCELANEO_ZONA = 'Misceláneo';
 export const OTRO_ZONA = 'Otro caso';
 export const MIXTO_ZONA = 'Mercancía mixta';
 
+/** Clave estable del piso para enlazar fichas de almacenamiento RCI (Red Contra Incendio): prioriza `planId` y cae a `planta` (o '' si ambos faltan). Ej: { planId: '12', planta: 'P1' } → '12'. */
 export const pisoDeZona = (piso: { planId?: string; planta: string }): string =>
   String(piso.planId || piso.planta || '');
 export const nuevoIdZona = (): string =>
@@ -16,6 +17,7 @@ export const llevaRepisas = (z: ZonaAlmacenamientoRci): boolean =>
   /^(Estantería|Rack)/.test(z.disposicion ?? '');
 export const esPlasticoA = (z: ZonaAlmacenamientoRci): boolean =>
   z.mercancia === 'Plástico grupo A';
+/** Indica si la ficha eligió «Otro caso» en mercancía, disposición, embalaje o palé, lo que exige texto de detalle y saca la zona del cálculo simplificado. */
 export const necesitaDetalleZona = (z: ZonaAlmacenamientoRci): boolean =>
   [z.mercancia, z.disposicion, z.embalaje, z.pale].some((v) => v === OTRO_ZONA);
 
@@ -49,7 +51,16 @@ export function indexarZonasPorPiso(
   return { porPiso, huerfanas };
 }
 
-/** Distingue falta de datos y alcance del módulo; nunca certifica el almacenamiento. */
+/**
+ * Clasifica una ficha de almacenamiento RCI (Red Contra Incendio) en 3 estados (fuera de alcance,
+ * pendiente de datos o completo para revisión técnica), nunca como aprobación automática.
+ * Hereda la altura de techo (m) de `piso.htecho` si `z.techo` está vacío, marca fuera de alcance
+ * si el arrume > 3,66 m (12 ft) o riesgo < G2, y en misceláneo exige pila ≤ área ≤ recinto.
+ * Ej: arrume = 4 m en piso Ordinario G2 → `{ fuera: true, estado: 'Fuera del alcance...' }`.
+ * @param z - Ficha de zona de almacenamiento (alturas en m, áreas en m²).
+ * @param piso - Fila del piso asociado (puede ser undefined si la ficha quedó huérfana).
+ * @returns Estado textual, banderas `fuera`/`faltan`/`alturasInvalidas` y alturas parseadas (m).
+ */
 export function evaluarZona(z: ZonaAlmacenamientoRci, piso: PisoRow | undefined) {
   const arrume = num(z.arrume),
     techo = num(z.techo === '' || z.techo == null ? piso?.htecho : z.techo);

@@ -89,8 +89,14 @@ export const RIESGOS_BAJO_MINIMO_ALMACENAMIENTO = new Set(['Riesgo leve', 'Riesg
 export const AVISO_S_DMR =
   'Define S para verificar la distancia entre muro y rociador. S (separación entre rociadores) se define en Contra incendio → Tipologías → Pisos del edificio.';
 
-/** Habilita la distancia máxima muro–rociador si el piso tiene S (separación entre rociadores).
- *  Ej.: con S = 3 m y un máximo permitido de 4,6 m, el límite a muro sigue siendo 2,3 m. */
+/**
+ * Distancia máxima muro–rociador (m) si el piso define S (separación entre rociadores): toma la
+ * mitad de min(S, máximo del riesgo) y devuelve null si S no es un número positivo.
+ * Ej.: S = 3 m con riesgo leve (máx 4,6 m) → 1,5 m; S = 5 m con riesgo leve → 2,3 m.
+ * @param s - Separación S entre rociadores en m (acepta coma o punto decimal).
+ * @param riesgo - Llave de HZ (cae a 'Riesgo leve' si no coincide).
+ * @returns Límite máximo a muro en m, o null si S falta o es ≤ 0.
+ */
 export function distanciaMaximaMuroRci(
   s: number | string | null | undefined,
   riesgo: string,
@@ -224,6 +230,13 @@ export const RCI_PIPE_CATALOG = {
   },
 };
 
+/**
+ * Traduce códigos legados de material de tubería RCI (Red Contra Incendio) a la llave oficial
+ * de RCI_PIPE_CATALOG y PIPES; si ya es canónico o desconocido, lo devuelve sin tocar ('' si falta).
+ * Ej: 'A.C. SCH 40' → 'Acero SCH 40'; 'PVC C900 DR14' → 'PVC C900 RDE 14'; undefined → ''.
+ * @param mat - Nombre de material guardado o actual.
+ * @returns Clave canónica de material (o '' si es undefined).
+ */
 export function canonicalRciPipeMaterial(mat: string | undefined): string {
   switch (mat) {
     case 'A.C. SCH 40':

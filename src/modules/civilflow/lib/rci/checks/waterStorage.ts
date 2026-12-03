@@ -14,6 +14,12 @@ import type { PisoRow } from '../types.ts';
 /** Clave estable del piso (la misma que vincula las fichas: planId o planta). */
 const claveDe = (p: PisoRow): string => String(p.planId || p.planta || '');
 
+/**
+ * Evalúa el almacenamiento por piso en RCI (Red Contra Incendio) y agrega alertas a `ctx.add`:
+ * señala fichas huérfanas, exige riesgo ≥ Ordinario G2 en pisos con almacenamiento «Sí», valida
+ * cada ficha con `evaluarZona` y marca el arrume histórico (> 3,66 m → REVISAR) solo como lectura.
+ * Ej: piso con almacenamiento 'Sí' y riesgo 'Riesgo leve' → añade 'NO CUMPLE' en ese piso.
+ */
 export function verificarAlmacenamiento(ctx: ChecksCtx): void {
   const { st, add } = ctx;
   const c = st.clas;

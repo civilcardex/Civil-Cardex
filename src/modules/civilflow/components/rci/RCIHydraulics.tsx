@@ -41,9 +41,14 @@ import RciRamalesTable from './RCIRamalesTable.tsx';
 import RciTramosTable from './RCITramosTable.tsx';
 import { cOf } from '../../lib/rci/hydraulics.ts';
 import type { Red, TipCalc } from '../../lib/rci/types.ts';
-import { loadFromStorage, saveToStorage, saveTrazosToDB } from '../../services/storageService.ts';
+import {
+  loadFromStorage,
+  saveToStorage,
+  saveTrazosToDB,
+  getActiveProyectoId,
+} from '../../services/storageService.ts';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
-import { emitTrazosSaved } from '../../utils/fixtureEvents.ts';
+import { emitTrazosSaved, trazosDe } from '../../utils/fixtureEvents.ts';
 import type { DrawingData } from '../../utils/drawingSyncTypes.ts';
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
 
@@ -241,7 +246,7 @@ export function RciHidraulica({
             doc.ts = Date.now();
             const ok = saveToStorage(TRAZOS_PREFIX + redKey, doc, { sinDiario: true });
             if (ok) saveTrazosToDB(String(redKey), doc);
-            emitTrazosSaved();
+            emitTrazosSaved(trazosDe(getActiveProyectoId(), redKey));
           }
         }
       }
@@ -295,7 +300,7 @@ export function RciHidraulica({
           doc.ts = Date.now();
           const ok = saveToStorage(TRAZOS_PREFIX + redKey, doc, { sinDiario: true });
           if (ok) saveTrazosToDB(String(redKey), doc);
-          emitTrazosSaved();
+          emitTrazosSaved(trazosDe(getActiveProyectoId(), redKey));
         }
       }
     }
