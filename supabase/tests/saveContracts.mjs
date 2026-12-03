@@ -38,6 +38,10 @@ const version = async () =>
       [project],
     )
   ).rows[0].token;
+const versionPlano = async () =>
+  (
+    await db.query("select to_jsonb(updated_at) #>> '{}' as token from public.cf_planos where id=1")
+  ).rows[0].token;
 const save = async (patch, base) =>
   (
     await db.query('select public.cm_save_state_versioned($1, $2, $3) as token', [
@@ -120,8 +124,9 @@ try {
     insert into public.cm_proveedores(id,user_id,proyecto_id,codigo)
       values ('otro','${stranger}','${otherProject}','otro');
     insert into public.cf_proyectos values ('${project}','${owner}');
+    -- Adelanta el reloj para que todos los guardados del plano avancen por microsegundos.
     insert into public.cf_planos (id,user_id,updated_at,payload,proyecto_id)
-      values (1,'${owner}','2026-01-01T00:00:00Z','{}','${project}');
+      values (1,'${owner}',date_trunc('milliseconds', clock_timestamp()) + interval '1 day 456 microseconds','{}','${project}');
     insert into storage.objects values ('plan_pdfs', '${owner}/plano.pdf');
   `);
   await apply('20260903000000_cm_presupuesto_snaps');
@@ -239,16 +244,13 @@ try {
   assert.equal(cfg2.config.pais, 'CO');
   assert.equal(cfg2.config_listas.bandera, true);
 
-  // El reloj avanzó con los guardados parciales: los tests de roles siguen desde el token nuevo.
-  third = tCfg2;
-
   const savePlan = async (token) =>
     (
       await db.query('select public.save_plano_data_versioned(1, \'{"v":1}\', $1) as token', [
         token,
       ])
     ).rows[0].token;
-  const plan1 = await savePlan('2026-01-01T00:00:00Z');
+  const plan1 = await savePlan(await versionPlano());
   await db.query('select public.save_planos_meta($1, $2)', [
     project,
     JSON.stringify([{ id: 1, name: 'Piso 1', scale: 66.6667, origen_x_px: 12 }]),
@@ -259,7 +261,7 @@ try {
   assert.equal(metaGuardada.name, 'Piso 1');
   assert.equal(Number(metaGuardada.scale), 66.6667);
   // El guardado de calibración cambió el meta, pero no invalida la versión de los trazos.
-  let plan2 = await savePlan(plan1);
+  const plan2 = await savePlan(plan1);
   assert.notEqual(plan1, plan2);
   await assert.rejects(savePlan(plan1), /conflicto_concurrencia/);
   // ── D-07: OMITIDA vs VACÍA y escrituras concurrentes ──
@@ -364,15 +366,8 @@ try {
   assert.equal(JSON.stringify(await read(project)), antesRollback);
   assert.equal(await version(), vigente);
   console.log('D-07: omitida vs vacía, cierre, concurrentes y rollback OK');
-  // El bloque anterior adelantó AMBOS relojes: los tokens de las pruebas de roles se
-  // re-leen para que editor y lector operen sobre la versión vigente.
-  third = await version();
-  plan2 = (
-    await db.query('select updated_at from public.cf_planos where id=1')
-  ).rows[0].updated_at.toISOString();
   // Cliente ANTERIOR sobre el backend nuevo (H-08, G3): las firmas sin versión siguen
-  // funcionando durante la transición. cm_save_state a 2 args (sin reloj) y
-  // save_plano_data con el token QUE EL CLIENTE LEYÓ (get_plano_data trae updated_at).
+  // funcionando durante la transición. El cliente nuevo retoma el token exacto de la BD.
   await as(owner);
   await db.query('select public.cm_save_state($1, $2)', [
     project,
@@ -381,9 +376,8 @@ try {
   const snapAntiguo = await read(project);
   assert.equal(snapAntiguo.proveedores[0].nombre, 'Antiguo');
   await db.query('select public.save_plano_data(1, \'{"v":2}\', null)');
-  const planoTs = (
-    await db.query('select updated_at from public.cf_planos where id=1')
-  ).rows[0].updated_at.toISOString();
+  const planoTs = await versionPlano();
+  assert.notEqual(planoTs, plan2, 'el guardado anterior sin token también avanza la versión');
   const plan3 = (
     await db.query('select public.save_plano_data_versioned(1, \'{"v":3}\', $1) as token', [
       planoTs,
@@ -391,18 +385,13 @@ try {
   ).rows[0].token;
   assert.notEqual(plan3, planoTs);
   console.log('Cliente anterior (firmas sin versión) sobre el backend nuevo: OK');
-  // El cliente antiguo adelantó AMBOS relojes: los tokens de las pruebas de roles se
-  // re-leen para que el editor siga teniendo una base vigente.
+  // Para las pruebas de roles, relee el token de Manager y conserva plan3 devuelto por Flow.
   third = await version();
-  plan2 = (
-    await db.query('select updated_at from public.cf_planos where id=1')
-  ).rows[0].updated_at.toISOString();
-  await as(owner);
   await as(reader);
   assert.equal((await read(project)).proveedores.length, 1);
   await assert.rejects(save({}, third), /no_autorizado/);
   assert.equal((await rename()).rows.length, 0);
-  await assert.rejects(savePlan(plan2), /plano_no_encontrado_o_sin_acceso/);
+  await assert.rejects(savePlan(plan3), /plano_no_encontrado_o_sin_acceso/);
   const pdfs = () => db.query("select name from storage.objects where bucket_id = 'plan_pdfs'");
   assert.equal((await pdfs()).rows.length, 1);
   const addPdf = () =>
@@ -411,7 +400,7 @@ try {
   await as(editor);
   const edited = await save({}, third);
   assert.notEqual(edited, third);
-  assert.notEqual(await savePlan(plan2), plan2);
+  assert.notEqual(await savePlan(plan3), plan3);
   assert.equal((await rename()).rows.length, 0);
   await addPdf();
   assert.equal((await pdfs()).rows.length, 2);

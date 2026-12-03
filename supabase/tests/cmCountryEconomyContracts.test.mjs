@@ -52,9 +52,9 @@ test('CM: país y economía son del proyecto, con versión y dueño', async () =
       alter table public.cm_proyectos enable row level security;
       create policy visible on public.cm_proyectos for select to authenticated
         using (user_id = auth.uid() or public.empresa_lectura(user_id, 'manage'));
-      insert into public.cm_proyectos(id, user_id, codigo, nombre)
-        values ('${proyecto}', '${owner}', 'CM-1', 'Obra'),
-               ('20000000-0000-4000-8000-000000000002', '${owner}', 'CM-2', 'Otra obra');
+      insert into public.cm_proyectos(id, user_id, codigo, nombre, updated_at)
+        values ('${proyecto}', '${owner}', 'CM-1', 'Obra', '2026-01-01T00:00:00.000456Z'),
+               ('20000000-0000-4000-8000-000000000002', '${owner}', 'CM-2', 'Otra obra', default);
       insert into public.cm_config(user_id, config)
         values ('${owner}', '{"pais":"CO","salario_base":999}'),
                ('${editor}', '{"pais":"PE","salario_base":111}');
@@ -95,9 +95,18 @@ test('CM: país y economía son del proyecto, con versión y dueño', async () =
       /pais_invalido/,
     );
 
-    const version = (await db.query('select updated_at from public.cm_proyectos where id=$1', [proyecto])).rows[0].updated_at;
+    const {
+      rows: [{ token: version }],
+    } = await db.query(
+      "select to_jsonb(updated_at) #>> '{}' as token from public.cm_proyectos where id=$1",
+      [proyecto],
+    );
     const economia = { pais: 'PE', salario_base: 1230, moneda: 'PEN', iva_pct: 18 };
-    await db.query('select public.cm_save_economia_proyecto($1,$2,$3)', [proyecto, JSON.stringify(economia), version.toISOString()]);
+    await db.query('select public.cm_save_economia_proyecto($1,$2,$3)', [
+      proyecto,
+      JSON.stringify(economia),
+      version,
+    ]);
     await assert.rejects(
       db.query('select public.cm_save_economia_proyecto($1,$2,$3)', [proyecto, '{}', '2000-01-01T00:00:00Z']),
       /conflicto_concurrencia/,
