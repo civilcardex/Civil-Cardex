@@ -240,12 +240,13 @@ for (const [width, height] of [
       await page.goBack();
       await expect(page.getByText('Mezcladora portátil')).toBeVisible();
       await expect
-        .poll(() =>
-          page.evaluate(
-            () => JSON.parse(sessionStorage.getItem('tablet-cm') ?? '{}').equipos?.[0]?.costo_hora,
-          ),
-        )
-        .toBe(1234.56);
+        .poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('tablet-cm') ?? '{}')))
+        .toMatchObject({
+          equipos: [
+            { nombre: 'Mezcladora portátil', tipo: 'Equipo especial', costo_hora: 1234.56 },
+          ],
+          proveedores: [{ id: 'prov', nombre: 'Proveedor de prueba' }],
+        });
 
       if (width === 820) {
         const grid = page.locator('.cm-xl-scroll').filter({ hasText: 'Mezcladora portátil' });

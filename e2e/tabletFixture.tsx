@@ -283,6 +283,7 @@ function FlowFixture() {
 const id = '11111111-1111-4111-8111-111111111111';
 const fixture = {
   proyectos: [{ id, updated_at: '2026-01-01T00:00:00Z' }],
+  proveedores: [{ id: 'prov', nombre: 'Proveedor de prueba' }],
   equipos: [
     {
       id: 'eq',
@@ -307,20 +308,37 @@ if (isManager) {
     value: async () => ({ data: { session: { user: { id } } } }),
   });
   Object.defineProperty(supabase, 'rpc', {
-    value: async (name: string, args: { p_state?: typeof fixture }) => {
+    value: async (name: string, args: { p_state?: Record<string, unknown> }) => {
       const saved = sessionStorage.getItem('tablet-cm');
+      const snapshot: typeof fixture & { config?: Record<string, unknown> } = saved
+        ? JSON.parse(saved)
+        : fixture;
       if (name === 'cm_get_data') {
-        return { data: saved ? JSON.parse(saved) : fixture, error: null };
+        return { data: snapshot, error: null };
       }
-      if (name !== 'cm_save_state' && name !== 'cm_save_state_versioned') {
-        throw new Error('RPC inesperado en fixture');
+      if (name !== 'cm_save_project_state' || !args.p_state) {
+        throw new Error(`RPC inesperado o sin datos en fixture: ${name}`);
       }
-      const updated_at = new Date().toISOString();
+      const { factoresPrestaciones, config, config_listas, categorias_apu, ...colecciones } =
+        args.p_state;
       sessionStorage.setItem(
         'tablet-cm',
-        JSON.stringify({ ...args.p_state, proyectos: [{ id, updated_at }] }),
+        JSON.stringify({
+          ...snapshot,
+          ...colecciones,
+          ...(factoresPrestaciones === undefined ? {} : { factores: factoresPrestaciones }),
+          config: {
+            ...snapshot.config,
+            ...(config === undefined ? {} : { config }),
+            ...(config_listas === undefined ? {} : { config_listas }),
+            ...(categorias_apu === undefined ? {} : { categorias_apu }),
+          },
+          proyectos: snapshot.proyectos.map((proyecto) =>
+            proyecto.id === id ? { ...proyecto, updated_at: new Date().toISOString() } : proyecto,
+          ),
+        }),
       );
-      return { data: updated_at, error: null };
+      return { data: null, error: null };
     },
   });
 }
