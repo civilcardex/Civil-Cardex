@@ -1,37 +1,48 @@
 // Matemática de precios server-side (gateway-agnóstica: la usó Lemon Squeezy y hoy Paddle).
-// ESPEJO de src/lib/subscriptions/catalog.ts — Deno no puede importar de src/, así que las
-// constantes se duplican aquí a mano. Test de paridad eliminado: revisar a mano si cambian
-// precios (y recordar el UPDATE en app_precios, la verdad en BD).
-export type ModuloId = 'flow' | 'manage';
-export type Periodo = 'mensual' | 'semestral' | 'anual';
+// Las CONSTANTES viven en ./precios-data.ts, fuente única compartida con el cliente — ya no
+// hay espejo a mano ni test de paridad que revisar. La verdad de precios sigue siendo
+// app_precios en BD; estos literales solo son fallback bootstrap.
+import {
+  CATALOGO_LISTA,
+  DESCUENTO_BASE,
+  DESCUENTO_POR_MODULO,
+  DESCUENTO_POR_PUESTOS,
+  PUESTOS_TOPE_AUTOMATICO,
+  type ModuloId,
+  type Periodo,
+} from './precios-data.ts';
 
-// ESPEJO de catalog.ts: precios LISTA en centavos de USD. Solo sirven de fallback cuando
-// la fila del módulo falta o trae un valor no positivo en app_precios (si la LECTURA de la
-// tabla falla entera, crear-checkout es fail-closed y no cobra con estos literales).
-export const CATALOGO: Record<
-  ModuloId,
-  { precioMensualCentavos: number; precioSemestralCentavos: number; precioAnualCentavos: number }
-> = {
-  flow: { precioMensualCentavos: 2500, precioSemestralCentavos: 15000, precioAnualCentavos: 30000 },
-  manage: {
-    precioMensualCentavos: 2500,
-    precioSemestralCentavos: 15000,
-    precioAnualCentavos: 30000,
-  },
+// La firma pública de pricing.ts no cambia: los llamadores siguen importando de aquí.
+export {
+  CATALOGO_LISTA,
+  DESCUENTO_BASE,
+  DESCUENTO_POR_MODULO,
+  DESCUENTO_POR_PUESTOS,
+  PUESTOS_TOPE_AUTOMATICO,
+  type ModuloId,
+  type Periodo,
 };
 
-// ESPEJO de catalog.ts — test de paridad eliminado, revisar a mano si cambian precios.
-export const DESCUENTO_BASE: Record<Periodo, number> = { mensual: 0, semestral: 0.1, anual: 0.15 };
+type PreciosCompat = {
+  precioMensualCentavos: number;
+  precioSemestralCentavos: number;
+  precioAnualCentavos: number;
+};
 
-export const DESCUENTO_POR_MODULO = 0.1;
+/** Nombre anterior del catálogo server, conservado por compatibilidad; los montos salen de la fuente única. */
+function deLista(id: ModuloId): PreciosCompat {
+  const p = CATALOGO_LISTA[id];
+  return {
+    precioMensualCentavos: p.mensual,
+    precioSemestralCentavos: p.semestral,
+    precioAnualCentavos: p.anual,
+  };
+}
 
-const DESCUENTO_POR_PUESTOS: { min: number; max: number; pct: number }[] = [
-  { min: 2, max: 4, pct: 0.1 },
-  { min: 5, max: 9, pct: 0.15 },
-  { min: 10, max: 24, pct: 0.2 },
-];
-
-const PUESTOS_TOPE_AUTOMATICO = 24;
+export const CATALOGO: Record<ModuloId, PreciosCompat> = {
+  flow: deLista('flow'),
+  manage: deLista('manage'),
+};
 
 /** Puestos licenciados del módulo `id`: sanea el valor del cliente
  *  (ausente, no finito o <1 → 1, el mínimo vendible; decimales → piso). */

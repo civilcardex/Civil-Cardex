@@ -1,6 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { processPaymentEvent } from '../functions/paddle-webhook/paymentEvent.ts';
+import {
+  CATALOGO_LISTA,
+  DESCUENTO_BASE,
+  DESCUENTO_POR_MODULO,
+  DESCUENTO_POR_PUESTOS,
+  PUESTOS_TOPE_AUTOMATICO,
+  calcularTotalCentavos,
+} from '../functions/_shared/pricing.ts';
+import * as datosPrecios from '../functions/_shared/precios-data.ts';
+
+// pricing.ts debe re-exportar la fuente única sin desviar valores: si alguien vuelve a
+// duplicar un literal en el edge, este test lo atrapa antes de cobrar un precio distinto.
+test('pricing.ts re-exporta la fuente única y conserva la matemática de totales', () => {
+  assert.deepEqual(CATALOGO_LISTA, datosPrecios.CATALOGO_LISTA);
+  assert.deepEqual(DESCUENTO_BASE, datosPrecios.DESCUENTO_BASE);
+  assert.equal(DESCUENTO_POR_MODULO, datosPrecios.DESCUENTO_POR_MODULO);
+  assert.deepEqual(DESCUENTO_POR_PUESTOS, datosPrecios.DESCUENTO_POR_PUESTOS);
+  assert.equal(PUESTOS_TOPE_AUTOMATICO, datosPrecios.PUESTOS_TOPE_AUTOMATICO);
+  assert.equal(calcularTotalCentavos(['flow'], 'mensual'), 2500);
+  assert.equal(calcularTotalCentavos(['flow', 'manage'], 'anual'), 40500);
+});
 
 // Campos de transaction.paid y transaction.completed de los ejemplos oficiales de Paddle,
 // con identificadores y valores de nuestra orden sintética. No son datos de un pago real.

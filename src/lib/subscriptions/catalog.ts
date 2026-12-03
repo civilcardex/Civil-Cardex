@@ -1,10 +1,24 @@
-/** Precios y descuentos de venta por módulo — copia CANÓNICA de la matemática. AVISO: estos números son solo el respaldo — el precio real vive en la tabla app_precios (BD) y se baja con sincronizarPreciosBd; cambiarlo en SQL no necesita deploy. El edge lleva un ESPEJO a mano de las constantes que necesita en supabase/functions/_shared/pricing.ts (Deno no puede importar de src/): si cambian precios, tramos o topes aquí, editar allá también. */
+/** Precios y descuentos de venta por módulo — copia CANÓNICA de la matemática. AVISO: estos números son solo el respaldo — el precio real vive en la tabla app_precios (BD) y se baja con sincronizarPreciosBd; cambiarlo en SQL no necesita deploy. Las CONSTANTES (precios lista, descuentos y topes) viven en supabase/functions/_shared/precios-data.ts — fuente única compartida con el edge Deno, sin espejo a mano. */
 import { devError } from '../../utils/devError.ts';
+import {
+  CATALOGO_LISTA,
+  DESCUENTO_BASE,
+  DESCUENTO_POR_MODULO,
+  DESCUENTO_POR_PUESTOS,
+  PUESTOS_TOPE_AUTOMATICO,
+  type ModuloId,
+  type Periodo,
+} from '../../../supabase/functions/_shared/precios-data.ts';
 
-/** Id del módulo vendible: 'flow' (diseño hidrosanitario) o 'manage' (presupuestos de obra). */
-export type ModuloId = 'flow' | 'manage';
-/** Periodo de pago de una suscripción: mensual, semestral (6 meses juntos) o anual (12 meses juntos). */
-export type Periodo = 'mensual' | 'semestral' | 'anual';
+// Misma firma pública de siempre: los llamadores siguen importando de catalog.ts.
+export {
+  DESCUENTO_BASE,
+  DESCUENTO_POR_MODULO,
+  DESCUENTO_POR_PUESTOS,
+  PUESTOS_TOPE_AUTOMATICO,
+  type ModuloId,
+  type Periodo,
+};
 
 /** Un módulo tal como se vende: nombre, ruta de su área de trabajo y los 3 precios en centavos de USD. */
 export interface ModuloVenta {
@@ -25,9 +39,9 @@ export const CATALOGO: ModuloVenta[] = [
     descripcion:
       'Diseño hidrosanitario completo: agua potable, sanitaria, gas, lluvias y ventilación con memorias de cálculo.',
     workarea: '/civilflowareatrabajo',
-    precioMensualCentavos: 2500, // $25.00
-    precioSemestralCentavos: 15000, // $150.00 (6× mensual; −10% base → $135)
-    precioAnualCentavos: 30000, // $300.00 (12× mensual; −15% base → $255)
+    precioMensualCentavos: CATALOGO_LISTA.flow.mensual, // $25.00
+    precioSemestralCentavos: CATALOGO_LISTA.flow.semestral, // $150.00 (6× mensual; −10% base → $135)
+    precioAnualCentavos: CATALOGO_LISTA.flow.anual, // $300.00 (12× mensual; −15% base → $255)
   },
   {
     id: 'manage',
@@ -35,27 +49,11 @@ export const CATALOGO: ModuloVenta[] = [
     descripcion:
       'Presupuestos y administración de obra: APU, insumos, factores prestacionales y control de costos.',
     workarea: '/civilmanagerareatrabajo',
-    precioMensualCentavos: 2500, // $25.00
-    precioSemestralCentavos: 15000, // $150.00
-    precioAnualCentavos: 30000, // $300.00
+    precioMensualCentavos: CATALOGO_LISTA.manage.mensual, // $25.00
+    precioSemestralCentavos: CATALOGO_LISTA.manage.semestral, // $150.00
+    precioAnualCentavos: CATALOGO_LISTA.manage.anual, // $300.00
   },
 ];
-
-/** Descuento por pagar de una vez: 10 % a los 6 meses, 15 % al año (desde el primer módulo). */
-export const DESCUENTO_BASE: Record<Periodo, number> = { mensual: 0, semestral: 0.1, anual: 0.15 };
-
-/** 10 % extra por cada módulo adicional al primero (2 módulos → +10 %, 3 → +20 %…). */
-export const DESCUENTO_POR_MODULO = 0.1;
-
-/** Descuento por comprar VARIOS puestos (asientos) a la vez. Desde 25 puestos no se vende online: se contactan con CivilCardex. */
-export const DESCUENTO_POR_PUESTOS: { min: number; max: number; pct: number }[] = [
-  { min: 2, max: 4, pct: 0.1 },
-  { min: 5, max: 9, pct: 0.15 },
-  { min: 10, max: 24, pct: 0.2 },
-];
-
-/** A partir de estos puestos el precio se negocia con la empresa (la UI ofrece contactar a ventas). */
-export const PUESTOS_TOPE_AUTOMATICO = 24;
 
 /** Cuántos puestos (asientos de equipo) se pidieron por módulo; lo que no se llena vale 1. */
 export type PuestosPorModulo = Partial<Record<ModuloId, number>>;
