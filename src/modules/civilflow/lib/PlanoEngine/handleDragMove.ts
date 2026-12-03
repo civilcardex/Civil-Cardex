@@ -15,6 +15,7 @@ import {
 } from './drags/dragAnnotations.ts';
 import { dragVertex } from './drags/dragVertex.ts';
 import type { DragCtx } from './drags/dragContext.ts';
+import { invalidarIndiceGeometria } from './renderers/frameIndex.ts';
 
 /**
  * Dispatcher de mousemove en arrastre: cada campo de estado de gesto (multiDrag, ramalDrag,
@@ -44,11 +45,27 @@ export function handleDragMove(engine: IPlanoEngineCore, x: number, y: number): 
     }
     return (ctx = { ramalesPorId, bajantesQueReciben });
   };
-  if (engine.multiDrag) return dragMultiSelect(engine, x, y);
+  // Ramas que MUTAN ramales/bajantes (las de anotaciones no tocan el contenido del índice 2D):
+  // la revisión sube por cuadro — reconstruir el índice en pleno arrastre es el comportamiento
+  // esperado (los renderers leen de él los puntos de conexión). Sin esto, un arrastre en curso
+  // no marcado como dirty dejaba el índice con la geometría de antes del gesto.
+  if (engine.multiDrag) {
+    invalidarIndiceGeometria(engine);
+    return dragMultiSelect(engine, x, y);
+  }
   if (engine.guideDrag) return dragGuide(engine, x, y);
-  if (engine.ramalDrag) return dragRamalBody(engine, x, y);
-  if (engine.ghostDrag) return dragGhost(engine, x, y);
-  if (engine.bajDrag) return dragBajante(engine, x, y, ctxDe());
+  if (engine.ramalDrag) {
+    invalidarIndiceGeometria(engine);
+    return dragRamalBody(engine, x, y);
+  }
+  if (engine.ghostDrag) {
+    invalidarIndiceGeometria(engine);
+    return dragGhost(engine, x, y);
+  }
+  if (engine.bajDrag) {
+    invalidarIndiceGeometria(engine);
+    return dragBajante(engine, x, y, ctxDe());
+  }
   if (engine.lblDrag) return dragLabel(engine, x, y);
   if (engine.txtDrag) return dragText(engine, x, y);
   if (engine.txtResize) return dragTextResize(engine, x, y);
@@ -57,5 +74,8 @@ export function handleDragMove(engine: IPlanoEngineCore, x: number, y: number): 
   if (engine.dimDrag) return dragDim(engine, x, y);
   if (engine.areaPtDrag) return dragAreaVertex(engine, x, y);
   if (engine.areaDrag) return dragArea(engine, x, y);
-  if (engine.ptDrag) return dragVertex(engine, x, y, ctxDe());
+  if (engine.ptDrag) {
+    invalidarIndiceGeometria(engine);
+    return dragVertex(engine, x, y, ctxDe());
+  }
 }

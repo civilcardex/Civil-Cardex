@@ -86,9 +86,10 @@ function clampToCanal(
 }
 
 /**
- * Resuelve el canal bajo el punto y RECORTA el punto al interior de su rectángulo: un aparato
- * arrastrado "fuera" del canal queda pegado a su borde, nunca perdido. Ej: suelto 5px más
- * allá del borde derecho → vuelve a borded derecho con canalId del canal.
+ * Busca qué canal de ll (Lluvias) contiene el punto `(x, y)` y asegura sus coordenadas dentro
+ * del rectángulo `[0, w]×[0, h]` del canal (evita derivas por precisión flotante). Si el punto
+ * cae fuera de todos los canales, lo devuelve sin cambios con `canalId: null`.
+ * Ej: punto dentro de CAN1 → `{ x, y, canalId: 'CAN1' }`; fuera de todo canal → `{ x, y, canalId: null }`.
  */
 export function resolveAndClampToCanal(
   engine: IPlanoEngineCore,

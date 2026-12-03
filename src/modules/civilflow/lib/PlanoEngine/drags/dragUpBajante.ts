@@ -7,6 +7,7 @@
  */
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { NETS } from '../PlanoState.ts';
+import { invalidarIndiceGeometria } from '../renderers/frameIndex.ts';
 import { splitPtr } from '../../../utils/keys.ts';
 import { angleAtHalfLength } from '../drawingAngles.ts';
 import { checkRamalAnglesExcludingConnections } from '../PlanoEngineDrawing.ts';
@@ -72,6 +73,9 @@ export function dragUpGhost(engine: IPlanoEngineCore): void {
     }
   }
   engine.ghostDrag = null;
+  // El Ldesvio pudo nacer (geometría nueva): la revisión del índice 2D sube ANTES del render —
+  // el _markDirty de abajo también la avanza, pero llega DESPUÉS de ese render.
+  invalidarIndiceGeometria(engine);
   engine.render();
   engine._markDirty();
 }

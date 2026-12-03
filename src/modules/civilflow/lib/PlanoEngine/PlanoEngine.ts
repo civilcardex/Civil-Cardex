@@ -708,6 +708,16 @@ export default class PlanoEngine implements IPlanoEngineCore {
   resumeHistory(): void {
     this._history.resume();
   }
+  /** Abre un grupo de gesto (ronda 2): congela la foto previa y calla las capturas
+   *  intermedias. Emparejar SIEMPRE con cerrarGrupoHistorial — un grupo sin cerrar deja el
+   *  historial mudo para siempre. */
+  iniciarGrupoHistorial(): void {
+    this._history.iniciarGrupo();
+  }
+  /** Cierra el grupo. `cancelado` = el gesto se abortó: no deja entrada de deshacer. */
+  cerrarGrupoHistorial(cancelado = false): void {
+    this._history.cerrarGrupo(cancelado);
+  }
   clearAll(): void {
     this._history.clearAll();
   }

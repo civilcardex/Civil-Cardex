@@ -11,10 +11,13 @@ import {
   checkRamalAnglesExcludingConnections,
 } from '../PlanoEngineDrawing.ts';
 
-// Ítems 2/5: un arrastre que re-ancla un ramal san/ll/vent puede crear una unión contraflujo
-// (o un vent puede quedar fluyendo hacia una unión reventilado). Se valida ANTES de autoSplit
-// y, si viola, el drag se revierte como un chequeo de ángulo fallido. Incluye el par
-// san/vent arrastrado junto (linkedPts) para que una unión reventilado se revierta completa.
+/**
+ * Valida la dirección de flujo al soltar un arrastre en redes de gravedad y ventilación:
+ * san (Sanitaria), ll (Lluvias) y vent (Ventilacion), usando tolerancia de 0.5 px e incluyendo
+ * los ramales enlazados (`linkedRamales`). Se ejecuta antes de autoSplit; si viola, devuelve el
+ * mensaje de alerta para revertir el arrastre completo.
+ * Ej: ramal san arrastrado en contraflujo → string de error; ramal af (Agua Fria) → `null`.
+ */
 export function dragFlowCheck(
   engine: IPlanoEngineCore,
   ram: PlanoRamal,
@@ -29,11 +32,13 @@ export function dragFlowCheck(
   return null;
 }
 
-// Al DIBUJAR (handleLineDown) ya se bloquea conectar un tributario a cualquier ramal que no sea
-// su padre seleccionado, pero eso solo protege el trazo nuevo — arrastrar el extremo de un
-// tributario EXISTENTE (o todo su cuerpo) sobre otro ramal no tenía ningún chequeo equivalente, y
-// un arrastre podía re-anclarlo en silencio al ramal equivocado. Solo dispara cuando un extremo
-// queda sobre el vértice propio de otro ramal (una reconexión real), no solo cerca.
+/**
+ * Detecta si al arrastrar un tributario con `padre` asignado uno de sus extremos aterrizó (a
+ * `< 0.5 px`) sobre un vértice de otro ramal de la misma red que NO es su padre. Permite
+ * tributario-a-tributario en af (Agua Fria), ac (Agua Caliente) y gas (Gas) cuando comparten
+ * el mismo padre. Devuelve `false` si no tiene `padre` o menos de 2 puntos.
+ * Ej: tributario de RAF1 soltado sobre RAF2 → `true`.
+ */
 export function draggedOntoWrongPadre(engine: IPlanoEngineCore, ram: PlanoRamal): boolean {
   if (!ram.pts || ram.pts.length < 2) return false;
   if (!ram.padre) return false;
@@ -58,16 +63,14 @@ export function draggedOntoWrongPadre(engine: IPlanoEngineCore, ram: PlanoRamal)
   return false;
 }
 
-// Los arrastres de extremo que se pegan SOBRE un bajante (handleDragMove fija el punto
-// exactamente sobre el bajante) deben sobrevivir al chequeo de liberación aunque el ángulo final
-// quede fuera de la cuadrícula de la red — revertir desharía justo la conexión que el usuario
-// acaba de hacer. Cuando es posible, se rota el ramal alrededor del bajante (que queda fijo)
-// hasta el ángulo válido más cercano. La rotación es rígida (conserva giros internos y largos de
-// segmento), así que solo puede arreglar violaciones absolutas de paso de segmento — y solo en
-// tramos rectos de 2 puntos: en un ramal multipunto todos los segmentos se desplazarían con el
-// mismo delta, sacando de cuadrícula los segmentos interiores ya válidos. El extremo opuesto
-// también debe estar libre — un giro alrededor del bajante despegaría en silencio una unión u
-// otra conexión de bajante.
+/**
+ * Intenta rescatar un ramal recto de 2 puntos cuyo extremo arrastrado se pegó a un bajante
+ * (`< 1.5 px`) con ángulo fuera de cuadrícula: gira el extremo opuesto (solo si está libre a
+ * `≥ 0.5 px` de otros ramales y bajantes) al múltiplo más cercano de 90° en gas (Gas) o
+ * tributario af (Agua Fria)/ac (Agua Caliente), o 45° en el resto. Nunca opera en san (Sanitaria)
+ * ni ll (Lluvias), ni con tramos de longitud `< 0.1 px` o ya alineados (`< 1°`).
+ * Ej: tramo recto de 2 puntos en af a 42° pegado a MAF1 con extremo opuesto libre → gira a 45° y devuelve `true`.
+ */
 export function tryRotateToValidAngle(
   engine: IPlanoEngineCore,
   ram: PlanoRamal,

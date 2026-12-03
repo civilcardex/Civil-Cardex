@@ -5,6 +5,7 @@
  *  Ej: el constructor llama setupCanvasEvents(this) y destroy() llama teardownCanvasEvents(this). */
 import type { EngineFull } from '../engineFull.ts';
 import { captureDragGeometry } from '../PlanoHistory.ts';
+import { invalidarIndiceGeometria } from '../renderers/frameIndex.ts';
 
 const DRAG_KEYS = [
   'marqueeRect',
@@ -36,7 +37,12 @@ export function setupCanvasEvents(engine: EngineFull): void {
    *  (el equivalente al doble clic con que se cierra el trazado en escritorio). */
   let lastTap: { t: number; x: number; y: number } | null = null;
   const interrupt = () => {
-    if (dragPlanId === engine._loadedPlanId) rollback?.();
+    if (dragPlanId === engine._loadedPlanId && rollback) {
+      rollback();
+      // La geometría volvió al estado previo al gesto: sin subir la revisión del índice 2D,
+      // el render de abajo seguiría consultando los puntos de conexión de mitad de arrastre.
+      invalidarIndiceGeometria(engine);
+    }
     rollback = null;
     pending = null;
     started = false;

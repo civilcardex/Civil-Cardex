@@ -325,14 +325,25 @@ const cache = new WeakMap<object, IndiceFrame>();
 /** Índice abierto por el render en curso (todos los renderers del frame comparten uno solo). */
 let enFrame: { eng: object; idx: IndiceFrame } | null = null;
 
+/** Sube la revisión del índice 2D SIN marcar el trabajo sucio: la próxima pasada de render
+ *  reconstruye el índice con la geometría vigente. Es para rutas que REEMPLAZAN la geometría
+ *  sin ser una edición del usuario (cargar otro piso, deshacer/rehacer, vaciar, rollback
+ *  táctil): ahí `markDirty` sería mentira — dispararía autoguardado, historial y recálculos
+ *  que no corresponden. Ej: cargar el piso B (sin puntos en común con el A) — sin invalidar,
+ *  el hit-testing seguiría ofreciendo los puntos de conexión del piso A. */
+export function invalidarIndiceGeometria(eng: IPlanoEngineCore): void {
+  const e = eng as IPlanoEngineCore & { _revFrame?: number };
+  e._revFrame = (e._revFrame ?? 0) + 1;
+}
+
 /** Abre el frame de render: calcula el índice UNA vez y lo deja disponible para todos los
  *  renderers de esa pasada (`indiceFrame`). Sin cambios de geometría se reutiliza el anterior,
  *  así el paneo y el zoom no reconstruyen nada. */
 export function iniciarFrame(eng: IPlanoEngineCore): IndiceFrame {
-  const firma = firmaGeometria(eng);
+  const rev = (eng as IPlanoEngineCore & { _revFrame?: number })._revFrame ?? -1;
   let idx = cache.get(eng as object);
-  if (!idx || idx.firma !== firma) {
-    idx = construir(eng, firma);
+  if (!idx || idx.firma !== rev) {
+    idx = construir(eng, rev);
     cache.set(eng as object, idx);
   }
   enFrame = { eng: eng as object, idx };
@@ -345,13 +356,22 @@ export function terminarFrame(): void {
 }
 
 /** Índice de la geometría para el render en curso. Fuera de un render (tests, utilidades que
- *  dibujan suelto) se resuelve por firma, con la misma caché. */
+ *  dibujan suelto) se resuelve por revisión, con la misma caché.
+ *
+ *  Ronda 6 del plan de rendimiento: la validez la da `_revFrame` (O(1)), no el recorrido
+ *  completo de la geometría. El contador lo avanza `markDirty` —punto único de las EDICIONES
+ *  de geometría—, `setNetHidden` (cambia `_hiddenNets` sin marcarse sucio) y
+ *  `invalidarIndiceGeometria` (rutas que REEMPLAZAN geometría sin ser ediciones: cargar piso,
+ *  deshacer/rehacer, vaciar, rollback táctil, drags en vuelo).
+ *  `firmaGeometria` sigue exportado: las pruebas la usan para comprobar la PARIDAD de todas
+ *  esas rutas (si una quedara fuera, el índice serviría una geometría vieja y el hit-testing
+ *  acertaría a elementos que ya no existen). */
 export function indiceFrame(eng: IPlanoEngineCore): IndiceFrame {
   if (enFrame && enFrame.eng === (eng as object)) return enFrame.idx;
-  const firma = firmaGeometria(eng);
+  const rev = (eng as IPlanoEngineCore & { _revFrame?: number })._revFrame ?? -1;
   const previo = cache.get(eng as object);
-  if (previo && previo.firma === firma) return previo;
-  const nuevo = construir(eng, firma);
+  if (previo && previo.firma === rev) return previo;
+  const nuevo = construir(eng, rev);
   cache.set(eng as object, nuevo);
   return nuevo;
 }

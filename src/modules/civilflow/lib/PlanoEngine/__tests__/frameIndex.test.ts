@@ -4,7 +4,9 @@ import {
   terminarFrame,
   indiceFrame,
   firmaGeometria,
+  invalidarIndiceGeometria,
 } from '../renderers/frameIndex.ts';
+import { markDirty } from '../dirtyPipeline.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 
 /**
@@ -114,7 +116,10 @@ describe('indiceFrame · reutilización entre frames', () => {
     expect(b).toBe(a);
   });
 
-  it('un punto movido → cambia la firma y el índice se rehace', () => {
+  /* Contrato nuevo (ronda 6): el índice se invalida por REVISIÓN del motor, no por la firma
+   completa. markDirty es el punto único de las mutaciones de geometría (setNetHidden la
+   avanza aparte), así que mover un punto SIN marcarlo sucio ya no rehace el índice. */
+  it('un punto movido + markDirty → el índice se rehace', () => {
     const r = ramal('R1', [
       [0, 0],
       [100, 0],
@@ -123,12 +128,31 @@ describe('indiceFrame · reutilización entre frames', () => {
     const a = iniciarFrame(eng);
     terminarFrame();
     (r.pts as number[][])[1] = [300, 0];
+    markDirty(eng);
     const firma2 = firmaGeometria(eng);
     expect(firma2).not.toBe(a.firma);
     const b = iniciarFrame(eng);
     terminarFrame();
     expect(b).not.toBe(a);
     expect(b.tocan(300, 0).map((x) => x.r.id)).toEqual(['R1']);
+  });
+
+  it('invalidarIndiceGeometria rehace el índice SIN marcar sucio (carga de piso, undo, …)', () => {
+    const eng = engineCon([
+      ramal('R1', [
+        [0, 0],
+        [100, 0],
+      ]),
+    ]);
+    const a = iniciarFrame(eng);
+    terminarFrame();
+    invalidarIndiceGeometria(eng);
+    const b = iniciarFrame(eng);
+    terminarFrame();
+    expect(b).not.toBe(a);
+    expect(b.tocan(100, 0).map((x) => x.r.id)).toEqual(['R1']);
+    // Sin pasar por markDirty: la carga/undo no es una edición (no deja el trabajo sucio).
+    expect((eng as { _dirty?: boolean })._dirty).toBeFalsy();
   });
 
   it('etiqueta movida o red oculta también invalidan (la firma cubre lo que cambia la vista)', () => {

@@ -46,8 +46,12 @@ export function markDirty(engine: IPlanoEngineCore): void {
   /* H-12 (remediación 2026-11-27): revisión global del motor — cada edición (geometría,
    * accesorios, conexiones) la avanza y las cachés por instancia (ej: sentido de flujo RCI)
    * se invalidan sin reconstruir claves costosas por fotograma. */
-  const eng = engine as IPlanoEngineCore & { _revRciFlujo?: number };
+  const eng = engine as IPlanoEngineCore & { _revRciFlujo?: number; _revFrame?: number };
   eng._revRciFlujo = (eng._revRciFlujo ?? 0) + 1;
+  // Revisión del índice 2D (ronda 6): O(1) en vez de recorrer la geometría para saber si el
+  // índice del frame sigue sirviendo. markDirty es el punto único de las mutaciones de
+  // geometría, así que cubre todas salvo setNetHidden (que la avanza aparte).
+  eng._revFrame = (eng._revFrame ?? 0) + 1;
   engine._dirty = true;
   // ponytail: los cálculos de red/contadores NO deben romper el guardado. El callback
   // _onDirtyCb (PdfViewer) es quien hace saveWork()+saveTrazosToDB(); si un cálculo lanza

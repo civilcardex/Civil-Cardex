@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { selectAt } from '../PlanoEngineSelection.ts';
 import { hitTestRightClick } from '../PlanoEngineHitTesting.ts';
+import { handleSelectDown } from '../handleMouseDown.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
 
 // Regresión: un CANAL de aguas lluvias es una canaleta de fondo — su zona de clic (rectángulo
@@ -147,6 +148,23 @@ describe('selectAt — canal vs ramal dentro de su rectángulo', () => {
     selectAt(engine, 500, 500);
     expect(outbox.selectedId).toBeNull();
   });
+});
+
+it('la etiqueta de una red inactiva interrumpe el clic pese a un candidato previo', () => {
+  const base = makeCanal(0, 0, 100, 60);
+  const { engine, outbox } = makeEngine(
+    [makeRamal({})],
+    [
+      { ...base, id: 'BAF1', tipo: 'bajante', net: 'af' },
+      { ...base, id: 'BSAN1', tipo: 'bajante', net: 'san', labelX: 10 },
+    ],
+  );
+  engine.tool = 'sel';
+  engine.selId = 'RAF1';
+  handleSelectDown(engine, 0, 0);
+  expect(outbox.alerts).toEqual([expect.stringContaining('Red inactiva')]);
+  expect(engine.selId).toBe('RAF1');
+  expect(engine.lblDrag).toBeFalsy();
 });
 
 describe('hitTestRightClick — canal vs ramal dentro de su rectángulo', () => {

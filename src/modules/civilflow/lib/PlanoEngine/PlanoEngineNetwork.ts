@@ -1,6 +1,7 @@
 import { NETS } from './PlanoState.ts';
 import type { PlanoRamal, PlanoBajante } from './PlanoState.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
+import { invalidarIndiceGeometria } from './renderers/frameIndex.ts';
 
 export {
   _renumberRamales,
@@ -80,6 +81,11 @@ export function getElementsByNet(
 export function setNetHidden(engine: IPlanoEngineCore, netId: string, hidden: boolean): void {
   if (hidden) engine._hiddenNets.add(netId);
   else engine._hiddenNets.delete(netId);
+  // _hiddenNets entra en la firma del índice 2D y este cambio NO pasa por markDirty: sin
+  // avanzar la revisión aquí, ocultar/mostrar una red dejaría el índice (y el hit-testing)
+  // con la geometría anterior.
+  const eng = engine as IPlanoEngineCore & { _revFrame?: number };
+  eng._revFrame = (eng._revFrame ?? 0) + 1;
   engine.render();
 }
 
@@ -129,6 +135,10 @@ export function clearNet(engine: IPlanoEngineCore, netId: string): void {
       engine._emitSelect(null);
     }
   }
+  // La geometría de la red murió: la revisión del índice 2D sube ANTES del render de arriba —
+  // el _markDirty de abajo también la avanza, pero llega DESPUÉS de ese render (el índice
+  // viejo habría servido los puntos de conexión de la red borrada durante este frame).
+  invalidarIndiceGeometria(engine);
   engine.render();
   engine._markDirty();
 }

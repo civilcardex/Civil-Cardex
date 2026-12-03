@@ -1,4 +1,6 @@
 import { NETS, initNetCounts } from './PlanoState.ts';
+import type { IPlanoEngineCore } from './PlanoState.ts';
+import { invalidarIndiceGeometria } from './renderers/frameIndex.ts';
 import { enrichCrossFloorGhosts } from '../../utils/crossFloorGhosts.ts';
 import { claveBajante, dedupPorClave } from '../../utils/bajanteLocal.ts';
 import { propagarSanDiametroAguasAbajo } from './drawingFlow.ts';
@@ -425,5 +427,9 @@ export function applyWorkData(
     }
   }
   engine._dirty = false;
+  // La carga REEMPLAZÓ todo (otro piso, otro proyecto): el índice 2D del frame anterior
+  // serviría los puntos de conexión de la geometría ya muerta. La revisión sube aquí y NO
+  // por markDirty — una carga no es una edición (no autoguarda ni guarda snapshot).
+  invalidarIndiceGeometria(engine as unknown as IPlanoEngineCore);
   engine.render();
 }

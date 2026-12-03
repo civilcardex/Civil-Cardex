@@ -3,6 +3,7 @@ import { autoSplitJunctionAndSumFlow } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { clasificarTeeDibujo } from '../intersectionTrim.ts';
 import { renderJunctions } from '../renderers/renderJunctions.ts';
+import { markDirty } from '../dirtyPipeline.ts';
 
 // 'Conexión sin entrada' RETIRADA (orig. usuario: lavamanos+tina con flechas hacia sus
 // extremos = ninguna pieza ENTRA a la T — el split igual se forma para propagar al rack).
@@ -227,6 +228,9 @@ describe('tee dibujada en ambos órdenes', () => {
         [100, 50],
       ]),
     );
+    // El índice 2D se invalida por REVISIÓN del motor (ronda 6): markDirty es el punto único
+    // de las mutaciones de geometría. En producción el render siempre viene después de él.
+    markDirty(eng);
     renderJunctions(ctx, eng);
     expect(beginPath).not.toHaveBeenCalled();
   });

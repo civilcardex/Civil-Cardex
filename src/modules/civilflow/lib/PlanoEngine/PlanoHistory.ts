@@ -12,6 +12,7 @@ import type {
   CrossFloorGhost,
 } from './PlanoState.ts';
 import { cancelRamal, cancelArea } from './PlanoEngineDrawing.ts';
+import { invalidarIndiceGeometria } from './renderers/frameIndex.ts';
 import {
   APARATOS_BY_TRAMO_KEY,
   HYDRO_DATA_STORAGE_KEY,
@@ -75,7 +76,7 @@ function writeCounts(counts: Record<string, string | null>): void {
   }
 }
 
-function serializeState(s: HistorySnapshot): string {
+function serializeState(s: Omit<HistorySnapshot, 'hash'> | HistorySnapshot): string {
   return JSON.stringify(s);
 }
 
@@ -138,15 +139,31 @@ export function captureDragGeometry(engine: IPlanoEngineCore): () => void {
   };
 }
 
-function captureSnapshot(e: IPlanoEngineCore): HistorySnapshot {
-  const snap: Omit<HistorySnapshot, 'hash'> = {
-    counts: readCounts(),
-    _netCounts: structuredClone(e._netCounts),
-  } as Omit<HistorySnapshot, 'hash'>;
+/** Vista LIGERA del estado (referencias, sin clonar): la usa el hash para descartar una
+ *  captura duplicada ANTES de pagar el clonado. Nunca se guarda en la pila. */
+function snapshotRef(e: IPlanoEngineCore): Omit<HistorySnapshot, 'hash'> {
+  const snap = { counts: readCounts(), _netCounts: e._netCounts } as Omit<HistorySnapshot, 'hash'>;
   for (const k of SNAPSHOT_KEYS) {
-    (snap as Record<string, unknown>)[k] = structuredClone(e[k as keyof IPlanoEngineCore]);
+    (snap as Record<string, unknown>)[k] = e[k as keyof IPlanoEngineCore];
   }
-  return { ...snap, hash: hashDe(2166136261, snap) };
+  return snap;
+}
+
+/** Congela el snapshot: la pila NO comparte referencias con el motor vivo. */
+function congelar(ligero: Omit<HistorySnapshot, 'hash'>, hash: number): HistorySnapshot {
+  const snap = { counts: ligero.counts, _netCounts: structuredClone(ligero._netCounts) } as Record<
+    string,
+    unknown
+  >;
+  for (const k of SNAPSHOT_KEYS) {
+    snap[k] = structuredClone((ligero as Record<string, unknown>)[k]);
+  }
+  return { ...snap, hash } as unknown as HistorySnapshot;
+}
+
+function captureSnapshot(e: IPlanoEngineCore): HistorySnapshot {
+  const ligero = snapshotRef(e);
+  return congelar(ligero, hashDe(2166136261, ligero));
 }
 
 function restoreSnapshot(e: IPlanoEngineCore, snap: HistorySnapshot): void {
@@ -175,6 +192,37 @@ export class PlanoHistory {
   // con los aparatos recién asignados — saveSnapshot se auto-rearme tras 1s de pausa.
   private _pauseCount = 0;
   private _pausedAt = 0;
+  // Grupo de gesto (ronda 2): mientras está abierto, las mutaciones intermedias NO apilan
+  // entradas y al cerrar se apila UNA sola con el estado previo. A diferencia de pause(),
+  // NO se auto-rearma: un arrastre puede durar más de 1 s sin perder el grupo.
+  private _grupo = 0;
+  private _grupoBase: HistorySnapshot | null = null;
+
+  /** Abre un grupo de gesto: congela UNA foto del estado previo y calla las capturas
+   *  intermedias. Un Ctrl+Z debe deshacer el gesto ENTERO, no cada punto del arrastre.
+   *  Ej: arrastrar un bajante 40 pasos → un solo deshacer. */
+  iniciarGrupo(): void {
+    this._grupo++;
+    if (this._grupo === 1 && !this._isRestoring) {
+      this._grupoBase = captureSnapshot(this._engine);
+    }
+  }
+
+  /** Cierra el grupo abierto por {@link iniciarGrupo}. Si el estado cambió respecto de la
+   *  foto previa, apila ESA foto (no la actual): deshacer vuelve a como estaba antes.
+   *  `silencio` = cancelación: no apila nada, el gesto no dejó rastro. */
+  cerrarGrupo(silencio = false): void {
+    if (this._grupo === 0) return;
+    this._grupo--;
+    if (this._grupo > 0) return;
+    const base = this._grupoBase;
+    this._grupoBase = null;
+    if (!base || silencio || this._isRestoring) return;
+    if (serializeState(base) === serializeState(snapshotRef(this._engine))) return;
+    this._redoStack = [];
+    this._undoStack.push(base);
+    if (this._undoStack.length > MAX_UNDO_STACK) this._undoStack.shift();
+  }
 
   constructor(engine: IPlanoEngineCore) {
     this._engine = engine;
@@ -197,26 +245,33 @@ export class PlanoHistory {
    *  al de la última foto: así un Ctrl+Z nunca se gasta en un cambio que no cambió nada. */
   saveSnapshot(): void {
     if (this._isRestoring) return;
+    // Grupo de gesto abierto: la entrada la apila cerrarGrupo con la foto PREVIA, no cada
+    // mutación intermedia (arrastrar 40 pasos = 1 deshacer, no 40).
+    if (this._grupo > 0) return;
     if (this._pauseCount > 0) {
       if (Date.now() - this._pausedAt <= 1000) return;
       this._pauseCount = 0; // pausa huérfana (excepción): rearmar y guardar
     }
-    const snap = captureSnapshot(this._engine);
-    // Los caminos de edición marcan dirty DOS veces por acción (updateElementById marca
-    // internamente y el caller marca al final). Sin dedupe, el primer Ctrl+Z restauraba el
-    // snapshot duplicado — estado idéntico al actual, con el aparato/accesorio recién
-    // asignado incluido — y parecía "no hacer nada": había que deshacer DOS veces.
-    // Dedupe con hash (barato): hash distinto = seguro distinto; hash igual se confirma
-    // con UN stringify (antes: dos stringify del doc completo POR CADA guardado).
+    // Dedupe SIN clonar: se calcula el hash sobre la vista ligera y solo se compara estado
+    // cuando coincide. Un duplicado detectado aquí hace CERO clones y agrega CERO entradas
+    // (los caminos de edición marcan dirty DOS veces por acción; sin esto el primer Ctrl+Z
+    // restauraba una foto idéntica al estado actual y parecía no hacer nada).
+    const ligero = snapshotRef(this._engine);
+    const hash = hashDe(2166136261, ligero);
     const top = this._undoStack[this._undoStack.length - 1];
     if (top) {
-      // hash distinto = seguro distintos; hash igual se confirma con UN stringify
-      // (collisión prácticamente imposible, cubierta igualmente).
-      const igual = top.hash === snap.hash ? serializeState(top) === serializeState(snap) : false;
-      if (igual) return;
+      // hash distinto = seguramente distintos; hash igual se confirma con un stringify de cada
+      // lado (colisiones del hash son posibles, el stringify las cierra sin clonar).
+      // La vista ligera no lleva hash: se compara el estado sin él (undefined se omite al
+      // serializar), así que la comparación es entre el mismo contenido.
+      if (
+        top.hash === hash &&
+        serializeState({ ...top, hash: undefined }) === serializeState(ligero)
+      )
+        return;
     }
     this._redoStack = [];
-    this._undoStack.push(snap);
+    this._undoStack.push(congelar(ligero, hash));
     if (this._undoStack.length > MAX_UNDO_STACK) this._undoStack.shift();
   }
 
@@ -235,6 +290,8 @@ export class PlanoHistory {
       if (ar.totalL < 0) ar.totalL = 0;
       ar.pts.pop();
       e._emitStatus(e._statusMsg());
+      // Un punto menos en el trazado vivo: el índice 2D de la pasada anterior ya no sirve.
+      invalidarIndiceGeometria(e);
       e.render();
       return;
     }
@@ -262,6 +319,10 @@ export class PlanoHistory {
 
     e.selId = null;
     e._emitSelect(null);
+    // La foto restaurada REEMPLAZA toda la geometría: sin subir la revisión del índice 2D,
+    // este render (y el hit-testing de después) seguiría ofreciendo los puntos de conexión
+    // del estado deshecho. Undo no es una edición nueva — no pasa por markDirty.
+    invalidarIndiceGeometria(e);
     e.render();
 
     this._isRestoring = false;
@@ -294,6 +355,9 @@ export class PlanoHistory {
 
     e.selId = null;
     e._emitSelect(null);
+    // Misma razón que undo: la foto REEMPLAZA la geometría — el índice 2D debe reconstruirse
+    // antes de este render.
+    invalidarIndiceGeometria(e);
     e.render();
 
     this._isRestoring = false;
@@ -316,6 +380,9 @@ export class PlanoHistory {
     e.selId = null;
     initNetCounts(e);
     e._emitSelect(null);
+    // Botón Limpiar: todo murió de golpe — el índice 2D debe reconstruirse antes de este
+    // render o seguiría respondiendo por los ramales borrados.
+    invalidarIndiceGeometria(e);
     e.render();
     this._undoStack = [];
     this._redoStack = [];

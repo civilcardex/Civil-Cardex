@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { PlanoHistory } from '../PlanoHistory.ts';
 import { APARATOS_BY_TRAMO_KEY } from '../../../constants/storage-keys.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
@@ -81,6 +81,27 @@ describe('PlanoHistory — dedupe de snapshots consecutivos idénticos', () => {
     hist.undoLast();
     expect(core.ramales[0].diametro).toBeUndefined();
     expect(core.ramales[0].aparatoFin).toBe('lav');
+    hist.undoLast();
+    expect(core.ramales[0].aparatoFin).toBe('');
+  });
+
+  it('duplicado detectado: CERO clones y CERO entradas (plan ronda 2)', () => {
+    const core = makeCore();
+    const hist = new PlanoHistory(core);
+    const espia = vi.spyOn(globalThis, 'structuredClone');
+    hist.saveSnapshot(); // S0
+    espia.mockClear();
+
+    core.ramales[0].aparatoFin = 'lav';
+    hist.saveSnapshot(); // cambio real: clona y apila
+    expect(espia.mock.calls.length).toBeGreaterThan(0);
+    espia.mockClear();
+
+    hist.saveSnapshot(); // misma foto: se descarta antes de clonar
+    expect(espia).not.toHaveBeenCalled();
+    espia.mockRestore();
+
+    // Una sola vuelta de deshacer: la captura duplicada no agregó paso.
     hist.undoLast();
     expect(core.ramales[0].aparatoFin).toBe('');
   });
