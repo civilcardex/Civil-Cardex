@@ -1,7 +1,8 @@
-/** Servicio de la bomba sumergible AR (cf_bomba_datos_proyecto, 1:1 con el proyecto):
- *  carga y guardado vía RPC save_bomba_datos. Extraído de projectDataService (ronda
- *  monolitos 2026-11): el service central era el módulo más grande del repo mezclando
- *  core/gas/EP/bomba/RCI. Ej: loadBombaDatos('uuid') -> {salSim, hz, …} o null. */
+/**
+ * Servicio de la bomba sumergible de AR (Aguas Residuales) en `cf_bomba_datos_proyecto` (1:1 con el proyecto):
+ * carga directa y guardado vía RPC (llamada a procedimiento remoto de Supabase) `save_bomba_datos`.
+ * Ej: `loadBombaDatos('uuid-p1')` → `{ salSim, hz, ... }` o `null`.
+ */
 import { supabase } from '../../../lib/supabase';
 import { devError } from '../../../utils/devError.ts';
 import { emitErrorGuardado } from '../../../utils/saveEvents.ts';
@@ -71,7 +72,10 @@ const CAMPOS_BOMBA: Array<[keyof BombaDatosRow, keyof BombaData]> = [
   ['bombas', 'bombas'],
 ];
 
-/** Carga los datos de la bomba sumergible (bomba_datos_proyecto, 1:1 con el proyecto). Ej: loadBombaDatos('uuid') -> {salSim, …} o null si la fila no existe. */
+/**
+ * Carga los 17 campos de la bomba sumergible de AR (Aguas Residuales) desde la BD (Base de Datos);
+ * devuelve `null` si no existe fila o ante fallo de red (no lanza). Ej: `loadBombaDatos('uuid-p1')` → `{ salSim, hz, ... } | null`.
+ */
 export async function loadBombaDatos(proyectoId: string): Promise<BombaData | null> {
   try {
     const { data, error } = await supabase
@@ -95,7 +99,11 @@ export async function loadBombaDatos(proyectoId: string): Promise<BombaData | nu
   }
 }
 
-/** Guarda lo de la bomba sumergible en la BD (una fila por proyecto, vía RPC save_bomba_datos). */
+/**
+ * Guarda la configuración de la bomba sumergible de AR (Aguas Residuales) vía RPC (llamada a procedimiento remoto de Supabase) `save_bomba_datos`.
+ * No lanza: devuelve `false` y avisa por `emitErrorGuardado('sin-sesion' | 'save-bomba', ...)` (si el consumidor envuelve con `guardaConReintento`, debe convertir `false` en `throw`).
+ * Ej: `await saveBombaDatos('uuid-p1', datos)` → `true | false`.
+ */
 export async function saveBombaDatos(proyectoId: string, b: BombaData): Promise<boolean> {
   try {
     const {

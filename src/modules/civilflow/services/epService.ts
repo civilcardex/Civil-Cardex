@@ -1,6 +1,8 @@
-/** Servicio del Equipo de Presión (cf_ep_datos_proyecto, 1:1 con el proyecto): carga con
- *  extra incluida y guardado vía RPC save_ep_datos. Extraído de projectDataService (ronda
- *  monolitos 2026-11). Ej: loadEpDatos('uuid') -> {qac, pmin, modo, extra…} o null. */
+/**
+ * Servicio del EP (Equipo de Presion) en `cf_ep_datos_proyecto` (1:1 con el proyecto):
+ * carga los 32 campos + jsonb `extra` y guarda vía RPC (llamada a procedimiento remoto de Supabase) `save_ep_datos`.
+ * Ej: `loadEpDatos('uuid-p1')` → `{ qac, pmin, modo, ... }` o `null`.
+ */
 import { supabase } from '../../../lib/supabase';
 import { devError } from '../../../utils/devError.ts';
 import { CF_TABLES } from '../constants/tableNames.ts';
@@ -68,9 +70,9 @@ export const EP_EXTRA_KEYS = [
   'cisDc',
 ] as const;
 
-/** Campos del estado EP ↔ columnas de la fila en BD: [columna snake_case, clave EPData].
+/** Campos del estado EP (Equipo de Presion) ↔ columnas de la fila en BD (Base de Datos): `[columna snake_case, clave EPData]`.
  *  Una sola tabla genera el SELECT, el remap de carga y el payload de guardado — así ninguna
- *  de las 31 columnas queda desalineada. Las claves extra van aparte, en el jsonb extra. */
+ *  de las 32 columnas queda desalineada. Las claves extra van aparte, en el jsonb `extra`. */
 const CAMPOS_EP: Array<[keyof EpDatosRow, keyof EPData]> = [
   ['qac', 'qac'],
   ['qasc', 'qasc'],
@@ -115,7 +117,10 @@ function epRowToData(row: EpDatosRow): EPData {
   return salida as unknown as EPData;
 }
 
-/** Carga los datos del equipo de presión (ep_datos_proyecto, 1:1 con el proyecto). Ej: loadEpDatos('uuid') -> {qac, pmin, …} o null si la fila no existe. */
+/**
+ * Carga los datos del EP (Equipo de Presion) desde la BD (Base de Datos) y rellena claves faltantes de `extra` con `EP_DEFAULTS`;
+ * devuelve `null` si no existe fila o ante error de lectura (no lanza). Ej: `loadEpDatos('uuid-p1')` → `{ qac, pmin, dif: '5', ... } | null`.
+ */
 export async function loadEpDatos(proyectoId: string): Promise<EPData | null> {
   try {
     const { data, error } = await supabase
@@ -143,7 +148,11 @@ export async function loadEpDatos(proyectoId: string): Promise<EPData | null> {
   }
 }
 
-/** Guarda lo del equipo a presión en la BD (una fila por proyecto, sin tocar lo demás). Lanza si falla: si no, el informe PDF generado desde la BD salía con los valores viejos. Ej: ep (Equipo de Presion) con caché viva en localStorage. */
+/**
+ * Guarda los datos del EP (Equipo de Presion) en la BD (Base de Datos) vía RPC (llamada a procedimiento remoto de Supabase) `save_ep_datos`.
+ * Contrato para el consumidor: sin sesión emite `emitErrorGuardado('sin-sesion', ...)` y retorna; ante error del RPC lanza `Error` para que `guardaConReintento` reintente (3 intentos) y dispare el aviso global.
+ * Ej: `guardaConReintento('equipo-presion', () => saveEpDatos('uuid-p1', ep))`.
+ */
 export async function saveEpDatos(proyectoId: string, ep: EPData): Promise<void> {
   const {
     data: { session },

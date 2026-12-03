@@ -34,8 +34,11 @@ async function paginaProyectos(from: number): Promise<Record<string, unknown>[]>
   return (data as unknown as Record<string, unknown>[]) || [];
 }
 
-/** Variante estricta para flujos que deben distinguir "sin proyectos" de "fallo de red/BD":
- *  lanza en error del servidor o de red; solo devuelve [] cuando el usuario no tiene ninguno. */
+/**
+ * Variante estricta del listado paginado (lotes de 200, hasta >20 000 filas; RLS — seguridad a nivel de fila — incluye propios y de empresa).
+ * Lanza `Error` (`'sin-sesion'` o error de BD/red) para que el consumidor distinga un fallo real de una cuenta con 0 proyectos.
+ * Ej: `await fetchProyectosOrThrow()` → `ProyectoRow[]`.
+ */
 export async function fetchProyectosOrThrow(): Promise<ProyectoRow[]> {
   const {
     data: { session },
@@ -52,8 +55,9 @@ export async function fetchProyectosOrThrow(): Promise<ProyectoRow[]> {
 }
 
 /**
- * Trae todos los proyectos del usuario autenticado, ordenados por más reciente.
- * @returns Arreglo de objetos ProyectoRow; arreglo vacío ante error o usuario no autenticado.
+ * Trae todos los proyectos visibles del usuario (propios y de empresa según RLS — seguridad a nivel de fila) en páginas de 200.
+ * Variante tolerante: devuelve `[]` sin sesión o si falla la página 1, y conserva las páginas ya confirmadas si falla una página tardía.
+ * Ej: `await fetchProyectos()` → `ProyectoRow[]`.
  */
 export async function fetchProyectos(): Promise<ProyectoRow[]> {
   try {
@@ -97,19 +101,13 @@ export async function fetchProyectos(): Promise<ProyectoRow[]> {
   }
 }
 
-/** Resultado de crear proyecto: fila creada, o fallo con mensaje del RPC (p. ej.
- *  'suscripcion_requerida' cuando la BD tiene el gating activo y la suscripción venció). */
+/** Resultado de `createProyecto`: fila creada o fallo con código del RPC (llamada a procedimiento remoto de Supabase), p. ej. `'suscripcion_requerida'`, `'sin_sesion'` o `'error_red'`. */
 export type CreateProyectoResult = { ok: true; row: ProyectoRow } | { ok: false; msg: string };
 
 /**
- * Crea un proyecto nuevo vía RPC SECURITY DEFINER y devuelve la fila insertada (el RPC
- * devuelve el row como jsonb; la validación de propiedad/texto la hace el servidor). Ver
- * supabase/migrations/20260813000002_rls_security_definer_writes.sql.
- * @param codigo - Código corto del proyecto.
- * @param nombre - Nombre legible del proyecto.
- * @param pais - País del perfil normativo.
- * @param uso - Tipo de uso del edificio.
- * @returns {ok:true, row} o {ok:false, msg} con el mensaje del RPC.
+ * Crea un proyecto vía RPC (llamada a procedimiento remoto de Supabase) `save_proyecto` (propiedad y suscripción validadas en servidor).
+ * No lanza: devuelve `{ ok: true, row }` o `{ ok: false, msg }` para que el diálogo muestre el motivo exacto.
+ * Ej: `createProyecto('P-01', 'Torre Norte', 'CO', 'Residencial')`.
  */
 export async function createProyecto(
   codigo: string,
@@ -144,11 +142,8 @@ export async function createProyecto(
 }
 
 /**
- * Actualiza el nombre mostrado de un proyecto existente vía RPC (validación y propiedad
- * server-side).
- * @param id - Clave primaria del proyecto.
- * @param nombre - Nuevo nombre mostrado.
- * @returns True si la actualización funcionó, false si no.
+ * Renombra un proyecto vía RPC (llamada a procedimiento remoto de Supabase) `update_proyecto_nombre` (solo dueño).
+ * Devuelve `false` sin lanzar ni emitir alerta global; el consumidor muestra feedback en el diálogo. Ej: `updateProyectoNombre('uuid-p1', 'Torre B')` → `true`.
  */
 export async function updateProyectoNombre(id: string, nombre: string): Promise<boolean> {
   try {
@@ -175,10 +170,8 @@ export async function updateProyectoNombre(id: string, nombre: string): Promise<
 }
 
 /**
- * Elimina un proyecto por id vía RPC (validación de propiedad server-side; el RPC borra
- * también sus dependencias en cascada, definidas en el esquema).
- * @param id - Clave primaria del proyecto.
- * @returns True si la eliminación funcionó, false si no.
+ * Elimina un proyecto y sus dependencias en cascada vía RPC (llamada a procedimiento remoto de Supabase) `delete_proyecto` (solo dueño).
+ * No lanza: ante error del RPC emite `emitErrorGuardado('delete-proyecto', ...)` y devuelve `false`. Ej: `deleteProyecto('uuid-p1')` → `true`.
  */
 export async function deleteProyecto(id: string): Promise<boolean> {
   try {

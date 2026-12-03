@@ -9,13 +9,8 @@ const BUCKET = 'plan_pdfs';
 const ownerCache = new Map<string, string>();
 
 /**
- * Dueño (user_id) del proyecto: en proyectos de empresa el miembro que sube/descarga NO es
- * el dueño — la primera carpeta del bucket debe ser SIEMPRE la del dueño, o las policies
- * `pdfs_empresa_*` (que asumen dueño en carpeta 1) y las descargas del dueño no encuentran
- * el objeto. Fallback a `fallback` (uid de sesión) si la consulta falla o RLS oculta la fila
- * (un fallback NUNCA se cachea: el siguiente intento reconsulta — p.ej. tras ganar el asiento).
- * @param proyectoId id del proyecto (uuid).
- * @param fallback uid de sesión al que caer si no se puede resolver el dueño.
+ * Resuelve el `user_id` dueño del proyecto para prefijar la carpeta del bucket `plan_pdfs` (las políticas RLS — seguridad a nivel de fila — empresariales exigen la carpeta del dueño).
+ * Ante fallo o bloqueo cae a `fallback` sin cachearlo, permitiendo reintentar si el asiento se activa después.
  */
 async function ownerDe(proyectoId: string, fallback: string): Promise<string> {
   const hit = ownerCache.get(proyectoId);
@@ -44,13 +39,10 @@ function objectPath(userId: string, proyectoId: string, planId: number): string 
   return `${userId}/${proyectoId}/${planId}.pdf`;
 }
 
-/** Sube el PDF del plano al bucket. Lanza si la subida falla: el llamador reintenta y avisa.
- *  Tragar el error dejaba la fila de metadata en `cf_planos` sin binario — el visor abría
- *  sin lámina en otro dispositivo y nadie sabía por qué.
- *  @param proyectoId id del proyecto (uuid).
- *  @param planId id del plano.
- *  @param file archivo PDF.
- * @returns promesa resuelta cuando el archivo está subido.
+/**
+ * Sube el PDF del plano al bucket `plan_pdfs` bajo la carpeta del dueño del proyecto.
+ * Lanza `Error` (`'sin-sesion'` o error de Storage) para que el consumidor (`guardaConReintento`) reintente y avise en vez de dejar `cf_planos` sin archivo.
+ * Ej: `uploadPlanPDF('uuid-p1', 501, archivoPdf)`.
  */
 export async function uploadPlanPDF(proyectoId: string, planId: number, file: File): Promise<void> {
   try {
@@ -72,7 +64,10 @@ export async function uploadPlanPDF(proyectoId: string, planId: number, file: Fi
   }
 }
 
-/** Descarga el PDF del plano del bucket (null si no existe o no hay sesión). Ej: al abrir el visor en otro dispositivo trae la lámina desde la nube. */
+/**
+ * Descarga el PDF del plano desde `plan_pdfs` bajo la carpeta del dueño; devuelve `null` si no hay sesión, no existe o falla Storage (no lanza).
+ * Ej: `downloadPlanPDF('uuid-p1', 501, 'Piso 1.pdf')` → `File | null`.
+ */
 export async function downloadPlanPDF(
   proyectoId: string,
   planId: number,
@@ -98,8 +93,7 @@ export async function downloadPlanPDF(
   }
 }
 
-/** Reintenta una operación de borrado (auditoría 2026-11-27, Alta 4): 3 intentos con espera
- *  creciente. true = sin error; false = agotados (la UI avisa al usuario). */
+/** Ejecuta un borrado hasta 3 veces con espera creciente (`250 ms`, `500 ms`), contando tanto errores devueltos como excepciones de red; devuelve `false` al agotar intentos. */
 async function conReintentos(op: () => Promise<string | null>): Promise<boolean> {
   for (let intento = 1; intento <= 3; intento++) {
     /* H-06 (remediación 2026-11-27): un RECHAZO transitorio de red también cuenta como
@@ -117,10 +111,10 @@ async function conReintentos(op: () => Promise<string | null>): Promise<boolean>
   return false;
 }
 
-/** Borra la fila de metadatos del plano en cf_planos vía RPC dueño-only. La limpieza legítima
- *  de un plano eliminado va POR AQUÍ: el autosave con lista vacía ya no borra nada en BD
- *  (save_planos_meta con lista vacía es no-op — migración 20260918000000).
- *  @returns true si el RPC respondió sin error. */
+/**
+ * Borra la fila de metadatos del plano en `cf_planos` vía RPC (llamada a procedimiento remoto de Supabase) `delete_plano_meta` con 3 reintentos internos.
+ * No lanza: devuelve `false` al agotar intentos (el consumidor debe avisar; el autosave con lista vacía nunca borra metadatos). Ej: `await deletePlanMeta(501)` → `true`.
+ */
 export async function deletePlanMeta(planId: number): Promise<boolean> {
   try {
     return await conReintentos(async () => {
@@ -133,9 +127,10 @@ export async function deletePlanMeta(planId: number): Promise<boolean> {
   }
 }
 
-/** Borra el binario del bucket (par de deletePlanMeta). Ej: al eliminar un plano, se van fila
- *  de metadatos y PDF.
- *  @returns true si Storage respondió sin error (y había sesión). */
+/**
+ * Borra el binario PDF en `plan_pdfs` (pareja de `deletePlanMeta`) con 3 reintentos internos.
+ * No lanza: devuelve `false` sin sesión o al agotar intentos para que la UI avise al usuario. Ej: `await deletePlanPDF('uuid-p1', 501)` → `true`.
+ */
 export async function deletePlanPDF(proyectoId: string, planId: number): Promise<boolean> {
   try {
     const {

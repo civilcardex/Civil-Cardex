@@ -1,32 +1,34 @@
 /**
- * Copia de las UNIDADES DE APARATOS POR PROYECTO (plan aparatos 2026-11-30): las UC/UD
- * efectivas de cada proyecto viven en cf_aparatos_proyecto — NO en el catálogo de la cuenta
- * (cf_aparatos_usuario). Así las ediciones de un proyecto no se filtraban a los otros de la
- * misma cuenta y al reabrir se carga la copia guardada, no el catálogo vigente.
- * Guardado LWW con control de revisión opcional (dos clientes no se pisan: conflicto
- * explícito; sin revisión = pisa como el resto del sistema).
- * Ej: crear proyecto CO → copia con lavadero 0.75/0.75 procedencia 'norma'.
+ * Copia de aparatos por proyecto en `cf_aparatos_proyecto`: las UC (Unidades de Consumo) y UD (Unidades de Desague)
+ * efectivas viven aisladas por proyecto (no en el catálogo de cuenta) para que editar uno no afecte a los demás.
+ * Soporta control optimista mediante token textual opaco `revision` o LWW (ultima escritura gana) con `revision = null`.
+ * Ej: proyecto CO nuevo → lavadero con `ucaf: 0.75`, `ucac: 0.75`, `ud: 2` y `procedencia: 'norma'`.
  */
 import { supabase } from '../../../lib/supabase.ts';
 import { CF_TABLES } from '../constants/tableNames.ts';
 import type { ApsItem } from '../context/ApparatusContext.tsx';
 import { devError } from '../../../utils/devError.ts';
 
-/** Una fila de la copia: los campos editables del ApsItem + procedencia del valor. */
+/** Una fila de la copia por proyecto: campos editables de `ApsItem` más el origen del valor. */
 export interface ApsProyectoRow extends ApsItem {
-  /** 'norma' verificado · 'criterio' base CivilFlow · 'manual' editado · 'legado' resuelto
-   *  del catálogo histórico al primer guardado de un proyecto anterior. */
+  /** `'norma'` verificado · `'criterio'` base CivilFlow · `'manual'` editado · `'legado'` migrado del catálogo histórico. */
   procedencia?: string;
 }
 
-/** Resultado explícito: copia encontrada, AUSENCIA confirmada o FALLO de consulta. Antes
- *  los tres casos llegaban como null y el proveedor podía guardar encima de un fallo. */
+/**
+ * Resultado de carga en 3 estados (`'ok' | 'ausente' | 'error'`): impide que un fallo de red se confunda
+ * con una copia inexistente y provoque un guardado que pise la BD (Base de Datos).
+ */
 export type CargaAparatosProyecto =
   | { estado: 'ok'; aps: ApsProyectoRow[]; revision: string | null }
   | { estado: 'ausente' }
   | { estado: 'error' };
 
-/** Carga la copia del proyecto. La consulta filtra por proyecto_id: jamás trae filas de otro. */
+/**
+ * Carga la copia de aparatos del proyecto filtrada por `proyecto_id` y devuelve `revision` como el `updated_at`
+ * máximo en texto exacto de PostgreSQL (token opaco con microsegundos: nunca convertir a `Date` ni usar el reloj local,
+ * o el RPC versionado dispara falsos `conflicto_concurrencia`). Ej: `loadAparatosProyecto('uuid-p1')` → `{ estado: 'ok', aps, revision }`.
+ */
 export async function loadAparatosProyecto(proyectoId: string): Promise<CargaAparatosProyecto> {
   try {
     const { data, error } = await supabase
@@ -67,9 +69,12 @@ export async function loadAparatosProyecto(proyectoId: string): Promise<CargaApa
   }
 }
 
-/** Guarda la copia COMPLETA del proyecto (borra-e-inserta por RPC dueño/editor). Con
- *  `revision` verifica que nadie guardó después de lo que este cliente editó; con null
- *  pisa (LWW del sistema). Devuelve la revisión nueva para el siguiente guardado. */
+/**
+ * Reemplaza la copia completa de aparatos del proyecto vía RPC (llamada a procedimiento remoto de Supabase) `save_aparatos_proyecto`.
+ * Devuelve el nuevo token de revisión textual tal cual lo emite PostgreSQL (pasar `revision` sin transformarlo a `Date` detecta `conflicto_concurrencia`; `null` aplica LWW — ultima escritura gana).
+ * Lanza `Error` ante conflicto, permisos o fallo de red para que el consumidor (`guardaConReintento`) reintente o avise.
+ * Ej: `saveAparatosProyecto(pid, aps, '2026-12-01T10:00:00.123456+00')` → `'2026-12-01T10:00:00.123457+00'`.
+ */
 export async function saveAparatosProyecto(
   proyectoId: string,
   aps: ApsProyectoRow[],

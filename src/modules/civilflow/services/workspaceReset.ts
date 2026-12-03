@@ -28,7 +28,7 @@ import { listRawKeys, setActiveProyectoId, getActiveProyectoId } from './storage
 import { TRAZOS_PLAN_PREFIX, ACTIVE_NETS_KEY, PLANS_META_KEY } from '../constants/storage-keys.ts';
 import { journalTrazos } from './storage/strokesJournal.ts';
 import { saveToStorage } from './storageService.ts';
-import { loadProyectoData } from './projectDataService.ts';
+import { invalidarLecturaProyecto, leerProyectoUnaVez } from './projectOpen.ts';
 import { clearAllPDFs } from './idbStorage.ts';
 import { PROY_DEFAULTS, type Proyecto } from '../context/ProjectContext.tsx';
 import type { Piso, PlanMeta } from '../lib/shared/projectTypes.ts';
@@ -48,10 +48,16 @@ export interface ClearLocalWorkspaceOptions {
    *  El logout y el borrado de proyecto NO pasan ids: borran todo (equipo compartido / datos
    *  borrados a propósito). */
   planosVigentes?: ReadonlyArray<string | number>;
+  /** Proyecto cuya lectura de apertura YA está cacheada y debe sobrevivir al reset (se usa
+   *  al abrir uno nuevo: la lectura se hace antes de destruir el workspace). */
+  conservarLecturaDe?: string | number;
 }
 
 /** Deja el workspace local en blanco (proyecto, pisos, planos, conteos…). */
 export function clearLocalWorkspace(opts: ClearLocalWorkspaceOptions = {}): void {
+  // La lectura de apertura también es estado del proyecto: se tira con el resto (logout,
+  // borrado, cambio de cuenta) salvo la del proyecto que se está abriendo.
+  invalidarLecturaProyecto(opts.conservarLecturaDe);
   const vigentes = opts.planosVigentes ? new Set(opts.planosVigentes.map(String)) : null;
   const lsKeys: string[] = [];
   for (const k of listRawKeys('civilflow_')) {
@@ -120,13 +126,17 @@ export async function abrirProyectoDesdeUrl(opts: {
     pausar();
     // Cargar ANTES de destruir: si el proyecto no existe o no es accesible, el workspace
     // actual debe quedar intacto (el catch recarga al proyecto previo).
-    const data = await loadProyectoData(String(wantsId));
+    // Lee por el coordinador: los providers que montan después reúsan ESTA misma lectura.
+    const lectura = await leerProyectoUnaVez(String(wantsId));
+    if (lectura.estado === 'error') throw new Error(lectura.error);
+    const data = lectura.data;
     if (!data) throw new Error('proyecto-no-encontrado-o-sin-acceso');
     // Conserva las copias locales de trazos de ESTE proyecto (ver clearLocalWorkspace):
     // son el único respaldo de un piso cuyo guardado en la nube falló.
     clearLocalWorkspace({
-      planosVigentes: (data.plans_meta ?? []).map((m) => m.id),
+      planosVigentes: (data.plans_meta ?? []).map((m: PlanMeta) => m.id),
       conservarRescates: true,
+      conservarLecturaDe: String(wantsId),
     });
     await clearAllPDFs();
     resetear();

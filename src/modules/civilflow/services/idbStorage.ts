@@ -11,7 +11,11 @@ interface PDFRecord {
   data: ArrayBuffer;
 }
 
-/** Guarda el PDF del plano en IndexedDB (bodega local del navegador) para no pedirlo otra vez. Ej: subes el plano del P1 y al reabrirlo carga sin esperar la nube. */
+/**
+ * Guarda el binario PDF del plano en IDB (IndexedDB) para reabrirlo sin volver a descargarlo de la nube.
+ * Best-effort: ante cuota llena o IDB bloqueada registra `devError` y no lanza (el consumidor no depende de IDB como copia única).
+ * Ej: `storePDF(501, archivoPdf)`.
+ */
 export async function storePDF(id: number, file: File): Promise<void> {
   try {
     const data = await file.arrayBuffer();
@@ -24,7 +28,10 @@ export async function storePDF(id: number, file: File): Promise<void> {
   }
 }
 
-/** Devuelve el PDF guardado del plano (null si nunca se subió). */
+/**
+ * Lee el PDF cacheado del plano desde IDB (IndexedDB); devuelve `null` tanto si falta en caché como si IDB falla (no lanza).
+ * El consumidor debe caer a `downloadPlanPDF` en Supabase Storage cuando recibe `null`. Ej: `loadPDF(501)` → `File | null`.
+ */
 export async function loadPDF(id: number): Promise<File | null> {
   try {
     const db = await openIdb(DB_NAME, DB_VERSION, STORE_NAME, 'id');
@@ -39,7 +46,7 @@ export async function loadPDF(id: number): Promise<File | null> {
   }
 }
 
-/** Vacía la bodega local de PDFs (se usa al crear un proyecto nuevo, que arranca limpio). */
+/** Vacía la caché local de PDFs en IDB (IndexedDB) al iniciar o cambiar de proyecto; errores de IDB se registran sin lanzar. */
 export async function clearAllPDFs(): Promise<void> {
   try {
     const db = await openIdb(DB_NAME, DB_VERSION, STORE_NAME, 'id');
@@ -49,7 +56,7 @@ export async function clearAllPDFs(): Promise<void> {
   }
 }
 
-/** Borra de la bodega local el PDF de un plano eliminado. */
+/** Borra de IDB (IndexedDB) el PDF cacheado de un plano eliminado; errores de IDB se registran sin lanzar. Ej: `deletePDF(501)`. */
 export async function deletePDF(id: number): Promise<void> {
   try {
     const db = await openIdb(DB_NAME, DB_VERSION, STORE_NAME, 'id');

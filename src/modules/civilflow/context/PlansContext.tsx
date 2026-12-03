@@ -22,7 +22,10 @@ import {
   deletePlanMeta,
   downloadPlanPDF,
 } from '../services/pdfStorageService.ts';
-import { saveProyectoPlansMeta, loadProyectoData } from '../services/projectDataService.ts';
+import { saveProyectoPlansMeta } from '../services/projectDataService.ts';
+import { leerProyectoUnaVez } from '../services/projectOpen.ts';
+import { colaCorta, metaOrdenadaParaRestaurar } from '../services/planRestoreQueue.ts';
+import { unionMetas, upsertMetas, type PlanFallido } from '../services/planMetaUnion.ts';
 import { supabase } from '../../../lib/supabase';
 import { PLANS_META_KEY } from '../constants/storage-keys.ts';
 import { useDebouncedEffect } from '../../../hooks/useDebouncedEffect.ts';
@@ -63,6 +66,13 @@ interface PlansContextValue {
   /** Pausa el guardado nube antes de reset+restaurar: sin pausa, el reset vacío se guarda y borra las filas. */
   pauseCloudSync: () => void;
   resumeCloudSync: () => void;
+  /** Restauración de PDFs desde la nube: ids en vuelo y metas que fallaron (con motivo). */
+  planRestore: { cargando: number[]; fallidos: PlanFallido[] };
+  /** Lista canónica de metas CONOCIDAS del proyecto: exitosos + fallidos + aún sin PDF. Es la
+   *  fuente del guardado (local y nube) para que un plano fallido NUNCA se borre de BD. */
+  metaCanonica: PlanMeta[];
+  /** Reintenta SOLO el plano fallido (no relanza toda la restauración). */
+  reintentarPlano: (id: number) => void;
 }
 
 export const PlansContext = createContext<PlansContextValue | null>(null);
@@ -82,6 +92,23 @@ function persistMeta(plans: (PlanItem | PlanMeta)[]) {
   }
 }
 
+/** Metadatos de un plano + su PDF → item vivo de la lista (mismo mapeo en restauración y reintento). */
+function planItemDeMeta(m: PlanMeta, file: File): PlanItem {
+  return {
+    id: m.id,
+    file,
+    name: m.name,
+    nivel: m.nivel,
+    scale: m.scale,
+    status: m.status,
+    origen: m.origen,
+    factorX: m.factorX || null,
+    factorY: m.factorY || null,
+    calGlobal: m.calGlobal || null,
+    definedScale: m.definedScale || null,
+  };
+}
+
 /** Provee planos: restaura PDFs de IndexedDB al montar; persiste meta local + nube (debounce 1200ms). */
 export function PlansProvider({ children }: { children?: ReactNode }) {
   const [plans, setPlans] = useState<PlanItem[]>([]);
@@ -98,6 +125,43 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
   // sobrescribir los datos reales con un array vacío antes de que la restauración termine
   // de leerlos — perdiendo todos los planos en refresh/re-login/reapertura.
   const [cloudRestoreDone, setCloudRestoreDone] = useState(false);
+  // Avance/reintento por plano: cargando se identifica por id; los fallidos conservan su META
+  // completa (estado React, no un ref) para que la lista los pinte VISIBLES con REINTENTAR.
+  const [planRestore, setPlanRestore] = useState<{ cargando: number[]; fallidos: PlanFallido[] }>({
+    cargando: [],
+    fallidos: [],
+  });
+  // Ids con descarga en vuelo (restauración o reintento): guarda anti doble-clic y señal de
+  // cancelación cuando removePlan borra el plano a mitad de la bajada.
+  const enVueloRef = useRef(new Set<number>());
+  // Lista canónica de metas del proyecto (H-05): TODO meta que conocemos del proyecto se
+  // registra aquí — exitosos, fallidos y aún sin PDF — y el guardado (localStorage + BD)
+  // escribe la UNIÓN de esta lista con los vivos, nunca la lista parcial de `plans` sola.
+  const [metaCanonica, setMetaCanonica] = useState<PlanMeta[]>([]);
+  const registrarMetas = useCallback((ms: PlanMeta[]) => {
+    if (ms.length === 0) return;
+    setMetaCanonica((prev) => upsertMetas(prev, ms));
+  }, []);
+  const marcarCargando = (id: number) => {
+    enVueloRef.current.add(id);
+    setPlanRestore((r) => (r.cargando.includes(id) ? r : { ...r, cargando: [...r.cargando, id] }));
+  };
+  const marcarOk = (id: number) => {
+    enVueloRef.current.delete(id);
+    setPlanRestore((r) => ({
+      cargando: r.cargando.filter((x) => x !== id),
+      fallidos: r.fallidos.filter((f) => f.id !== id),
+    }));
+  };
+  const marcarFallido = (meta: PlanFallido) => {
+    enVueloRef.current.delete(meta.id);
+    setPlanRestore((r) => ({
+      cargando: r.cargando.filter((x) => x !== meta.id),
+      fallidos: r.fallidos.some((f) => f.id === meta.id)
+        ? r.fallidos.map((f) => (f.id === meta.id ? meta : f))
+        : [...r.fallidos, meta],
+    }));
+  };
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     plansCountRef.current = plans.length;
@@ -160,6 +224,9 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
       if (metaChanged) {
         persistMeta(sanitizedMeta);
       }
+      // H-05: TODA la meta local pasa a la lista canónica — los planos cuyo PDF tarde o no
+      // llegue siguen CONOCIDOS y por tanto presentes en cada guardado (nada se borra).
+      registrarMetas(sanitizedMeta);
 
       // ponytail: eager parallel load for first paint — was sequential for-loop, now Promise.all
       const pendingIndices = sanitizedMeta
@@ -241,6 +308,9 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
             await sleep(500);
           }
         }
+        // H-05: los PDFs que nunca llegaron a la caché local NO desaparecen — quedan como
+        // fallidos (visibles con REINTENTAR, que baja de la nube) con su meta registrada.
+        for (const x of pending) marcarFallido({ ...x.m, motivo: 'descarga' });
       })();
     })();
     // Montaje único a propósito (protegido por restoredRef arriba) — plans.length solo se lee
@@ -270,30 +340,23 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
     let ignore = false;
     const cantLocalPre = plans.length;
     (async () => {
-      const data = await loadProyectoData(proyectoId);
+      const lectura = await leerProyectoUnaVez(proyectoId);
       // Planos agregados localmente durante la red: el set absoluto de abajo los reemplazaría.
       if (!ignore && plansCountRef.current > cantLocalPre) {
         setCloudRestoreDone(true);
         return;
       }
-      const meta = data?.plans_meta;
+      const meta = lectura.estado === 'datos' ? lectura.data.plans_meta : null;
       if (!ignore && meta && meta.length > 0) {
-        // Carga silenciosa: descargar PDFs de la nube EN PARALELO (no secuencial) — cada uno
-        // se cachea en IndexedDB y los planos se publican a medida que llegan.
-        const restored: PlanItem[] = [];
-        const makeItem = (m: (typeof meta)[number], file: File): PlanItem => ({
-          id: m.id,
-          file,
-          name: m.name,
-          nivel: m.nivel,
-          scale: m.scale,
-          status: m.status,
-          origen: m.origen,
-          factorX: m.factorX || null,
-          factorY: m.factorY || null,
-          calGlobal: m.calGlobal || null,
-          definedScale: m.definedScale || null,
-        });
+        // H-05: la meta de BD pasa COMPLETA a la lista canónica ANTES de bajar PDFs — así el
+        // guardado debounced (1200 ms) que se dispare con publicaciones parciales escribe la
+        // lista entera y el guard `delete ... not in (p_planos)` nunca borra los fallidos.
+        registrarMetas(meta);
+        // Carga silenciosa: el PDF seleccionado primero, el resto por cola corta. Cada uno se
+        // cachea en IndexedDB y el plano se publica en cuanto está listo.
+        const publicar = (item: PlanItem) =>
+          setPlans((prev) => (prev.some((p) => p.id === item.id) ? prev : [...prev, item]));
+
         /* Sesión vigente al ARRANCAR la restauración (H-07): cada descarga en vuelo re-verifica
          *  usuario y proyecto antes de cachear — tras logout/expiración/cambio de cuenta la
          *  descarga tardía NO repuebla la caché de PDFs que la limpieza ya vació. */
@@ -301,18 +364,45 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
         const sesionVigente = async (): Promise<boolean> =>
           ((await supabase.auth.getSession()).data.session?.user.id ?? null) === uidInicio &&
           getActiveProyectoId() === proyectoId;
-        const resolved = await Promise.all(
-          meta.map(async (m) => {
+        const bajar = async (m: (typeof meta)[number]): Promise<PlanItem | null> => {
+          marcarCargando(m.id);
+          try {
             const file = await downloadPlanPDF(proyectoId, m.id, m.name);
             if (file && (await sesionVigente()))
               storePDF(m.id, file).catch((e) => {
                 devError('storePDF error during cloud restore:', e);
               });
-            return file && !ignore ? makeItem(m, file) : null;
-          }),
+            if (file && !ignore) {
+              marcarOk(m.id);
+              return planItemDeMeta(m, file);
+            }
+          } catch (e) {
+            // Un PDF caído no aborta la cola: el resto se publica igual y ese plano queda
+            // marcado como fallido para reintentarlo por separado.
+            devError('downloadPlanPDF error during cloud restore:', e);
+          }
+          if (!ignore) {
+            // H-05: el fallido se expone en ESTADO (meta completa + motivo) — visible en la
+            // lista con REINTENTAR, y presente en la unión que se guarda a BD y localStorage.
+            marcarFallido({ ...m, motivo: 'descarga' });
+          }
+          return null;
+        };
+        /* El plano SELECCIONADO (o el primero como respaldo) baja y se publica SOLO: el visor
+           puede dibujar antes de que llegue el secundario lento. El resto entra por una cola
+           corta de 2 y se anexa por ID conforme está listo — actualización funcional para no
+           pisar lo que ya se publicó. */
+        const [primero, ...resto] = metaOrdenadaParaRestaurar(meta);
+        if (primero) {
+          const item = await bajar(primero);
+          if (item) publicar(item);
+        }
+        await colaCorta(
+          resto,
+          2,
+          async (m) => (await bajar(m)) ?? null,
+          (item) => publicar(item),
         );
-        for (const item of resolved) if (item) restored.push(item);
-        if (!ignore && restored.length > 0) setPlans(restored);
       }
       if (!ignore) setCloudRestoreDone(true);
     })();
@@ -324,10 +414,14 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restoreDone]);
 
+  // Meta local: la UNIÓN de metas conocidas (canónicas + vivos + fallidos), nunca la lista
+  // parcial de `plans` sola — si no, un refresh durante la restauración perdía los metadatos
+  // de los planos cuyo PDF aún no llegó (H-05).
   useEffect(() => {
     if (!restoreDone) return;
-    persistMeta(plans);
-  }, [plans, restoreDone]);
+    const vivos = plans.map(({ file: _file, ...m }) => m);
+    persistMeta(unionMetas(metaCanonica, vivos, planRestore.fallidos));
+  }, [plans, metaCanonica, planRestore, restoreDone]);
 
   // Respaldo en la nube con debounce de la lista de planos (solo metadata — los binarios PDF
   // suben por separado conforme se agregan). Mismo espíritu de debounce que usePersistedState,
@@ -343,60 +437,78 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
       // se borró entera; PDFs intactos en el bucket). La limpieza del plano eliminado la hace
       // removePlan vía deletePlanMeta — uno a uno, nunca un vaciado masivo.
       if (plans.length === 0) return;
-      const meta = plans.map(({ file: _file, ...m }) => m);
+      // H-05: la lista que sale a BD es la UNIÓN (canónicas + vivos + fallidos) — el guard de
+      // `save_planos_meta` (`delete from cf_planos where id not in (p_planos)`) borraba de BD
+      // los planos cuya descarga falló cuando solo se enviaban los publicados.
+      const vivos = plans.map(({ file: _file, ...m }) => m);
+      const meta = unionMetas(metaCanonica, vivos, planRestore.fallidos);
       saveProyectoPlansMeta(proyectoId, meta);
     },
     1200,
-    [plans, cloudRestoreDone],
+    [plans, metaCanonica, planRestore, cloudRestoreDone],
   );
 
-  const addPlans = useCallback((newFiles: FileList | File[]) => {
-    const pdfs: PlanItem[] = [];
-    const proyectoId = getActiveProyectoId();
-    for (const f of newFiles) {
-      const isPdf = f.type === 'application/pdf' || f.name?.toLowerCase().endsWith('.pdf');
-      if (isPdf) {
-        const id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
-        pdfs.push({
-          id,
-          file: f,
-          name: f.name,
-          nivel: null,
-          scale: 100,
-          status: 'pending',
-          origen: null,
-          factorX: null,
-          factorY: null,
-          calGlobal: null,
-        });
-        storePDF(id, f).catch((e) => {
-          devError('storePDF error:', e);
-        });
-        // La subida a la nube es idempotente (upsert): se reintenta con backoff y, si
-        // falla del todo, el canal global de alertas avisa. Antes era fire-and-forget con
-        // el error tragado -> la metadata quedaba en cf_planos sin binario y el visor
-        // abría sin lámina en otro dispositivo, sin explicación posible.
-        if (proyectoId) {
-          void guardaConReintento('pdf-plano', () => uploadPlanPDF(proyectoId, id, f));
+  const addPlans = useCallback(
+    (newFiles: FileList | File[]) => {
+      const pdfs: PlanItem[] = [];
+      const proyectoId = getActiveProyectoId();
+      for (const f of newFiles) {
+        const isPdf = f.type === 'application/pdf' || f.name?.toLowerCase().endsWith('.pdf');
+        if (isPdf) {
+          const id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+          pdfs.push({
+            id,
+            file: f,
+            name: f.name,
+            nivel: null,
+            scale: 100,
+            status: 'pending',
+            origen: null,
+            factorX: null,
+            factorY: null,
+            calGlobal: null,
+          });
+          storePDF(id, f).catch((e) => {
+            devError('storePDF error:', e);
+          });
+          // La subida a la nube es idempotente (upsert): se reintenta con backoff y, si
+          // falla del todo, el canal global de alertas avisa. Antes era fire-and-forget con
+          // el error tragado -> la metadata quedaba en cf_planos sin binario y el visor
+          // abría sin lámina en otro dispositivo, sin explicación posible.
+          if (proyectoId) {
+            void guardaConReintento('pdf-plano', () => uploadPlanPDF(proyectoId, id, f));
+          }
         }
       }
-    }
-    if (pdfs.length === 0 && newFiles.length > 0) {
-      setError('Solo se permiten archivos PDF.');
-      if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
-      errorTimerRef.current = setTimeout(() => {
-        setError(null);
-        errorTimerRef.current = null;
-      }, 3000);
-      return [];
-    }
-    if (pdfs.length === 0) return [];
-    setPlans((prev) => [...prev, ...pdfs]);
-    return pdfs;
-  }, []);
+      if (pdfs.length === 0 && newFiles.length > 0) {
+        setError('Solo se permiten archivos PDF.');
+        if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+        errorTimerRef.current = setTimeout(() => {
+          setError(null);
+          errorTimerRef.current = null;
+        }, 3000);
+        return [];
+      }
+      if (pdfs.length === 0) return [];
+      // Los nuevos entran a la lista canónica desde el primer instante: si su PDF se evicta o
+      // la suba falla, el plano sigue conocido (visible/reintentable) y no se borra de BD.
+      registrarMetas(pdfs.map(({ file: _file, ...m }) => m));
+      setPlans((prev) => [...prev, ...pdfs]);
+      return pdfs;
+    },
+    [registrarMetas],
+  );
 
   const removePlan = useCallback((id: number) => {
     setPlans((prev) => prev.filter((p) => p.id !== id));
+    // H-05: el borrado EXPLÍCITO es el único que quita la meta de la unión (y de BD vía
+    // deletePlanMeta de abajo) — una restauración parcial jamás lo hace por su cuenta.
+    setMetaCanonica((prev) => prev.filter((m) => m.id !== id));
+    enVueloRef.current.delete(id);
+    setPlanRestore((r) => ({
+      cargando: r.cargando.filter((x) => x !== id),
+      fallidos: r.fallidos.filter((f) => f.id !== id),
+    }));
     deletePDF(id).catch((e) => {
       devError('deletePDF error:', e);
     });
@@ -431,15 +543,73 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
 
   const resetPlans = useCallback(() => {
     setPlans([]);
+    setMetaCanonica([]);
+    enVueloRef.current.clear();
+    setPlanRestore({ cargando: [], fallidos: [] });
     removeFromStorage(PLANS_META_KEY);
   }, []);
 
-  const restorePlans = useCallback((items: PlanItem[]) => {
-    setPlans(items);
-  }, []);
+  const restorePlans = useCallback(
+    (items: PlanItem[]) => {
+      registrarMetas(items.map(({ file: _file, ...m }) => m));
+      setPlans(items);
+    },
+    [registrarMetas],
+  );
 
   const pauseCloudSync = useCallback(() => setCloudRestoreDone(false), []);
   const resumeCloudSync = useCallback(() => setCloudRestoreDone(true), []);
+
+  /** Reintenta solo el plano fallido: usa su meta de la lista canónica y no toca los ya
+   *  publicados. Tras CADA await verifica sesión (misma que al iniciar) y proyecto activo —
+   *  una respuesta tardía de una apertura anterior no escribe caché ni lista (H-05). */
+  const reintentarPlano = useCallback(
+    (id: number) => {
+      const meta = metaCanonica.find((m) => m.id === id);
+      const proyectoId = getActiveProyectoId();
+      if (!meta || !proyectoId) return;
+      // Guard anti doble-clic: el mismo plano no baja dos veces en paralelo.
+      if (enVueloRef.current.has(id)) return;
+      enVueloRef.current.add(id);
+      setPlanRestore((r) =>
+        r.cargando.includes(id) ? r : { ...r, cargando: [...r.cargando, id] },
+      );
+      void (async () => {
+        const uidInicio = (await supabase.auth.getSession()).data.session?.user.id ?? null;
+        const sesionVigente = async (): Promise<boolean> =>
+          ((await supabase.auth.getSession()).data.session?.user.id ?? null) === uidInicio &&
+          getActiveProyectoId() === proyectoId;
+        // El plano sigue esperado (nadie lo eliminó a mitad de vuelo); removePlan lo saca del set.
+        const sigueEnVuelo = () => enVueloRef.current.has(id);
+        // Motivo por defecto: la DESCARGA es el primer paso que puede fallar; solo si el
+        // binario llegó y IndexedDB lo rechaza se reporta fallo de GUARDADO local.
+        let motivo: PlanFallido['motivo'] = 'descarga';
+        let listo = false;
+        try {
+          const file = await downloadPlanPDF(proyectoId, meta.id, meta.name);
+          if (file && sigueEnVuelo() && (await sesionVigente())) {
+            try {
+              await storePDF(meta.id, file);
+            } catch (e) {
+              motivo = 'guardado';
+              throw e;
+            }
+            if (sigueEnVuelo() && (await sesionVigente())) {
+              setPlans((prev) =>
+                prev.some((p) => p.id === meta.id) ? prev : [...prev, planItemDeMeta(meta, file)],
+              );
+              marcarOk(id);
+              listo = true;
+            }
+          }
+        } catch (e) {
+          devError('reintento de plano:', e);
+        }
+        if (!listo && sigueEnVuelo()) marcarFallido({ ...meta, motivo });
+      })();
+    },
+    [metaCanonica],
+  );
 
   const value = useMemo(
     () => ({
@@ -456,10 +626,16 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
       resumeCloudSync,
       restoreDone,
       cloudRestoreDone,
+      planRestore,
+      metaCanonica,
+      reintentarPlano,
     }),
     [
       plans,
       error,
+      planRestore,
+      metaCanonica,
+      reintentarPlano,
       addPlans,
       removePlan,
       updatePlan,
