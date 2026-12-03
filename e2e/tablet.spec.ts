@@ -261,37 +261,6 @@ for (const [width, height] of [
       }
     });
 
-    if (!hasTouch) {
-      test('termina un ramal por coordenadas y cancela el siguiente', async ({ page }) => {
-        await page.goto('/e2e/tablet.html', { waitUntil: 'commit' });
-        await page.getByRole('button', { name: 'Dibujar ramal' }).press('Enter');
-        await expect(page.getByText('Trazar por coordenadas', { exact: true })).toBeVisible();
-        const terminar = page.getByRole('button', { name: 'Terminar', exact: true });
-        await terminar.press('Enter');
-        await expect(page.getByTestId('ramales')).toHaveText('0');
-        await expect(page.getByText(/Coloca al menos dos puntos/)).toHaveCount(0);
-        const punto = async (x: string, y: string) => {
-          await page.getByLabel('Coordenada X').fill(x);
-          await page.getByLabel('Coordenada Y').fill(y);
-          await page.getByRole('button', { name: 'Añadir punto' }).press('Enter');
-        };
-        await punto('100', '100');
-        await punto('220', '100');
-        await expect(page.getByText('Punto 2 añadido.', { exact: true })).toBeVisible();
-        await terminar.press('Enter');
-        await expect(page.getByTestId('ramales')).toHaveText('1');
-        await expect(page.getByTestId('puntos')).toHaveText('2');
-        await page.getByRole('button', { name: /^Editar .+/ }).press('Enter');
-        await expect(page.getByText('Opciones del ramal seleccionado')).toBeVisible();
-        await expect(page.getByRole('button', { name: /^Borrar .+/ })).toHaveCount(0);
-        await page.getByRole('button', { name: 'Dibujar ramal' }).press('Enter');
-        await punto('300', '100');
-        await page.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
-        await expect(page.getByText('Trazado cancelado.')).toBeVisible();
-        await expect(page.getByTestId('ramales')).toHaveText('1');
-      });
-    }
-
     if (width === 820) {
       test('un arrastre cancelado conserva la geometría; paneo y pellizco mueven la cámara', async ({
         page,

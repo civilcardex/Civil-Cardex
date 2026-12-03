@@ -92,7 +92,7 @@ civilflow/
 ├─ constants/         26              # engineeringData* (aparatos/materiales/gas), countryStandards
 │                                     #   (matriz doctrina 6 países), storage-keys, rejillas/
 ├─ context/           11              # ProjectContext, TramosContext, PlansContext,
-│                                     #   ApparatusContext, RainwaterContext
+│                                     #   ApparatusContext, RainwaterContext (+__tests__/ H-05)
 ├─ pages/             26              # WorkAreaCivilFlowPage, ViewerPage, AcometidaPage,
 │                                     #   CatalogMasterPage, DocsPage (+docs/data/ 14)
 └─ styles/             1              # sharedTableStyles (SI/TH/TD de las tablas de diseño)

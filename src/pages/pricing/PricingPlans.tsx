@@ -13,6 +13,7 @@ import {
   type Periodo,
 } from '../../lib/subscriptions/catalog.ts';
 import { BENEFICIOS, LOGO, PUESTOS_CAP_STEPPER } from '../pricingData.ts';
+import { fechaVencimiento } from '../../lib/subscriptions/subscriptionsService.ts';
 
 /** Botón +/− del stepper de puestos (mismo estilo para ambos). */
 const StepperBtn = ({
@@ -142,7 +143,7 @@ function ModuleCard({
           <span aria-hidden="true" className="pr-card-active-icon material-symbols-outlined">
             event_available
           </span>
-          Activo hasta {new Date(vigencia.fecha_fin).toLocaleDateString('es-CO')}
+          Activo hasta {fechaVencimiento(vigencia.fecha_fin)}
         </p>
       )}
     </div>
@@ -278,7 +279,7 @@ export function PricingResumen({
               .map((id) => (
                 <p key={id} className="pr-card-active text-[14px]">
                   {CATALOGO.find((c) => c.id === id)?.nombre} activo hasta{' '}
-                  {new Date(vigente(id)!.fecha_fin).toLocaleDateString('es-CO')}
+                  {fechaVencimiento(vigente(id)!.fecha_fin)}
                 </p>
               ))}
           </div>

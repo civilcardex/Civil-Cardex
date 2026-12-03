@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 
-/** Enlaces internos del pie (mismo estilo); el botón de correo va aparte (no es Link). */
+/** Enlaces internos del pie del sitio. */
 const LINKS: [string, string][] = [
   ['/docs', 'Documentación'],
   ['/aprende', 'Aprende'],
@@ -8,8 +8,7 @@ const LINKS: [string, string][] = [
   ['/terminos', 'Términos'],
 ];
 
-/** Footer global del sitio (mismo bloque que cierra la landing): logo + Documentación /
- *  Precios / Términos / Contacto Técnico + ©. Full-bleed con contenedor interno max-w-7xl. */
+/** Footer global del sitio con enlaces principales y créditos. */
 export default function SiteFooter() {
   return (
     <footer className="site-footer border-t border-outline-variant">
@@ -39,17 +38,6 @@ export default function SiteFooter() {
                 {label}
               </Link>
             ))}
-            <button
-              type="button"
-              onClick={() => {
-                window.location.href = 'mailto:soporte@civilcardex.com';
-              }}
-              aria-label="Contacto técnico por correo"
-              className="site-footer-email uppercase tracking-widest cursor-pointer transition-colors hover:text-on-surface"
-            >
-              Contacto Técnico{' '}
-              {/* ponytail: buzón pendiente de creación — remitente ya usado en SMTP */}
-            </button>
           </nav>
         </div>
         <div className="site-footer-copy">© 2026 CivilCardex. Ingeniería de Precisión.</div>

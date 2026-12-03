@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["e2e"],
+  "compilerOptions": {
+    "types": ["node", "vite/client"]
+  }
+}

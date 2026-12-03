@@ -9,6 +9,7 @@ vi.mock('../../supabase', () => ({
 import {
   diasParaVencer,
   estaActiva,
+  fechaVencimiento,
   modulosActivos,
   vigenciaDe,
   type SuscripcionRow,
@@ -100,6 +101,22 @@ describe('vigenciaDe (cuánto le queda a una suscripción)', () => {
     const v = vigenciaDe({ estado: 'cancelada', fecha_fin: enDias(10) }, ahora);
     expect(v.tono).toBe('rojo');
     expect(v.texto).toMatch(/^Cancelada · /);
+  });
+});
+
+describe('fechaVencimiento (día mostrado del vencimiento, H-08)', () => {
+  it('cerca de medianoche de Bogotá NO desplaza el día: 2026-03-01T02:30Z es 28/2/2026 (21:30 Bogotá), no 1/3', () => {
+    expect(fechaVencimiento('2026-03-01T02:30:00Z')).toBe('28/2/2026 (hora de Bogotá)');
+  });
+
+  it('el corte del día civil lo marca Bogotá (medianoche), no UTC ni la zona de quien mira', () => {
+    // 2026-03-01T04:59Z = 28/2 23:59 Bogotá -> todavía 28; un minuto después ya es 1/3.
+    expect(fechaVencimiento('2026-03-01T04:59:00Z')).toBe('28/2/2026 (hora de Bogotá)');
+    expect(fechaVencimiento('2026-03-01T05:00:00Z')).toBe('1/3/2026 (hora de Bogotá)');
+  });
+
+  it('siempre anuncia la zona para quien está en otro país', () => {
+    expect(fechaVencimiento('2026-12-18T12:00:00Z')).toMatch(/\(hora de Bogotá\)$/);
   });
 });
 

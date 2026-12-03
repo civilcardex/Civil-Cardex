@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { supabase } from '../src/lib/supabase.ts';
+import type { Database } from '../src/lib/database.types.ts';
 import PlanoEngine from '../src/modules/civilflow/lib/PlanoEngine/PlanoEngine.ts';
 import type { ElementItem } from '../src/modules/civilflow/lib/PlanoEngine/PlanoState.ts';
 import PdfViewerDrawnElements from '../src/modules/civilflow/components/pdfViewer/PdfViewerDrawnElements.tsx';
@@ -28,6 +29,11 @@ import { CivilFlowSetupFixture, stubCivilFlowSetup } from './civilFlowSetupFixtu
 import CatalogMasterPage from '../src/modules/civilflow/pages/CatalogMasterPage.tsx';
 import '../src/styles/controls.css';
 import '../src/styles/tables.css';
+
+// RPC simulados tipados contra el contrato generado de la BD (src/lib/database.types.ts):
+// un nombre mal escrito no compila y cada rama trabaja con sus Args reales.
+type RpcNombre = 'cm_get_data' | 'cm_save_project_state';
+type RpcArgs<N extends RpcNombre> = Database['public']['Functions'][N]['Args'];
 
 function RciInputsFixture() {
   const zonas = new URLSearchParams(location.search).has('rci-zonas');
@@ -308,7 +314,7 @@ if (isManager) {
     value: async () => ({ data: { session: { user: { id } } } }),
   });
   Object.defineProperty(supabase, 'rpc', {
-    value: async (name: string, args: { p_state?: Record<string, unknown> }) => {
+    value: async (name: RpcNombre, args: RpcArgs<RpcNombre>) => {
       const saved = sessionStorage.getItem('tablet-cm');
       const snapshot: typeof fixture & { config?: Record<string, unknown> } = saved
         ? JSON.parse(saved)
@@ -316,11 +322,14 @@ if (isManager) {
       if (name === 'cm_get_data') {
         return { data: snapshot, error: null };
       }
-      if (name !== 'cm_save_project_state' || !args.p_state) {
+      // Cast puntual: TS no correlaciona args con name dentro de la unión (y el
+      // contrato tipa p_state como unknown); el cast ata la rama al Args del RPC.
+      const saveArgs = args as RpcArgs<'cm_save_project_state'>;
+      if (name !== 'cm_save_project_state' || !saveArgs.p_state) {
         throw new Error(`RPC inesperado o sin datos en fixture: ${name}`);
       }
       const { factoresPrestaciones, config, config_listas, categorias_apu, ...colecciones } =
-        args.p_state;
+        saveArgs.p_state as Record<string, unknown>;
       sessionStorage.setItem(
         'tablet-cm',
         JSON.stringify({

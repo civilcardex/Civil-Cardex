@@ -2,7 +2,7 @@ import { ModalShell } from '../shared/ModalShell.tsx';
 import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { CATALOGO, type ModuloId, type ModuloVenta } from '../../lib/subscriptions/catalog.ts';
-import { estaActiva } from '../../lib/subscriptions/subscriptionsService.ts';
+import { estaActiva, fechaVencimiento } from '../../lib/subscriptions/subscriptionsService.ts';
 import { useSuscripciones } from '../../hooks/useSubscriptions.ts';
 
 interface Props {
@@ -136,9 +136,7 @@ export default function ModuleSelectDialog({ open, onClose, onPick }: Props) {
                     <span style={{ fontSize: 11, color: 'var(--on-surface-variant, #9ba8aa)' }}>
                       {/* Solo las filas propias tienen fecha (fecha_fin); los asientos
                             de empresa no exponen la vigencia del titular. */}
-                      {vig
-                        ? `Activo hasta ${new Date(vig.fecha_fin).toLocaleDateString('es-CO')}`
-                        : 'Activo'}
+                      {vig ? `Activo hasta ${fechaVencimiento(vig.fecha_fin)}` : 'Activo'}
                     </span>
                   </span>
                 </label>

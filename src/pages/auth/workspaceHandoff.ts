@@ -1,8 +1,9 @@
 import { devError } from '../../utils/devError.ts';
+import { supabase } from '../../lib/supabase';
 import type { Piso } from '../../modules/civilflow/lib/shared/projectTypes.ts';
 import type { PlanMeta } from '../../modules/civilflow/lib/shared/projectTypes.ts';
 import { PROY_DEFAULTS, type Proyecto } from '../../modules/civilflow/context/ProjectContext.tsx';
-import { loadProyectoDataConError } from '../../modules/civilflow/services/projectDataService.ts';
+import { leerProyectoUnaVez } from '../../modules/civilflow/services/projectOpen.ts';
 import { downloadPlanPDF } from '../../modules/civilflow/services/pdfStorageService.ts';
 import { storePDF, clearAllPDFs } from '../../modules/civilflow/services/idbStorage.ts';
 import { clearLocalWorkspace } from '../../modules/civilflow/services/workspaceReset.ts';
@@ -47,12 +48,13 @@ export async function abrirProyectoCf({
     // 1) CARGAR PRIMERO. Si la carga falla (sin red, RLS, suscripción vencida), NO se
     // borra el workspace anterior y NO se navega: entrar al workarea con un proyecto
     // VACÍO hacía que el usuario redibujara encima de un trabajo que sí estaba en la nube.
-    const { data, error: errorCarga } = await loadProyectoDataConError(proy.id);
-    if (errorCarga) {
-      devError('Error abriendo proyecto:', errorCarga);
+    const lectura = await leerProyectoUnaVez(proy.id);
+    if (lectura.estado === 'error') {
+      devError('Error abriendo proyecto:', lectura.error);
       onError('No se pudo cargar el proyecto. Revisa tu conexión o tu suscripción.');
       return false;
     }
+    const data = lectura.data;
 
     // 2) Ahora sí: workspace en blanco y traspaso por localStorage. Las copias locales de
     // trazos del proyecto que se abre se conservan (ver clearLocalWorkspace): son el único
@@ -61,6 +63,7 @@ export async function abrirProyectoCf({
     clearLocalWorkspace({
       planosVigentes: (data?.plans_meta ?? []).map((m) => m.id),
       conservarRescates: true,
+      conservarLecturaDe: proy.id,
     });
     await clearAllPDFs();
     plansCtx?.resetPlans();
@@ -115,10 +118,16 @@ export async function abrirProyectoCf({
     navigate(`/civilflowareatrabajo/${proy.id}`);
 
     void (async () => {
+      // H-05: además del proyecto activo, la sesión debe ser la misma que arrancó la precarga —
+      // un logout/cambio de cuenta a mitad de las descargas no cachea PDFs para otra sesión.
+      const uidInicio = (await supabase.auth.getSession()).data.session?.user.id ?? null;
+      const sesionVigente = async (): Promise<boolean> =>
+        ((await supabase.auth.getSession()).data.session?.user.id ?? null) === uidInicio;
       await Promise.all(
         plansMeta.map(async (m) => {
           const file = await downloadPlanPDF(proy.id, m.id, m.name || `plano_${m.id}.pdf`);
-          if (file && getActiveProyectoId() === proy.id) await storePDF(m.id, file);
+          if (file && (await sesionVigente()) && getActiveProyectoId() === proy.id)
+            await storePDF(m.id, file);
         }),
       );
     })().catch((err: unknown) => devError('Error precargando planos:', err));

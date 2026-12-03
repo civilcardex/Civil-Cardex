@@ -31,6 +31,11 @@ import PricingHero from './pricing/PricingHero.tsx';
 import { PricingPlans, PricingResumen } from './pricing/PricingPlans.tsx';
 import PricingFaq from './pricing/PricingFaq.tsx';
 
+/** Contenido real de /pricing cuando las suscripciones están activas: selección de módulos y
+ *  puestos (con descuentos), y la vuelta del checkout (?ref=) que verifica el pago y lo
+ *  re-verifica cada 15 s hasta que el webhook activa la fila (tope ~5 min). La BD sigue siendo
+ *  el candado real; esta página solo informa. Ej: /pricing?ref=X tras pagar muestra
+ *  «¡Pago aprobado!» y refresca los módulos activos. */
 function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   usePageMeta(metaDeRuta('/pricing')?.title, metaDeRuta('/pricing')?.description);
   const { user } = useAuth();

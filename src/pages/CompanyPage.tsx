@@ -10,6 +10,7 @@ import {
   cambiarPermisoMiembro,
   estaActiva,
   fetchMiembros,
+  fechaVencimiento,
   quitarPuesto,
   type SuscripcionRow,
 } from '../lib/subscriptions/subscriptionsService.ts';
@@ -132,7 +133,7 @@ function PanelSuscripcion({
           <h2 className="company-panel-title">{nombre}</h2>
           <p className="company-panel-meta">
             {usados} de {total} puestos en uso · {libres} libres · Activo hasta{' '}
-            {new Date(sus.fecha_fin).toLocaleDateString('es-CO')}
+            {fechaVencimiento(sus.fecha_fin)}
           </p>
         </div>
         <Link to="/pricing" className="company-btn company-btn-ghost company-btn-small">

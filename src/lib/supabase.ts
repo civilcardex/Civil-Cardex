@@ -19,9 +19,9 @@ if (!supabaseUrl || !supabaseKey) {
 const TIMEOUT_MS = 20_000;
 
 /**
- * Cliente Supabase de la app (una sola instancia): RLS por auth.uid() hace el gating real y
- * el fetch propio impone timeout de 20 s — sin él, una request colgada dejaba el estado
- * "guardando" para siempre. Ej: supabase.rpc('save_proyecto', {...}).
+ * Cliente único de Supabase para toda la app: RLS (seguridad a nivel de fila) por `auth.uid()` aplica el control real
+ * y el `fetch` propio impone un timeout de 20 s (`TimeoutError` que el consumidor/reintento debe manejar) para que una red colgada no deje "guardando" para siempre.
+ * Ej: `supabase.rpc('save_proyecto', { ... })` (RPC = llamada a procedimiento remoto de Supabase).
  */
 export const supabase: SupabaseClient<Database> = createClient<Database>(supabaseUrl, supabaseKey, {
   global: {

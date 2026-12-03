@@ -9,24 +9,36 @@ Rules:
 - Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- When closing a block of code changes, run `graphify update .` once after the last code edit (AST-only, no API cost).
 
 ## Mapa y arquitectura del repo
 
 - `PROJECT_MAP.md` — dónde vive cada cosa (por CARPETA). **Regla: carpeta nueva o eliminada → 1 línea allí en la misma ronda.**
 - `ARCHITECTURE.md` — cómo funciona (capas, flujos de persistencia/concurrencia, doctrina de cálculo, visores 3D, CI).
 - **Tipos de BD**: `src/lib/database.types.ts` es GENERADO (desde las migraciones). **Migración nueva → `node scripts/genDbTypes.mjs`** en la misma ronda.
+- **Versión de esquema (gate de deploy)**: toda migración nueva debe redefinir `public.deployment_schema_version()` con su propio prefijo de 14 dígitos — es la verdad que `scripts/schemaGate.mjs` compara antes de desplegar, sin números hardcoded en `.github/workflows/ci.yml`.
 - Historial de sesiones: `docs/sesiones/historial.md` (este archivo queda como guía viva de REGLAS — no duplicar su contenido en los otros dos).
 
 ## Git: NADA se commitea ni pushea sin orden explícita del usuario
 
 - PROHIBIDO `git commit` y `git push` hasta que el usuario lo pida («commit», «pushea», «sube», «cierra la ronda»…). El working tree queda con los cambios preparados para su revisión.
-- Al terminar cada tarea: gates locales (tsc, eslint, vitest de los archivos tocados, build si aplica) y LISTO — reporta qué queda pendiente de commitear y espera la orden.
+- Al terminar cada tarea, aplica las verificaciones locales de la sección siguiente y reporta qué queda pendiente de commitear.
 - Esto manda sobre cualquier flujo anterior (commits por bloque, push con CI→deploy): sin orden, ni commit ni push.
 
-## Tests: solo los de los archivos modificados (2026-10-22, REGLA PERMANENTE)
+## Verificaciones locales y CI antes de publicar
 
-Los gates de VITEST corren SOLO los tests relacionados con los archivos modificados (su lógica, sus tests propios y los módulos que los consumen directamente) — NUNCA la suite completa. La suite entera tarda ~1 minuto y casi siempre lo que rompe el cambio ya se ve en sus tests vecinos. Ej: toque drawingFlow.ts → corro nodoPressureDiameter.test.ts + los tests de quien lo importa. La suite COMPLETA queda reservada para: auditorías, pre-release/commit mayor, o cuando el usuario la pida explícitamente. tsc + eslint + build sí corren siempre (son rápidos y globales).
+Aplica las verificaciones de cada fila que corresponda al cambio. Los commits locales se preparan con esos mismos controles.
+
+| Cambio | Verificación local |
+| --- | --- |
+| Documentación | Revisar el diff y comprobar que el texto concuerde con el flujo real. |
+| Texto, estilos o ajustes visuales pequeños | Revisar la pantalla afectada y ejecutar ESLint sobre los archivos `.ts` o `.tsx` modificados, si aplica. |
+| Lógica, cálculos o tipos | Ejecutar `npm run typecheck`, ESLint sobre los archivos modificados y los tests de la lógica afectada y sus consumidores directos. |
+| Rutas, dependencias o configuración de compilación | Ejecutar también `npm run build` y comprobar el prerender de las rutas públicas afectadas, si aplica. |
+
+Reserva la suite completa en local para auditorías, preparaciones de una publicación o peticiones explícitas del usuario.
+
+En GitHub Actions, `.github/workflows/ci.yml` ejecuta typecheck, lint global y build en cada pull request y push a `main`. Vitest ejecuta los tests relacionados en el pull request y la suite completa con cobertura en `main`. El despliegue de producción requiere que pasen los jobs `ci` y `e2e`.
 
 ## JSDoc standard (corto + ejemplo + ameno)
 - 1-3 lines: WHAT it does (plain words, no jargon) + WHY it matters + one concrete example. Numbers carry units/range. `@param/@returns` only on pure utils. Delete obvious JSDoc (getters, one-line predicates like `esCaja`). Comments only — never change logic in a JSDoc pass.

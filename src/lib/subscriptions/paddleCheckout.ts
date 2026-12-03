@@ -10,7 +10,11 @@ const ajustesCheckout = {
 
 let inicializacion: Promise<Paddle> | undefined;
 
-/** Carga Paddle.js una vez al iniciar un pago. Ej: un token test_ solo arranca en sandbox. */
+/**
+ * Carga e inicializa Paddle.js una sola vez por sesión (singleton; si falla limpia la promesa para permitir reintentar).
+ * Lanza `Error` si `VITE_PADDLE_ENVIRONMENT` no es `'sandbox' | 'production'` o si `VITE_PADDLE_CLIENT_TOKEN` no lleva el prefijo esperado (`test_` / `live_`).
+ * Ej: `const paddle = await cargarPaddle()`.
+ */
 export function cargarPaddle(): Promise<Paddle> {
   inicializacion ??= inicializar().catch((error: unknown) => {
     inicializacion = undefined;
@@ -49,7 +53,10 @@ function urlDeBienvenida(referencia?: string): string {
   return url.href;
 }
 
-/** Abre la orden calculada por el servidor y conserva la referencia para consultar el pago. */
+/**
+ * Abre el overlay de Paddle para la transacción calculada en servidor y adjunta `referencia` en `successUrl` (`/welcome?ref=...`)
+ * para que la pantalla de vuelta consulte `verificarPago`. Ej: `abrirCheckout(paddle, 'txn_01...', 'REF-42', 'ana@x.com')`.
+ */
 export function abrirCheckout(
   paddle: Paddle,
   transactionId: string,

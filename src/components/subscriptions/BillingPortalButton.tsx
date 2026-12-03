@@ -10,6 +10,11 @@ const erroresPortal: Record<string, string> = {
     'El correo de tu cuenta debe coincidir con el de tu compra en Paddle.',
 };
 
+/** Abre el portal de facturación de Paddle («Ver pagos y facturas») desde el perfil. Antes de
+ *  navegar valida que la URL que devolvió la edge function sea del dominio oficial del portal
+ *  (si el backend fallara y devolviera otra dirección, no se navega) y traduce los códigos de
+ *  error conocidos a mensajes claros. Ej: sin compras vinculadas -> «El historial estará
+ *  disponible después de una compra...». */
 export default function BillingPortalButton() {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');

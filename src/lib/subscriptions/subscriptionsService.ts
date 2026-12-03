@@ -17,7 +17,7 @@ export interface SuscripcionRow {
 /** Evento DOM para pedir refetch tras un pago aprobado. */
 export const EV_SUSCRIPCIONES = 'civilflow_suscripciones_changed';
 
-/** Pide a todos los hooks de suscripciones que recarguen (dispara EV_SUSCRIPCIONES). Ej: el webhook de pago aprobado la llama para que el candado se abra sin recargar. */
+/** Pide a todos los hooks de suscripciones que recarguen disparando `EV_SUSCRIPCIONES`. Ej: la pantalla de vuelta del pago la llama al confirmar con `verificarPago` para abrir los módulos sin recargar. */
 export function dispararRefetchSuscripciones(): void {
   window.dispatchEvent(new Event(EV_SUSCRIPCIONES));
 }
@@ -69,13 +69,26 @@ export function diasParaVencer(fechasFin: string[], ahora: Date = new Date()): n
   return Math.min(...fechasFin.map((f) => diasHasta(f, ahora)));
 }
 
-/** Cómo decirle al usuario cuánto le queda a UNA suscripción: texto listo para pintar y un tono (ok / ambar si vence en 7 días o menos / rojo si ya venció o está cancelada). Ej: fecha_fin dentro de 3 días -> 'Vence en 3 días · 18 dic 2026', tono ambar. */
+// Zona de referencia del NEGOCIO para vencimientos (la misma de los correos de suscripción).
+// fecha_fin es un instante con hora arbitraria (now + periodo), así que el día que se muestra
+// depende de la zona: fijarla en Bogotá da el mismo número para todos los usuarios.
+const FORMATO_VENCIMIENTO = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota' });
+
+/** Fecha de VENCIMIENTO de una suscripción lista para pintar, en hora de Bogotá y con etiqueta
+ *  explícita — quien está en otro país no debe leerla como su hora local (H-08). Solo para
+ *  vencimientos: las fechas civiles (creación, informes) se quedan en la zona del visitante.
+ *  Ej: '2026-03-01T02:30:00Z' -> '28/2/2026 (hora de Bogotá)' — 21:30 del 28 en Bogotá. */
+export function fechaVencimiento(fechaFin: string): string {
+  return `${FORMATO_VENCIMIENTO.format(new Date(fechaFin))} (hora de Bogotá)`;
+}
+
+/** Cómo decirle al usuario cuánto le queda a UNA suscripción: texto listo para pintar y un tono (ok / ambar si vence en 7 días o menos / rojo si ya venció o está cancelada). Ej: fecha_fin dentro de 3 días -> 'Vence en 3 días · 18/12/2026 (hora de Bogotá)', tono ambar. */
 export function vigenciaDe(
   s: Pick<SuscripcionRow, 'estado' | 'fecha_fin'>,
   ahora: Date = new Date(),
 ): { texto: string; tono: 'ok' | 'ambar' | 'rojo' } {
   const fin = new Date(s.fecha_fin);
-  const cuando = fin.toLocaleDateString('es-CO');
+  const cuando = fechaVencimiento(s.fecha_fin);
   const ms = fin.getTime() - ahora.getTime();
   const horas = Math.abs(ms) / 3_600_000;
   const dias = Math.floor(horas / 24);
@@ -104,7 +117,7 @@ export function vigenciaDe(
   };
 }
 
-/** Módulos a los que puede entrar: los comprados por él + los asientos que le dieron como miembro del equipo de una empresa. Si la función de BD no existe todavía, devuelve []. */
+/** Consulta vía RPC (llamada a procedimiento remoto de Supabase) `mis_accesos` los módulos propios y por asiento empresarial; devuelve `null` ante fallo de red o RPC ausente. */
 async function consultarModulosConAcceso(): Promise<ModuloId[] | null> {
   try {
     const { data, error } = await supabase.rpc('mis_accesos');
@@ -115,11 +128,18 @@ async function consultarModulosConAcceso(): Promise<ModuloId[] | null> {
   }
 }
 
+/**
+ * Trae los módulos con acceso vigente (suscripciones propias más asientos de equipo) vía RPC (llamada a procedimiento remoto de Supabase) `mis_accesos`.
+ * Ante fallo de lectura devuelve `[]` sin lanzar. Ej: `await fetchModulosConAcceso()` → `['flow', 'manage']`.
+ */
 export async function fetchModulosConAcceso(): Promise<ModuloId[]> {
   return (await consultarModulosConAcceso()) ?? [];
 }
 
-/** Consulta la vigencia al abrir un proyecto. Ej: un asiento de Civil Manager permite abrirlo aunque lo pagó la empresa. */
+/**
+ * Consulta en vivo vía RPC (llamada a procedimiento remoto de Supabase) `mis_accesos` si el usuario tiene acceso al módulo (propio o por asiento empresarial).
+ * Devuelve `null` si falla la consulta para que el consumidor distinga fallo de red de `false` (sin acceso). Ej: `await verificarAccesoModulo('manage')` → `true | false | null`.
+ */
 export async function verificarAccesoModulo(modulo: ModuloId): Promise<boolean | null> {
   return (await consultarModulosConAcceso())?.includes(modulo) ?? null;
 }
@@ -208,9 +228,9 @@ export async function cambiarPermisoMiembro(
 
 // ─── Pago: edge functions de Paddle ───
 
-/** Timeout de los invokes de pago: un edge colgado no puede dejar la UI eterna en
- *  «verificando». El race devuelve el mismo shape {data:null, error:{message:'timeout'}}:
- *  edgePagoNoDesplegada NO matchea ese mensaje, así que la página lo trata como «webhook
+/** Timeout de los invokes de pago (20 s): un edge colgado no puede dejar la UI eterna en
+ *  «verificando». El race devuelve `{ data: null, error: { message: 'timeout-pago' } }`:
+ *  `edgePagoNoDesplegada` NO matchea ese mensaje, así que la página lo trata como «webhook
  *  aún en vuelo» y el polling de 15 s sigue intentando. */
 const EDGE_TIMEOUT_MS = 20000;
 
@@ -231,7 +251,11 @@ async function edgeConTimeout<T>(
   }
 }
 
-/** Verifica el estado de un pago tras la vuelta del checkout (edge function verificar-pago: SOLO lee la fila propia, no activa nada). Ej: verificarPago('LS-123') -> {data:{aprobado:true, estado:'aprobada'}, error}. */
+/**
+ * Consulta el estado de un pago al volver del checkout vía edge function `verificar-pago` (solo lectura de la fila propia, nunca activa).
+ * Aplica timeout de 20 s (`error.message === 'timeout-pago'`) para que el consumidor siga sondeando en vez de mostrar pasarela caída.
+ * Ej: `verificarPago('REF-123')` → `{ data: { aprobado: true, estado: 'aprobada' }, error: null }`.
+ */
 export async function verificarPago(referencia: string) {
   return edgeConTimeout(() =>
     supabase.functions.invoke<{ aprobado?: boolean; estado?: string }>('verificar-pago', {
@@ -240,7 +264,10 @@ export async function verificarPago(referencia: string) {
   );
 }
 
-/** Pide una orden de Paddle calculada en el servidor. Ej: crearCheckout(['flow'], 'anual', {flow:3}) devuelve su transacción y referencia. */
+/**
+ * Solicita a la edge function `crear-checkout` una transacción de Paddle con precios calculados en servidor desde `app_precios` (timeout 20 s → `'timeout-pago'`).
+ * Ej: `crearCheckout(['flow'], 'anual', { flow: 3 })` → `{ data: { transactionId, referencia }, error: null }`.
+ */
 export async function crearCheckout(
   modulos: ModuloId[],
   periodo: Periodo,
@@ -253,7 +280,10 @@ export async function crearCheckout(
   );
 }
 
-/** Pide una sesión temporal de facturación para el usuario autenticado. */
+/**
+ * Pide a la edge function `paddle-portal` una URL temporal del portal de facturación del usuario autenticado (timeout 20 s → `'timeout-pago'`).
+ * Ej: `await abrirPortalFacturacion()` → `{ data: { url: 'https://...' }, error: null }`.
+ */
 export function abrirPortalFacturacion() {
   return edgeConTimeout(() =>
     supabase.functions.invoke<{ url: string }>('paddle-portal', { method: 'POST' }),

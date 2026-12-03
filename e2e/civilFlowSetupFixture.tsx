@@ -10,6 +10,12 @@ import { useWorkAreaState } from '../src/modules/civilflow/components/useWorkAre
 import CatalogMasterPage from '../src/modules/civilflow/pages/CatalogMasterPage.tsx';
 import WorkAreaCivilFlow from '../src/modules/civilflow/components/WorkAreaCivilFlow.tsx';
 import { supabase } from '../src/lib/supabase.ts';
+import type { Database } from '../src/lib/database.types.ts';
+
+// RPC simulados tipados contra el contrato generado de la BD (src/lib/database.types.ts):
+// un nombre mal escrito no compila y cada rama trabaja con sus Args reales.
+type RpcNombre = 'save_proyecto' | 'save_cf_network_material' | 'get_proyecto_data';
+type RpcArgs<N extends RpcNombre> = Database['public']['Functions'][N]['Args'];
 
 const proyectoId = 'c1a00000-1111-4111-8111-000000000001';
 const user = { id: 'c1a00000-1111-4111-8111-000000000002' };
@@ -55,15 +61,17 @@ export async function stubCivilFlowSetup() {
     value: { from: () => ({ upload: async () => ({ error: null }) }) },
   });
   Object.defineProperty(supabase, 'rpc', {
-    value: async (name: string, args: Record<string, string>) => {
+    value: async (name: RpcNombre, args: RpcArgs<RpcNombre>) => {
       if (name === 'save_proyecto') {
-        const { p_nombre: nombre, p_pais: pais, p_uso: uso } = args;
+        // Cast puntual por rama: TS no correlaciona args con name dentro de la unión.
+        const { p_nombre: nombre, p_pais: pais, p_uso: uso } = args as RpcArgs<'save_proyecto'>;
         sessionStorage.setItem(key, JSON.stringify({ proyecto_general: { nombre, pais, uso } }));
         return { data: { id: proyectoId, nombre, user_id: user.id }, error: null };
       }
       if (name === 'save_cf_network_material') {
+        const { p_red, p_material } = args as RpcArgs<'save_cf_network_material'>;
         const data = read();
-        data.proyecto_general[`mat_${args.p_red}`] = args.p_material;
+        data.proyecto_general[`mat_${p_red}`] = p_material;
         sessionStorage.setItem(key, JSON.stringify(data));
       }
       return { data: name === 'get_proyecto_data' ? read() : null, error: null };
@@ -90,7 +98,7 @@ function Workspace() {
       {tab === 'datos' ? (
         <DesignParameters redes={new Set(['san', 'gas', 'rci'])} />
       ) : tab === 'planos' ? (
-        <PlansTab state={state} />
+        <PlansTab state={state.planSelection} />
       ) : (
         <InfoTab state={state} />
       )}

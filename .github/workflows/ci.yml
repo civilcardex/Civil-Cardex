@@ -36,7 +36,9 @@ jobs:
         run: npm ci
 
       - name: Typecheck
-        run: npm run typecheck
+        run: |
+          npm run typecheck
+          npm run typecheck:e2e
 
       - name: Lint
         run: npm run lint
@@ -73,8 +75,11 @@ jobs:
         run: |
           npm install --prefix "${RUNNER_TEMP}/civilcardex-sql" --no-package-lock --ignore-scripts @electric-sql/pglite@0.6.0
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node supabase/tests/saveContracts.mjs
-          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs
+          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --experimental-strip-types --test supabase/tests/paymentContracts.test.mjs supabase/tests/subscriptionEmails.test.mjs
+          # Gate de esquema (H-07): puro Node, sin red ni PGlite — versionRepoMax, clasificar
+          # (incluida la sonda de contratos deployment_contratos_requeridos) y llamarRpc mockeado.
+          node --test scripts/schemaGate.test.mjs
           # Las Edge Functions usan imports npm: propios. npm ci gestiona el frontend.
           DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 check --no-lock --node-modules-dir=none supabase/functions/paddle-webhook/index.ts supabase/functions/crear-checkout/index.ts supabase/functions/verificar-pago/index.ts supabase/functions/subscription-emails/index.ts
 
@@ -107,6 +112,8 @@ jobs:
       # Sin checkout el CLI sube 0 archivos → el builder remoto no tiene package.json
       # → `vite build` muere con 127 (vite no está). El deploy compila REMOTO: no hace
       # falta npm ci aquí, solo el árbol de fuentes.
+      # Verdad del esquema = mayor prefijo del repo (sin números hardcoded aquí);
+      # schemaGate.mjs verifica la versión remota y el RPC de patch con mensajes accionables.
       - name: Verify Supabase schema before frontend deploy
         shell: bash
         env:
@@ -114,12 +121,7 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY"
-          version=$(curl --fail-with-body --silent --show-error --retry 3 \
-            -X POST "${VITE_SUPABASE_URL}/rest/v1/rpc/deployment_schema_version" \
-            -H "apikey: ${VITE_SUPABASE_ANON_KEY}" \
-            -H "Authorization: Bearer ${VITE_SUPABASE_ANON_KEY}" \
-            -H 'Content-Type: application/json' -d '{}')
-          test "$version" = '20261202000003'
+          node scripts/schemaGate.mjs --remote "$VITE_SUPABASE_URL" "$VITE_SUPABASE_ANON_KEY"
       - name: Deploy a Vercel
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

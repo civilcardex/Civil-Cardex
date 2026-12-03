@@ -28,13 +28,15 @@ test('Aparatos dibuja con sombras sin comparación de profundidad del driver', a
   await expect(page.getByText(/Seleccione un aparato/)).toBeVisible({ timeout: 45_000 });
   const selector = page.getByLabel('Aparato:', { exact: true });
   const canvas = page.locator('[data-tour="iso-canvas"] canvas').first();
+  let cuadroAnterior = '';
   for (const id of ['1', '5']) {
     await selector.selectOption(id);
+    let cuadro = '';
     await expect
-      .poll(() =>
-        canvas.evaluate((el: HTMLCanvasElement) => {
+      .poll(async () => {
+        cuadro = await canvas.evaluate((el: HTMLCanvasElement) => {
           const gl = el.getContext('webgl2');
-          if (!gl || gl.isContextLost()) return false;
+          if (!gl || gl.isContextLost()) return '';
           const ancho = gl.drawingBufferWidth;
           const alto = gl.drawingBufferHeight;
           const pixels = new Uint8Array(ancho * alto * 4);
@@ -45,13 +47,15 @@ test('Aparatos dibuja con sombras sin comparación de profundidad del driver', a
               pixels[i + 1] !== pixels[1] ||
               pixels[i + 2] !== pixels[2]
             ) {
-              return true;
+              return el.toDataURL();
             }
           }
-          return false;
-        }),
-      )
+          return '';
+        });
+        return cuadro !== '' && cuadro !== cuadroAnterior;
+      })
       .toBe(true);
+    cuadroAnterior = cuadro;
   }
   expect(erroresGL).toEqual([]);
 });
