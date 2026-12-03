@@ -31,12 +31,11 @@ function idsDePlanos(): string[] {
   return out;
 }
 
-/** Avisa a tablas y panel que los conteos cambiaron (tolerante si no hay window). */
-
 /**
- * Fases 1 y 2: recolecta las piezas de la red en TODOS los planos y calcula la carga de cada
- * bajante/montante (clave propia + libro de herencia, con MÁXIMO).
- * @returns null si la red no tiene piezas (no hay nada que propagar).
+ * Fase 1 de propagación: recolecta ramales y bajantes de la red (af (Agua Fria), ac (Agua Caliente)
+ * o gas (Gas)) en todos los planos guardados (excluye respaldos `_bak`), llavea cada ramal como
+ * `${net}_${id}_${pid}` y poda marcadores fósiles de `bajadasLibro` SOLO de la red actual.
+ * Ej: red 'af' sin ramales en ningún piso → limpia marcas `af_*` de `bajadasLibro` y devuelve `null`.
  */
 export function leerPiezas(
   net: 'af' | 'ac' | 'gas',
@@ -118,6 +117,12 @@ export function leerPiezas(
   return { ramales, bajes };
 }
 
+/**
+ * Fase 2 de propagación: calcula la carga de cada bajante/montante por plano (`${id}|${pid}`)
+ * sumando su carga propia en `disk` (con fallback a la clave legada `${net}_${id}_P` solo si la
+ * exacta está vacía) más el MÁXIMO por aparato de `b.ucAplicado` (evita duplicar herencia repetida).
+ * Ej: MAF1 en piso 2 con 1 lavamanos propio y `{ R1: { wc: 2 }, R2: { wc: 2 } }` en `ucAplicado` → `{ lavamanos: 1, wc: 2 }`.
+ */
 export function calcularCargaBajantes(
   net: 'af' | 'ac' | 'gas',
   disk: Record<string, Cnt>,

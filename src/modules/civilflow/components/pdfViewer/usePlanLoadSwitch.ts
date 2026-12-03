@@ -5,6 +5,7 @@ import { emitPlanLoaded } from '../../utils/fixtureEvents.ts';
 import { devError } from '../../../../utils/devError.ts';
 import { persistTrazosSnapshot } from './persistStrokes.ts';
 import { markPlanContentLoaded } from '../../utils/drawingSync.ts';
+import { invalidarIndiceGeometria } from '../../lib/PlanoEngine/renderers/frameIndex.ts';
 import { escalaDeLamina, paginaDeDoc } from '../../utils/planScale.ts';
 
 interface UsePlanoLoadSwitchParams {
@@ -194,6 +195,9 @@ export function usePlanLoadSwitch({
           const pg = paginaDeDoc(resolvedId, escalaDeLamina(resolvedId) ?? 1);
           if (pg) eng.setPageSize(pg.w, pg.h);
           eng.reEncuadrarContenido();
+          // El piso anterior murió en seco (vaciado sin doc): el índice 2D debe reconstruirse
+          // antes de este render. No pasa por markDirty — vaciar por carga no es una edición.
+          invalidarIndiceGeometria(eng);
           eng.render();
           finCarga();
         }

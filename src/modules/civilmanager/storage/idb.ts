@@ -5,8 +5,8 @@ import type { CivilManagerState } from '../types.ts';
 import { cmScopeKey, type CmStorageScope } from './session.ts';
 
 /**
- * Respaldo local por cuenta y proyecto. Ej: abrir el proyecto B sin conexión nunca lee
- * el dibujo o presupuesto del proyecto A. El registro histórico queda reservado para recuperación.
+ * Respaldo local en IDB (IndexedDB) por cuenta y proyecto para CM (CivilManager).
+ * Ej: abrir el proyecto B sin conexión nunca lee el borrador del proyecto A.
  */
 const DB_NAME = 'CivilManagerDB';
 const STORE_NAME = 'state';
@@ -17,12 +17,19 @@ interface StoredSnapshot {
   d: Partial<CivilManagerState>;
   version: string | null;
   pending: boolean;
-  /** Alcance del borrador (H-01): claves de colección que el borrador EDITÓ respecto de la
-   *  base confirmada al escribirse. Null/ausente = borrador LEGADO sin alcance registrado
-   *  (era anterior al guarda parcial) — se recupera entero, como siempre. */
+  /** Alcance del borrador: claves de `CLAVES_CM` que difieren de la base confirmada (ej: `['insumos']`).
+   *  `null` indica borrador legado sin alcance registrado, que al recuperar se aplica entero. */
   scope: string[] | null;
+  /** Alcance fino por ID de presupuestos respecto a la base confirmada (ej: `{ editados: ['P2'], eliminados: ['P0'] }`).
+   *  Ausente en borradores anteriores al parche: la recuperación cae al alcance por colección. */
+  presupuestos?: { editados: string[]; eliminados: string[] };
 }
 
+/**
+ * Lee el borrador guardado en IDB (IndexedDB) para una cuenta y proyecto y migra claves faltantes.
+ * Devuelve `null` tanto si no hay borrador como si IDB falla (el consumidor continúa cargando desde el servidor).
+ * Ej: `loadFromIdb({ userId: 'u1', proyectoId: 'p1' })` → `{ state, pending: true, scope: ['insumos'], ... }`.
+ */
 export async function loadFromIdb(scope: CmStorageScope) {
   try {
     const db = await openIdb(DB_NAME, DB_VERSION, STORE_NAME, 'k');
@@ -35,6 +42,7 @@ export async function loadFromIdb(scope: CmStorageScope) {
           version: record.version,
           pending: record.pending,
           scope: record.scope ?? null,
+          presupuestos: record.presupuestos,
         }
       : null;
   } catch (e) {
@@ -43,13 +51,20 @@ export async function loadFromIdb(scope: CmStorageScope) {
   }
 }
 
+/**
+ * Escribe el borrador local en IDB (IndexedDB) junto con su alcance (`scopeCol` y `presupuestos`)
+ * para que la recuperación solo pise lo editado. Devuelve `false` si IDB falla (cuota o bloqueo):
+ * el consumidor debe mostrar aviso real de respaldo fallido. Ej: `saveToIdb(scope, st, null, true, ['insumos'])` → `true`.
+ */
 export async function saveToIdb(
   scope: CmStorageScope,
   state: CivilManagerState,
   version: string | null,
   pending: boolean,
-  /** Alcance pendiente del borrador (H-01); null = confirmado/sin alcance. */
+  /** Claves de `CLAVES_CM` pendientes frente a la base confirmada; `null` si ya está confirmado. */
   scopeCol: string[] | null = null,
+  /** IDs de presupuestos editados y eliminados frente a la base; ausente en borradores legados. */
+  presupuestos?: { editados: string[]; eliminados: string[] },
 ): Promise<boolean> {
   try {
     const db = await openIdb(DB_NAME, DB_VERSION, STORE_NAME, 'k');
@@ -60,6 +75,7 @@ export async function saveToIdb(
         version,
         pending,
         scope: scopeCol,
+        presupuestos,
       } satisfies StoredSnapshot),
     );
     return true;
@@ -69,9 +85,11 @@ export async function saveToIdb(
   }
 }
 
-/** ¿Existe el respaldo LEGADO (registro 'civilmanager' de la era sin proyecto)? La app
- *  nunca lo lee para trabajar (aviso H-08): solo señala su existencia para recuperación
- *  manual (docs/save-rollout.md paso 4). */
+/**
+ * Detecta si existe el respaldo legado (clave `'civilmanager'`, anterior a la separación por proyecto)
+ * en IDB (IndexedDB) con al menos un registro de APU (Analisis de Precio Unitario), equipos, insumos o cuadrillas.
+ * Nunca se carga para trabajar: solo dispara el aviso de recuperación manual. Ej: clave ausente → `false`.
+ */
 export async function hayRespaldoLegado(): Promise<boolean> {
   try {
     const db = await openIdb(DB_NAME, DB_VERSION, STORE_NAME, 'k');

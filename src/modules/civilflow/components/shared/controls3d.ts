@@ -72,6 +72,9 @@ interface CamTweenApi {
   cancelAnim: number | null;
   /** Repinta solo mientras la cámara se mueve (ahorra batería). Ej: rci (Red Contra Incendio) pone 2 cuadros pendientes. */
   framesPendientes?: number;
+  /** Pide UN cuadro al visor (render bajo demanda). SIN esto el tween mueve la cámara en
+   *  silencio: la animación corre pero no se pinta nada hasta que otro evento repinte. */
+  pedirFrame?: () => void;
 }
 
 /** Interpola cámara persp + target hacia la pose dada (ease-out cúbico).
@@ -91,6 +94,7 @@ export function animarCamaraHacia(
     const e = 1 - Math.pow(1 - t, 3);
     api.camP.position.lerpVectors(fromPos, toPos, e);
     api.controls.target.lerpVectors(fromTgt, toTgt, e);
+    if (api.pedirFrame) api.pedirFrame();
     if (api.framesPendientes != null) api.framesPendientes = 2;
     if (t < 1) api.cancelAnim = requestAnimationFrame(step);
     else api.cancelAnim = null;

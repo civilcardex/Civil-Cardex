@@ -56,9 +56,7 @@ function RciViewerInner({ onReintentar }: { onReintentar: () => void }): React.J
     frameRef.current = (api) => {
       dibujarEtiquetasRci(api, lblRef.current, selRef.current, true);
     };
-    // Cambio de selección → repintar un par de frames (render bajo demanda).
-    const api = apiRef.current;
-    if (api) api.framesPendientes = 3;
+    apiRef.current?.pedirFrame?.();
   }, [selectedId, apiRef]);
 
   const handleVista = useCallback(

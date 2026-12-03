@@ -1,8 +1,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useTour } from '../../../../components/tour/useTour.tsx';
 import PageNav from '../PageNav.tsx';
-import { IsometriaGeneral } from './IsometryGeneral.tsx';
-import type { useWorkAreaState } from '../useWorkAreaState.ts';
+import { IsometriaGeneral, type IsometryProjectState } from './IsometryGeneral.tsx';
 import { setAyudaContext } from '../../../../components/help/helpContext.ts';
 import './isometry.css';
 
@@ -40,7 +39,7 @@ const AYUDA_ISO: Record<number, { intro: string }> = {
   },
 };
 
-function IsometriaTabBase({ state }: { state: ReturnType<typeof useWorkAreaState> }) {
+function IsometriaTabBase({ state }: { state: IsometryProjectState }) {
   const [sub, setSub] = useState(1);
   // Tour por SUBPESTAÑA de isometría (ped. usuario): cada vista 3D tiene su recorrido.
   const tour = useTour(`cf:tab:iso:${sub}`);

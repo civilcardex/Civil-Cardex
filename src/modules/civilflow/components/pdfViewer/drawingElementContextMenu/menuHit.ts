@@ -2,7 +2,9 @@
  *  clic derecho, para que el botón «Opciones» de las tablets abra el menú con las secciones de
  *  ese punto. Primero prueba el último toque sobre el lienzo; si no cayó en este elemento (p. ej.
  *  se eligió desde la lista), busca un punto de su cuerpo. Sin punto, el menú abre sin las
- *  secciones que dependen de él. Ej: toque en la punta de un ramal sanitario → ese extremo. */
+ *  secciones que dependen de él. Coordenadas: entra y sale en px de PANTALLA (lienzo) — los pts
+ *  del motor (px del plano) pasan por engine.toCvs (zoom+pan) antes del test. Ej: toque en la
+ *  punta de un ramal sanitario → ese extremo. */
 import { hitTestRightClick } from '../../../lib/PlanoEngine/PlanoEngineHitTesting.ts';
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoElement } from '../../../lib/PlanoEngine/PlanoState.ts';

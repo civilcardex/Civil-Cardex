@@ -44,13 +44,25 @@ export interface ChequeoNormativo {
   nota?: string;
 }
 
-/** Cita corta con documento, edición, numeral y enlace (misma en tabla, resumen y memoria). */
+/**
+ * Cita textual corta de una regla normativa: junta documento, edición y numeral (sin URL).
+ * Ej: regla PE-AF-VMAX → 'RNE IS.010 DS 017-2012 art. 7 · 2.3.f (tabla)'.
+ * @param regla - Regla del inventario normativo.
+ * @returns Cadena recortada con documento, edición y numeral.
+ */
 export function citaRegla(regla: ReglaNormativa): string {
   return `${regla.documento} ${regla.edicion} ${regla.numeral}`.trim();
 }
 
-/** Evalúa una regla. `clase: local` exige valor y fila de diámetro; `referencial`, `criterio`,
- *  `pendiente` y `revision_manual` tienen estados propios y no se pintan como cumplimiento. */
+/**
+ * Evalúa una regla normativa frente a los datos del proyecto: solo `clase: 'local'` (o
+ * `revision_manual` con `evidencia: true`) puede dar CUMPLE; `valor` ausente/no finito o un
+ * diámetro nominal ausente en `porDn` devuelven PENDIENTE con la lista `faltan`.
+ * Ej: PE-AF-VMAX con `{ dn: '0.5', valor: 2.2 }` → estado 'NO CUMPLE' (límite 1.9 m/s).
+ * @param regla - Regla normativa a verificar.
+ * @param entrada - Valor medido, diámetro nominal en pulgadas, evidencia y bandera `aplica`.
+ * @returns Chequeo con estado, límite aplicado, cita y campos faltantes.
+ */
 export function evaluarRegla(regla: ReglaNormativa, entrada: EntradaRegla = {}): ChequeoNormativo {
   const base = {
     reglaId: entrada.tramo ? `${regla.id}:${entrada.tramo}` : regla.id,
@@ -103,8 +115,13 @@ export function evaluarRegla(regla: ReglaNormativa, entrada: EntradaRegla = {}):
   return { ...base, estado: cumple ? 'CUMPLE' : 'NO CUMPLE', limite };
 }
 
-/** Peor estado de una lista: el resumen prioriza incumplimiento, revisión, pendiente y
- *  sin calcular; solo devuelve CUMPLE si todas las reglas aplicables se resolvieron. */
+/**
+ * Resume una lista de chequeos con el estado más severo en orden de prioridad (NO CUMPLE >
+ * REVISION > PENDIENTE > SIN CALCULAR > REFERENCIAL > CRITERIO > SIN COBERTURA > NO APLICA > CUMPLE).
+ * Con lista vacía devuelve 'CUMPLE'. Ej: ['CUMPLE', 'PENDIENTE'] → 'PENDIENTE'.
+ * @param items - Chequeos normativos evaluados.
+ * @returns El estado más severo presente (o 'CUMPLE' si `items` está vacío).
+ */
 export function peorEstado(items: ChequeoNormativo[]): EstadoChequeo {
   const prioridad: EstadoChequeo[] = [
     'NO CUMPLE',

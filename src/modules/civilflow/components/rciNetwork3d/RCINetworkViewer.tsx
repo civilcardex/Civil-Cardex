@@ -160,6 +160,7 @@ function RciRedInner({ onReintentar }: { onReintentar: () => void }): React.JSX.
   // Lupa con toggle; el CANVAS principal recibe los eventos y define el rect del NDC
   // (HTML 1752 — así la lupa no sigue sobre los botones de vista).
   const lupa = useLupa(apiRef, canvasRef);
+  const { renderLupa } = lupa;
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pct, setPct] = useState(0);
@@ -183,11 +184,10 @@ function RciRedInner({ onReintentar }: { onReintentar: () => void }): React.JSX.
     selRef.current = selectedId;
     frameRef.current = (api) => {
       dibujarEtiquetasRed(api, lblRef.current, selRef.current);
-      lupa.renderLupa();
+      renderLupa();
     };
-    const api = apiRef.current;
-    if (api) api.framesPendientes = 3; // repinta el cambio de selección/foco
-  }, [selectedId, apiRef, lupa]);
+    apiRef.current?.pedirFrame?.();
+  }, [selectedId, apiRef, renderLupa]);
 
   // Mini visor de detalle: componente con GLB de detalle (soportes/colgante/rociador).
   const selComp = selectedId != null ? COMPONENTS.find((c) => c.id === selectedId) : undefined;

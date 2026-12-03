@@ -67,6 +67,10 @@ export interface DrawingElementContextMenuContextValue {
   mats: Record<string, MaterialItem[]>;
   activeNet: string;
   setDiamSel: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  /** El motor es el canal COMPARTIDO con el lienzo: cada sección del menú escribe con los mismos
+   *  métodos que usa el canvas (updateElementById para mutar, triggerAlert para avisar) — nunca
+   *  sobre copias locales. El espejo tablas↔dibujo lo añade el selector de diámetro vía
+   *  writeBajantePropToDrawing: elegir Ø100 en el menú desplaza también la fila de la tabla. */
   triggerConfirm: (
     title: string,
     message: string,

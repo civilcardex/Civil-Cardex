@@ -85,7 +85,14 @@ export function distToSegment(p: number[], a: number[], b: number[]): number {
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
 
-/** Distancia del punto a la polilínea completa (el mínimo entre sus segmentos). @returns px; Infinity si pts está vacía. */
+/**
+ * Distancia mínima del punto a una polilínea (el menor valor entre sus segmentos, en las mismas
+ * unidades de entrada). Devuelve `Infinity` si la polilínea tiene menos de 2 vértices.
+ * Ej: distToPolyline([5, 3], [[0, 0], [10, 0]]) → 3.
+ * @param p - Punto [x, y].
+ * @param pts - Lista ordenada de vértices [x, y].
+ * @returns Distancia mínima (mismas unidades) o `Infinity` si hay < 2 puntos.
+ */
 export function distToPolyline(p: number[], pts: number[][]): number {
   let minDist = Infinity;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -95,16 +102,27 @@ export function distToPolyline(p: number[], pts: number[][]): number {
   return minDist;
 }
 
-/** Origen de flujo del trazo (primera/última pts según _tribReversed (flag de flujo invertido en tributario)). */
+/**
+ * Punto de origen del flujo de un trazo: primer vértice si es normal, o último si tiene
+ * `_tribReversed` (flag de flujo invertido en tributario); devuelve `[]` con menos de 2 vértices.
+ * Ej: `{ pts: [[0, 0], [10, 0]], _tribReversed: true }` → `[10, 0]`.
+ * @param r - Trazo con lista de vértices `pts` y bandera opcional `_tribReversed`.
+ * @returns Coordenadas `[x, y]` del origen de flujo, o `[]` si el trazo es inválido.
+ */
 export function origenDe(r: { pts?: number[][] | null; _tribReversed?: boolean }): number[] {
   const pts = r.pts || [];
   if (pts.length < 2) return [];
   return r._tribReversed ? (pts[pts.length - 1] as number[]) : (pts[0] as number[]);
 }
 
-/** Colapsa vectores casi-colineales: conserva uno por dirección (u·v > 0.99). Umbral ÚNICO
- *  compartido por detección de yees (san/rci) — cambiarlo aquí cambia las 3 reglas a la vez.
- *  Ej: [0°, 180°, 90°] → 2 direcciones (0° y 180° son la misma recta). */
+/**
+ * Colapsa vectores unitarios casi paralelos EN EL MISMO SENTIDO (`u·v > 0.99`, ≈ 8°): conserva el
+ * primero de cada dirección (opuestos como 0° y 180° tienen `u·v = -1` y se mantienen separados).
+ * Umbral único compartido por la detección de yees en san (Sanitaria) y rci (Red Contra Incendio).
+ * Ej: `[0°, 5°, 90°]` → 2 direcciones; `[0°, 180°, 90°]` → 3 direcciones.
+ * @param vectors - Vectores normalizados `{ x, y }`.
+ * @returns Subconjunto con un vector representativo por sentido único.
+ */
 export function uniqDirs<T extends { x: number; y: number }>(vectors: T[]): T[] {
   const uniq: T[] = [];
   for (const v of vectors) {

@@ -1,4 +1,5 @@
 import PlanoEngine from '../lib/PlanoEngine/PlanoEngine.ts';
+import { invalidarIndiceGeometria } from '../lib/PlanoEngine/renderers/frameIndex.ts';
 import { getPdfjs } from './lazyPdfjs';
 import { TRAZOS_PREFIX } from '../constants/storage-keys.ts';
 import { loadFromStorage } from '../services/storageService.ts';
@@ -102,7 +103,13 @@ async function renderPlanoComposite(
     // DATOS (el trazo que no existe ningún renderer lo puede pintar) — el chequeo repartido
     // en _hiddenNets dejaba pasar capas (el PDF imprimía todas las redes igual). La línea
     // _hiddenNets queda como defensa extra para las capas que ya la respetan.
+    const piezasAntesDelFiltro = eng.ramales.length + eng.bajantes.length;
     filtraRedesParaExport(eng, ocultarNets);
+    // El filtro sacó ramales/bajantes del motor: el índice 2D (construido por el render de
+    // loadWork con el doc completo) serviría conexiones de redes que este PDF no lleva.
+    if (eng.ramales.length + eng.bajantes.length !== piezasAntesDelFiltro) {
+      invalidarIndiceGeometria(eng);
+    }
     if (import.meta.env.DEV) {
       // Trazas de diagnóstico del filtro (caso "el PDF imprime todas las redes"): el set
       // recibido + lo que quedó vivo en el motor de export por red.

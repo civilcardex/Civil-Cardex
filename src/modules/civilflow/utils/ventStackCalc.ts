@@ -61,12 +61,13 @@ export function ventBajPulg(b: { diamPulg?: unknown; dNominal?: unknown }): numb
 }
 
 /**
- * Física de UNA columna de ventilación: del Q (Caudal) Hunter (método de probabilidad de uso
- * simultáneo) sale el diámetro Wyly-Eaton (fórmula de ventilacion sanitaria) del bajante y de su
- * vent, con chequeo doble (D calc <= D propuesto y D vent >= 0.5·D bajante). Ej: 30 UD acumuladas
- * con r=7/24 -> D calc ~2.3" -> propuesta 3" -> 'Ok'.
- * @param params UD, llenado, Manning y propuestos de la columna.
- * @returns fila completa de la tabla de ventilación con los chequeos 'Ok'/'No cumple'.
+ * Física de una columna de bajante + vent (Ventilacion): del Q (Caudal) Hunter (metodo de
+ * probabilidad de uso simultaneo) obtiene el diámetro por Wyly-Eaton (formula de ventilacion
+ * sanitaria) del bajante y de su columna de aire (con guarda `r <= 0` → `7/24` en `Dcalc_pulg`).
+ * Exige `bajDprop > 0` para emitir `chequeoDiam = 'Ok'` y `D_vent_prop >= 0.5·D_bajante` en vent.
+ * Ej: `UD_acum = 30`, `r = 7/24`, `n = 0.009`, `bajDprop = 3` → `Q_Ls = 1.2053`, `Dcalc_pulg = 1.88`, `chequeoDiam = 'Ok'`.
+ * @param params - UD (Unidades de Desague), razón de llenado `r`, rugosidad Manning (formula de flujo en tuberia) `n` y diámetros propuestos (pulg).
+ * @returns Fila completa de la tabla de ventilación con chequeos `'Ok'` / `'No cumple'`.
  */
 export function calculateVentStack(params: BajanteVentilacionParams): BajanteVentilacionResult {
   const {

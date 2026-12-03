@@ -35,7 +35,7 @@ import {
   saveTrazosToDB,
 } from '../../../services/storageService.ts';
 import { TRAZOS_PREFIX, RCI_ESTADO_VIVO_KEY } from '../../../constants/storage-keys.ts';
-import { emitTrazosSaved, emitRciVivoSaved } from '../../../utils/fixtureEvents.ts';
+import { emitTrazosSaved, emitRciVivoSaved, trazosDe } from '../../../utils/fixtureEvents.ts';
 import { saveRciDatos } from '../../../services/projectDataService.ts';
 import { getActiveProyectoId } from '../../../services/storageService.ts';
 import type {
@@ -187,7 +187,7 @@ export function ElementCodeEditor({
                             sinDiario: true,
                           });
                           if (ok) saveTrazosToDB(String(planId), doc);
-                          emitTrazosSaved();
+                          emitTrazosSaved(trazosDe(getActiveProyectoId(), planId));
                         }
                       }
                       /* Espejo del estado RCI: red.mat = material del piso (el desplegable de

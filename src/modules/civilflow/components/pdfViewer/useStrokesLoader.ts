@@ -1,7 +1,8 @@
 // Carga los trazos de un plano resolviendo el conflicto local-vs-BD por timestamp: el más
 // reciente gana; si la BD trae datos más nuevos se sincronizan a localStorage y se notifica
-// (eventos de sync) para que las tablas montadas recojan los cambios. Devuelve true si el
-// motor terminó con contenido cargado.
+// (eventos de sync) para que las tablas montadas recojan los cambios. Al ganar la BD, la red
+// activa del visor se re-alinea con la que trae el doc ganador (eng.activeNet), no con la del
+// piso anterior. Devuelve true si el motor terminó con contenido cargado.
 import { useCallback } from 'react';
 import type { PlanItem } from '../../context/PlansContext.tsx';
 import { registraCarga, EVENTO_ESCALA_CAMBIADA } from '../../utils/loadDiagnostics.ts';
@@ -24,6 +25,7 @@ import {
 import { restaurarAsociacionesDesdeLocal } from '../../utils/crossFloorStorage.ts';
 import { VERSION_LAMINA_BASE } from '../../lib/PlanoEngine/planoCoords.ts';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
+import { invalidarIndiceGeometria } from '../../lib/PlanoEngine/renderers/frameIndex.ts';
 import { emitSanSync, emitHidroSync, EV_STORAGE } from '../../utils/fixtureEvents.ts';
 import { journalTrazos, resumenTrazos } from '../../services/storage/strokesJournal.ts';
 
@@ -74,6 +76,10 @@ export function useTrazosLoader({
         eng.selId = null;
         eng.activeRamal = null;
         eng.activeArea = null;
+        // El motor aún mostraba el piso ANTERIOR: vaciado en seco = geometría muerta en el
+        // índice 2D. La revisión sube ANTES del render; NO por markDirty (un vaciado por
+        // carga no es una edición: no autoguarda).
+        invalidarIndiceGeometria(eng);
         eng.render();
       }
       // Diagnóstico: capturar la escala del documento que realmente entró al motor.

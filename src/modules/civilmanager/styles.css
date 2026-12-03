@@ -175,6 +175,37 @@
   font-weight: 700;
 }
 
+.cm-economy-review-action {
+  justify-self: start;
+  min-height: 40px;
+  padding: 8px 16px;
+  background: #f0a830;
+  border: 1px solid #f0a830;
+  border-radius: 6px;
+  color: #20180b;
+  font-size: 13px;
+  font-weight: 700;
+  transition:
+    background-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+.cm-economy-review-action:hover:not(:disabled) {
+  background: #ffc45c;
+  border-color: #ffc45c;
+  box-shadow: 0 2px 8px rgba(240, 168, 48, 0.3);
+}
+
+.cm-economy-review-action:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.cm-economy-review-action:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 .cm-btn-icon {
   background: transparent;
   border: none;

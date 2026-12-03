@@ -1,6 +1,5 @@
-import { useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useState, type KeyboardEvent, type RefObject } from 'react';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
-import { handleLineDown } from '../../lib/PlanoEngine/lineTool.ts';
 
 interface Props {
   engineRef: RefObject<PlanoEngine | null>;
@@ -29,24 +28,6 @@ export function ViewerDrawingActions({
   tablet,
 }: Props) {
   const [message, setMessage] = useState('');
-  const [coordX, setCoordX] = useState('');
-  const [coordY, setCoordY] = useState('');
-  /** Entrada por coordenadas (H-07): usa handleLineDown, el MISMO camino que el ratón, con
-   *  snap, validación de cruces y chequeo de muros del motor. Escritorio, con EDITAR activo. */
-  const anadirPunto = (e: FormEvent): void => {
-    e.preventDefault();
-    const x = Number(coordX.replace(',', '.'));
-    const y = Number(coordY.replace(',', '.'));
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      setMessage('Coordenadas no válidas.');
-      return;
-    }
-    const engine = engineRef.current;
-    if (!engine) return;
-    handleLineDown(engine, x, y);
-    const n = engine.activeRamal?.pts.length ?? 0;
-    setMessage(n ? `Punto ${n} añadido.` : 'No se pudo añadir el punto.');
-  };
   return (
     <div className="viewer-drawing-actions" role="group" aria-label="Acciones del dibujo">
       {drawing && !tablet && (
@@ -64,40 +45,6 @@ export function ViewerDrawingActions({
         >
           <span>Terminar</span>
         </button>
-      )}
-      {drawing && !tablet && !disabled && (
-        <form
-          className="viewer-trace-coords"
-          onSubmit={anadirPunto}
-          style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
-        >
-          <span>Trazar por coordenadas</span>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-            X
-            <input
-              type="text"
-              inputMode="decimal"
-              aria-label="Coordenada X"
-              value={coordX}
-              onChange={(e) => setCoordX(e.target.value)}
-              style={{ width: 64 }}
-            />
-          </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-            Y
-            <input
-              type="text"
-              inputMode="decimal"
-              aria-label="Coordenada Y"
-              value={coordY}
-              onChange={(e) => setCoordY(e.target.value)}
-              style={{ width: 64 }}
-            />
-          </label>
-          <button type="submit" className="viewer-trace-action" onKeyDown={mantenerEnterEnBoton}>
-            Añadir punto
-          </button>
-        </form>
       )}
       {drawing && (
         <button

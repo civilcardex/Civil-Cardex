@@ -19,8 +19,13 @@ import IsometriaSidebar from './IsometrySidebar.tsx';
 import { devError } from '../../../../utils/devError.ts';
 import type { useWorkAreaState } from '../useWorkAreaState.ts';
 
+export type IsometryProjectState = Pick<
+  ReturnType<typeof useWorkAreaState>,
+  'plans' | 'pisos' | 'profs' | 'proy' | 'redes'
+>;
+
 interface IsometriaGeneralProps {
-  state: ReturnType<typeof useWorkAreaState>;
+  state: IsometryProjectState;
 }
 
 function IsometriaGeneral({ state }: IsometriaGeneralProps) {

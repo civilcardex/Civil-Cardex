@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useCivilManager } from '../context.tsx';
 import { calcItemValue, calcMapParaPres, esCapituloFinal, fmtMoneda } from '../calc.ts';
 import { NumInput } from '../shared/NumInput.tsx';
+import { ApuCell } from './ApuCell.tsx';
 import { ActionIcon } from '../shared/icons.tsx';
 import { XlRowNum, XlScroll, XlWrap } from '../shared/XlTable.tsx';
 import { DimEnLectura, TableHeader, useEditable } from '../shared/EditLock.tsx';
@@ -13,7 +14,7 @@ interface Props {
   onUpdate: (patch: Partial<Presupuesto>) => void;
 }
 
-/** Grilla de ítems del presupuesto: cantidad editable, asignación de APU (Análisis de Precios Unitarios) por fila, filas capítulo que agrupan, y valor total por ítem con AIU (Administración, Imprevistos, Utilidad). El importador acepta hasta 5000 filas → el render pagina de a 50 (cada fila renderiza un select con TODOS los APU: sin página, O(items×apus) nodos tumban el tab). */
+/** Grilla de ítems del presupuesto: cantidad editable, asignación de APU (Análisis de Precios Unitarios) por fila, filas capítulo que agrupan, y valor total por ítem con AIU (Administración, Imprevistos, Utilidad). El importador acepta hasta 5000 filas → el render pagina de a 50 y el selector de APU existe SOLO en la fila activa (antes: un select con todo el catálogo por fila, O(items×apus) nodos). */
 const FILAS_POR_PAG = 50;
 
 export function ItemsPanel({ pres, onUpdate }: Props) {
@@ -22,12 +23,18 @@ export function ItemsPanel({ pres, onUpdate }: Props) {
   // Cerrado → snaps congeladas; borrador/en revisión → catálogos vivos.
   const mapa = useMemo(() => calcMapParaPres(pres, state, apuCalcMap), [pres, state, apuCalcMap]);
   const [pagePedida, setPage] = useState(0);
+  // Una sola celda de APU en edición (id del ÍTEM, no índice): cambiar de página o de
+  // presupuesto no deja el editor apuntando a otra fila.
+  const [apuActivo, setApuActivo] = useState<string | null>(null);
   const totalPages = Math.max(1, Math.ceil(pres.items.length / FILAS_POR_PAG));
   // Clamped en render (sin effect): cambiar de presupuesto o importar menos filas puede
   // dejar la página pedida fuera de rango — cae a la última válida.
   const page = Math.min(pagePedida, totalPages - 1);
   const desde = page * FILAS_POR_PAG;
   const itemsPagina = pres.items.slice(desde, desde + FILAS_POR_PAG);
+  // Derivado en render: si el ítem activo ya no está en la página, el editor se considera
+  // cerrado (y no reaparece al volver a esa página).
+  const apuActivoEnPagina = itemsPagina.some((x) => x.id === apuActivo) ? apuActivo : null;
 
   function setItems(items: PresupuestoItem[]) {
     onUpdate({ items });
@@ -170,19 +177,21 @@ export function ItemsPanel({ pres, onUpdate }: Props) {
                       </td>
                       <td>
                         {!esCap && (
-                          <select
-                            className={`cm-sel${it.alerta_sin_apu ? ' cm-sel-alert' : ''}`}
-                            aria-label="APU"
-                            value={it.apu_id}
-                            onChange={(e) => upd(idx, 'apu_id', e.target.value)}
-                          >
-                            <option value="">— sin APU —</option>
-                            {state.apus.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.codigo} — {a.nombre}
-                              </option>
-                            ))}
-                          </select>
+                          <ApuCell
+                            item={it}
+                            apus={state.apus}
+                            activo={apuActivoEnPagina === it.id}
+                            onActivar={() => setApuActivo(it.id)}
+                            onCerrar={() =>
+                              setApuActivo((actual) => (actual === it.id ? null : actual))
+                            }
+                            onCambiar={(apuId) => {
+                              // Por ID estable: si la página cambió mientras el selector
+                              // estaba abierto, se escribe en el ítem correcto.
+                              const real = pres.items.findIndex((x) => x.id === it.id);
+                              if (real >= 0) upd(real, 'apu_id', apuId);
+                            }}
+                          />
                         )}
                       </td>
                       <td>{!esCap && fmtMoneda(calc.vrUnitario)}</td>

@@ -77,6 +77,8 @@ export function useEngineBridge(args: {
     },
     [setSelElement],
   );
+  // El triggerAlert del motor cruza a React como evento de ventana — el engine no conoce el
+  // árbol UI: GlobalAlertDialog escucha 'civilflow_diametro_validation' y pinta el modal.
   const onAlertHandler = useCallback((title: string, msg: string) => {
     window.dispatchEvent(
       new CustomEvent('civilflow_diametro_validation', { detail: { title, message: msg } }),

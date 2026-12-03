@@ -49,13 +49,26 @@ export default function WorkAreaContent({ state }: WorkAreaContentProps) {
     <RainwaterProvider>
       {tab === 'info' && (
         <Seccion label="Información del proyecto">
-          <InfoTab state={state} />
+          <InfoTab
+            state={{
+              proy: state.proy,
+              setP: state.setP,
+              corregirPais: state.corregirPais,
+              redes,
+              setRedes: state.setRedes,
+              netColors: state.netColors,
+              setNetColors: state.setNetColors,
+              pisos: state.pisos,
+              setPisos: state.setPisos,
+              floorEditor: state.floorEditor,
+            }}
+          />
         </Seccion>
       )}
       {tab === 'planos' && (
         <Seccion label="Carga de planos">
           <Suspense fallback={FALLBACK}>
-            <PlanosTab state={state} />
+            <PlanosTab state={state.planSelection} />
           </Suspense>
         </Seccion>
       )}
@@ -96,7 +109,15 @@ export default function WorkAreaContent({ state }: WorkAreaContentProps) {
       {tab === 'iso' && (
         <Seccion label="Isometría de red">
           <Suspense fallback={FALLBACK}>
-            <IsometriaTab state={state} />
+            <IsometriaTab
+              state={{
+                plans: state.plans,
+                pisos: state.pisos,
+                profs: state.profs,
+                proy: state.proy,
+                redes,
+              }}
+            />
           </Suspense>
         </Seccion>
       )}

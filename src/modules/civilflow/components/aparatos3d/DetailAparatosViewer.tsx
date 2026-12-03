@@ -6,7 +6,7 @@ import { MONO_3D } from '../shared/config3d';
 import { COMPONENTS } from './aparatos3dData.ts';
 import { colocarRigLuz, useAparatos3DScene } from './useAparatos3DScene.ts';
 import { useGlbCatalogo } from './useGlbCatalog.ts';
-import { resetVista, vistaIso, vistaOrto, type VistaKey } from './cameraViews.ts';
+import { encuadrarAparato, resetVista, vistaIso, vistaOrto, type VistaKey } from './cameraViews.ts';
 import { BOTONES_VISTA, btnVista } from '../shared/viewButtons';
 
 // Visor 3D "Detalle Aparatos" — port del HTML standalone a React + three 0.185 (GLTFLoader y
@@ -38,11 +38,11 @@ export default function DetalleAparatosViewer(): React.JSX.Element {
       if (!api || id == null) return;
       const comp = COMPONENTS.find((c) => c.id === id);
       if (!comp) return;
+      const grupo = api.grupos.get(comp.modelKey);
+      if (!grupo) return;
       api.grupos.forEach((g) => {
         g.visible = false;
       });
-      const grupo = api.grupos.get(comp.modelKey);
-      if (!grupo) return;
       // Carrera de montaje (StrictMode/HMR): el grupo pudo quedar en una escena anterior
       // que nadie renderiza. add() re-parenta a la escena viva (idempotente).
       if (grupo.parent !== api.scene) api.scene.add(grupo);
@@ -53,7 +53,8 @@ export default function DetalleAparatosViewer(): React.JSX.Element {
       const mc = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       colocarRigLuz(api, mc, size.length() / 2 || api.mr);
-      vistaIso(api, setVista);
+      encuadrarAparato(api, box);
+      setVista('iso');
     },
     [apiRef],
   );

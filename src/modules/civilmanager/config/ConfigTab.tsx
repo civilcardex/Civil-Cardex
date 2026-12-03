@@ -22,9 +22,9 @@ type ConfigSub =
   | 'unidades_transporte';
 
 const SUBS: { id: ConfigSub; label: string }[] = [
+  { id: 'perfil_pais', label: 'Perfil de país' },
   { id: 'parametros', label: 'Parámetros APU' },
   { id: 'factor_prestacional', label: 'Factor prestacional' },
-  { id: 'perfil_pais', label: 'Perfil de país' },
   { id: 'unidades', label: 'Unidades' },
   { id: 'categorias_insumo', label: 'Categorías insumo' },
   { id: 'categorias_apu', label: 'Categorías APU' },
@@ -39,7 +39,7 @@ const SUBS: { id: ConfigSub; label: string }[] = [
  * el panel a su derecha. EDITAR/LISTO arriba a la derecha; solo el panel se opaca en lectura.
  */
 export function ConfigTab() {
-  const [sub, setSub] = useState<ConfigSub>('parametros');
+  const [sub, setSub] = useState<ConfigSub>('perfil_pais');
 
   return (
     <EditableSection dim={false}>

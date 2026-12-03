@@ -9,6 +9,8 @@ export type Three = typeof THREE_NS;
 
 /** API imperativa de la escena RCI (Red Contra Incendio) — vive en un ref; UI y carga la leen directo. */
 export interface Rci3DApi {
+  /** Pide un cuadro (lo usa el tween de cámara compartido, render bajo demanda). */
+  pedirFrame?: () => void;
   THREE: Three;
   scene: THREE_NS.Scene;
   camP: THREE_NS.PerspectiveCamera;
@@ -39,7 +41,6 @@ export interface Rci3DApi {
   /** RENDER BAJO DEMANDA (pedido del cliente: "está lento"): cuántos cuadros faltan dibujar (0 = quieto). */
   framesPendientes: number;
   /** Lupa prendida: el loop repinta continuo (el círculo sigue al cursor sin mover la cámara). */
-  lupaOn?: boolean;
 }
 
 export type Rci3DApiRef = React.MutableRefObject<Rci3DApi | null>;
@@ -114,12 +115,16 @@ export function useRci3DScene(
       api.marcarSombras = () => {
         renderer.shadowMap.needsUpdate = true;
         api.framesPendientes = 3;
+        pedirFrame();
       };
       // Movimiento del usuario (rotar/pan/rueda) → repintar un par de frames.
       controls.addEventListener('change', () => {
         api.framesPendientes = 2;
+        pedirFrame();
       });
       apiRef.current = api;
+      // El tween de cámara compartido pide cuadro por aquí (render bajo demanda).
+      api.pedirFrame = pedirFrame;
 
       const ajustar = () => {
         const w = Math.max(1, wrap.clientWidth);
@@ -128,26 +133,29 @@ export function useRci3DScene(
         camP.aspect = w / h;
         camP.updateProjectionMatrix();
         api.reencuadreOrto?.();
+        pedirFrame();
       };
       api.ajustar = ajustar;
       ajustar();
       ro.observe(wrap);
 
       const camActiva = (): THREE_NS.Camera => (api.orthoOn ? camO : camP);
-      const loop = (): void => {
-        raf = requestAnimationFrame(loop);
+      // Idle = el rAF NO queda corriendo: se reprograma solo cuando hay algo que pintar.
+      function pedirFrame(): void {
+        if (!raf) raf = requestAnimationFrame(loop);
+      }
+      function loop(): void {
+        raf = 0;
         const moved = controls.update();
-        // Render bajo demanda: solo si hubo movimiento, hay animación de vista o quedan
-        // frames pendientes (carga, selección, sombras). Idle = no se pinta nada.
         const animando = api.cancelAnim != null;
-        if (moved || animando || api.framesPendientes > 0 || api.lupaOn) {
-          if (!animando) api.framesPendientes = Math.max(0, api.framesPendientes - 1);
-          dibujarGizmoEjes(gizmoRef.current, camActiva());
-          renderer.render(scene, camActiva());
-          onFrame?.current?.(api);
-        }
-      };
-      loop();
+        const cam = camActiva();
+        if (!animando) api.framesPendientes = Math.max(0, api.framesPendientes - 1);
+        dibujarGizmoEjes(gizmoRef.current, cam);
+        renderer.render(scene, cam);
+        onFrame?.current?.(api);
+        if (moved || animando || api.framesPendientes > 0) pedirFrame();
+      }
+      pedirFrame();
     })().catch((e: unknown) => {
       // Sin WebGL o con import fallido: el api queda null y useRciCarga reporta el fallo por
       // su tope de espera de arranque (única vía de error; aquí solo evitamos la unhandled

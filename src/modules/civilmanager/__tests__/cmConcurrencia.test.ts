@@ -14,7 +14,13 @@ const { rpc, drafts } = vi.hoisted(() => ({
   rpc: vi.fn(),
   drafts: new Map<
     string,
-    { state: CivilManagerState; version: string | null; pending: boolean; scope: string[] | null }
+    {
+      state: CivilManagerState;
+      version: string | null;
+      pending: boolean;
+      scope: string[] | null;
+      presupuestos?: { editados: string[]; eliminados: string[] };
+    }
   >(),
 }));
 const key = (value: CmStorageScope) => `${value.userId}:${value.proyectoId}`;
@@ -31,7 +37,8 @@ vi.mock('../storage/idb.ts', () => ({
     version: string | null,
     pending: boolean,
     scope: string[] | null = null,
-  ) => drafts.set(key(value), { state, version, pending, scope }),
+    presupuestos?: { editados: string[]; eliminados: string[] },
+  ) => drafts.set(key(value), { state, version, pending, scope, presupuestos }),
   hayRespaldoLegado: async () => false,
 }));
 
@@ -151,6 +158,69 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
     expect(Object.keys(enviado!)).not.toContain('equipos');
   });
 
+  it('H-01 mixto: proveedor por colecciones + presupuestos por ID se componen sin pisarse', async () => {
+    // B confirma una base con proveedor y presupuestos P0/P1; luego, sin conexión, edita el
+    // proveedor y P1, y borra P0. Mientras tanto A guardó P2 en la nube (B nunca lo vio).
+    const semilla = defaultState();
+    semilla.proveedores = [
+      { id: 'provX', codigo: 'PR-X', nombre: 'Proveedor confirmado' },
+    ] as unknown as CivilManagerState['proveedores'];
+    semilla.presupuestos = [
+      { id: 'P0', codigo: 'B0', nombre: 'Presupuesto 0' },
+      { id: 'P1', codigo: 'B1', nombre: 'Presupuesto 1' },
+    ] as unknown as CivilManagerState['presupuestos'];
+    rpc.mockResolvedValue({ data: null, error: null });
+    await civilManagerSave(semilla, scope);
+
+    const borradorB = structuredClone(semilla);
+    borradorB.proveedores[0].nombre = 'Proveedor de B';
+    borradorB.presupuestos = [
+      { id: 'P1', codigo: 'B1', nombre: 'Presupuesto 1 editado por B' },
+    ] as unknown as CivilManagerState['presupuestos'];
+    await saveCmDraft(scope, borradorB);
+    // El borrador MIXTO sobrevive el ciclo guardar→cargar en IDB (IndexedDB): los DOS alcances.
+    expect(drafts.get(key(scope))?.scope).toEqual(['proveedores', 'presupuestos']);
+    expect(drafts.get(key(scope))?.presupuestos).toEqual({ editados: ['P1'], eliminados: ['P0'] });
+
+    rpc.mockResolvedValueOnce({
+      data: {
+        proyectos: [{ id: scope.proyectoId, updated_at: '2026-01-04T10:00:00Z' }],
+        config: {},
+        proveedores: [{ id: 'provA', codigo: 'PR-A', nombre: 'Proveedor de A' }],
+        presupuestos: [
+          { id: 'P0', codigo: 'B0', nombre: 'Presupuesto 0' },
+          { id: 'P1', codigo: 'B1', nombre: 'Presupuesto 1' },
+          { id: 'P2', codigo: 'B2', nombre: 'Presupuesto de A' },
+        ],
+      },
+      error: null,
+    });
+    const cargado = await civilManagerLoad(scope);
+    // Capa por colecciones: el proveedor del borrador pisa el del remoto.
+    expect(cargado?.proveedores.map((p) => p.nombre)).toEqual(['Proveedor de B']);
+    // Capa por ID: P1 editado del borrador, P0 borrado NO revive y P2 ajeno SOBREVIVE.
+    expect(cargado?.presupuestos.map((p) => p.id)).toEqual(['P2', 'P1']);
+    expect(cargado?.presupuestos.find((p) => p.id === 'P1')?.nombre).toBe(
+      'Presupuesto 1 editado por B',
+    );
+    expect(cargado?.presupuestos.find((p) => p.id === 'P2')?.nombre).toBe('Presupuesto de A');
+    expect(cargado?.presupuestos.some((p) => p.id === 'P0')).toBe(false);
+
+    rpc.mockResolvedValue({ data: null, error: null });
+    await civilManagerSave(cargado!, scope);
+    // El siguiente delta envía solo lo pendiente: alcance de colecciones + parche por ID, SIN P2.
+    const envio = rpc.mock.calls
+      .filter(([fn]) => fn === 'cm_save_project_state_patch')
+      .at(-1)![1] as {
+      p_state: Record<string, unknown>;
+      p_presupuestos_patch: { upserts: Array<{ id: string }>; deleteIds: string[] };
+    };
+    expect(Object.keys(envio.p_state)).toContain('proveedores');
+    expect('presupuestos' in envio.p_state).toBe(false);
+    expect(envio.p_presupuestos_patch.upserts.map((p) => p.id)).toEqual(['P1']);
+    expect(envio.p_presupuestos_patch.deleteIds).toEqual(['P0']);
+  });
+
   it('H-02: una confirmación tardía deja la edición de salida pendiente con su alcance', async () => {
     let confirm!: (result: { data: null; error: null }) => void;
     rpc.mockImplementationOnce(
@@ -209,5 +279,43 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
     // Solo lo que difiere de la base sube: nada ambiguo se reenvía entero.
     expect(Object.keys(enviado!)).toContain('config');
     expect(Object.keys(enviado!)).not.toContain('equipos');
+  });
+
+  it('H-01 guarda: alcance por ID de presupuestos VACÍO cae al comportamiento por colecciones', async () => {
+    // B edita solo proveedores: el alcance fino de presupuestos sale vacío y la recuperación
+    // queda idéntica a la por colecciones pura — presupuestos íntegros del remoto.
+    const borradorB = defaultState();
+    borradorB.proveedores = [
+      { id: 'provB', codigo: 'PR-B', nombre: 'Proveedor de B' },
+    ] as unknown as CivilManagerState['proveedores'];
+    await saveCmDraft(scope, borradorB);
+    expect(drafts.get(key(scope))?.presupuestos).toEqual({ editados: [], eliminados: [] });
+    rpc.mockResolvedValueOnce({
+      data: {
+        proyectos: [{ id: scope.proyectoId, updated_at: '2026-01-05T10:00:00Z' }],
+        config: {},
+        proveedores: [{ id: 'provA', codigo: 'PR-A', nombre: 'Proveedor de A' }],
+        presupuestos: [{ id: 'PX', codigo: 'BX', nombre: 'Presupuesto del remoto' }],
+      },
+      error: null,
+    });
+    const cargado = await civilManagerLoad(scope);
+    expect(cargado?.proveedores.map((p) => p.nombre)).toEqual(['Proveedor de B']); // alcance
+    expect(cargado?.presupuestos.map((p) => p.id)).toEqual(['PX']); // remoto intacto
+  });
+
+  it('borrador con alcance por ID vacío y SIN alcance de colecciones cae a LEGADO', async () => {
+    const legado = defaultState();
+    legado.config.salario_base += 7;
+    drafts.set(key(scope), {
+      state: legado,
+      version: null,
+      pending: true,
+      scope: null,
+      presupuestos: { editados: [], eliminados: [] },
+    });
+    rpc.mockResolvedValueOnce({ data: remotoCon([]), error: null });
+    const cargado = await civilManagerLoad(scope);
+    expect(cargado).toBe(legado); // nada pendiente ni por colecciones ni por ID: estado entero
   });
 });

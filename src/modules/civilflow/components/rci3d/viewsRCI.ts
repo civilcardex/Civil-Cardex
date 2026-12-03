@@ -76,6 +76,7 @@ function setOrthoView(api: Rci3DApi, posVec: THREE_NS.Vector3, upVec: THREE_NS.V
   api.controls.object = camO;
   api.controls.target.copy(tgt);
   api.controls.update();
+  api.pedirFrame?.();
   // Reencuadre en vivo: el ResizeObserver llama api.ajustar() tras cada resize y este hook
   // recalcula el frustum orto con el aspect nuevo (sin esto, FRENTE/LATERAL/PLANTA quedan
   // aplastadas/estiradas hasta re-clicar la vista).

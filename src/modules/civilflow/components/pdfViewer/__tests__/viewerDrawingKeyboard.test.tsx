@@ -4,13 +4,10 @@ import { renderEnJsdom } from '../../../../../test/render.tsx';
 import { ViewerDrawingActions } from '../ViewerDrawingActions.tsx';
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
 
-/* El motor se mantiene fuera del test: se verifica que la entrada por coordenadas llama al
-   MISMO handleLineDown que el ratón (H-07), no un camino paralelo. */
-const { handleLineDown } = vi.hoisted(() => ({ handleLineDown: vi.fn() }));
-vi.mock('../../../lib/PlanoEngine/lineTool.ts', () => ({ handleLineDown }));
-
+/* La franja de trazado ya NO ofrece entrada por coordenadas (retirada a pedido del usuario):
+   solo Terminar / Cancelar / Opciones y, en escritorio, Deshacer y Guardar. */
 describe('acciones de trazado del ramal', () => {
-  it('ofrece coordenadas con teclado y no termina con menos de dos puntos', async () => {
+  it('no ofrece entrada por coordenadas ni «Añadir punto»', async () => {
     const pts = [[100, 120]];
     const finishRamal = vi.fn();
     const engine = { activeRamal: { pts }, finishRamal } as unknown as PlanoEngine;
@@ -24,15 +21,35 @@ describe('acciones de trazado del ramal', () => {
       />,
     );
     try {
-      expect(container.textContent).toContain('Trazar por coordenadas');
-      const x = container.querySelector('input[aria-label="Coordenada X"]') as HTMLInputElement;
-      const y = container.querySelector('input[aria-label="Coordenada Y"]') as HTMLInputElement;
-      const anadir = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent === 'Añadir punto',
-      )!;
-      expect(x).toBeTruthy();
-      expect(y).toBeTruthy();
+      expect(container.querySelector('input[aria-label="Coordenada X"]')).toBeNull();
+      expect(container.querySelector('input[aria-label="Coordenada Y"]')).toBeNull();
+      expect(container.querySelector('form')).toBeNull();
+      expect(container.textContent).not.toContain('Trazar por coordenadas');
+      expect(
+        Array.from(container.querySelectorAll('button')).some(
+          (b) => b.textContent === 'Añadir punto',
+        ),
+      ).toBe(false);
+    } finally {
+      await unmount();
+      await flush();
+    }
+  });
 
+  it('Terminar sigue exigiendo dos puntos', async () => {
+    const pts = [[100, 120]];
+    const finishRamal = vi.fn();
+    const engine = { activeRamal: { pts }, finishRamal } as unknown as PlanoEngine;
+    const { container, unmount, flush } = await renderEnJsdom(
+      <ViewerDrawingActions
+        engineRef={{ current: engine }}
+        drawing
+        disabled={false}
+        onSave={() => {}}
+        onUndo={() => {}}
+      />,
+    );
+    try {
       const terminar = Array.from(container.querySelectorAll('button')).find(
         (button) => button.textContent === 'Terminar',
       )!;
@@ -46,22 +63,9 @@ describe('acciones de trazado del ramal', () => {
       await flush();
       expect(finishRamal).toHaveBeenCalledOnce();
       expect(container.querySelector('output')?.textContent).toContain('Trazado finalizado');
-
-      /* Coordenadas con coma decimal pasan al motor en punto y con el mismo handler. */
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-      const xx = container.querySelector('input[aria-label="Coordenada X"]') as HTMLInputElement;
-      setter?.call(xx, '74,5');
-      xx.dispatchEvent(new Event('input', { bubbles: true }));
-      await flush();
-      const yy = container.querySelector('input[aria-label="Coordenada Y"]') as HTMLInputElement;
-      setter?.call(yy, '100.5');
-      yy.dispatchEvent(new Event('input', { bubbles: true }));
-      await flush();
-      anadir.click();
-      await flush();
-      expect(handleLineDown).toHaveBeenCalledWith(engine, 74.5, 100.5);
     } finally {
       await unmount();
+      await flush();
     }
   });
 });

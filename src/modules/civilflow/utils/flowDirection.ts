@@ -33,20 +33,9 @@ export function resolveJunctionEntrant(
   return existing.id;
 }
 
-/**
- * ¿La unión tiene al menos una pierna SALIENTE (flujo que sale del punto)?
- * Un ramal cuyo origen de flujo (o cuyo cuerpo que pasa de largo) queda en pt cuenta como salida.
- * Ej: T con 3 ramales y 2 destinos de flujo en pt -> true (queda una salida).
- * @param ramales ramales de la misma red.
- * @param net código de red ('af', 'ac', 'gas'...).
- * @param pt punto de la unión (px del lienzo).
- * @param tol tolerancia de contacto en px.
- * @returns true si hay salida o si la unión toca menos de 2 ramales (aún no aplica la regla).
- */
 /** Clasificador de contacto COMPARTIDO (H ponytail 2026-12-01): para cada ramal de la red,
- *  cómo toca al punto — atOrigin/atDest sobre sus extremos de flujo (según _tribReversed),
- *  bodyTouch en el cuerpo, y si aporta pierna saliente/entrante. Ej: ramal cuyo ORIGEN cae
- *  en pt -> { touching: true, atOrigin: true, hasOutgoing: true }. */
+ *  cómo toca al punto — atOrigin/atDest sobre sus extremos de flujo (según _tribReversed (flag de flujo invertido en tributario)),
+ *  y bodyTouch en el cuerpo. Ej: ramal cuyo origen cae en pt → `{ touching: true, atOrigin: true, atDest: false, bodyTouch: false }`. */
 function clasificarContacto(
   ramales: Pick<PlanoRamal, 'net' | 'pts' | '_tribReversed'>[],
   net: string,
@@ -133,13 +122,14 @@ export function directNeighborRamales(
 }
 
 /**
- * ¿La unión tiene al menos una ENTRADA (flujo que llega al punto)?
- * Espejo de junctionHasOutgoingFlow: cuenta el destino de flujo (o cuerpo que pasa) sobre pt.
- * @param ramales ramales de la misma red.
- * @param net código de red ('af', 'ac', 'gas'...).
- * @param pt punto de la unión (px del lienzo).
- * @param tol tolerancia de contacto en px.
- * @returns true si hay entrada o si la unión toca menos de 2 ramales (aún no aplica la regla).
+ * ¿La unión tiene al menos una pierna SALIENTE (flujo que sale del punto)?
+ * Un ramal cuyo origen de flujo (o cuyo cuerpo que pasa de largo) cae en `pt` cuenta como salida.
+ * Ej: T con 3 ramales y 2 destinos de flujo en `pt` → `true` (queda 1 salida).
+ * @param ramales - Ramales de la misma red.
+ * @param net - Código de red ('af', 'ac', 'gas'...).
+ * @param pt - Punto de la unión (px del lienzo).
+ * @param tol - Tolerancia de contacto en px (default 0.5).
+ * @returns `true` si hay salida o si tocan menos de 2 ramales (la regla aún no aplica).
  */
 export function junctionHasOutgoingFlow(
   ramales: Pick<PlanoRamal, 'net' | 'pts' | '_tribReversed'>[],
@@ -150,6 +140,16 @@ export function junctionHasOutgoingFlow(
   return junctionFlows(ramales, net, pt, tol).hasOutgoing;
 }
 
+/**
+ * ¿La unión tiene al menos una pierna ENTRANTE (flujo que llega al punto)?
+ * Espejo de `junctionHasOutgoingFlow`: cuenta destinos de flujo o cuerpos que atraviesan `pt`.
+ * Ej: 2 ramales que nacen en `pt` (sin entrada ni cuerpo continuo) → `false`.
+ * @param ramales - Ramales de la misma red.
+ * @param net - Código de red ('af', 'ac', 'gas'...).
+ * @param pt - Punto de la unión (px del lienzo).
+ * @param tol - Tolerancia de contacto en px (default 0.5).
+ * @returns `true` si hay entrada o si tocan menos de 2 ramales (la regla aún no aplica).
+ */
 export function junctionHasIncomingFlow(
   ramales: Pick<PlanoRamal, 'net' | 'pts' | '_tribReversed'>[],
   net: string,
@@ -160,14 +160,15 @@ export function junctionHasIncomingFlow(
 }
 
 /**
- * ¿La unión con tributario respeta la dirección (af (Agua Fria)/ac (Agua Caliente)/gas (Gas))?
- * Con tributario presente exige EXACTAMENTE una entrada y al menos una salida; sin tributario
- * cae a la regla general de salida. Ej: 2 entradas + 1 salida con trib -> false.
- * @param ramales ramales de la misma red.
- * @param net código de red.
- * @param pt punto de la unión (px del lienzo).
- * @param tol tolerancia de contacto en px.
- * @returns true si respeta la regla (o no aplica).
+ * Valida la dirección de flujo en una unión de af (Agua Fria)/ac (Agua Caliente)/gas (Gas) con
+ * posible tributario: si hay tributario, pasa con exactamente 1 entrada o cuando existe al menos
+ * una salida real (`junctionHasOutgoingFlow`); con `< 2` ramales tocando `pt` devuelve `true`.
+ * Ej: 2 entradas + 0 salidas con tributario → `false`; 2 entradas + 1 salida → `true`.
+ * @param ramales - Ramales de la misma red.
+ * @param net - Código de red.
+ * @param pt - Punto de la unión (px del lienzo).
+ * @param tol - Tolerancia de contacto en px (default 0.5).
+ * @returns `true` si la unión respeta la dirección de flujo (o no aplica).
  */
 export function junctionRespectsTributarioDirection(
   ramales: Pick<PlanoRamal, 'net' | 'pts' | '_tribReversed' | 'tipo'>[],

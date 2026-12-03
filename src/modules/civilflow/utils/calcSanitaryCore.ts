@@ -9,8 +9,8 @@ export const manning_SAN: number = 0.009;
 // La fórmula vive en utils/hunterCurve.ts (ÚNICA copia en la app) — aquí el alias histórico.
 import { hunterCurva } from './hunterCurve.ts';
 
-/** Q (Caudal) Hunter simplificado en L/s: curva pura f(UD (Unidades de Desague) totales) con quiebre en 240 UD — sin factor de simultaneidad (salieron K y N° de salidas de la tabla).
- *  Ej: 40 UD -> 0.1163·40^0.6875 ≈ 1.58 L/s; 300 UD -> 0.074·300^0.7504 ≈ 5.35 L/s.
+/** Q (Caudal) Hunter (metodo de probabilidad de uso simultaneo) simplificado en L/s: curva pura f(UD (Unidades de Desague) totales) con quiebre en 240 UD (sin factor de simultaneidad; devuelve 0 si UD <= 0).
+ *  Ej: 40 UD -> 0.1163·40^0.6875 ≈ 1.47 L/s; 300 UD -> 0.074·300^0.7504 ≈ 5.35 L/s.
  *  @param UD - UD (Unidades de Desague) totales.
  *  @returns Q (Caudal) de diseño en L/s. */
 export function caudalHunterLPS(UD: number): number {
@@ -84,7 +84,13 @@ export function relacionesHidraulicas(q_Qo: number): {
 }
 
 // ─── Geometría real de la sección parcial (FHWA HEC-14) ───
-/** Área mojada (m²) de un círculo parcialmente lleno con tirante h (m). */
+/**
+ * Área mojada (m²) de una tubería circular parcialmente llena; recorta `h_m` al diámetro `D_m` y
+ * devuelve 0 si algún valor es `<= 0`. Ej: D = 0.10 m a medio tubo (h = 0.05 m) → 0.003927 m².
+ * @param D_m - Diámetro interno (m).
+ * @param h_m - Tirante de agua (m).
+ * @returns Área mojada en m² (0 si `D_m <= 0` o `h_m <= 0`).
+ */
 export function areaMojada(D_m: number, h_m: number): number {
   if (D_m <= 0 || h_m <= 0) return 0;
   const h = Math.min(h_m, D_m);
@@ -92,7 +98,13 @@ export function areaMojada(D_m: number, h_m: number): number {
   return (D_m * D_m * (alpha - Math.sin(alpha))) / 8;
 }
 
-/** Ancho superficial T (m) de un círculo parcialmente lleno con tirante h (m). */
+/**
+ * Ancho superficial T (m) del espejo de agua en sección circular parcial; recorta `h_m` a `D_m`
+ * y devuelve 0 si `D_m <= 0`, `h_m <= 0` o tubo lleno (`h_m >= D_m`). Ej: D = 0.10 m, h = 0.05 m → 0.10 m.
+ * @param D_m - Diámetro interno (m).
+ * @param h_m - Tirante de agua (m).
+ * @returns Ancho superficial en m.
+ */
 export function anchoSuperficial(D_m: number, h_m: number): number {
   if (D_m <= 0 || h_m <= 0) return 0;
   const h = Math.min(h_m, D_m);
@@ -100,17 +112,27 @@ export function anchoSuperficial(D_m: number, h_m: number): number {
   return D_m * Math.sin(alpha / 2);
 }
 
-/** Tirante hidráulico A/T (m): profundidad que gobierna Froude en flujo a superficie libre.
- *  No confundir con el radio hidráulico A/P (ese sí aplica a Manning). */
+/**
+ * Tirante hidráulico A/T (m): profundidad característica usada en Froude (numero adimensional de
+ * regimen) a superficie libre (no confundir con el radio hidráulico A/P de Manning (formula de
+ * flujo en tuberia)). Devuelve 0 si `T <= 0`. Ej: D = 0.10 m, h = 0.05 m → 0.0393 m.
+ * @param D_m - Diámetro interno (m).
+ * @param h_m - Tirante de agua (m).
+ * @returns Tirante hidráulico en m (0 si la sección es inválida o tubo lleno).
+ */
 export function tiranteHidraulico(D_m: number, h_m: number): number {
   const T = anchoSuperficial(D_m, h_m);
   return T > 0 ? areaMojada(D_m, h_m) / T : 0;
 }
 
-/** Tirante crítico (m) resuelto de Q²·T/(g·A³) = 1 en sección circular parcial.
- *  Se obtiene de Q y la geometría real, no de Manning ni de una fracción fija del diámetro.
- *  @param Q_m3s - Q (Caudal) en m³/s.
- *  @returns tirante crítico en m (0 si los datos son inválidos). */
+/**
+ * Tirante crítico (m) resuelto por bisección (60 pasos, rango `[0.001·D, 0.999·D]`) de
+ * `Q²·T/(g·A³) = 1` en sección circular parcial. Ignora `_n` y `_S` (compatibilidad histórica).
+ * Ej: Q = 0.002 m³/s (2 L/s) en D = 0.10 m → 0.0451 m.
+ * @param Q_m3s - Q (Caudal) en m³/s.
+ * @param D_m - Diámetro interno en m.
+ * @returns Tirante crítico en m (0 si `Q_m3s <= 0` o `D_m <= 0`).
+ */
 export function tiranteCritico(Q_m3s: number, D_m: number, _n?: number, _S?: number): number {
   if (Q_m3s <= 0 || D_m <= 0) return 0;
   /* Condición crítica del CAUDAL DE ENTRADA: Fr² = Q²·T/(g·A³) = 1. No se usa Manning aquí

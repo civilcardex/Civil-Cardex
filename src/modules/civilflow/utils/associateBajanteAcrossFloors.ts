@@ -36,9 +36,12 @@ export {
   type LocalGhostDrawingData,
 } from './crossFloorStorage.ts';
 
-// Layout nuevo: actualiza el punto INICIAL (pts[0], la posición del bajante SUPERIOR) del
-// Ldesvio que vive en el piso INFERIOR — se llama cuando se arrastra el bajante superior (ese
-// piso está cargado; el del Ldesvio, no, así que va directo a storage).
+/**
+ * Actualiza el punto inicial (`pts[0]`, en px del lienzo) del ramal `LD_` (ramal desvio entrepisos)
+ * guardado en el piso inferior (`planId`) cuando se arrastra el bajante superior (`upperBajanteId`).
+ * No hace nada si el `LD_` no existe en storage o si el desplazamiento es `< 0.01 px`.
+ * Ej: mover BAN1 del Piso 2 a `(120, 80)` actualiza `LD_BAN1.pts[0]` en el storage del Piso 1.
+ */
 export function updateCrossFloorLdesvioStartPoint(
   planId: string | number,
   upperBajanteId: string,
@@ -68,10 +71,12 @@ export function updateCrossFloorLdesvioStartPoint(
   saveData(planId, data);
 }
 
-// Layout nuevo: re-ancla el anillo (desplazamientos) del bajante portador (`holderBajanteId`,
-// el inferior) para que siga apuntando al ancla (x,y) — el anillo se dibuja en b.x+dx, así que
-// dx = ancla − posición del portador. El conector se identifica por `ldId` (el id del bajante
-// superior), no por el id del portador. Escritura directa a storage del piso del portador.
+/**
+ * Recalcula los desplazamientos `(dx, dy)` en px del anillo del bajante portador (`holderBajanteId`)
+ * en el storage de `planId` para que el conector identificado por `ldId` siga apuntando a
+ * `(anchorX, anchorY)`. No escribe en storage si el bajante o el conector no existen.
+ * Ej: portador en `(100, 50)` con ancla `(130, 70)` → guarda `dx = 30, dy = 20`.
+ */
 export function updateCrossFloorDesplazamientoAnchor(
   planId: string | number,
   holderBajanteId: string,
@@ -100,16 +105,14 @@ export function updateCrossFloorDesplazamientoAnchor(
   saveData(planId, data);
 }
 
-// El id/código de un bajante se reescribe cuandoquiera que corre _renumberBajantes
-// (networkRenumber.ts) — p. ej. después de borrar CUALQUIER bajante de la misma red/piso, cerrando
-// el hueco de numeración. Toda referencia cruzada entre pisos se ancla en ese id (el id del ramal
-// Ldesvio es `LD_<id>`, el `sourceBajanteId`/`targetBajanteId` del fantasma espejo, y el puntero
-// `descargaEnId`/`origenId` del otro lado, formato `${planId}|${id}`) — nada de eso se actualiza
-// con el rename simple, así que un bajante renumerado que tenía una asociación entre pisos
-// activa deja huérfano su propio Ldesvio/fantasma para siempre: toda búsqueda posterior
-// (incluida la desasociación) calcula la clave con el id ACTUAL del bajante y simplemente nunca
-// encuentra el viejo, así que nunca se limpia.
-// Se llama una vez por id cambiado, justo después del rename, desde _renumberBajantes.
+/**
+ * Propaga un cambio de código/id de bajante (`oldId` → `newId`) a todas las referencias entre pisos
+ * en storage: actualiza `LD_` (ramal desvio entrepisos), `ini`/`fin`, `desplazamientos` y
+ * `targetBajanteId` en el piso propio (`thisPlanId`), y en los demás pisos reescribe
+ * `XFG_` (fantasma entrepisos) con `sourcePlanId === thisPlanId` y los punteros `${planId}|${id}`
+ * (`descargaEnId`/`origenId`). No hace nada si `oldId === newId`.
+ * Ej: al renumerar `BAN2` → `BAN1` en plan `'10'`, `XFG_BAN2_10` pasa a `XFG_BAN1_10`.
+ */
 export function renameBajanteAcrossFloorReferences(
   thisPlanId: string,
   oldId: string,

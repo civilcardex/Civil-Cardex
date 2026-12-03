@@ -13,11 +13,8 @@ import { MATS_DEFAULT, CRIT0, PROFS_DEFAULT, normalizarMatsRci } from '../consta
 import { NOMBRES_PAIS, normalizarPais, type PaisCodigo } from '../constants/jurisdiction.ts';
 import { CHEQUEOS_PRESION_KEY } from '../constants/storage-keys.ts';
 import { getActiveProyectoId } from '../services/storageService.ts';
-import {
-  saveProyectoCoreData,
-  loadProyectoData,
-  saveProjectCountry,
-} from '../services/projectDataService.ts';
+import { saveProyectoCoreData, saveProjectCountry } from '../services/projectDataService.ts';
+import { leerProyectoUnaVez } from '../services/projectOpen.ts';
 import { useDebouncedEffect } from '../../../hooks/useDebouncedEffect.ts';
 import type { Piso } from '../lib/shared/projectTypes.ts';
 
@@ -327,7 +324,8 @@ export function ProjectProvider({ children }: { children?: ReactNode }) {
     // abajo son reemplazos, no merges), aplicar el respaldo desharía esas ediciones.
     const firmaPre = latestCoreRef.current;
     (async () => {
-      const data = await loadProyectoData(proyectoId);
+      const lectura = await leerProyectoUnaVez(proyectoId);
+      const data = lectura.estado === 'datos' ? lectura.data : null;
       if (ignore) return;
       if (latestCoreRef.current !== firmaPre) {
         setRestoreDone(true);

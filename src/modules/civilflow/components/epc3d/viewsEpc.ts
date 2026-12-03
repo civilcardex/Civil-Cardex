@@ -65,6 +65,7 @@ export function vistaOrtoEpc(
   api.controls.object = camO;
   api.controls.target.copy(tgt);
   api.controls.update();
+  api.pedirFrame();
   marcarBoton?.(key);
 }
 

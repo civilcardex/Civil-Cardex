@@ -16,12 +16,12 @@ import type { CivilManagerConfig, CivilManagerState, PerfilPais } from '../types
 
 /**
  * Forma del estado CM (CivilManager) y saneo de filas antes de viajar a la BD (Base de Datos):
- * defaults, migración de estados viejos y whitelist de columnas. Todo puro, sin Supabase ni IDB.
- * Ej: un presupuesto viejo sin insumos_snap llega con [] y el motor nunca encuentra undefined.
+ * defaults, migración de estados viejos y lista blanca de columnas. Todo puro, sin Supabase ni IDB (IndexedDB).
+ * Ej: un presupuesto viejo sin `insumos_snap` llega con `[]` y el motor nunca encuentra `undefined`.
  */
 const SCHEMA_VERSION = 1;
 
-/** Estado inicial del módulo: config por defecto (país CO, moneda USD, % de AIU) y listas semilla. Ej: un proyecto nuevo parte con salario_base 400 USD y sin APU. */
+/** Estado inicial del módulo: configuración por defecto (país CO, moneda USD, porcentajes de AIU — Administracion, Imprevistos y Utilidad) y listas semilla. Ej: un proyecto nuevo parte con `salario_base: 400` USD y sin APU (Analisis de Precio Unitario). */
 export function defaultState(): CivilManagerState {
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -137,9 +137,9 @@ export function migrateState(
   };
 }
 
-// ═══ Whitelists de columnas reales por tabla (migración cm_schema + snaps) — compartidas
-// por la RPC cm_save_state y el camino legado: todo campo de más (fuera de esta lista)
-// tumbaba el upsert del legado con 400; el RPC también las usa para limpiar el jsonb.
+// ═══ Lista blanca de columnas reales por tabla (esquema CM + snapshots): usada por
+// los RPC cm_save_project_state y cm_save_project_state_patch para descartar campos extra
+// del estado UI antes de enviar el jsonb.
 const TABLE_COLUMNS: Record<string, string[]> = {
   cm_factores_prestacionales: ['id', 'codigo', 'nombre', 'factor', 'tipo'],
   cm_cargos: ['id', 'codigo', 'descripcion', 'num_salarios_base'],
@@ -245,14 +245,14 @@ const NULLABLE: Record<string, string[]> = {
 };
 
 /**
- * Sanea filas para la BD: whitelist de columnas, null/NaN fuera en NO anulables (la BD
- * aplica su default), '' → null en FKs anulables y sello user_id/proyecto_id.
- * Ej: un equipo con proveedor_id:'' viaja {proveedor_id: null} para no tumbar la FK.
- * @param table tabla destino (clave de TABLE_COLUMNS).
+ * Sanea filas para la BD (Base de Datos): aplica lista blanca de columnas, omite `null`/`NaN` en columnas
+ * no anulables (la BD aplica su default), convierte `''` a `null` en FK (llaves foraneas) anulables y sella `user_id`/`proyecto_id`.
+ * Ej: un equipo con `proveedor_id: ''` viaja como `{ proveedor_id: null }` para no violar la llave foránea.
+ * @param table tabla destino (clave de `TABLE_COLUMNS`).
  * @param rows filas crudas del estado del módulo.
- * @param userIdEscritura user_id que se sella en cada fila (el RPC lo re-valida; el legado lo manda tal cual).
+ * @param userIdEscritura `user_id` sellado en cada fila (el RPC — llamada a procedimiento remoto de Supabase — lo re-valida en servidor).
  * @param proyectoUid proyecto al que se atribuyen las filas.
- * @returns las filas listas para upsert (o para el jsonb de cm_save_state).
+ * @returns filas limpias listas para el jsonb de `cm_save_project_state` o `cm_save_project_state_patch`.
  */
 export function limpiarFilas(
   table: string,

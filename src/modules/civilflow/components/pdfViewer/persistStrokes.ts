@@ -9,8 +9,9 @@ import {
 } from '../../services/storageService.ts';
 import { markPlanTrazosFresh, planContentLoaded } from '../../utils/drawingSync.ts';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
-import { emitTrazosSaved } from '../../utils/fixtureEvents.ts';
+import { emitTrazosSaved, trazosDe } from '../../utils/fixtureEvents.ts';
 import { journalTrazos } from '../../services/storage/strokesJournal.ts';
+import { getActiveProyectoId } from '../../services/storageService.ts';
 import { devError } from '../../../../utils/devError.ts';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
 import { splitCount } from '../../utils/keys.ts';
@@ -115,7 +116,9 @@ export function persistTrazosSnapshot(
   }
   saveTrazosLocales(id, work as Record<string, unknown>);
   markPlanTrazosFresh(id);
-  emitTrazosSaved();
+  // Identidad del dibujo guardado: el consumidor RCI relee SOLO este plano. `id` puede ser
+  // 'work' (sin plano): ahí se emite sin detalle y el consumidor invalida amplio.
+  emitTrazosSaved(trazosDe(getActiveProyectoId(), id));
   if (id !== 'work') {
     saveTrazosToDB(String(id), work);
   }

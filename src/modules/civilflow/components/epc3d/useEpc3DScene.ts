@@ -36,6 +36,10 @@ export interface Epc3DApi {
   defPos: THREE_NS.Vector3;
   defTgt: THREE_NS.Vector3;
   cancelAnim: number | null;
+  /** Pide UN cuadro (render bajo demanda): solo se pinta cuando algo cambió. */
+  requestRender: () => void;
+  /** Pide un cuadro (lo usa el tween de cámara compartido). */
+  pedirFrame: () => void;
   piezas: Map<string, THREE_NS.Group>;
   /** Etiqueta activa: id del componente (null = ninguna). */
   activeLabel: number | null;
@@ -77,6 +81,21 @@ export function useEpc3DScene({
     let cancelled = false;
     let detachAntiAutoscroll: (() => void) | null = null;
     let raf = 0;
+    // Durante la inercia, cada actualización de cámara pide el cuadro siguiente.
+    function pedirFrame(): void {
+      if (!raf) raf = requestAnimationFrame(animate);
+    }
+    function animate(): void {
+      raf = 0;
+      const api = apiRef.current;
+      if (!api) return;
+      const cam = api.orthoOn ? api.camO : api.camP;
+      const movido = api.controls.update();
+      api.renderer.render(api.scene, cam);
+      if (lblCanvas.current) actualizarEtiquetas(api, lblCanvas.current);
+      if (gizmoCanvas.current) dibujarGizmoEjes(gizmoCanvas.current, cam);
+      if (movido) pedirFrame();
+    }
     let ro: ResizeObserver | null = null;
 
     const canvasEl = canvas.current;
@@ -99,6 +118,8 @@ export function useEpc3DScene({
         return;
       }
       const { THREE, renderer, scene, camP, camO, controls, keyLight: dir, fillLight: fill } = base;
+      // Órbita/zoom/pan (y el damping) piden cuadro al cambiar la cámara.
+      controls.addEventListener('change', pedirFrame);
 
       const ensamble = new THREE.Group();
       scene.add(ensamble);
@@ -113,6 +134,7 @@ export function useEpc3DScene({
           camP.aspect = w / h;
           camP.updateProjectionMatrix();
         }
+        pedirFrame();
       };
       if (wrap.current) {
         ro = new ResizeObserver(onResize);
@@ -260,6 +282,8 @@ export function useEpc3DScene({
         defPos: camP.position.clone(),
         defTgt: isoTgt.clone(),
         cancelAnim: null,
+        requestRender: pedirFrame,
+        pedirFrame,
         piezas,
         activeLabel: null,
         occluders,
@@ -273,18 +297,8 @@ export function useEpc3DScene({
       setReady(true);
       progressRef.current.onReady();
 
-      // ── Loop rAF: render + etiquetas + gizmo ──
-      const animate = (): void => {
-        raf = requestAnimationFrame(animate);
-        const api = apiRef.current;
-        if (!api) return;
-        api.controls.update();
-        const cam = api.orthoOn ? api.camO : api.camP;
-        api.renderer.render(api.scene, cam);
-        if (lblCanvas.current) actualizarEtiquetas(api, lblCanvas.current);
-        if (gizmoCanvas.current) dibujarGizmoEjes(gizmoCanvas.current, cam);
-      };
-      animate();
+      // Primer cuadro: a partir de aquí solo se pinta cuando algo cambia (render a demanda).
+      pedirFrame();
     })();
 
     return () => {
@@ -301,7 +315,10 @@ export function useEpc3DScene({
 
   // Selección del desplegable → etiqueta activa (modo focus en actualizarEtiquetas)
   useEffect(() => {
-    if (apiRef.current) apiRef.current.activeLabel = selected;
+    if (apiRef.current) {
+      apiRef.current.activeLabel = selected;
+      apiRef.current.requestRender();
+    }
   }, [selected, ready]);
 
   return apiRef;

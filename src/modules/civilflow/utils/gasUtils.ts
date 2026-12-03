@@ -5,15 +5,12 @@ export const GAS_APPARATUS = APARATOS_DEF.filter((a) => a.grupo === 'g' && (a.qg
 import { CAT_GAS } from '../constants/engineeringDataGas.ts';
 
 /**
- * Caudal probable de una instalación de gas (m³/h) por el criterio de diversidad del método
- * Renouard (fórmula de pérdida en gas): los DOS tipos de mayor consumo cuentan a la mitad (no
- * todos prenden a la vez) y los demás tipos completos. Ej: 4 estufas (1.2) + 1 calentador (2.5)
- * -> (1.2·4 + 2.5·1)/2 = 3.65 m³/h.
- * @param counts cuántos aparatos hay de cada id ('estufa': 4).
- * @returns caudal probable en m³/h; 0 si no hay aparatos.
+ * Factor de simultaneidad para gas (Gas) por número total de aparatos del tramo según NTC (Norma
+ * Tecnica Colombiana) 3728 num. 5.3: ≤2 → 1.0 · 3–5 → 0.8 · 6–10 → 0.7 · 11–20 → 0.6 · >20 → 0.5.
+ * Ej: fsGas(7) → 0.7.
+ * @param nTotal - Número total de aparatos de gas en el tramo.
+ * @returns Factor adimensional en `[0.5, 1.0]`.
  */
-/** Factor de simultaneidad del gas por número TOTAL de aparatos del tramo (NTC 3728 5.3):
- *  1–2 → 1.0 · 3–5 → 0.8 · 6–10 → 0.7 · 11–20 → 0.6 · >20 → 0.5. Ej: 7 aparatos → 0.7. */
 export function fsGas(nTotal: number): number {
   if (nTotal <= 2) return 1.0;
   if (nTotal <= 5) return 0.8;
@@ -54,9 +51,13 @@ export function renouardByType(
   return round2(fsGas(totalN) * sumaQ);
 }
 
-/** ¿Hay aparatos asignados SIN consumo del combustible del proyecto (GLP sin qglp)?
- *  El diseño de gas usa esto para marcar el dimensionamiento pendiente en vez de emitir
- *  «Cumple» con un caudal parcial. Ej: {pisc: 2} en GLP sin qglp → true. */
+/**
+ * Indica si algún aparato de gas (Gas) con conteo `> 0` carece de consumo GLP (Gas Licuado de
+ * Petróleo, `qglp > 0`) en `CAT_GAS`. El diseño de gas usa esto para dejar el tramo pendiente en
+ * lugar de certificar con un Q (Caudal) parcial. Ej: `{ est4: 1 }` → `false` (est4 tiene qglp = 0.54).
+ * @param counts - Mapa `idAparato → cantidad`.
+ * @returns `true` si algún aparato presente en `GAS_APPARATUS` no tiene `qglp > 0` en `CAT_GAS`.
+ */
 export function hayConsumoGlpFaltante(counts: Record<string, number>): boolean {
   return GAS_APPARATUS.some((ap) => {
     const n = counts[ap.id] || 0;
@@ -72,12 +73,11 @@ export function hayConsumoGlpFaltante(counts: Record<string, number>): boolean {
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
 /**
- * Presión atmosférica (kPa) que corresponde a una altitud (msnm).
- *
- * Ej: en Bogotá (2640 msnm) da 74.5 kPa — menos aire arriba, así el gas trabaja con menos
- * presión y necesita más caudal para la misma entrega.
- * @param alt - altitud de la ciudad en metros sobre el nivel del mar.
- * @returns la presión atmosférica en kPa, con 2 decimales.
+ * Presión atmosférica (kPa) estimada a partir de la altitud en msnm (metros sobre el nivel del
+ * mar), redondeada a 2 decimales y devuelta como texto. Si `alt` no es numérico usa 0 msnm (101.33).
+ * Ej: patmDeAltitud(2640) (Bogotá) → '73.38'.
+ * @param alt - Altitud de la ciudad en msnm.
+ * @returns Presión atmosférica en kPa formateada como cadena (hasta 2 decimales).
  */
 export function patmDeAltitud(alt: string | number): string {
   const m = Number(alt) || 0;
@@ -95,7 +95,13 @@ export function numeroPositivo(v: string | number | null | undefined, defecto: n
   return Number.isFinite(n) && n > 0 ? n : defecto;
 }
 
-/** Factores que corrigen el consumo de gas (Gas) por la altitud, la temperatura y la densidad del sitio; se redondean a 2 decimales igual que la hoja de cálculo. */
+/**
+ * Factores de corrección del consumo de gas (Gas) por altitud (`fAlt`), temperatura (`fTemp`) y
+ * densidad relativa (`fDens`), redondeados a 2 decimales cada uno; entradas inválidas caen a
+ * 101.325 kPa, 23 °C y DR = 0.67. Ej: `{ patm: '73.38', temp: '20', densRel: '0.67' }` → `{ fAlt: 1.38, fTemp: 0.99, fDens: 1 }`.
+ * @param datos - Presión atmosférica (kPa), temperatura (°C) y densidad relativa como texto.
+ * @returns Valores parseados (`pAtm`, `DR`) y factores redondeados a 2 decimales.
+ */
 export function factoresGas(datos: { patm: string; temp: string; densRel: string }) {
   const pAtm = numeroPositivo(datos.patm, 101.325);
   const T = numeroPositivo(datos.temp, 23);
@@ -109,7 +115,14 @@ export function factoresGas(datos: { patm: string; temp: string; densRel: string
   };
 }
 
-/** Caudal de diseño del tramo de gas (m³/h): el consumo corregido por los factores, y nunca menos de 2.7 (el piso que exige la norma). */
+/**
+ * Q (Caudal) de diseño del tramo de gas (Gas) en m³/h: aplica los 3 factores de sitio, redondea
+ * a 2 decimales e impone el piso normativo de 2.7 m³/h.
+ * Ej: qDisenoGas(2.7, { fAlt: 1.38, fTemp: 0.99, fDens: 1 }) → 3.69 m³/h; qRenouard = 1.0 con factores 1 → 2.7 m³/h.
+ * @param qRenouard - Q (Caudal) probable sin corregir (m³/h).
+ * @param f - Factores de corrección devueltos por `factoresGas`.
+ * @returns Q (Caudal) de diseño en m³/h (`>= 2.7`).
+ */
 export function qDisenoGas(qRenouard: number, f: ReturnType<typeof factoresGas>): number {
   return Math.max(round2(qRenouard * f.fAlt * f.fTemp * f.fDens), 2.7);
 }

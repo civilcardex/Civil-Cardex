@@ -1,10 +1,12 @@
 import { hayRespaldoLegado, loadFromIdb, saveToIdb } from './storage/idb.ts';
 import {
   cmPendientesDe,
+  cmPresupuestosPendientesDe,
   fijarBaseCm,
   loadFromSupabase,
   saveToSupabase,
   superponerColecciones,
+  superponerPresupuestos,
 } from './storage/rpc.ts';
 import { captureCmScope, cmScopeKey, type CmStorageScope } from './storage/session.ts';
 import type { CivilManagerState } from './types.ts';
@@ -25,7 +27,7 @@ export async function saveCmDraft(
   const key = cmScopeKey(scope);
   latestDrafts.set(key, state);
   const alcance = cmPendientesDe(scope, state);
-  return saveToIdb(scope, state, null, true, alcance);
+  return saveToIdb(scope, state, null, true, alcance, cmPresupuestosPendientesDe(scope, state));
 }
 
 /** Borrador de SALIDA (H-02): pending solo si quedan colecciones sin confirmar contra la
@@ -37,7 +39,14 @@ export async function guardarCmSalida(
   state: CivilManagerState,
 ): Promise<void> {
   const alcance = cmPendientesDe(scope, state);
-  const ok = await saveToIdb(scope, state, null, alcance.length > 0, alcance);
+  const ok = await saveToIdb(
+    scope,
+    state,
+    null,
+    alcance.length > 0,
+    alcance,
+    cmPresupuestosPendientesDe(scope, state),
+  );
   if (!ok) throw new Error('IndexedDB rechazó la escritura del borrador de salida.');
 }
 
@@ -45,9 +54,10 @@ export async function guardarCmSalida(
 export const hayRespaldoAnterior = hayRespaldoLegado;
 
 /** Recupera el estado del proyecto: borrador pendiente SUPERPUESTO sobre el servidor (H-01)
- *  cuando trae alcance registrado — las colecciones del alcance vienen del borrador, el
- *  resto del servidor (lo que otro cliente guardó sobrevive). Borrador LEGADO (sin alcance)
- *  se recupera entero, como siempre. La base confirmada es SIEMPRE lo del servidor. */
+ *  cuando trae alcance registrado — colecciones y/o presupuestos por ID se componen sobre el
+ *  remoto (lo del alcance viene del borrador, lo que otro cliente guardó sobrevive). Borrador
+ *  LEGADO (sin alcance) se recupera entero, como siempre. La base confirmada es SIEMPRE lo
+ *  del servidor. */
 export async function civilManagerLoad(scope: CmStorageScope): Promise<CivilManagerState | null> {
   const draft = await loadFromIdb(scope);
   let remote: Awaited<ReturnType<typeof loadFromSupabase>>;
@@ -61,7 +71,26 @@ export async function civilManagerLoad(scope: CmStorageScope): Promise<CivilMana
   if (!remote) throw new Error('Proyecto no encontrado o sin acceso.');
   fijarBaseCm(scope, remote.state);
   if (draft?.pending) {
-    if (draft.scope) return superponerColecciones(remote.state, draft.state, draft.scope);
+    // H-01 MIXTO: el borrador de IDB (IndexedDB) puede traer alcance por colecciones Y por ID de
+    // presupuestos a la vez; se componen sobre el remoto de CM (Civil Manager) — colecciones
+    // primero, presupuestos por ID encima (lo ajeno sobrevive y un borrado local no revive).
+    const conPresupuestos =
+      !!draft.presupuestos &&
+      (draft.presupuestos.editados.length > 0 || draft.presupuestos.eliminados.length > 0);
+    if (draft.scope || conPresupuestos) {
+      let mezcla = remote.state;
+      if (draft.scope) {
+        // Con la capa por ID activa, 'presupuestos' NO viaja en el copiado grueso por clave:
+        // su lista fina (editados/eliminados por ID) se aplica encima del remoto y es la que manda.
+        const claves = conPresupuestos
+          ? draft.scope.filter((k) => k !== 'presupuestos')
+          : draft.scope;
+        mezcla = superponerColecciones(mezcla, draft.state, claves);
+      }
+      if (draft.presupuestos && conPresupuestos)
+        mezcla = superponerPresupuestos(mezcla, draft.state, draft.presupuestos);
+      return mezcla;
+    }
     return draft.state; // legado: sin alcance registrado, estado entero del borrador
   }
   await saveToIdb(scope, remote.state, null, false);
@@ -82,7 +111,14 @@ export async function civilManagerSave(
     .then(async () => {
       // LWW (ped. usuario 2026-11-24): sin reloj — el borrador local SIEMPRE pisa la nube.
       const enVuelo = latestDrafts.get(key) ?? state;
-      const local = await saveToIdb(scope, enVuelo, null, true, cmPendientesDe(scope, enVuelo));
+      const local = await saveToIdb(
+        scope,
+        enVuelo,
+        null,
+        true,
+        cmPendientesDe(scope, enVuelo),
+        cmPresupuestosPendientesDe(scope, enVuelo),
+      );
       await saveToSupabase(state, scope).catch((error) => {
         if (local === false)
           throw new Error('No se pudo guardar en nube ni en el navegador.', { cause: error });
@@ -91,7 +127,14 @@ export async function civilManagerSave(
       const latest = latestDrafts.get(key);
       const final = latest ?? state;
       const pendientes = cmPendientesDe(scope, final);
-      await saveToIdb(scope, final, null, pendientes.length > 0, pendientes);
+      await saveToIdb(
+        scope,
+        final,
+        null,
+        pendientes.length > 0,
+        pendientes,
+        cmPresupuestosPendientesDe(scope, final),
+      );
       if (latest === state && latestDrafts.get(key) === state) latestDrafts.delete(key);
     });
   saveQueues.set(key, job);

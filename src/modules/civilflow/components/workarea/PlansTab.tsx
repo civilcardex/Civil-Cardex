@@ -23,7 +23,9 @@ import {
 import { origenDePlan } from '../../utils/crossFloorStorage.ts';
 import { sanearAsociacionesTrasRecalibrar } from '../../utils/sanitizeAssociations';
 import { PlanosTab_S7 } from './PlansTab.styles.ts';
-import type { useWorkAreaState } from '../useWorkAreaState.ts';
+import { usePlans } from '../../context/PlansContext.tsx';
+import { useProject } from '../../context/ProjectContext.tsx';
+import type { useWorkAreaPlanSelection } from '../useWorkAreaPlanSelection.ts';
 import { ModalNivelPiso, ModalOrigenPlan } from './plansTab/PlanModals.tsx';
 import { ListaPendientes } from './plansTab/PendingPlansList.tsx';
 import { ListaCargados } from './plansTab/LoadedPlansList.tsx';
@@ -40,10 +42,8 @@ import {
   stampCalibracion,
 } from './plansTabCalibration.ts';
 
-type WorkAreaState = ReturnType<typeof useWorkAreaState>;
-
 interface PlanosTabProps {
-  state: WorkAreaState;
+  state: ReturnType<typeof useWorkAreaPlanSelection>;
 }
 
 function PlanosTab({ state }: PlanosTabProps) {
@@ -53,6 +53,12 @@ function PlanosTab({ state }: PlanosTabProps) {
     removePlan,
     updatePlan,
     confirmPlan,
+    planRestore,
+    metaCanonica,
+    reintentarPlano,
+  } = usePlans();
+  const { pisos } = useProject();
+  const {
     planDrag,
     setPlanDrag,
     selectedPlanId,
@@ -61,7 +67,6 @@ function PlanosTab({ state }: PlanosTabProps) {
     selectedPlanUrl,
     pendingPlanos,
     confirmedPlanos,
-    pisos,
     fileRef,
   } = state;
 
@@ -366,6 +371,9 @@ function PlanosTab({ state }: PlanosTabProps) {
           planos={confirmedPlanos}
           selectedPlanId={selectedPlanId}
           origenesCompartidos={origenesCompartidos}
+          planRestore={planRestore}
+          ordenCanonico={metaCanonica.map((m) => m.id)}
+          onReintentar={reintentarPlano}
           onSelect={(id) => setSelectedPlanId(id)}
           onCalibrar={(id) => {
             setSelectedPlanId(id);

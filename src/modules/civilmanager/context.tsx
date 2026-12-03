@@ -43,7 +43,6 @@ interface CivilManagerContextValue {
   patch: (patch: Partial<CivilManagerState>) => void;
   loaded: boolean;
   loadError: string | null;
-  /** Conflicto de versiones sin resolver (banner del shell). */
   /** Respaldo legado detectado (aviso one-shot, dismissable). */
   avisoLegado: boolean;
   descartarAvisoLegado: () => void;
@@ -67,8 +66,6 @@ export function CivilManagerProvider({ children }: { children?: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, defaultState);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  /** Conflicto de versiones SIN resolver (H-02): el borrador local ganó al cargar y cada
-   *  guardado vuelve a chocar. El banner del shell ofrece subir el borrador o usar la nube. */
   /** Respaldo legado detectado (H-08): aviso one-shot, sin migración automática. */
   const [avisoLegado, setAvisoLegado] = useState(false);
   const loadedRef = useRef(false);

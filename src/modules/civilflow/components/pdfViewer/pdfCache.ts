@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
+/** Libera la memoria del doc pdfjs (PDF.js) con su destroy — cada parse abierto retiene el buffer del archivo y, sin esto, recorrer pisos acumula decenas de MiB. Ej: la caché llama liberarPdf al expulsar el 4.º plano (tope 48 MiB). */
 export function liberarPdf(pdf: PDFDocumentProxy): void {
   void pdf.loadingTask.destroy().catch(() => {
     /* la tarea ya podía estar cancelada */

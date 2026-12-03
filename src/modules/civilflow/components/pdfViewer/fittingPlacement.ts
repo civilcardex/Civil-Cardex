@@ -3,6 +3,8 @@
 // (polaridad sube/baja, reventilado, llave terminal), limpia accesorios conflictivos en el mismo
 // punto y escribe el accesorio en el extremo o vértice correspondiente. Devuelve el ramal
 // mutado, o null si la colocación se bloqueó por una validación (se levantó alerta).
+// Coordenadas: `point` y los `pts` del ramal viven en px del PLANO (el modal los recibe ya
+// convertidos de pantalla); las tolerancias (TOL 0.5) también son px del plano.
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import {
   codoPolarityOk,

@@ -33,7 +33,7 @@ interface HydraulicResult {
   chequeoYn: string;
   fuerzaTractiva: number;
   chequeoFT: string;
-  /** Nivel FT: 'O.K.' (≥ recomendado), 'RECOMENDADO' (entre mínimo y recomendado) o 'NO CUMPLE' (< mínimo). */
+  /** Nivel FT: 'O.K.' (> recomendado), 'RECOMENDADO' (entre mínimo inclusive y recomendado) o 'NO CUMPLE' (< mínimo). */
   nivelFT: string;
   /** Pendiente mínima exigida (%) para el diámetro del tramo, o null si no hay tabla para el país. */
   pendMinima: number | null;
@@ -47,12 +47,18 @@ interface HydraulicParams {
   DintMm: number;
 }
 
-/** Chequeo san (Sanitaria) completo del tramo (Qo/Vo, Yc/Yn, Froude (numero adimensional de regimen), tractiva + banderas).
- *  @param params.Q - Q (Caudal) de diseño (L/s).
- *  @param params.S - pendiente (m/m).
- *  @param params.n - rugosidad Manning (formula de flujo en tuberia).
- *  @param params.DintMm - diámetro interno (mm).
- *  @returns resultado con valores y chequeos pasa/falla. */
+/**
+ * Chequeo hidráulico completo de un tramo san (Sanitaria): calcula Qo (L/s), Vo (m/s), Yc/Yn (mm),
+ * Froude (numero adimensional de regimen) y fuerza tractiva (kg/m²). Evalúa todos los límites sobre
+ * valores sin redondear (salida a 2 decimales); si `sinPerfil` es true o falta `lim`, todos los
+ * chequeos quedan en `'PENDIENTE'`.
+ * Ej: Q = 1.5 L/s, S = 0.01 m/m, n = 0.009, DintMm = 101.6 → Qo = 7.78 L/s, Vreal = 0.62 m/s, Yn = 35.1 mm.
+ * @param params.Q - Q (Caudal) de diseño en L/s.
+ * @param params.S - Pendiente en m/m (1 % = 0.01).
+ * @param params.n - Rugosidad Manning (formula de flujo en tuberia).
+ * @param params.DintMm - Diámetro interno en mm.
+ * @returns Magnitudes redondeadas a 2 decimales y banderas `'O.K.'` / `'RECOMENDADO'` / `'NO CUMPLE'` / `'PENDIENTE'`.
+ */
 export function calcHydraulicCheck({
   Q,
   S,

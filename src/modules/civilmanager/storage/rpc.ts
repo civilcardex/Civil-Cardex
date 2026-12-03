@@ -4,7 +4,12 @@ import { configForCountry, limpiarFilas, migrateState } from './serialize.ts';
 import { readCmSnapshot } from '../dto.ts';
 import type { CivilManagerState } from '../types.ts';
 
-/** Lee el estado visible del proyecto. Null significa que no hay acceso o que no existe. */
+/**
+ * Lee el estado visible del proyecto en CM (CivilManager) vía RPC (llamada a procedimiento remoto de Supabase) `cm_get_data`.
+ * Devuelve `null` si el proyecto no existe o no hay permiso; lanza `Error` si falla la red o el servidor.
+ * `version` conserva `activo.updated_at` como texto opaco exacto de PostgreSQL (con microsegundos; nunca pasar por `Date`).
+ * Ej: `loadFromSupabase(scope)` → `{ state, version: '2026-01-02T10:00:00.000001+00' }`.
+ */
 export async function loadFromSupabase(scope: CmStorageScope) {
   const { data, error } = await supabase.rpc('cm_get_data', { p_proyecto_id: scope.proyectoId });
   if (error) throw new Error(error.message);
@@ -39,7 +44,7 @@ export async function loadFromSupabase(scope: CmStorageScope) {
   return { state: migrateState(raw), version: activo.updated_at };
 }
 
-/** Payload jsonb que espera cm_save_state: filas saneadas + integrantes anidados + config. */
+/** Arma el payload jsonb que esperan los RPC (llamadas a procedimiento remoto de Supabase) `cm_save_project_state` y `cm_save_project_state_patch`: filas saneadas, cuadrillas con integrantes anidados y configuración. */
 function payloadCmDeEstado(
   state: CivilManagerState,
   userId: string,
@@ -80,7 +85,7 @@ function payloadCmDeEstado(
   };
 }
 
-/** Rechaza el guardado si la pestaña cambió de proyecto o cuenta. */
+/** Aborta con `Error` si la pestaña cambió de cuenta o proyecto antes de subir, evitando mezclar proyectos y preservando el borrador local en IDB (IndexedDB). */
 async function verificarScopeActual(scope: CmStorageScope): Promise<void> {
   const { userId, proyectoId: proyectoUid } = scope;
   const actual = await captureCmScope();
@@ -89,9 +94,11 @@ async function verificarScopeActual(scope: CmStorageScope): Promise<void> {
   }
 }
 
-/** Claves de colección + preferencias que puede traer el payload (save parcial 2026-11-27).
- *  Exportada para el alcance del borrador (H-01): las mismas claves delimitan qué colecciones
- *  del estado recuperado manda el borrador y cuáles el servidor. */
+/**
+ * Las 11 claves de colección y preferencias de CM (CivilManager) que delimitan tanto el delta parcial de guardado
+ * como el alcance de un borrador local: omitir una clave preserva sus filas remotas, mandarla como `[]` las borra.
+ * Ej: editar solo precios de insumos produce alcance `['insumos']` y deja las otras 10 claves intactas en el servidor.
+ */
 export const CLAVES_CM = [
   'factoresPrestaciones',
   'cargos',
@@ -106,10 +113,110 @@ export const CLAVES_CM = [
   'categorias_apu',
 ] as const;
 
-/** Mezcla H-01: sobre la base del servidor, superpone SOLO las colecciones dentro del
- *  alcance del borrador recuperado — lo que otro cliente guardó fuera del alcance sobrevive.
- *  Ej: borrador con alcance ['insumos'] + remoto con equipos nuevos de otro cliente →
- *  insumos del borrador + equipos del remoto. */
+/**
+ * Parche incremental de presupuestos por ID: altas/ediciones completas en `upserts` y borrados explícitos en `deleteIds`.
+ * Evita reenviar los 20 presupuestos del proyecto al editar una celda de un presupuesto de 1.000 ítems.
+ */
+export interface CmPresupuestosPatch {
+  upserts: Record<string, unknown>[];
+  deleteIds: string[];
+}
+
+/**
+ * Calcula qué presupuestos cambiaron o se eliminaron contra la base confirmada, comparando por ID (nunca por posición).
+ * Reordenar no genera envíos; sin base confirmada (`null`) devuelve toda la lista en `upserts`.
+ * Ej: editar `P7` y eliminar `P0` en 20 presupuestos → `{ upserts: [P7], deleteIds: ['P0'] }`.
+ * @param actuales filas actuales de `presupuestos` (saneadas o crudas según el llamador).
+ * @param base filas confirmadas en el servidor, o `null` si aún no hay base.
+ * @returns parche con filas modificadas/nuevas y los IDs eliminados.
+ */
+export function cmPatchDePresupuestos(
+  actuales: Record<string, unknown>[],
+  base: Record<string, unknown>[] | null,
+): CmPresupuestosPatch {
+  if (!base) return { upserts: actuales, deleteIds: [] };
+  const porId = new Map(base.map((p) => [String(p.id), p]));
+  const idsActuales = new Set(actuales.map((p) => String(p.id)));
+  return {
+    upserts: actuales.filter((p) => {
+      const previo = porId.get(String(p.id));
+      return !previo || JSON.stringify(previo) !== JSON.stringify(p);
+    }),
+    deleteIds: base.filter((p) => !idsActuales.has(String(p.id))).map((p) => String(p.id)),
+  };
+}
+
+/**
+ * Calcula los IDs de presupuestos editados y eliminados frente a la base confirmada para guardar el alcance fino en IDB (IndexedDB).
+ * Sin base confirmada devuelve listas vacías (el borrador se recupera completo). Ej: borrar `P0` → `{ editados: [], eliminados: ['P0'] }`.
+ */
+export function cmPresupuestosPendientesDe(
+  scope: CmStorageScope,
+  state: CivilManagerState,
+): { editados: string[]; eliminados: string[] } {
+  const key = cmScopeKey(scope);
+  const base = key ? basesConfirmadas.get(key) : undefined;
+  if (!base) return { editados: [], eliminados: [] }; // sin base: el borrador es completo
+  const patch = cmPatchDePresupuestos(
+    (state as unknown as Record<string, unknown>).presupuestos as Record<string, unknown>[],
+    (base as unknown as Record<string, unknown>).presupuestos as Record<string, unknown>[],
+  );
+  return {
+    editados: patch.upserts.map((p) => String(p.id)),
+    eliminados: patch.deleteIds,
+  };
+}
+
+/**
+ * Superpone un borrador con alcance por ID sobre los presupuestos remotos: aplica solo `editados`, oculta `eliminados`
+ * y conserva presupuestos que otro cliente guardó fuera del alcance.
+ * Ej: remoto `[P0, P1, P2]` + alcance `{ editados: ['P2'], eliminados: ['P0'] }` → `[P1, P2(borrador)]`.
+ * @param base estado confirmado recién leído del servidor.
+ * @param draft estado recuperado del borrador local en IDB (IndexedDB).
+ * @param alcance IDs editados y eliminados en este dispositivo.
+ * @returns estado mezclado sin perder presupuestos ajenos ni revivir borrados.
+ */
+export function superponerPresupuestos(
+  base: CivilManagerState,
+  draft: CivilManagerState,
+  alcance: { editados: string[]; eliminados: string[] },
+): CivilManagerState {
+  const eliminados = new Set(alcance.eliminados);
+  const baseRows = (base.presupuestos as unknown as Record<string, unknown>[]).filter(
+    (p) => !eliminados.has(String(p.id)) && !alcance.editados.includes(String(p.id)),
+  );
+  const actualizados = (draft.presupuestos as unknown as Record<string, unknown>[]).filter((p) =>
+    alcance.editados.includes(String(p.id)),
+  );
+  return {
+    ...base,
+    presupuestos: [...baseRows, ...actualizados] as unknown as CivilManagerState['presupuestos'],
+  };
+}
+
+/** Detecta códigos de PostgREST/PostgreSQL (`42P01`, `PGRST205`, `PGRST202`) que indican que la función RPC (llamada a procedimiento remoto de Supabase) no existe en el backend; nunca cubre fallos de permisos ni red. */
+function esRpcAusente(error: { message?: string; code?: string }): boolean {
+  const msg = error.message ?? '';
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    error.code === 'PGRST202' ||
+    /could not find the (function|routine)|function .* does not exist/i.test(msg)
+  );
+}
+
+/** Disponibilidad en esta pestaña del RPC (llamada a procedimiento remoto de Supabase) `cm_save_project_state_patch`: `null` = sin probar, `false` = backend sin migración de parche (usa el RPC completo). */
+let patchDisponible: boolean | null = null;
+
+/**
+ * Superpone sobre la base remota únicamente las colecciones dentro del alcance del borrador recuperado,
+ * preservando lo que otro cliente guardó fuera de ese alcance.
+ * Ej: borrador con `claves = ['insumos']` + remoto con `equipos` nuevos → `insumos` del borrador y `equipos` del remoto.
+ * @param base estado confirmado leído del servidor.
+ * @param draft borrador pendiente leído de IDB (IndexedDB).
+ * @param claves subconjunto de `CLAVES_CM` editadas por el borrador.
+ * @returns estado combinado con la base remota intacta fuera de `claves`.
+ */
 export function superponerColecciones(
   base: CivilManagerState,
   draft: CivilManagerState,
@@ -121,12 +228,10 @@ export function superponerColecciones(
   return out as unknown as CivilManagerState;
 }
 
-/** Base CONFIRMADA por cuenta+proyecto (H-01): lo que SE SABE que está en el servidor. El
- *  delta del guardado se calcula contra esto AL EJECUTAR cada operación de la cola, y solo
- *  avanza con las colecciones que Supabase aceptó. null = sin base → payload completo. */
+/** Base confirmada por cuenta+proyecto: refleja lo último aceptado por Supabase para calcular deltas parciales y solo avanza con las colecciones enviadas. */
 const basesConfirmadas = new Map<string, CivilManagerState>();
 
-/** Siembra/repone la base confirmada tras una CARGA (lo que devolvió el servidor). */
+/** Registra o limpia (`null`) la base confirmada de CM (CivilManager) tras cargar del servidor; con `null`, el próximo guardado envía las 11 colecciones de `CLAVES_CM`. Ej: `fijarBaseCm(scope, remote.state)`. */
 export function fijarBaseCm(scope: CmStorageScope, state: CivilManagerState | null): void {
   const key = cmScopeKey(scope);
   if (!key) return;
@@ -134,9 +239,10 @@ export function fijarBaseCm(scope: CmStorageScope, state: CivilManagerState | nu
   else basesConfirmadas.delete(key);
 }
 
-/** Colecciones del estado que la base confirmada NO conoce todavía (H-02): vacío = todo
- *  confirmado. Ej: tras guardar y sin nuevas ediciones devuelve [] (el borrador de salida
- *  no debe volver a marcarse pendiente). */
+/**
+ * Devuelve qué claves de `CLAVES_CM` difieren todavía de la base confirmada para guardar el alcance del borrador en IDB (IndexedDB).
+ * Sin base devuelve todas las claves; tras un guardado aceptado sin cambios nuevos devuelve `[]`. Ej: editar salario base → `['config']`.
+ */
 export function cmPendientesDe(scope: CmStorageScope, state: CivilManagerState): string[] {
   const key = cmScopeKey(scope);
   const base = key ? basesConfirmadas.get(key) : undefined;
@@ -146,11 +252,12 @@ export function cmPendientesDe(scope: CmStorageScope, state: CivilManagerState):
   return CLAVES_CM.filter((k) => JSON.stringify(full[k]) !== JSON.stringify(baseFull[k]));
 }
 
-/** Guarda el estado (last-write-wins, ped. usuario 2026-11-24: sin reloj, el borrador local
- *  SIEMPRE pisa la nube). El delta se calcula contra la base confirmada AL EJECUTAR (H-01:
- *  una pestaña vieja deja de reponer filas que nunca editó y volver al valor original sí se
- *  envía). Al aceptar Supabase, la base avanza SOLO con las colecciones enviadas.
- *  @returns las claves de colección incluidas en el payload aceptado. */
+/**
+ * Sube el delta del proyecto en CM (CivilManager) bajo política vigente LWW (ultima escritura gana, decisión de producto 2026-12):
+ * invoca `cm_save_project_state` o `cm_save_project_state_patch` sin token de versión (`cm_save_state_versioned` existe en SQL con token textual opaco `updated_at`, sin llamadores en el cliente).
+ * Omitir una colección preserva sus filas remotas y enviar `[]` las vacía; ante cualquier error (red, permisos o cambio de proyecto) lanza `Error` y el consumidor conserva el borrador pendiente en IDB (IndexedDB).
+ * Ej: editar 1 insumo y 1 presupuesto → envía `insumos` en `p_state` + parche por ID en `p_presupuestos_patch` y devuelve `['insumos', 'presupuestos']`.
+ */
 export async function saveToSupabase(
   state: CivilManagerState,
   scope: CmStorageScope,
@@ -162,6 +269,7 @@ export async function saveToSupabase(
   const completo = payloadCmDeEstado(state, userId, proyectoUid);
   let p_state: Record<string, unknown> = completo;
   let enviadas: string[] = [...CLAVES_CM];
+  let patch: CmPresupuestosPatch | null = null;
   if (base) {
     const baseFull = payloadCmDeEstado(base, userId, proyectoUid);
     p_state = {};
@@ -171,22 +279,59 @@ export async function saveToSupabase(
         p_state[k] = completo[k];
         enviadas.push(k);
       }
-  }
-  const { error } = await supabase.rpc('cm_save_project_state', {
-    p_proyecto_id: proyectoUid,
-    p_state,
-  });
-  if (error) throw new Error(`cm_save_project_state: ${error.message}`);
-  // Aceptado: la base avanza SOLO con lo enviado (las colecciones omitidas conservan la suya).
-  if (key) {
-    const previa = basesConfirmadas.get(key);
-    if (previa) {
-      const avanzada = { ...previa } as Record<string, unknown>;
-      for (const k of enviadas) avanzada[k] = completo[k];
-      basesConfirmadas.set(key, avanzada as unknown as CivilManagerState);
-    } else {
-      basesConfirmadas.set(key, state);
+    if (enviadas.includes('presupuestos') && patchDisponible !== false) {
+      patch = cmPatchDePresupuestos(
+        completo.presupuestos as Record<string, unknown>[],
+        baseFull.presupuestos as Record<string, unknown>[],
+      );
+      const sinPresupuestos = { ...p_state };
+      delete sinPresupuestos.presupuestos;
+      const { error: patchError } = await supabase.rpc('cm_save_project_state_patch', {
+        p_proyecto_id: proyectoUid,
+        p_state: sinPresupuestos,
+        p_presupuestos_patch: patch,
+      });
+      if (patchError) {
+        // SOLO ausencia de la RPC habilita el protocolo anterior. Un error de permisos,
+        // cierre, transporte o confirmación ambigua conserva el borrador y se propaga:
+        // NUNCA se reinterpreta un parche fallido como lista completa.
+        if (!esRpcAusente(patchError))
+          throw new Error(`cm_save_project_state_patch: ${patchError.message}`);
+        patchDisponible = false;
+        patch = null;
+      } else {
+        patchDisponible = true;
+      }
     }
+  }
+  if (!patch) {
+    const { error } = await supabase.rpc('cm_save_project_state', {
+      p_proyecto_id: proyectoUid,
+      p_state,
+    });
+    if (error) throw new Error(`cm_save_project_state: ${error.message}`);
+  }
+  // Aceptado: la base avanza SOLO con lo enviado (las colecciones omitidas conservan la suya).
+  const previa = key ? basesConfirmadas.get(key) : undefined;
+  if (key && previa) {
+    const avanzada = { ...previa } as Record<string, unknown>;
+    for (const k of enviadas) avanzada[k] = completo[k];
+    if (patch) {
+      // Confirmación por ID: la base recuerda los upserts y olvida los borrados enviados.
+      const actuales = [...((previa.presupuestos ?? []) as unknown as Record<string, unknown>[])];
+      const porId = new Map(actuales.map((p) => [String(p.id), p]));
+      for (const u of patch.upserts) porId.set(String(u.id), u);
+      const borrados = new Set(patch.deleteIds);
+      avanzada.presupuestos = [
+        ...actuales
+          .filter((p) => !borrados.has(String(p.id)))
+          .map((p) => porId.get(String(p.id)) ?? p),
+        ...patch.upserts.filter((u) => !actuales.some((p) => String(p.id) === String(u.id))),
+      ];
+    }
+    basesConfirmadas.set(key, avanzada as unknown as CivilManagerState);
+  } else if (key) {
+    basesConfirmadas.set(key, state);
   }
   return enviadas;
 }

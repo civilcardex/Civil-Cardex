@@ -10,205 +10,25 @@
  *  aparato crítico con tabla de 3 niveles, cisterna EPC completa (usos, compartimentos,
  *  sumergencia ANSI/HI 9.8, reposición). TODO en m.c.a. — la unidad del proyecto es solo
  *  presentación (regla de la HU). */
-import { apLim } from './epAparatos.ts';
+import { diagnosticarEpc } from './epDiagnostics.ts';
+import { selectDn, type EpcDn } from './epPipeSizing.ts';
 import { calcularCisterna, type EpcCis } from './epCistern.ts';
 
 export type { EpcCis };
 
-// ── Materiales del cuarto de bombas: dInt por DN (12, hasta 300) + presión admisible ──
-const PSI = 0.70307; // psi → m.c.a.
-const S40: Array<[number, number]> = [
-  [20, 20.93],
-  [25, 26.64],
-  [32, 35.05],
-  [40, 40.89],
-  [50, 52.5],
-  [65, 62.71],
-  [80, 77.93],
-  [100, 102.26],
-  [150, 154.05],
-  [200, 202.72],
-  [250, 254.51],
-  [300, 303.23],
-];
-const PA_PVC40 = [480, 450, 370, 330, 280, 300, 260, 220, 180, 160, 140, 130];
+import {
+  EP_HP2KW,
+  EP_MATS,
+  EP_POT_COM_HP,
+  EP_USO_CAT,
+  PSI,
+  type EpcUso,
+  type MatEpc,
+} from './epCatalog.ts';
 
-/** Material de tubería del cuarto de bombas: velocidades máximas (vs suction/vi impulsión, m/s), referencia normativa y diámetros comerciales con su presión admisible. Ej: EP_MATS.pvc40.d trae los DN Sch 40. */
-export interface MatEpc {
-  clave: string;
-  corto: string;
-  nombre: string;
-  vs: number;
-  vi: number;
-  ref: string;
-  /** [dn, dInt, presión admisible m.c.a. (null = según la unión)] */
-  d: Array<[number, number, number | null]>;
-}
-
-export const EP_MATS: Record<string, MatEpc> = {
-  pvc40: {
-    clave: 'pvc40',
-    corto: 'PVC Sch 40',
-    nombre: 'PVC Sch 40 (ASTM D1785)',
-    vs: 1.2,
-    vi: 2.0,
-    ref: 'ASTM D1785, 23 °C',
-    d: S40.map((x, i) => [x[0], x[1], PA_PVC40[i] * PSI] as [number, number, number]),
-  },
-  pvc80: {
-    clave: 'pvc80',
-    corto: 'PVC Sch 80',
-    nombre: 'PVC Sch 80 (ASTM D1785)',
-    vs: 1.2,
-    vi: 2.0,
-    ref: 'ASTM D1785, 23 °C',
-    d: [
-      [20, 18.85],
-      [25, 24.31],
-      [32, 32.46],
-      [40, 38.1],
-      [50, 49.25],
-      [65, 59.0],
-      [80, 73.66],
-      [100, 97.18],
-      [150, 146.33],
-      [200, 193.68],
-      [250, 242.93],
-      [300, 288.95],
-    ].map(
-      (x, i) =>
-        [x[0], x[1], [690, 630, 520, 470, 400, 420, 370, 320, 280, 250, 230, 230][i] * PSI] as [
-          number,
-          number,
-          number,
-        ],
-    ),
-  },
-  ac40: {
-    clave: 'ac40',
-    corto: 'Acero Sch 40',
-    nombre: 'Acero al carbono Sch 40 (ASTM A53/A106)',
-    vs: 1.2,
-    vi: 2.5,
-    ref: 'limitada por bridas y accesorios clase 150 (≈ 19,6 bar)',
-    d: S40.map((x) => [x[0], x[1], 200] as [number, number, number]),
-  },
-  inox: {
-    clave: 'inox',
-    corto: 'Inox 10S',
-    nombre: 'Acero inoxidable Sch 10S (ASTM A312)',
-    vs: 1.2,
-    vi: 2.5,
-    ref: 'limitada por bridas y accesorios clase 150 (≈ 19,6 bar)',
-    d: [
-      [20, 22.45],
-      [25, 27.86],
-      [32, 36.63],
-      [40, 42.72],
-      [50, 54.79],
-      [65, 66.93],
-      [80, 82.8],
-      [100, 108.2],
-      [150, 161.47],
-      [200, 211.56],
-      [250, 264.67],
-      [300, 314.71],
-    ].map((x) => [x[0], x[1], 200] as [number, number, number]),
-  },
-  cuL: {
-    clave: 'cuL',
-    corto: 'Cobre L',
-    nombre: 'Cobre tipo L (ASTM B88)',
-    vs: 1.2,
-    vi: 2.0,
-    ref: 'según el tipo de unión (soldadura blanda o fuerte)',
-    d: [
-      [20, 19.94],
-      [25, 26.04],
-      [32, 32.13],
-      [40, 38.23],
-      [50, 50.42],
-      [65, 62.61],
-      [80, 74.8],
-      [100, 99.19],
-      [150, 148.46],
-      [200, 196.22],
-      [250, 244.48],
-      [300, 293.75],
-    ].map((x) => [x[0], x[1], null] as [number, number, number | null]),
-  },
-  pe11: {
-    clave: 'pe11',
-    corto: 'PEAD SDR 11',
-    nombre: 'PEAD PE100 SDR 11 · PN 16 (ISO 4427, DN = diámetro exterior)',
-    vs: 1.2,
-    vi: 2.0,
-    ref: 'PN 16 a 20 °C',
-    d: [25, 32, 40, 50, 63, 75, 90, 110, 160, 200, 250, 315].map(
-      (de) => [de, +((de * 9) / 11).toFixed(2), 163] as [number, number, number | null],
-    ),
-  },
-};
-
-/** Potencias comerciales IEC/NEMA en HP con kW (port de POT_COM_HP/HP2KW del HTML — serie
- *  más completa que NEMA_HP del motor viejo: 0,25…150; NEMA_HP de calcs.ts solo vive para
- *  utils/equipmentRows.ts). */
-export const EP_POT_COM_HP = [
-  0.25, 0.33, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 5.5, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50,
-  60, 75, 100, 125, 150,
-];
-/** Conversión HP (potencia comercial NEMA) → kW eléctricos aproximados. Ej: EP_HP2KW[7.5] → 5.5 kW. */
-export const EP_HP2KW: Record<number, number> = {
-  0.25: 0.18,
-  0.33: 0.25,
-  0.5: 0.37,
-  0.75: 0.55,
-  1: 0.75,
-  1.5: 1.1,
-  2: 1.5,
-  3: 2.2,
-  4: 3,
-  5: 3.7,
-  5.5: 4,
-  7.5: 5.5,
-  10: 7.5,
-  12.5: 9.2,
-  15: 11,
-  20: 15,
-  25: 18.5,
-  30: 22,
-  40: 30,
-  50: 37,
-  60: 45,
-  75: 55,
-  100: 75,
-  125: 90,
-  150: 110,
-};
-
-/** Categorías de uso de la cisterna: [nombre, unidad, dotación referencial L/unidad·d]. */
-export const EP_USO_CAT: Array<[string, string, number]> = [
-  ['Vivienda', 'hab', 150],
-  ['Oficinas', 'm²', 6],
-  ['Comercio / locales', 'm²', 6],
-  ['Restaurante / cafetería', 'm²', 40],
-  ['Hotel / hospedaje', 'huésped', 300],
-  ['Educación', 'alumno', 50],
-  ['Salud / consultorio', 'consult.', 500],
-  ['Gimnasio / club', 'usuario', 60],
-  ['Piscina (reposición)', 'm²', 10],
-  ['Riego zonas verdes', 'm²', 2],
-  ['Parqueadero cubierto', 'm²', 2],
-  ['Otro consumo fijo', 'L/d', 1],
-];
-
-/** Una fila de la tabla de usos de la cisterna: k = índice en EP_USO_CAT, c = cantidad y
- *  d = dotación editable (L/unidad·d). Ej: {k:0, c:192, d:150} = 192 hab × 150 L/d. */
-export interface EpcUso {
-  k: number;
-  c: number;
-  d: number;
-}
+// Re-export de compatibilidad: los consumidores siguen importando los catálogos desde aquí.
+export { EP_HP2KW, EP_MATS, EP_POT_COM_HP, EP_USO_CAT, PSI };
+export type { EpcUso, MatEpc };
 
 /** Inputs del motor — todo en m.c.a./m/L/s SIEMPRE (la unidad del proyecto convierte en la UI). */
 export interface EpcIn {
@@ -268,16 +88,8 @@ export interface EpcAlerta {
   fix?: { go: string; val: number; t: string };
 }
 
-/** Diámetro nominal elegido para un ramal: dn comercial, di interior (mm), pa presión
- *  admisible del material (null = según la unión), vreal velocidad resultante (m/s);
- *  fuera = true si el caudal supera la tabla completa. Ej: {dn:150, di:154.05, pa:98.4, vreal:0.69}. */
-export interface EpcDn {
-  dn: number;
-  di: number;
-  pa: number | null;
-  vreal: number;
-  fuera?: boolean;
-}
+export { selectDn } from './epPipeSizing.ts';
+export type { EpcDn } from './epPipeSizing.ts';
 
 /** RESULTADO COMPLETO del motor EPC (todo en m.c.a. — la unidad del proyecto convierte en
  *  la UI). Incluye entradas ecoadas (qac/pmin/…), cadena de alturas (hg/pdesc/hsuc/hmt/hcero),
@@ -372,19 +184,6 @@ export const pvAgua = (t: number): number =>
 export const patmAlt = (h: number): number => 10.33 * Math.pow(1 - 2.2557e-5 * h, 5.2559);
 const vQ = (q: number, d: number): number => q / 1000 / ((Math.PI / 4) * Math.pow(d / 1000, 2));
 
-/** selectDN: sobre el MATERIAL activo (12 DN hasta 300), primero con vreal ≤ v·1,15;
- *  si ninguno, el mayor con fuera=true. */
-export function selectDn(mat: MatEpc, qLps: number, vMs: number): EpcDn {
-  const qm3s = qLps / 1000;
-  for (const [dn, di, pa] of mat.d) {
-    const a = (Math.PI / 4) * Math.pow(di / 1000, 2);
-    const vreal = qm3s / a;
-    if (vreal <= vMs * 1.15) return { dn, di, pa, vreal };
-  }
-  const [dn, di, pa] = mat.d[mat.d.length - 1];
-  return { dn, di, pa, vreal: qm3s / ((Math.PI / 4) * Math.pow(di / 1000, 2)), fuera: true };
-}
-
 /** Hf del cuarto de bombas con los accesorios del esquema sugerido (método K, +10% tramos).
  *  K: VC 0,2 · cheque 2,5 · tee paso 1,0 · codo 0,75 · tee tanque 0,4 · filtro Y 3,0. */
 const KACC = { vc: 0.2, ch: 2.5, teeR: 1.0, codo: 0.75, teeD: 0.4, y: 3.0 };
@@ -416,8 +215,25 @@ function hfCuarto(
   return { tot, suc, p };
 }
 
-/** MOTOR COMPLETO. Ej: calcularEpc({...HU caso red...}) → R con pdesc 53,23 y 0 alertas. */
-export function calcularEpc(ep: EpcIn): EpcR {
+/** Entradas normalizadas y diámetros/caudales derivados (ronda 7C): bloque PURO al inicio de
+ *  calcularEpc, sin alertas ni presentación. Separarlo deja el motor legible en dos mitades —
+ *  esto es "entradas y conversiones"; el resto es cálculo hidráulico y diagnóstico. */
+export function derivadasEpc(ep: EpcIn): {
+  red: boolean;
+  mat: MatEpc;
+  qd: number;
+  nt: number;
+  nr: number;
+  ntot: number;
+  qb: number;
+  ciclos: number;
+  dnSuc: EpcDn;
+  dnImp: EpcDn;
+  dnB: EpcDn;
+  dnBs: EpcDn;
+  HC: { tot: number; suc: number; p: Array<[string, number]> };
+  hfotros: number;
+} {
   const red = ep.modo === 'red';
   const mat = EP_MATS[ep.mat] || EP_MATS.pvc40;
   const qd = Math.max(0, ep.qac);
@@ -433,6 +249,13 @@ export function calcularEpc(ep: EpcIn): EpcR {
   const dnBs = selectDn(mat, qb, ep.vsuc);
   const HC = hfCuarto(qd, qb, dnSuc, dnImp, dnB, dnBs, red);
   const hfotros = ep.hfauto ? HC.tot : ep.hfotros;
+  return { red, mat, qd, nt, nr, ntot, qb, ciclos, dnSuc, dnImp, dnB, dnBs, HC, hfotros };
+}
+
+/** MOTOR COMPLETO. Ej: calcularEpc({...HU caso red...}) → R con pdesc 53,23 y 0 alertas. */
+export function calcularEpc(ep: EpcIn): EpcR {
+  const { red, mat, qd, nt, nr, ntot, qb, ciclos, dnSuc, dnImp, dnB, dnBs, HC, hfotros } =
+    derivadasEpc(ep);
 
   // Control con variador: el arranque garantiza la P mínima; setpoint al centro de la banda.
   const hg = ep.ztop - ep.zbomba;
@@ -494,282 +317,27 @@ export function calcularEpc(ep: EpcIn): EpcR {
     dSucMm: dnSuc.di,
   });
 
-  // ── Alertas [er/wa/in, qué pasa, cómo resolverlo[], campo, fix] — port de las 19 del HTML ──
-  const A: EpcAlerta[] = [];
-  const ad =
-    (k: EpcAlerta['tipo']) =>
-    (t: string, h: string[], go?: string, fix?: EpcAlerta['fix']): void => {
-      void A.push({
-        tipo: k,
-        msg: t.replace(/\.\.$/, '.').replace(/\.\.\s/g, '. '),
-        h: (h || []).map((x) => x.replace(/\.$/, '')),
-        go,
-        fix,
-      });
-    };
-  const er = ad('er'),
-    wa = ad('wa'),
-    inf = ad('in');
-  const uS = 'm.c.a.';
-  const PU = (x: number): string =>
-    `${x.toLocaleString('es-CO', { maximumFractionDigits: 2 })} ${uS}`;
-  const F2 = (x: number, d = 2): string => x.toLocaleString('es-CO', { maximumFractionDigits: d });
-  const setP = (go: string, val: number, t: string): EpcAlerta['fix'] => ({ go, val, t });
-
-  // Datos obligatorios: sin ellos el EPC no calcula.
-  const FAL: string[] = [],
-    FALid: string[] = [];
-  const vac = (v: number): boolean => !isFinite(v) || v === 0;
-  const oblig: Array<[number, string, boolean, string]> = [
-    [ep.qac, 'Caudal de diseño Qac', true, 'qac'],
-    [ep.hfac, 'Pérdidas red AC Hf_ac', true, 'hfac'],
-    [ep.pmin, 'Presión mínima Pmin', true, 'pmin'],
-    [ep.pmax, 'Presión máxima Pmáx', true, 'pmax'],
-    [ep.zbomba, 'Cota de la descarga z_bomba', false, 'zbomba'],
-    [ep.ztop, 'Cota del punto crítico z_top', false, 'ztop'],
-  ];
-  for (const [v, l, pos, id] of oblig) {
-    if (vac(v) || (pos && !(v > 0))) {
-      FAL.push(l + (vac(v) ? '' : ' (mayor que 0)'));
-      FALid.push(id);
-    }
-  }
-  if (!vac(ep.ztop) && !vac(ep.zbomba) && ep.ztop <= ep.zbomba) {
-    FAL.push('z_top debe estar por encima de z_bomba');
-    FALid.push('ztop');
-  }
-  if (red) {
-    if (!(ep.pred > 0)) {
-      FAL.push('Presión en la succión Pred (mayor que 0)');
-      FALid.push('pred');
-    }
-  } else {
-    if (vac(ep.zcis)) {
-      FAL.push('Nivel mínimo de la cisterna z_cis');
-      FALid.push('zcis');
-    }
-    if (vac(ep.hfcis)) {
-      FAL.push('Pérdidas de succión Hf_suc');
-      FALid.push('hfcis');
-    }
-    if (!(cdia > 0)) {
-      FAL.push('Consumo diario (tabla de usos)');
-      FALid.push('cis-hu');
-    }
-    if (!(ep.diasauto > 0)) {
-      FAL.push('Días de autonomía');
-      FALid.push('diasauto');
-    }
-  }
-  if (FAL.length)
-    er(
-      'Faltan datos para calcular: ' + FAL.join(' · ') + '.',
-      [
-        'Complete los datos indicados, o impórtelos del Perfil de presiones con «Importar datos del Perfil de presiones».',
-      ],
-      FALid[0],
-    );
-  if (!(Math.round(ep.nt) >= 1))
-    er(
-      'Bombas en trabajo debe ser ≥ 1 (se calcula con 1).',
-      ['Típico: 2 bombas en trabajo para caudales medianos; 1 en edificaciones pequeñas.'],
-      'nt',
-      setP('nt', 1, 'Usar 1'),
-    );
-  const L = apLim(ep.apsel);
-  if (L && ep.pmin < L.confort - 0.05)
-    wa(
-      `Pmin (${F2(ep.pmin)} ${uS}) por debajo del confort de «${L.nombre}» (${F2(L.confort)} ${uS}).`,
-      [
-        'Confirme en la ficha del fabricante que la grifería del punto crítico es de baja presión.',
-        'Si no lo es, use la presión de confort del aparato.',
-      ],
-      'pmin',
-      setP('pmin', L.confort, 'Usar confort'),
-    );
-  if (!(Math.round(ep.nr) >= 1))
-    wa(
-      'Sin bomba de reserva: los parámetros a garantizar exigen al menos 1.',
-      ['Agregue al menos 1 bomba de reserva con alternancia y arranque automático por falla.'],
-      'nr',
-      setP('nr', 1, 'Poner 1 de reserva'),
-    );
-  if (!(ep.ciclos >= 1))
-    er(
-      'Arranques por hora debe ser ≥ 1 (se calcula con 1).',
-      [
-        'Use el máximo que admite el motor según el fabricante; típico 10–20 arranques/h con variador.',
-      ],
-      'ciclos',
-      setP('ciclos', 20, 'Usar 20'),
-    );
-  if (!(ep.etab > 0 && ep.etab <= 1 && ep.etam > 0 && ep.etam <= 1))
-    er(
-      'Las eficiencias de bomba y motor deben estar entre 0 y 1.',
-      [
-        'Típico: bomba η_b 0,60–0,80 · motor + variador η_m 0,85–0,92. Tome el valor de la curva del fabricante.',
-      ],
-      !(ep.etab > 0 && ep.etab <= 1) ? 'etab' : 'etam',
-    );
-  if (ep.fs < 1)
-    wa(
-      'Factor de seguridad de potencia menor que 1.',
-      ['Típico 1,15–1,30 para cubrir desgaste y desviaciones del punto de operación.'],
-      'fs',
-      setP('fs', 1.25, 'Usar 1,25'),
-    );
-  if (!(ep.dif > 0))
-    er(
-      'La banda de control debe ser mayor que 0: el tanque no se puede calcular.',
-      ['Típico 3–10 m.c.a. (0,3–1,0 bar) entre arranque y parada.'],
-      'dif',
-      setP('dif', 5, 'Usar 5 m.c.a.'),
-    );
-  if (ep.margen < 0)
-    wa(
-      'Margen sobre P mín. negativo: el arranque quedaría por debajo de la presión mínima.',
-      ['Use un margen de 0 a 3 m.c.a. sobre la P mínima en la descarga.'],
-      'margen',
-      setP('margen', 2, 'Usar 2 m.c.a.'),
-    );
-  if (qd > 0 && hmt <= 0)
-    inf(
-      'La presión disponible en la succión basta para el punto crítico (HMT ≤ 0).',
-      [
-        `Verifique que Pred (${PU(ep.pred)}) sea la presión mínima garantizada por la empresa de servicios en la hora de mayor consumo.`,
-        'Si es así, la red puede alimentar sin equipo de presión; si no, use la Pred mínima real.',
-      ],
-      'pred',
-    );
-  // Parada sobre la máxima admisible: el equipo está bien; la red necesita bajar presión.
-  if (ep.poffmax != null && poffMca > ep.poffmax + 1e-6) {
-    const dl = poffMca - ep.poffmax;
-    const zl = ep.zbomba + poffMca - ep.pmax;
-    const pFit = ep.poffmax - (hg + ep.hfac) - Math.max(ep.margen, 0) - ep.dif;
-    const h = [
-      `<b>VRP en las derivaciones de los pisos con aparatos por debajo de la cota ${F2(zl, 1)} m</b>, calibradas para no superar ${PU(ep.pmax)} en el aparato más bajo de cada piso, sin bajar de la presión de confort más las pérdidas del piso.`,
-      'Si son varios pisos: zona baja alimentada por una columna con estación reductora (dos VRP en paralelo, una de respaldo).',
-      'Alternativa: zonificar con dos equipos de presión (zona alta y zona baja).',
-    ];
-    if (pFit > 0)
-      h.push(
-        `O usar en el punto crítico una grifería que funcione con ≤ ${PU(pFit)} (hoy Pmin = ${PU(ep.pmin)}).`,
-      );
-    h.push(
-      `O bajar Hf_ac en ${F2(dl, 1)} m aumentando diámetros en el Perfil.`,
-      `Verifique en el Perfil que la clase de las tuberías de las columnas admita la parada (${PU(poffMca)}); si el límite es la tubería, use una clase superior.`,
-    );
-    inf(
-      `Para cumplir la P máx. del sistema (${PU(ep.pmax)}) en los pisos bajos: la parada (${PU(poffMca)}) supera en ${PU(dl)} la máxima admisible del Perfil (${PU(ep.poffmax)}).`,
-      h,
-    );
-  } else if (ep.poffmax == null && ep.pmax > 0) {
-    const zl = ep.zbomba + poffMca - ep.pmax;
-    if (zl > ep.zbomba + 0.05)
-      inf(
-        `Los aparatos por debajo de la cota ${F2(zl, 1)} m quedarían con más de ${PU(ep.pmax)} estáticos con el equipo en parada.`,
-        [
-          `Si hay aparatos por debajo de esa cota: VRP en sus derivaciones, calibradas para no superar ${PU(ep.pmax)}.`,
-          'Importe el Perfil de presiones para verificarlo con la red real.',
-        ],
-      );
-  }
-  if (qd > 0 && npshd < 3) {
-    const fx = 3 - npshd;
-    er(
-      `NPSH disponible ${F2(npshd, 1)} m: alto riesgo de cavitación (falta ${F2(fx, 1)} m para llegar a 3 m).`,
-      red
-        ? [
-            `Verifique una Pred mínima mayor (al menos ${PU(ep.pred + fx)}) o reduzca las pérdidas de succión del cuarto (diámetro mayor, menos accesorios).`,
-            'Compare con el NPSH requerido de la bomba elegida (curva del fabricante) más 0,5 m.',
-          ]
-        : [
-            `Suba el nivel mínimo de la cisterna o baje el eje de la bomba al menos ${F2(fx, 1)} m (succión positiva).`,
-            `Reduzca Hf_suc (${F2(ep.hfcis)} m): diámetro de succión mayor, menos accesorios, válvula de pie de baja pérdida.`,
-            'Compare con el NPSH requerido de la bomba elegida más 0,5 m.',
-          ],
-      red ? 'pred' : 'zcis',
-    );
-  }
   const paL = [dnSuc, dnImp, dnB, dnBs].map((d) => d.pa).filter((x): x is number => x != null);
   const paMin = paL.length ? Math.min(...paL) : null;
   const psv = Math.max(poffMca * 1.1, poffMca + 3);
-  const matsQue = (p: number): string[] => {
-    const ok: string[] = [];
-    Object.keys(EP_MATS).forEach((k) => {
-      if (k === mat.clave) return;
-      const m2 = EP_MATS[k];
-      const pa = [
-        selectDn(m2, qd, ep.vsuc),
-        selectDn(m2, qd, ep.vimp),
-        selectDn(m2, qb, ep.vimp),
-        selectDn(m2, qb, ep.vsuc),
-      ]
-        .map((d) => d.pa)
-        .filter((x): x is number => x != null);
-      if (pa.length && Math.min(...pa) >= p) ok.push(m2.corto);
-    });
-    return ok;
-  };
-  if (paMin != null && poffMca <= paMin && psv > paMin) {
-    const m = matsQue(psv);
-    er(
-      `No hay margen para tarar la PSV: se requiere ≈ ${PU(psv)} y la tubería ${mat.corto} admite ${PU(paMin)}.`,
-      [
-        m.length
-          ? `Cambie la tubería del cuarto a: ${m.join(', ')}.`
-          : 'Use una tubería de clase superior (ninguna de la lista cubre esta presión).',
-        `O baje la parada en ${PU(psv - paMin)} (banda o margen menores) si el diseño lo permite.`,
-      ],
-      'mat',
-    );
-  }
-  if (paMin != null && poffMca > paMin) {
-    const m = matsQue(psv);
-    er(
-      `La presión de parada (${PU(poffMca)}) supera la admisible de la tubería ${mat.corto} (${PU(paMin)}).`,
-      [
-        m.length
-          ? `Cambie la tubería del cuarto a: ${m.join(', ')}.`
-          : 'Ningún material de la lista cubre esta presión: use clase o material de mayor presión nominal.',
-        'La PSV se tara por encima de la parada: la tubería debe admitir ambas.',
-      ],
-      'mat',
-    );
-  }
-  if (dnSuc.fuera || dnImp.fuera || dnB.fuera || dnBs.fuera)
-    er(
-      `El caudal supera la tabla de diámetros del material (máx. DN ${mat.d[mat.d.length - 1][0]}) a la velocidad de diseño.`,
-      [
-        'Divida en dos colectores o aumente la velocidad de diseño dentro de lo admisible (succión ≤ 1,5 m/s; impulsión ≤ 2,5 m/s).',
-        'O use un material con diámetros mayores en la lista.',
-      ],
-      dnSuc.fuera || dnBs.fuera ? 'vsuc' : 'vimp',
-    );
-  if (!red) {
-    if (ep.cisHu < 0.3)
-      wa(
-        'Altura útil de la cisterna menor que 0,3 m: se calcula con 0,3 m.',
-        ['Típico 1,5–3,0 m de altura útil entre NAM y NAV.'],
-        'cis-hu',
-      );
-    if (ep.vincendio < 0)
-      er(
-        'La reserva contra incendio no puede ser negativa.',
-        ['Escriba 0 si la cisterna no guarda reserva contra incendio.'],
-        'vincendio',
-        setP('vincendio', 0, 'Usar 0'),
-      );
-    if (cis && ep.cisQa != null && cis.repOk === false)
-      wa(
-        `La acometida (${F2(ep.cisQa)} L/s) no repone el consumo diario en ${F2(cis.hsum, 0)} h: requiere ${F2(cis.qrep)} L/s.`,
-        [
-          `Amplíe la acometida a ≥ ${F2(cis.qrep)} L/s (medidor y diámetro).`,
-          'O aumente las horas de suministro, o los días de autonomía para cubrir el déficit.',
-        ],
-        'cis-qa',
-      );
-  }
+  const { alertas, incompleto } = diagnosticarEpc(ep, {
+    red,
+    mat,
+    qd,
+    qb,
+    dnSuc,
+    dnImp,
+    dnB,
+    dnBs,
+    hg,
+    poffMca,
+    hmt,
+    npshd,
+    cdia,
+    cis,
+    paMin,
+    psv,
+  });
 
   // Potencia comercial en el resultado (para memoria/entrega).
   return {
@@ -848,7 +416,7 @@ export function calcularEpc(ep: EpcIn): EpcR {
     potComHp,
     potComKw,
     cis,
-    alertas: A,
-    incompleto: FAL.length ? FAL : null,
+    alertas,
+    incompleto,
   };
 }

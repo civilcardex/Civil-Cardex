@@ -30,20 +30,27 @@ const InfoTab_S3: React.CSSProperties = {
   padding: '2px 8px',
   flexShrink: 0,
 };
-type WorkAreaState = ReturnType<typeof useWorkAreaState>;
+type InfoState = Pick<
+  ReturnType<typeof useWorkAreaState>,
+  | 'proy'
+  | 'setP'
+  | 'corregirPais'
+  | 'redes'
+  | 'setRedes'
+  | 'netColors'
+  | 'setNetColors'
+  | 'pisos'
+  | 'setPisos'
+  | 'floorEditor'
+>;
 
 interface InfoTabProps {
-  state: WorkAreaState;
+  state: InfoState;
 }
 
 function InfoTab({ state }: InfoTabProps) {
+  const { proy, setP, redes, setRedes, netColors, setNetColors, pisos } = state;
   const {
-    proy,
-    setP,
-    redes,
-    setRedes,
-    netColors,
-    setNetColors,
     nSotanos,
     nPisos,
     altPiso,
@@ -59,11 +66,10 @@ function InfoTab({ state }: InfoTabProps) {
     onIntBlur,
     onDecChange,
     onDecBlur,
-    pisos,
     delPiso,
     addPiso,
     addSotano,
-  } = state;
+  } = state.floorEditor;
 
   return (
     <div
@@ -117,11 +123,11 @@ function InfoTab({ state }: InfoTabProps) {
             onIntBlur={onIntBlur}
             onDecChange={onDecChange}
             onDecBlur={onDecBlur}
-            setNSotanos={state.setNSotanos}
-            setNPisos={state.setNPisos}
-            setAltPiso={state.setAltPiso}
-            setAltSotano={state.setAltSotano}
-            setNptPiso1={state.setNptPiso1}
+            setNSotanos={state.floorEditor.setNSotanos}
+            setNPisos={state.floorEditor.setNPisos}
+            setAltPiso={state.floorEditor.setAltPiso}
+            setAltSotano={state.floorEditor.setAltSotano}
+            setNptPiso1={state.floorEditor.setNptPiso1}
             generarPisos={generarPisos}
             nivelesGenerados={nivelesGenerados}
           />

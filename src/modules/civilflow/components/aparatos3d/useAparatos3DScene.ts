@@ -11,6 +11,8 @@ type Grupo3D = THREE_NS.Group;
 
 /** API imperativa de la escena — vive en un ref; los handlers de UI la leen directo. */
 export interface Aparatos3DApi {
+  /** Pide un cuadro (lo usa el tween de cámara compartido, render bajo demanda). */
+  pedirFrame: () => void;
   THREE: Three;
   scene: THREE_NS.Scene;
   camP: THREE_NS.PerspectiveCamera;
@@ -38,9 +40,7 @@ export interface Aparatos3DApi {
 
 export type Aparatos3DApiRef = React.MutableRefObject<Aparatos3DApi | null>;
 
-/** Monta la escena 3D de aparatos (base común threeStage: fondo 0x0d1117 + fog, sombras
- * 2048², sRGB + LinearToneMapping, rig 4 luces ×π FIJO — el original NUNCA movió
- * key/fill por modelo (key 8,16,10 · fill -10,5,-6 · rim 2,-3,-12 · top 0,20,2). */
+/** Monta el visor de aparatos y pinta cuando cambia la escena o se mueve la cámara. */
 export function useAparatos3DScene(
   wrapRef: React.RefObject<HTMLDivElement | null>,
   canvasRef: React.RefObject<HTMLCanvasElement | null>,
@@ -67,6 +67,7 @@ export function useAparatos3DScene(
         cmLegacy: true,
         // Evita sampler2DShadow: algunos drivers rechazan la textura de comparación y dejan el modelo en blanco.
         sombrasBasicas: true,
+        sombrasEstaticas: true,
       });
       if (cancelled) {
         // CANCELLADO del race de StrictMode: sin forceContextLoss — el remonte siguiente
@@ -77,6 +78,7 @@ export function useAparatos3DScene(
       }
       restaurarColor = base.restaurarColor;
       const { THREE, scene, camP, camO, controls, renderer, keyLight, fillLight } = base;
+      scene.add(keyLight.target);
 
       // Botón central sin autoscroll nativo de Chrome (compite con el pan que acabamos de
       // asignarle).
@@ -100,6 +102,7 @@ export function useAparatos3DScene(
         orthoOn: false,
         reencuadreOrto: null,
         cancelAnim: null,
+        pedirFrame,
       };
       apiRef.current = api;
 
@@ -111,19 +114,26 @@ export function useAparatos3DScene(
         camP.updateProjectionMatrix();
         // La orto se re-encuadra con su propia fórmula (el original solo tocaba aspect en persp).
         api.reencuadreOrto?.();
+        pedirFrame();
       };
       api.ajustar = ajustar;
       ajustar();
       ro.observe(wrap);
 
       const camActiva = (): THREE_NS.Camera => (api.orthoOn ? camO : camP);
-      const loop = (): void => {
-        raf = requestAnimationFrame(loop);
-        controls.update();
-        dibujarGizmoEjes(gizmoRef.current, camActiva());
-        renderer.render(scene, camActiva());
-      };
-      loop();
+      function pedirFrame(): void {
+        if (!raf) raf = requestAnimationFrame(loop);
+      }
+      function loop(): void {
+        raf = 0;
+        const moved = controls.update();
+        const cam = camActiva();
+        dibujarGizmoEjes(gizmoRef.current, cam);
+        renderer.render(scene, cam);
+        if (moved) pedirFrame();
+      }
+      controls.addEventListener('change', pedirFrame);
+      pedirFrame();
     })().catch((e: unknown) => devError('[aparatos3d] init escena', e));
 
     return () => {
@@ -144,25 +154,28 @@ export function useAparatos3DScene(
   return apiRef;
 }
 
-/** Recoloca el rig de luces y los planos near/far de las cámaras para un modelo de centro mc y
- *  radio mr (igual que setActiveModel del original). */
+/** Centra el mapa de sombras en el modelo sin cambiar la dirección de la luz principal. */
 export function colocarRigLuz(api: Aparatos3DApi, mc: THREE_NS.Vector3, mr: number): void {
   api.mc.copy(mc);
   api.mr = mr;
-  // Key/Fill FIJAS como el HTML (8,16,10 / -10,5,-6): moverlas por modelo cambiaba el
-  // ángulo de sombra de cada aparato (sombras "diferentes" vs la referencia).
-  // Solo se ajusta el frustum de sombra y los planos de cámara al radio del modelo.
-  const sc = api.keyLight.shadow.camera;
-  sc.left = -5;
-  sc.right = 5;
-  sc.top = 5;
-  sc.bottom = -5;
-  sc.near = 0.5;
-  sc.far = 500;
-  sc.updateProjectionMatrix();
-  // normalBias: mata el shadow acne (rayas/ondas en caras curvas del GLB) sin
-  // despegar la sombra.
-  api.keyLight.shadow.normalBias = 0.02 * mr;
+  const { keyLight, renderer } = api;
+  keyLight.target.position.copy(mc);
+  keyLight.position
+    .set(8, 16, 10)
+    .setLength(mr * 3)
+    .add(mc);
+  const shadow = keyLight.shadow;
+  const alcance = mr * 1.15;
+  shadow.camera.left = -alcance;
+  shadow.camera.right = alcance;
+  shadow.camera.top = alcance;
+  shadow.camera.bottom = -alcance;
+  shadow.camera.near = mr;
+  shadow.camera.far = mr * 5;
+  shadow.camera.updateProjectionMatrix();
+  shadow.bias = -0.0002;
+  shadow.normalBias = mr * 0.005;
+  renderer.shadowMap.needsUpdate = true;
   api.camP.near = mr * 0.001;
   api.camP.far = mr * 200;
   api.camP.updateProjectionMatrix();

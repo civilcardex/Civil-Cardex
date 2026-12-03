@@ -36,6 +36,19 @@ function activarPersp(api: Aparatos3DApi): void {
   api.controls.object = api.camP;
 }
 
+/** Muestra un aparato recién elegido en el siguiente cuadro, ya centrado. */
+export function encuadrarAparato(api: Aparatos3DApi, box: THREE_NS.Box3): void {
+  if (api.cancelAnim != null) cancelAnimationFrame(api.cancelAnim);
+  api.cancelAnim = null;
+  api.reencuadreOrto = null;
+  activarPersp(api);
+  const { pos, tgt } = poseIso(api, box);
+  api.camP.position.copy(pos);
+  api.controls.target.copy(tgt);
+  api.camP.lookAt(tgt);
+  api.pedirFrame();
+}
+
 /** Encuadre orto del original: proyecta las 8 esquinas de la caja sobre los ejes right/up de
  *  la vista, centra y fija halfW/halfH con margen 8 %, corregido por aspect. */
 function encuadreOrto(
@@ -98,6 +111,7 @@ export function vistaOrto(
   api.controls.target.copy(center);
   // En resize se re-encuadra la misma vista.
   api.reencuadreOrto = () => vistaOrto(api, key, marcarBoton);
+  api.pedirFrame();
   marcarBoton?.(key);
 }
 

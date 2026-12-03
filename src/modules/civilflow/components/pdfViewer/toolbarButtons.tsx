@@ -9,6 +9,7 @@ import './toolbarButtons.css';
 import { Link } from 'react-router';
 import type { ToolDef } from './toolbarNetTools.ts';
 
+/** Semáforo del autosave del visor: estado → color de la franja superior y etiqueta anunciada. Ej: mueves un ramal → la franja de verde '✔ Guardado' pasa a roja '⚠ Sin guardar' hasta que el debounce de 1.5 s dispara el guardado. */
 export const STATUS: Record<string, { color: string; label: string }> = {
   saved: { color: '#22c55e', label: '✔ Guardado' },
   saving: { color: '#3b82f6', label: '⏳ Guardando...' },

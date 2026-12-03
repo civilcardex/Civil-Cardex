@@ -39,9 +39,38 @@ export function emitHidroSync(detail?: unknown): void {
 export function emitPlanLoaded(): void {
   emit(EV_PLAN_LOADED);
 }
+/** Identidad del dibujo que acaba de guardarse. Con ella el consumidor relee SOLO el plano
+ *  afectado; un emisor antiguo que no la manda obliga a la invalidación amplia. */
+export interface TrazosSavedDetail {
+  proyectoId: string;
+  planoId: number;
+}
+
 /** Dispara EV_TRAZOS_SAVED (el autosave escribió el doc de trazos). */
-export function emitTrazosSaved(): void {
-  emit(EV_TRAZOS_SAVED);
+export function emitTrazosSaved(detail?: TrazosSavedDetail): void {
+  emit(EV_TRAZOS_SAVED, detail);
+}
+
+/** Arma la identidad para el emisor. Sin proyecto o con plano inválido devuelve undefined:
+ *  el evento sale sin detalle y el consumidor invalida amplio (transición segura). */
+export function trazosDe(
+  proyectoId: string | number | null | undefined,
+  planoId: string | number,
+): TrazosSavedDetail | undefined {
+  const plano = Number(planoId);
+  const proyecto = proyectoId == null ? '' : String(proyectoId);
+  return proyecto && Number.isFinite(plano) ? { proyectoId: proyecto, planoId: plano } : undefined;
+}
+
+/** Lee el detalle de EV_TRAZOS_SAVED. Null = evento SIN identidad (emisor antiguo): el
+ *  consumidor debe invalidar de forma amplia, como antes. */
+export function trazosSavedDe(evento: Event): TrazosSavedDetail | null {
+  const d = (evento as CustomEvent).detail;
+  if (!d || typeof d !== 'object') return null;
+  const { proyectoId, planoId } = d as Partial<TrazosSavedDetail>;
+  if (typeof proyectoId !== 'string' || !proyectoId) return null;
+  if (typeof planoId !== 'number' || !Number.isFinite(planoId)) return null;
+  return { proyectoId, planoId };
 }
 /** Dispara EV_RCI_VIVO_SAVED (RCI escribió su espejo local). */
 export function emitRciVivoSaved(): void {

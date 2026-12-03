@@ -32,8 +32,7 @@ export function useLupa(
       const nv = Math.min(LENS_MAX, Math.max(LENS_MIN, v));
       magRef.current = nv;
       setMagnitud(nv);
-      const api = apiRef.current;
-      if (api) api.framesPendientes = Math.max(api.framesPendientes, 2); // repinta con la nueva magnitud
+      apiRef.current?.pedirFrame?.();
     },
     [apiRef],
   );
@@ -56,11 +55,12 @@ export function useLupa(
       r.setSize(LENS_SIZE, LENS_SIZE, false);
       r.setClearColor(0x0d1117);
       rendererRef.current = r;
+      apiRef.current?.pedirFrame?.();
     })();
     return () => {
       vivos = false;
     };
-  }, [on]);
+  }, [on, apiRef]);
 
   // Al desmontar: liberar el contexto GL real (dispose() solo libera recursos; sin esto,
   // alternar visores acumula contextos hasta el tope de Chrome — mismo motivo que el
@@ -80,10 +80,6 @@ export function useLupa(
   useEffect(() => {
     const visor = visorRef.current;
     if (!on || !visor) return;
-    const pedirFrame = () => {
-      const api = apiRef.current;
-      if (api) api.framesPendientes = Math.max(api.framesPendientes, 1);
-    };
     const mover = (e: PointerEvent) => {
       const rect = visor.getBoundingClientRect();
       ndc.current.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -94,7 +90,7 @@ export function useLupa(
         wrapRef.current.style.top = `${e.clientY}px`;
         wrapRef.current.style.display = 'block';
       }
-      pedirFrame(); // el contenido de la lupa sigue al cursor sin mover la cámara
+      apiRef.current?.pedirFrame?.();
     };
     const salir = () => {
       ndc.current.dentro = false;
@@ -131,8 +127,7 @@ export function useLupa(
   // Prender/apagar: frames base + visibility del círculo (HTML toggleLens 1710: si el cursor
   // ya está encima aparece de una vez; al apagar se oculta).
   useEffect(() => {
-    const api = apiRef.current;
-    if (api && on) api.framesPendientes = Math.max(api.framesPendientes, 3);
+    if (on) apiRef.current?.pedirFrame?.();
     if (wrapRef.current) {
       wrapRef.current.style.display = on && ndc.current.dentro ? 'block' : 'none';
     }

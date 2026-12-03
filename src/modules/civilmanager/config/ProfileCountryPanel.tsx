@@ -34,6 +34,7 @@ export function PerfilPaisPanel() {
   const { state, patch } = useCivilManager();
   const [fijandoPais, setFijandoPais] = useState(false);
   const [confirmandoEconomia, setConfirmandoEconomia] = useState(false);
+  const [errorConfirmacion, setErrorConfirmacion] = useState<string | null>(null);
   const editable = useEditable();
   const items = state.config_listas.perfiles_pais;
   // Vista alfabética; conserva el índice real para upd(i) sobre el estado sin ordenar.
@@ -89,18 +90,29 @@ export function PerfilPaisPanel() {
   }
 
   async function confirmarEconomia(): Promise<void> {
-    const proyectoId = localStorage.getItem('cm_proyecto_activo_id');
-    if (!proyectoId) return;
+    setErrorConfirmacion(null);
     setConfirmandoEconomia(true);
     try {
+      const proyectoId = localStorage.getItem('cm_proyecto_activo_id');
+      if (!proyectoId) {
+        setErrorConfirmacion('Abre un proyecto antes de confirmar sus parámetros.');
+        return;
+      }
       const { error } = await supabase.rpc('cm_confirmar_economia', {
         p_proyecto_id: proyectoId,
       });
-      if (error) showToast(`No se confirmó la economía: ${error.message}`);
-      else {
-        patch({ economiaRevision: false });
-        showToast('Parámetros económicos confirmados');
+      if (error) {
+        setErrorConfirmacion(
+          error.message === 'no_autorizado_o_economia_pendiente'
+            ? 'El propietario debe guardar el país y los parámetros económicos del proyecto antes de confirmar.'
+            : 'No se pudieron confirmar los parámetros. Vuelve a intentarlo.',
+        );
+        return;
       }
+      patch({ economiaRevision: false });
+      showToast('Parámetros económicos confirmados');
+    } catch {
+      setErrorConfirmacion('No se pudieron confirmar los parámetros. Vuelve a intentarlo.');
     } finally {
       setConfirmandoEconomia(false);
     }
@@ -111,7 +123,6 @@ export function PerfilPaisPanel() {
       <TableHeader title="Perfiles de país" icon="perfiles_de_pais" />
       {state.economiaRevision && (
         <div
-          role="status"
           className="cm-economy-review"
           style={{
             border: '1px solid var(--warn)',
@@ -121,15 +132,19 @@ export function PerfilPaisPanel() {
             gap: 8,
           }}
         >
-          Este proyecto conserva parámetros económicos históricos que deben revisarse. Comprueba
-          país, moneda, salario, impuesto y jornadas antes de confirmar el presupuesto.
+          <span role="status">
+            Este proyecto conserva parámetros económicos históricos que deben revisarse. Comprueba
+            país, moneda, salario, impuesto y jornadas antes de confirmar el presupuesto.
+          </span>
           <button
             type="button"
+            className="cm-btn cm-economy-review-action"
             onClick={() => void confirmarEconomia()}
-            disabled={!editable || confirmandoEconomia}
+            disabled={confirmandoEconomia}
           >
             {confirmandoEconomia ? 'Confirmando…' : 'Confirmar parámetros revisados'}
           </button>
+          {errorConfirmacion && <span role="alert">{errorConfirmacion}</span>}
         </div>
       )}
       <button type="button" onClick={() => void fijarPaisDelProyecto()} disabled={fijandoPais}>
