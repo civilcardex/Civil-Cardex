@@ -1,6 +1,6 @@
 import type * as THREE_NS from 'three';
 import type { Aparatos3DApi } from './useAparatos3DScene.ts';
-import { animarCamaraHacia, aspectDe } from '../shared/controls3d';
+import { animarCamaraHacia, aspectDe, proyeccionEsquinas } from '../shared/controls3d';
 import { FOV_3D } from '../shared/config3d';
 
 // Vistas de cámara — port fiel del original: ISO vuelve a persp interpolada (700 ms, ease-out
@@ -46,20 +46,17 @@ function encuadreOrto(
 ): { halfW: number; halfH: number; radius: number } {
   const THREE = api.THREE;
   const size = box.getSize(new THREE.Vector3());
-  const corners: THREE_NS.Vector3[] = [];
-  for (const sx of [box.min.x, box.max.x])
-    for (const sy of [box.min.y, box.max.y])
-      for (const sz of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(sx, sy, sz));
   const center = box.getCenter(new THREE.Vector3());
-  let halfW = 0;
-  let halfH = 0;
-  for (const c of corners) {
-    const d = c.clone().sub(center);
-    halfW = Math.max(halfW, Math.abs(d.dot(right)));
-    halfH = Math.max(halfH, Math.abs(d.dot(up)));
-  }
-  halfW *= 1.08;
-  halfH *= 1.08;
+  const { minR, maxR, minU, maxU } = proyeccionEsquinas(
+    (x, y, z) => new THREE.Vector3(x, y, z),
+    box.min,
+    box.max,
+    center,
+    right,
+    up,
+  );
+  let halfW = Math.max(Math.abs(minR), Math.abs(maxR)) * 1.08;
+  let halfH = Math.max(Math.abs(minU), Math.abs(maxU)) * 1.08;
   const aspect = aspectDe(api.renderer.domElement);
   if (halfW / halfH < aspect) halfW = halfH * aspect;
   else halfH = halfW / aspect;

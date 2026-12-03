@@ -34,8 +34,7 @@ export function paddleConfigurado(): boolean {
 }
 
 /** URL base del sitio para el redirect del checkout (setear como secret SITE_URL). */
-export const SITE_URL =
-  Deno.env.get('SITE_URL') ?? Deno.env.get('VITE_SITE_URL') ?? 'https://civilcardex.com';
+export const SITE_URL = Deno.env.get('SITE_URL') ?? 'https://civilcardex.com';
 
 /** Orígenes extra permitidos además de SITE_URL (secret opcional CORS_DEV_ORIGINS,
  *  separados por coma). Ej: `http://localhost:5173,https://mi-preview.vercel.app`. */
