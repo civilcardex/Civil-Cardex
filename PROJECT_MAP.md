@@ -1,7 +1,7 @@
 # PROJECT_MAP — Mapa del repo (Índice general)
 
 > Qué vive dónde. Granularidad por **carpeta**, no por archivo — se actualiza solo cuando nace o muere una carpeta (regla en [AGENTS.md](AGENTS.md)).
-> Cómo funciona: [ARCHITECTURE.md](ARCHITECTURE.md) · Reglas de trabajo: [AGENTS.md](AGENTS.md) · Historial de sesiones: [docs/sesiones/historial.md](docs/sesiones/historial.md)
+> Cómo funciona: [ARCHITECTURE.md](ARCHITECTURE.md) · Reglas de trabajo: [AGENTS.md](AGENTS.md)
 
 ## Panorama
 
@@ -129,6 +129,5 @@ civilmanager/
 |---|---|
 | `scripts/` | prerender.mjs (SSR post-build), bundleBudget.mjs (presupuesto de bundle), sizeReport.mjs |
 | `e2e/` | specs Playwright de recorridos críticos: públicas, auth, checkout, compra, solo lectura, empresa, visor/tablet, RCI, isometría y CSP (con sus fixtures `.html`/`.tsx`) |
-| `docs/` | sesiones/historial.md (archivado de sesiones) · subscription-pilot.md (guía y plantilla del piloto) · `normative/` inventario de fuentes verificadas por fecha |
 | `graphify-out/` | grafo de conocimiento: consultar con `graphify query/explain/path` (ver regla graphify en AGENTS.md); GRAPH_REPORT.md solo para review de arquitectura |
 | `.agents/skills/` | skills de dominio (ing. civil, seo, supabase…) — conocimiento del agente, no código de la app |

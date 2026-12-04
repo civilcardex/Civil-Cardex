@@ -17,7 +17,7 @@ Rules:
 - `ARCHITECTURE.md` — cómo funciona (capas, flujos de persistencia/concurrencia, doctrina de cálculo, visores 3D, CI).
 - **Tipos de BD**: `src/lib/database.types.ts` es GENERADO (desde las migraciones). **Migración nueva → `node scripts/genDbTypes.mjs`** en la misma ronda.
 - **Versión de esquema (gate de deploy)**: toda migración nueva debe redefinir `public.deployment_schema_version()` con su propio prefijo de 14 dígitos — es la verdad que `scripts/schemaGate.mjs` compara antes de desplegar, sin números hardcoded en `.github/workflows/ci.yml`.
-- Historial de sesiones: `docs/sesiones/historial.md` (este archivo queda como guía viva de REGLAS — no duplicar su contenido en los otros dos).
+- Este archivo es la guía viva de REGLAS — no duplicar su contenido en los otros dos.
 
 ## Git: NADA se commitea ni pushea sin orden explícita del usuario
 
@@ -86,7 +86,7 @@ Apagado en DOS niveles — con ambos off, la app se comporta exactamente como an
 ### Empresarial por puesto (fase 2 implementada)
 
 - **Equipo y vencimiento** (`20261203000007_equipo.sql`). Los puestos nuevos son de solo lectura por defecto, incluido el cliente anterior. `equipo_suscripcion` devuelve el cupo efectivo, los excedentes y el historial al titular. El cupo incluye al titular y una reducción entra en vigor al confirmarse el pago. La ampliación conserva la fecha cotizada del tramo que amplía.
-- **Interfaz de acceso**. `mis_accesos_detalle` separa el estado del sistema, la licencia del módulo y el permiso del proyecto. La app revalida al recuperar foco, vencer, renovar o recibir un rechazo. La pausa de escritura conserva los borradores de cada cuenta y proyecto. La CONSULTA nunca se bloquea: con lectura autorizada el proyecto sigue navegable y `WriteGuard` (`src/components/shared/WriteGuard.tsx`) bloquea la edición por contenedor (permite nav, acordeones y `data-lectura`); el motor de dibujo queda en modo pan y la BD sigue siendo el candado real. Guía de verificación en `docs/subscription-pilot.md` (la versión esperada se deriva de `node scripts/schemaGate.mjs`, nunca a mano).
+- **Interfaz de acceso**. `mis_accesos_detalle` separa el estado del sistema, la licencia del módulo y el permiso del proyecto. La app revalida al recuperar foco, vencer, renovar o recibir un rechazo. La pausa de escritura conserva los borradores de cada cuenta y proyecto. La CONSULTA nunca se bloquea: con lectura autorizada el proyecto sigue navegable y `WriteGuard` (`src/components/shared/WriteGuard.tsx`) bloquea la edición por contenedor (permite nav, acordeones y `data-lectura`); el motor de dibujo queda en modo pan y la BD sigue siendo el candado real. La versión esperada del esquema se deriva de `node scripts/schemaGate.mjs`, nunca a mano.
 - **Compra**: N puestos por módulo (`app_suscripciones.puestos`; pago trae `puestos_por_modulo` jsonb). **Descuento por volumen** sobre puestos TOTALES de la compra (código, NO BD): 2-4 → −10% · 5-9 → −15% · 10-24 → −20% · **25+ → negociado** (UI: CTA "Contáctenos", `descuentoPorPuestos` devuelve null). Multiplicativo sobre base/acumulativo. Tope automático `PUESTOS_TOPE_AUTOMATICO = 24`.
 - **Miembros**: `app_suscripciones_miembros (suscripcion_id, user_id, asignado_por, puede_editar)`. Solo usuarios registrados: `asignar_puesto(bigint, text)` busca `auth.users` por email (SECURITY DEFINER; `cf_perfiles.email` NO es unique). RPCs de gestión: `asignar_puesto` / `quitar_puesto` / `cambiar_permiso_miembro` / `mis_miembros`. UI: `/empresa` (`CompanyPage.tsx`), enlace "Gestionar equipo" en perfil.
 - **acceso_modulo** también pasa MIEMBROS de suscripciones vigentes → wrappers CF y policies CM heredan.
@@ -171,10 +171,6 @@ Si falta uno, el job correspondiente muere (fail-closed) o el deploy no publica:
 | `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | job `ci` (nivel job — las suites que importan la cadena storageService→supabase lanzan al importar sin env; el anon key es público por diseño) y job `e2e` |
 | `VERCEL_TOKEN` / `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` | job `deploy` (CLI de Vercel — la integración Git está apagada, `github.enabled false` en vercel.json) |
 | `E2E_EMAIL` / `E2E_PASS` | job `e2e` (OPCIONALES — sin ellas `auth.spec` salta limpio) |
-
-## Historial de sesiones
-
-Archivado en docs/sesiones/historial.md (movido el 2026-10-16 para mantener este archivo magro como guía viva).
 
 ## Accesibilidad de modales (regla del repo)
 

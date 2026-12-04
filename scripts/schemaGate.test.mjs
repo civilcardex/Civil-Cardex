@@ -38,7 +38,7 @@ test('versionRepoMax falla con error claro si no hay migraciones válidas', () =
   }
 });
 
-// H-07: el repo real debe cumplir el invariante que la guía del piloto da por hecho.
+// H-07: el repo real debe cumplir el invariante del gate de deploy.
 test('la migración más nueva redefine deployment_schema_version() con su propio prefijo', () => {
   const dir = fileURLToPath(new URL('../supabase/migrations', import.meta.url));
   const max = versionRepoMax(dir);
@@ -47,29 +47,6 @@ test('la migración más nueva redefine deployment_schema_version() con su propi
   const sql = readFileSync(join(dir, archivo), 'utf8');
   assert.match(sql, /create or replace function public\.deployment_schema_version\(\)/);
   assert.match(sql, new RegExp(`select\\s+${max}::bigint`));
-});
-
-test('la guía del piloto deriva la versión del gate (sin número fijo) y trae la plantilla de resultados', () => {
-  const doc = readFileSync(
-    fileURLToPath(new URL('../docs/subscription-pilot.md', import.meta.url)),
-    'utf8',
-  );
-  assert.match(doc, /node scripts\/schemaGate\.mjs/);
-  assert.match(doc, /--remote/);
-  assert.doesNotMatch(
-    doc,
-    /deployment_schema_version\(\);\s*--\s*\d{14}/,
-    'la guía no debe fijar la versión a mano: se deriva de schemaGate',
-  );
-  assert.match(doc, /## Resultado del piloto/);
-  for (const campo of [
-    'Versión de esquema esperada',
-    'Versión remota de pruebas',
-    'Entorno de pagos',
-    'Flags',
-  ]) {
-    assert.ok(doc.includes(campo), `la plantilla debe incluir «${campo}»`);
-  }
 });
 
 test('clasificar: contrato ausente si deployment_schema_version no responde un número', () => {
