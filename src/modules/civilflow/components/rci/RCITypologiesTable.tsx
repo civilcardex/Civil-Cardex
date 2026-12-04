@@ -40,13 +40,13 @@ const AYUDA_COLUMNA: Record<string, string> = {
   Riesgo:
     'Riesgo y sistema del piso representante de la tipología: de ahí salen la densidad y el área de diseño (tabla base de NFPA 13). La altura de techo del piso base está en Pisos del edificio (columna H techo); por encima de 9,14 m aplica revisión técnica (techos altos). Sin riesgo declarado, las cifras son solo las del mínimo de norma.',
   'S × L (m)':
-    'Separación entre rociadores (S) y entre ramales (L) del piso base, en metros. S × L es el área que cubre cada rociador.',
+    'Separación entre rociadores (S) y entre ramales (L) del piso base, en metros. El cálculo usa la cobertura EFECTIVA de cada rociador: cada lado es máx(S o L, 2·Dmuro), porque el lado junto al muro cubre también la mitad del vano hasta el muro (Dmuro = distancia máxima a muro). Cuando difiere del par crudo, la celda muestra el par efectivo con «ef.».',
   'Densidad (gpm/ft²)':
     'Densidad de diseño del riesgo de la tipología (gpm/ft²; 1 gpm/ft² = 40,746 mm/min). Viene de la tabla base de NFPA 13 para ese riesgo.',
   'Área de diseño (m²)':
     'Área base del riesgo con sus ajustes: sistema seco × 1,3; respuesta rápida hasta −40 % (mínimo 768 ft²); techo inclinado × 1,3; espacios ocultos combustibles mínimo 3000 ft². Sin el dato que exige un ajuste, el área no se da por validada.',
   'Rociadores (n.º)':
-    'Área de diseño ÷ área por rociador (S × L), redondeando hacia arriba: es el número requerido con flujo dentro del área. Sin S y L no se puede exigir un número.',
+    'Área de diseño ÷ área EFECTIVA por rociador (S_ef × L_ef, con S_ef = máx(S, 2·Dmuro) y L_ef = máx(L, 2·Dmuro)), redondeando hacia arriba: es el número requerido con flujo dentro del área. Sin S y L no se puede exigir un número.',
   'Q teórico (gpm)':
     'Caudal teórico = densidad × área de diseño. El caudal hidráulico (el de la red calculada, con el equilibrio de nudos) suele ser mayor; la verificación exige que no sea menor.',
 };
@@ -152,6 +152,13 @@ function TablaTipologias({
               const o = g.roc;
               const t = typ[g.id];
               const nptRep = rows[g.rep] ? Number(rows[g.rep].npt) : null;
+              // Cobertura EFECTIVA (máx(S o L, 2·Dmuro)): es la que usan Nreq y Q1. Solo se
+              // añade cuando difiere del par crudo, para no ensuciar la celda normal.
+              const sTxt = `${Number(o.S).toFixed(2)} × ${Number(o.L).toFixed(2)}`;
+              const efTxt =
+                o.Sef !== o.S || o.Lef !== o.L
+                  ? ` (ef. ${Number(o.Sef).toFixed(2)} × ${Number(o.Lef).toFixed(2)})`
+                  : '';
               return (
                 <tr key={g.id}>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
@@ -171,7 +178,7 @@ function TablaTipologias({
                     {rep ? `${rep.riesgo} · ${rep.sistema}` : '—'}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
-                    {Number(o.S) ? `${Number(o.S).toFixed(2)} × ${Number(o.L).toFixed(2)}` : '—'}
+                    {Number(o.S) ? sTxt + efTxt : '—'}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
                     {o.hz.d ? o.hz.d.toFixed(2) : '—'}

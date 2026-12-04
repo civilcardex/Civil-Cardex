@@ -83,7 +83,7 @@ export function HidSummary({
       <Kpi
         lbl="Rociador más remoto"
         primero
-        ayuda="Q = densidad × S × L; P = máx(P mínima, (Q/K)²)"
+        ayuda="Q = densidad × S_ef × L_ef (cobertura efectiva: máx(S, 2·Dmuro) × máx(L, 2·Dmuro)); P = máx(P mínima, (Q/K)²)"
       >
         {fmt(o.Q1)} gpm @ {fmt(o.Prem)} psi
       </Kpi>

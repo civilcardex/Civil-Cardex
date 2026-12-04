@@ -113,18 +113,20 @@ export function leerEstadoRci(
   };
 }
 
-/** Rango válido de S/L por riesgo (NFPA 13, Tabla 19.2.3.1.1): mínimo 1,8 m y el máximo
- *  de la fila HZ del riesgo. Igual que rangoDe() en RCIFloorsTable. Ej: riesgo leve → S máx 4,6. */
-export function rangoSl(campo: 'S' | 'L', riesgo: string): { min: number; max: number } {
+/** Rango válido de S/L por riesgo (NFPA 13, Tabla 19.2.3.1.1): S exige mínimo 1,8 m
+ *  (separación mínima entre rociadores) y el máximo de la fila HZ del riesgo; L solo el
+ *  máximo (el mínimo de 1,8 m se mide entre centros reales en el plano, no entre ramales).
+ *  Igual que rangoDe() en RCIFloorsTable. Ej: riesgo leve → S máx 4,6 m. */
+export function rangoSl(campo: 'S' | 'L', riesgo: string): { min?: number; max: number } {
   const hz = hzDe(riesgo);
-  return { min: 1.8, max: campo === 'S' ? hz.s : hz.l };
+  return campo === 'S' ? { min: 1.8, max: hz.s } : { max: hz.l };
 }
 
 /**
  * Escribe S o L desde la franja del visor EN LA TIPOLOGÍA BASE del piso del planId: valida
- * rango (1,8 – máximo del riesgo), toca la fila ★ del «Nivel tipo» (o el piso base del grupo
- * automático), propaga a los herederos y refresca las celdas de los miembros del grupo.
- * Persiste espejo + BD (fire-and-forget) y avisa con EV_RCI_VIVO_SAVED. Devuelve el motivo
+ * rango (S: 1,8 – máximo del riesgo; L: solo máximo), toca la fila ★ del «Nivel tipo» (o el piso
+ * base del grupo automático), propaga a los herederos y refresca las celdas de los miembros del
+ * grupo. Persiste espejo + BD (fire-and-forget) y avisa con EV_RCI_VIVO_SAVED. Devuelve el motivo
  * sin escribir si algo falla (fuera de rango, piso sin tipología…). Ej: escribirSl('12','S','3,5').
  */
 export function escribirSl(
@@ -142,6 +144,7 @@ export function escribirSl(
   if (i < 0) return { ok: false, motivo: 'Este plano no tiene fila en «Pisos del edificio».' };
   const n = numDe(valorTxt);
   if (n === null) return { ok: false, motivo: `«${valorTxt}» no es un número — no se guarda.` };
+  if (n <= 0) return { ok: false, motivo: 'El valor debe ser mayor que 0 — no se guarda.' };
 
   const tips = tipsDe(est);
   const gid = tips ? (tips.tipOf[i] ?? null) : null;
@@ -158,11 +161,14 @@ export function escribirSl(
   const b = g.base;
   const riesgoBase = est.pisos.rows[b]?.riesgo || est.pisos.rows[i].riesgo;
   const rg = rangoSl(campo, riesgoBase);
-  if (n < rg.min || n > rg.max) {
+  if ((rg.min !== undefined && n < rg.min) || n > rg.max) {
     const maxTxt = String(rg.max).replace('.', ',');
     return {
       ok: false,
-      motivo: `Fuera de rango: mínimo ${String(rg.min).replace('.', ',')} y máximo ${maxTxt} — no se guarda.`,
+      motivo:
+        rg.min !== undefined
+          ? `Fuera de rango: mínimo ${String(rg.min).replace('.', ',')} y máximo ${maxTxt} — no se guarda.`
+          : `Fuera de rango: máximo ${maxTxt} — no se guarda.`,
     };
   }
 

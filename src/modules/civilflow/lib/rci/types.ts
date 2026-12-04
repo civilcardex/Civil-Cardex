@@ -539,6 +539,9 @@ export interface Criterios {
   Pmin: number;
   S: number;
   L: number;
+  /** Lados EFECTIVOS de cobertura (m): max(S, 2·Dmuro) y max(L, 2·Dmuro). */
+  Sef: number;
+  Lef: number;
   /** Distancia máxima de rociador a muro (m); 0 = sin dato (check PENDIENTE). */
   Dmuro: number;
   HtFt: number;

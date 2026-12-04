@@ -49,9 +49,10 @@ function TablaPisos({
   /* Modal de zonas: índice del piso abierto (o reasignación de huérfanas). */
   const [zonasPiso, setZonasPiso] = useState<number | null>(null);
   const [reasignar, setReasignar] = useState(false);
-  /* Chequeo de RANGOS en S/L/DMR (mismo gesto que GrupoTabla: inválido se ve rojo pero NO se
+  /* Chequeo de RANGOS en S/L (mismo gesto que GrupoTabla: inválido se ve rojo pero NO se
    * guarda; al salir del input la celda vuelve al valor persistido). Límites por RIESGO del
-   * piso: S 1,8–S máx · L 1,8–L máx · DMR ≤ S máx/2 (NFPA 13, mismos de Verificaciones). */
+   * piso: S 1,8–S máx (mínimo entre rociadores) · L solo L máx (el mínimo de 1,8 m se mide
+   * entre centros reales en el plano, no entre ramales; NFPA 13, igual que Verificaciones). */
   const [borrador, setBorrador] = useState<{ i: number; k: string; val: string } | null>(null);
   const [err, setErr] = useState<RciFloorCellError | null>(null);
   /* Nivel tipo: borrador local con commit en blur/Enter. Escribir carácter a carácter crearía
@@ -117,11 +118,12 @@ function TablaPisos({
   };
   const rangoDe = (k: 'S' | 'L', riesgo: string): { min?: number; max?: number } => {
     const hz = hzDe(riesgo);
-    return k === 'S' ? { min: 1.8, max: hz.s } : { min: 1.8, max: hz.l };
+    return k === 'S' ? { min: 1.8, max: hz.s } : { max: hz.l };
   };
   const txtRango = (rg: { min?: number; max?: number }): string => {
     const partes: string[] = [];
     if (rg.min !== undefined) partes.push(`mínimo ${rg.min}`);
+    else partes.push('mayor que 0');
     if (rg.max !== undefined) partes.push(`máximo ${rg.max}`);
     return partes.join(' y ');
   };
@@ -137,7 +139,10 @@ function TablaPisos({
     const rg = rangoDe(k, f.riesgo);
     const n = parseFloat(v.replace(',', '.'));
     const fuera =
-      isNaN(n) || (rg.min !== undefined && n < rg.min) || (rg.max !== undefined && n > rg.max);
+      isNaN(n) ||
+      n <= 0 ||
+      (rg.min !== undefined && n < rg.min) ||
+      (rg.max !== undefined && n > rg.max);
     if (fuera) {
       setBorrador({ i: f.i, k, val: v });
       setErr({ i: f.i, k, msg: `Fuera de rango: ${txtRango(rg)} — no se guarda.` });

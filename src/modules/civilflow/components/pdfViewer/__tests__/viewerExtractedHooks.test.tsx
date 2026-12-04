@@ -72,14 +72,9 @@ describe('useActiveNetState', () => {
 });
 
 describe('useDmuroRciInjection', () => {
-  it('inyecta el máximo del riesgo solo con S del piso activo y reacciona a cambios', async () => {
+  it('inyecta la DMR del riesgo, acotada por el Dmuro adoptado, y reacciona a cambios', async () => {
     saveToStorage(RCI_ESTADO_VIVO_KEY, {
-      pisos: {
-        rows: [
-          { planId: '8', S: 3 },
-          { planId: '9', riesgo: 'Riesgo extra G1' },
-        ],
-      },
+      pisos: { rows: [{ planId: '9', riesgo: 'Riesgo extra G1' }] },
     });
     const holder: { engine: PlanoEngine | null } = { engine: null };
     function Probe() {
@@ -90,17 +85,26 @@ describe('useDmuroRciInjection', () => {
       return null;
     }
     await renderYVer(<Probe />);
-    expect(holder.engine?.dmuroRci).toBeNull();
+    expect(holder.engine?.dmuroRci).toBe(1.85); // S máx 3,7 ÷ 2
+    // Dmuro adoptado más restrictivo → manda el adoptado.
     saveToStorage(RCI_ESTADO_VIVO_KEY, {
-      pisos: { rows: [{ planId: '9', riesgo: 'Riesgo extra G1', S: '3,2' }] },
+      pisos: { rows: [{ planId: '9', riesgo: 'Riesgo extra G1', Dmuro: 1.5 }] },
     });
     window.dispatchEvent(new Event(EV_RCI_VIVO_SAVED));
-    expect(holder.engine?.dmuroRci).toBe(1.6);
+    expect(holder.engine?.dmuroRci).toBe(1.5);
+    // Dmuro mayor que la normativa → se acota a S máx ÷ 2.
     saveToStorage(RCI_ESTADO_VIVO_KEY, {
-      pisos: { rows: [{ planId: '9', riesgo: 'Riesgo extra G1', S: '' }] },
+      pisos: { rows: [{ planId: '9', riesgo: 'Riesgo extra G1', Dmuro: 4 }] },
     });
     window.dispatchEvent(new Event(EV_RCI_VIVO_SAVED));
-    expect(holder.engine?.dmuroRci).toBeNull();
+    expect(holder.engine?.dmuroRci).toBe(1.85);
+    // Sin riesgo en la fila → riesgo global del proyecto (leve → 2,3).
+    saveToStorage(RCI_ESTADO_VIVO_KEY, {
+      clas: { riesgo: 'Riesgo leve' },
+      pisos: { rows: [{ planId: '9' }] },
+    });
+    window.dispatchEvent(new Event(EV_RCI_VIVO_SAVED));
+    expect(holder.engine?.dmuroRci).toBe(2.3);
   });
 
   it('con S y sin riesgo en la fila usa el riesgo global', async () => {
@@ -117,7 +121,7 @@ describe('useDmuroRciInjection', () => {
       return null;
     }
     await renderYVer(<Probe />);
-    expect(holder.engine?.dmuroRci).toBe(1.5);
+    expect(holder.engine?.dmuroRci).toBe(1.85);
   });
 });
 

@@ -26,15 +26,16 @@ export function PasoRociadores(_props: PropsPasoGuia) {
       </p>
       <ul style={UL}>
         <li>
-          <b>S y L</b> entre 1,80 m y el máximo de tu riesgo (en riesgo leve, 4,60 m).
+          <b>S</b> entre 1,80 m y el máximo de tu riesgo (en riesgo leve, 4,60 m); <b>L</b> solo
+          hasta el máximo de tu riesgo. El mínimo de 1,80 m se mide entre rociadores en el plano.
         </li>
         <li>
-          <b>S × L</b> no mayor que la cobertura máxima del riesgo (225 ft² en riesgo leve sin
-          obstrucción). Con L = 3,50 m, S puede llegar a ~3,9 m.
+          <b>S × L</b> efectiva no mayor que la cobertura máxima del riesgo (225 ft² en riesgo leve
+          sin obstrucción). Cada lado efectivo es max(separación, 2 × distancia a muro).
         </li>
         <li>
-          <b>Distancia a muro</b> no mayor que la mitad de la separación máxima (≤) ni menor que
-          0,10 m, <b>en las dos direcciones</b>: a lo largo del ramal y perpendicular a él.
+          <b>Distancia a muro</b> no mayor que la mitad de la separación máxima (S máx ÷ 2) ni menor
+          que 0,10 m, <b>en las dos direcciones</b>: a lo largo del ramal y perpendicular a él.
         </li>
         <li>Usa la misma S y la misma L en toda el área: así el cálculo representa el plano.</li>
       </ul>

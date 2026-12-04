@@ -120,7 +120,7 @@ describe('rciStripState', () => {
     sembrar(semillaTipo());
     const antes = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
     expect(escribirSl('PB', 'S', '6').ok).toBe(false); // riesgo leve: S máx 4,6
-    expect(escribirSl('PB', 'L', '1,2').ok).toBe(false); // mínimo 1,8
+    expect(escribirSl('PB', 'L', '5').ok).toBe(false); // riesgo leve: L máx 4,6 (sin mínimo)
     expect(escribirSl('PB', 'S', 'abc').ok).toBe(false);
     const despues = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
     expect(despues).toEqual(antes);
@@ -152,7 +152,7 @@ describe('rciStripState', () => {
 
   it('rangoSl replica los límites de HZ con fallback a riesgo leve', () => {
     expect(rangoSl('S', 'Riesgo leve')).toEqual({ min: 1.8, max: 4.6 });
-    expect(rangoSl('L', 'Riesgo leve')).toEqual({ min: 1.8, max: 4.6 });
+    expect(rangoSl('L', 'Riesgo leve')).toEqual({ max: 4.6 });
     expect(rangoSl('S', 'riesgo-inexistente').max).toBe(4.6);
   });
 });

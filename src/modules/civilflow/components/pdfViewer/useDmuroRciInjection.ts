@@ -2,7 +2,7 @@
  * Inyección de Dmuro (RCI) al motor: el motor jamás lee storage — la capa React le pasa la
  * DMR (distancia máxima de rociador a muro) del piso ACTIVO al montar, cada vez que RCI lo
  * reescribe (EV_RCI_VIVO_SAVED), al cambiar de piso (EV_PLAN_LOADED) y entre pestañas
- * (EV_STORAGE cross-tab). Sin S (separación entre rociadores) en ese piso, inyecta null.
+ * (EV_STORAGE cross-tab). La DMR sale del riesgo (S máx ÷ 2), acotada por el Dmuro adoptado.
  */
 import { useEffect, type MutableRefObject } from 'react';
 import PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
@@ -26,10 +26,15 @@ export function useDmuroRciInjection(
             riesgo?: string;
             S?: number | string | null;
             L?: number | string | null;
+            Dmuro?: number | string | null;
             pisoTipo?: string;
           }>;
         };
-        roc?: { S?: number | string | null; L?: number | string | null };
+        roc?: {
+          S?: number | string | null;
+          L?: number | string | null;
+          Dmuro?: number | string | null;
+        };
       } | null>(RCI_ESTADO_VIVO_KEY, null);
       const planId =
         currentId != null ? String(currentId) : localStorage.getItem(VISOR_ACTIVE_PLAN_ID_KEY);
@@ -39,7 +44,7 @@ export function useDmuroRciInjection(
       /* Herencia de «Nivel tipo» (ped. usuario 2026-12-04, igual que el cierre): los herederos
        * NO repiten el dato — la celda vive en la fila BASE del tipo (el primero que lo definió).
        * Fila propia → primera fila de su mismo pisoTipo con dato → global del proyecto. */
-      const celda = (campo: 'S' | 'L'): string | number | null | undefined => {
+      const celda = (campo: 'S' | 'L' | 'Dmuro'): string | number | null | undefined => {
         const propio = fila?.[campo];
         if (propio !== '' && propio != null) return propio;
         const tipo = String(fila?.pisoTipo || '').trim();
@@ -50,9 +55,10 @@ export function useDmuroRciInjection(
             )
           : undefined;
         if (base) return base[campo];
-        return campo === 'S' ? vivo?.roc?.S : vivo?.roc?.L;
+        return campo === 'S' ? vivo?.roc?.S : campo === 'L' ? vivo?.roc?.L : vivo?.roc?.Dmuro;
       };
       const sDato = celda('S');
+      const dmuroDato = celda('Dmuro');
       const riesgoDato =
         fila?.riesgo ||
         (String(fila?.pisoTipo || '').trim()
@@ -70,7 +76,7 @@ export function useDmuroRciInjection(
       if (eng) {
         const s = Number(String(sDato ?? '').replace(',', '.'));
         eng.sRci = Number.isFinite(s) && s > 0 ? s : null;
-        eng.dmuroRci = distanciaMaximaMuroRci(sDato, riesgoDato);
+        eng.dmuroRci = distanciaMaximaMuroRci(riesgoDato, dmuroDato);
       }
       if (
         eng &&

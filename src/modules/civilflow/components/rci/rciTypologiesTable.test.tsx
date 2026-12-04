@@ -57,6 +57,27 @@ it('ayuda del rótulo en Riesgo, S × L, Densidad, Área de diseño, Rociadores 
     expect(textos).toContain('redondeando hacia arriba');
     expect(textos).toContain('densidad × área de diseño');
     expect(textos).toContain('Separación entre rociadores (S)');
+    // La cobertura que se documenta es la EFECTIVA (máx(S o L, 2·Dmuro)), no S × L crudo.
+    expect(textos).toContain('cobertura EFECTIVA');
+  } finally {
+    r.unmount();
+  }
+});
+
+it('celda S × L muestra el par efectivo cuando Dmuro lo amplía', async () => {
+  const st = ejemploVerificacion();
+  // S 3,2 y L 3,0 con Dmuro 1,7 → cobertura efectiva 3,40 × 3,40 (la que usan Nreq y Q1).
+  for (const row of st.pisos.rows) Object.assign(row, { S: 3.2, L: 3, Dmuro: 1.7 });
+  const r = await renderEnJsdom(
+    <TablaTipologias
+      grupos={clasificar(st).groups}
+      rows={st.pisos.rows}
+      typ={{}}
+      onRep={vi.fn()}
+    />,
+  );
+  try {
+    expect(r.container.textContent).toContain('3.20 × 3.00 (ef. 3.40 × 3.40)');
   } finally {
     r.unmount();
   }

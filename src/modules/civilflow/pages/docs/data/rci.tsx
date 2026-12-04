@@ -32,12 +32,12 @@ const rci = {
             <NormaLink nombre="NFPA 13" />: según el riesgo del piso, cada rociador debe entregar
             una densidad de agua sobre el área que lo cubre:
           </p>
-          {fx(<>q = densidad × S × L &nbsp;&nbsp;→ caudal del rociador (L/min)</>)}
+          {fx(<>q = densidad × S_ef × L_ef &nbsp;&nbsp;→ caudal del rociador (L/min)</>)}
           {donde([
             ['densidad', 'densidad de diseño del riesgo (L/min·m²)'],
             [
-              'S × L',
-              'área que cubre cada rociador: separación entre ramales × distancia entre rociadores (m²)',
+              'S_ef × L_ef',
+              'área efectiva que cubre cada rociador: max(S, 2·Dmuro) × max(L, 2·Dmuro) (m²); el rociador junto al muro cubre también hasta el muro',
             ],
           ])}
           <p className="text-[13px]">

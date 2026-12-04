@@ -105,12 +105,14 @@ export function kvRociadorCobertura(ro: Criterios, Nop: number | null): KvRci[] 
       nota: 'cap. 10',
     },
     {
-      l: 'Área real por rociador S × L',
+      l: 'Área efectiva por rociador',
       v: faltaSL ? '—' : f1(ro.Areal, 1),
       u: 'ft²',
       nota: faltaSL
         ? notaSL
-        : `${f1(ro.S * ro.L, 1)} m² · S = ${f1(ro.S, 2)} m, L = ${f1(ro.L, 2)} m`,
+        : `${f1(ro.Areal * 0.092903, 1)} m² · S_ef = ${f1(ro.Sef, 2)} m, L_ef = ${f1(ro.Lef, 2)} m${
+            ro.Dmuro > 0 ? ` (Dmuro ${f1(ro.Dmuro, 2)} m)` : ''
+          }`,
     },
     {
       l: 'Rociadores requeridos en el área',
@@ -128,7 +130,7 @@ export function kvRociadorCobertura(ro: Criterios, Nop: number | null): KvRci[] 
       l: 'Caudal mínimo del rociador más remoto',
       v: f1(ro.Q1),
       u: 'gpm',
-      nota: `${f1(ro.Q1 * 3.785411784, 1)} L/min = densidad × S × L`,
+      nota: `${f1(ro.Q1 * 3.785411784, 1)} L/min = densidad × área efectiva`,
     },
     {
       l: 'Presión del rociador más remoto',

@@ -87,24 +87,27 @@ export const HZ: Record<string, HzEntry> = {
 export const RIESGOS_BAJO_MINIMO_ALMACENAMIENTO = new Set(['Riesgo leve', 'Riesgo ordinario G1']);
 
 export const AVISO_S_DMR =
-  'Define S para verificar la distancia entre muro y rociador. S (separación entre rociadores) se define en Contra incendio → Tipologías → Pisos del edificio.';
+  'Falta la DMR (distancia máxima de rociador a muro): defina el riesgo del piso en Contra incendio → Tipologías → Pisos del edificio.';
 
 /**
- * Distancia máxima muro–rociador (m) si el piso define S (separación entre rociadores): toma la
- * mitad de min(S, máximo del riesgo) y devuelve null si S no es un número positivo.
- * Ej.: S = 3 m con riesgo leve (máx 4,6 m) → 1,5 m; S = 5 m con riesgo leve → 2,3 m.
- * @param s - Separación S entre rociadores en m (acepta coma o punto decimal).
+ * Distancia máxima muro–rociador (m): la mitad de la separación máxima admisible del riesgo
+ * (DMR = S máx ÷ 2), porque la distancia al muro no puede superar la mitad de la separación
+ * entre rociadores. Si el diseñador adoptó un Dmuro más restrictivo, se respeta ese valor.
+ * Ej.: riesgo leve (S máx 4,6 m) → 2,3 m; extra G1 (3,7 m) → 1,85 m; Dmuro adoptado 1,7 → 1,7 m.
  * @param riesgo - Llave de HZ (cae a 'Riesgo leve' si no coincide).
- * @returns Límite máximo a muro en m, o null si S falta o es ≤ 0.
+ * @param dmuroAdoptado - Dmuro digitado del piso o del proyecto (m); vacío o ≤ 0 = solo normativa.
+ * @returns Límite máximo a muro en m (siempre hay valor: todo riesgo tiene S máx).
  */
 export function distanciaMaximaMuroRci(
-  s: number | string | null | undefined,
   riesgo: string,
-): number | null {
-  const separacion = Number(typeof s === 'string' ? s.replace(',', '.') : s);
-  return Number.isFinite(separacion) && separacion > 0
-    ? Math.min(separacion, (HZ[riesgo] || HZ['Riesgo leve']).s) / 2
-    : null;
+  dmuroAdoptado?: number | string | null,
+): number {
+  const hz = HZ[riesgo] || HZ['Riesgo leve'];
+  const normativa = Math.max(hz.s, hz.l) / 2;
+  const adoptado = Number(
+    typeof dmuroAdoptado === 'string' ? dmuroAdoptado.replace(',', '.') : dmuroAdoptado,
+  );
+  return Number.isFinite(adoptado) && adoptado > 0 ? Math.min(normativa, adoptado) : normativa;
 }
 
 /** Diámetros nominales (pulgadas, como texto comercial: '2 1/2"') en orden creciente. */

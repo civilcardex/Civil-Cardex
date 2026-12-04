@@ -3,7 +3,8 @@ import type { PlanItem } from '../../context/PlansContext.tsx';
 import { pisoLbl } from '../../constants';
 import { loadFromStorage, type PlanTrazos } from '../../services/storageService.ts';
 import { APARATOS_BY_TRAMO_KEY } from '../../constants/storage-keys.ts';
-import { distToPolyline, distSegSeg, MIN_MURO_M } from '../../lib/shared/geometry';
+import { distToPolyline, MIN_MURO_M } from '../../lib/shared/geometry';
+import { distPoli, huecoMaxS } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
 import { leerDocDePlan } from '../../utils/readPlanDrawing';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
 import {
@@ -409,8 +410,9 @@ function revisarDiametros(ramales: DiamRamales, bajantes: DiamBajantes) {
  * Los chequeos de muros y separaciones NO bloquean en vivo: se revisan todos juntos aquí y el
  * resultado sale como LISTA de incidencias (resumen modal), sin alertas de paso. Reglas por
  * ramal net rci tipo ramal: mínimo 0,10 m (MIN_MURO_M, NFPA 13) rociador↔muro; DMR (distancia
- * máxima direccional muro↔rociador, reusa chequeoMurosTrazo); S (separación entre rociadores)
- * como MÁXIMO entre vecinos; L (separación entre ramales) como MÁXIMO entre vecinos paralelos.
+ * máxima direccional muro↔rociador = S máx ÷ 2, reusa chequeoMurosTrazo); S (separación entre
+ * rociadores) como MÁXIMO entre vecinos y MÍNIMO entre cualquier pareja del piso; L (separación
+ * entre ramales) como MÁXIMO por rociador contra el ramal paralelo más cercano de cada lado.
  * Ej: ramal con un rociador a 0,05 m del muro → [{ regla: 'Distancia mínima a muro', ... }]. */
 
 /** Una incidencia del resumen RCI al cerrar: qué piso, qué elemento, qué regla y cuánto mide vs su límite (metros; null si la regla no se pudo medir, ej: falta S). */
@@ -445,11 +447,12 @@ type EstadoVivoRci = {
       planId?: unknown;
       S?: unknown;
       L?: unknown;
+      Dmuro?: unknown;
       riesgo?: unknown;
       pisoTipo?: unknown;
     }>;
   };
-  roc?: { S?: unknown; L?: unknown };
+  roc?: { S?: unknown; L?: unknown; Dmuro?: unknown };
 };
 
 /** Todo lo que evaluarPiso necesita de UN piso: sus muros, sus ramales rci, su escala y sus S/L/DMR. */
@@ -461,53 +464,11 @@ type PisoRciCtx = {
   ramalesPlano: unknown[];
   scaleM: number;
   sM: number | null;
-  dmM: number | null;
+  dmM: number;
   lM: number | null;
   /** Motor mínimo (solo guideLines/ramales/scaleM/pxToM lee chequeoMurosTrazo) con el set de muros dado — permite el 2.º pase DMR excluyendo muros ya denunciados por el mínimo. */
   engineDe: (muros: MuroLike[]) => IPlanoEngineCore;
 };
-
-/** Copia de distPoli de RCIAutoDraw.ts (no exportado ahí): distancia mínima (px) entre dos polilíneas, mín entre todos sus pares de segmentos. */
-function distPoliCierre(a: number[][], b: number[][]): number {
-  let mejor = Infinity;
-  for (let i = 0; i < a.length - 1; i++) {
-    for (let j = 0; j < b.length - 1; j++) {
-      mejor = Math.min(
-        mejor,
-        distSegSeg(a[i] as number[], a[i + 1] as number[], b[j] as number[], b[j + 1] as number[]),
-      );
-    }
-  }
-  return mejor;
-}
-
-/** Copia de huecoMaxS de RCIAutoDraw.ts (no exportado ahí): mayor hueco (px) entre rociadores VECINOS a lo largo del ramal, con la pareja que lo causa; null con menos de 2 rociadores. */
-function huecoMaxRociadores(
-  r: RamalRciIn,
-  esRoc: (v: string | undefined) => boolean,
-): { hueco: number; de: string; a: string } | null {
-  const pts = r.pts || [];
-  const posiciones: Array<{ d: number; lbl: string }> = [];
-  if (esRoc(r.accesorioInicio)) posiciones.push({ d: 0, lbl: 'cabeza' });
-  const dists: number[] = [0];
-  for (let i = 1; i < pts.length; i++)
-    dists.push(dists[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  for (const [k, v] of Object.entries(r.accMed || {})) {
-    const m = k.match(/^accMed(\d+)$/);
-    if (!m || !esRoc(v)) continue;
-    posiciones.push({ d: dists[+m[1]] ?? 0, lbl: `ROC-${String(v).split('#')[1] || '?'}` });
-  }
-  if (esRoc(r.accesorioFin)) posiciones.push({ d: dists[dists.length - 1] ?? 0, lbl: 'cola' });
-  if (posiciones.length < 2) return null;
-  posiciones.sort((a, b) => a.d - b.d);
-  let peor: { hueco: number; de: string; a: string } | null = null;
-  for (let i = 1; i < posiciones.length; i++) {
-    const hueco = posiciones[i].d - posiciones[i - 1].d;
-    if (!peor || hueco > peor.hueco)
-      peor = { hueco, de: posiciones[i - 1].lbl, a: posiciones[i].lbl };
-  }
-  return peor;
-}
 
 /** ¿Los primeros tramos de dos polilíneas son paralelos? (mismo criterio de chequeoMurosTrazo: coseno ≥ 0,85). */
 function sonParalelas(a: number[][], b: number[][]): boolean {
@@ -518,6 +479,64 @@ function sonParalelas(a: number[][], b: number[][]): boolean {
   const ua = unit(a);
   const ub = unit(b);
   return ua.x * ub.x + ua.y * ub.y >= 0.85;
+}
+
+/** Punto del segmento AB más cercano a P (proyección acotada al segmento). */
+function puntoEnSegmento(p: number[], a: number[], b: number[]): number[] {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  if (l2 < 1e-12) return a;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+  return [a[0] + t * dx, a[1] + t * dy];
+}
+
+/** Punto de la polilínea más cercano a P y si la proyección cayó DENTRO del tramo (o en su
+ *  extremo) o más allá de una punta: en ese último caso la distancia es diagonal, no una
+ *  separación perpendicular entre ramales. */
+function puntoMasCercanoEnPoli(p: number[], pts: number[][]): { q: number[]; dentro: boolean } {
+  let mejor = pts[0];
+  let mejorD = Infinity;
+  let dentro = false;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    const t = l2 < 1e-12 ? 0 : ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
+    const q = puntoEnSegmento(p, a, b);
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d < mejorD) {
+      mejorD = d;
+      mejor = q;
+      dentro = t >= -1e-9 && t <= 1 + 1e-9;
+    }
+  }
+  return { q: mejor, dentro };
+}
+
+/** Dirección unitaria del tramo del ramal que contiene a P (vértice o punto proyectado). */
+function direccionEnPunto(pts: number[][], p: number[]): [number, number] | null {
+  let k = pts.findIndex((q) => q === p);
+  if (k < 0) {
+    let mejorD = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const q = puntoEnSegmento(p, pts[i], pts[i + 1]);
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (d < mejorD) {
+        mejorD = d;
+        k = i;
+      }
+    }
+  }
+  if (k < 0 || pts.length < 2) return null;
+  const a = pts[Math.min(k, pts.length - 2)];
+  const b = pts[Math.min(k + 1, pts.length - 1)];
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l = Math.hypot(dx, dy);
+  return l > 1e-9 ? [dx / l, dy / l] : null;
 }
 
 /** Número positivo de un valor del espejo (acepta coma decimal); null si no trae dato válido. */
@@ -534,7 +553,7 @@ function leerEstadoVivo(): EstadoVivoRci | null {
 function filaDeEstado(
   est: EstadoVivoRci | null,
   planId: string,
-): { S?: unknown; L?: unknown; riesgo?: unknown; pisoTipo?: unknown } | undefined {
+): { S?: unknown; L?: unknown; Dmuro?: unknown; riesgo?: unknown; pisoTipo?: unknown } | undefined {
   if (!est || !planId) return undefined;
   return est.pisos?.rows?.find((f) => String(f.planId || '') === planId);
 }
@@ -547,7 +566,7 @@ function filaDeEstado(
 function celdaDeEstado(
   est: EstadoVivoRci | null,
   planId: string,
-  campo: 'S' | 'L' | 'riesgo',
+  campo: 'S' | 'L' | 'Dmuro' | 'riesgo',
 ): unknown {
   const fila = filaDeEstado(est, planId);
   const propio = fila ? fila[campo] : undefined;
@@ -565,6 +584,7 @@ function celdaDeEstado(
   }
   if (campo === 'S') return est?.roc?.S;
   if (campo === 'L') return est?.roc?.L;
+  if (campo === 'Dmuro') return est?.roc?.Dmuro;
   return est?.clas?.riesgo || '';
 }
 
@@ -576,6 +596,11 @@ function sDeEstado(est: EstadoVivoRci | null, planId: string): number | null {
 /** L del piso (celda propia o heredada del «Nivel tipo»; vacío = la global del proyecto). */
 function lDeEstado(est: EstadoVivoRci | null, planId: string): number | null {
   return numPositivo(celdaDeEstado(est, planId, 'L'));
+}
+
+/** Dmuro adoptado del piso (celda propia o heredada; vacío = la global del proyecto). */
+function dmuroDeEstado(est: EstadoVivoRci | null, planId: string): number | null {
+  return numPositivo(celdaDeEstado(est, planId, 'Dmuro'));
 }
 
 /** Riesgo del piso para la DMR (celda propia o heredada; vacío = el global de clasificación). */
@@ -634,10 +659,6 @@ function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
   const mPorPx = factorMPorPx(ctx.scaleM);
   const muros = ctx.muros.filter((g) => g.esMuro && g.pts && g.pts.length >= 2);
   const minPx = cmToPlanePx(ctx.scaleM, MIN_MURO_M * 100);
-  // Sin S no hay DMR que computar: UNA incidencia por piso pidiéndola (AVISO_S_DMR), el
-  // mínimo de 0,10 m y las reglas S/L siguen evaluándose porque no dependen de la DMR.
-  if (muros.length > 0 && ctx.dmM == null)
-    out.push({ piso: ctx.piso, elemento: '', regla: AVISO_S_DMR, medida: null, limite: null });
   for (const r of ctx.ramales) {
     const pts = r.pts as number[][];
     const lbl = r.label || r.id || '';
@@ -659,7 +680,7 @@ function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
     // DMR direccional por ramal (reusa el chequeo EN VIVO): si el trazo entero quedó pegado a
     // un muro, ese aviso de mínimo ya salió arriba — se repite la DMR contra los DEMÁS muros
     // (pegarse a un muro CUMPLE la DMR, que es un máximo, y no debe tapar violaciones reales).
-    if (muros.length > 0 && ctx.dmM != null) {
+    if (muros.length > 0) {
       const msg = chequeoMurosTrazo(ctx.engineDe(muros), pts, ctx.dmM);
       if (msg && msg !== AVISO_S_DMR) {
         if (msg.includes('mínima')) {
@@ -671,9 +692,7 @@ function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
               medida: medidaDeMsg(msg),
               limite: MIN_MURO_M,
             });
-          const restantes = muros.filter(
-            (g) => distPoliCierre(g.pts as number[][], pts) >= minPx - 1e-9,
-          );
+          const restantes = muros.filter((g) => distPoli(g.pts as number[][], pts) >= minPx - 1e-9);
           if (restantes.length > 0) {
             const msg2 = chequeoMurosTrazo(ctx.engineDe(restantes), pts, ctx.dmM);
             if (msg2 && msg2 !== AVISO_S_DMR && !msg2.includes('mínima'))
@@ -698,7 +717,7 @@ function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
     }
     // S como MÁXIMO entre rociadores vecinos del ramal (tolerancia numérica 1e-6 px, ya no exacta).
     if (ctx.sM != null) {
-      const peor = huecoMaxRociadores(r, rociadorFluye);
+      const peor = huecoMaxS(r, rociadorFluye);
       const sPx = peor ? cmToPlanePx(ctx.scaleM, ctx.sM * 100) : 0;
       if (peor && peor.hueco > sPx + 1e-6)
         out.push({
@@ -710,40 +729,87 @@ function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
         });
     }
   }
-  // L como MÁXIMO entre ramales con rociadores: cada ramal se mide contra su vecina PARALELA más cercana (un par se reporta una sola vez).
+  // S MÍNIMO entre CUALQUIER pareja de rociadores del piso (NFPA 13: 1,80 m entre centros, no
+  // solo vecinos del mismo ramal: dos ramales intercalados también cuentan). Se guarda el peor
+  // par por pareja de ramales para no llenar el resumen con cada combinación.
+  const minRocPx = cmToPlanePx(ctx.scaleM, 1.8 * 100);
+  const rocTodos = ctx.ramales.flatMap((r) =>
+    centrosRociadorDe(r).map((c) => ({
+      ...c,
+      ramal: r.label || r.id || '',
+    })),
+  );
+  const peorMin = new Map<string, { d: number; a: string; b: string }>();
+  for (let i = 0; i < rocTodos.length; i++) {
+    for (let j = i + 1; j < rocTodos.length; j++) {
+      const a = rocTodos[i];
+      const b = rocTodos[j];
+      const d = Math.hypot(a.pt[0] - b.pt[0], a.pt[1] - b.pt[1]);
+      if (d >= minRocPx - 1e-6) continue;
+      const clave = [a.ramal, b.ramal].sort().join('|') || `${i}|${j}`;
+      const nom = (x: typeof a): string => (x.ramal ? `${x.ramal} ${x.lbl}` : x.lbl);
+      const prev = peorMin.get(clave);
+      if (!prev || d < prev.d) peorMin.set(clave, { d, a: nom(a), b: nom(b) });
+    }
+  }
+  for (const [, v] of peorMin)
+    out.push({
+      piso: ctx.piso,
+      elemento: `${v.a} ↔ ${v.b}`,
+      regla: 'Separación mínima entre rociadores',
+      medida: round2(v.d * mPorPx),
+      limite: 1.8,
+    });
+  // L como MÁXIMO: por CADA rociador, la ramal PARALELA más cercana a cada LADO; manda el peor
+  // hueco a lo largo del ramal (no solo la distancia mínima entre dos polilíneas). Cubre ambos
+  // lados y varios vecinos: un ramal de en medio no tapa el hueco de la otra banda.
   if (ctx.lM != null && ctx.lM > 0) {
     const conRoc = ctx.ramales.filter(
       (r) => centrosRociadorDe(r).length > 0 && !!r.pts && (r.pts as number[][]).length >= 2,
     );
     const lPx = cmToPlanePx(ctx.scaleM, ctx.lM * 100);
-    const vistos = new Set<string>();
+    const peorPar = new Map<string, { d: number; a: RamalRciIn; b: RamalRciIn }>();
     for (const a of conRoc) {
       const aPts = a.pts as number[][];
-      let mejorB: RamalRciIn | null = null;
-      let mejorD = Infinity;
-      for (const b of conRoc) {
-        if (b === a) continue;
-        const bPts = b.pts as number[][];
-        if (!sonParalelas(aPts, bPts)) continue;
-        const d = distPoliCierre(aPts, bPts);
-        if (d < mejorD) {
-          mejorD = d;
-          mejorB = b;
+      for (const c of centrosRociadorDe(a)) {
+        const dir = direccionEnPunto(aPts, c.pt);
+        if (!dir) continue;
+        const mejor: Record<'izq' | 'der', { d: number; b: RamalRciIn } | null> = {
+          izq: null,
+          der: null,
+        };
+        for (const b of conRoc) {
+          if (b === a) continue;
+          const bPts = b.pts as number[][];
+          if (!sonParalelas(aPts, bPts)) continue;
+          // Solo cuenta la separación PERPENDICULAR: si la proyección del rociador cae fuera
+          // del recorrido del vecino, el punto más cercano es su punta y la distancia sería
+          // una diagonal (un ramal corto bloqueaba el cierre aunque cumpliera L).
+          const { q, dentro } = puntoMasCercanoEnPoli(c.pt, bPts);
+          if (!dentro) continue;
+          const d = Math.hypot(q[0] - c.pt[0], q[1] - c.pt[1]);
+          const cross = dir[0] * (q[1] - c.pt[1]) - dir[1] * (q[0] - c.pt[0]);
+          if (Math.abs(cross) < 1e-9) continue;
+          const lado = cross > 0 ? 'izq' : 'der';
+          if (!mejor[lado] || d < mejor[lado].d) mejor[lado] = { d, b };
+        }
+        for (const lado of ['izq', 'der'] as const) {
+          const m = mejor[lado];
+          if (!m || m.d <= lPx + 1e-6) continue;
+          const clave = [a.id || a.label, m.b.id || m.b.label].sort().join('|');
+          const prev = peorPar.get(clave);
+          if (!prev || m.d > prev.d) peorPar.set(clave, { d: m.d, a, b: m.b });
         }
       }
-      if (!mejorB) continue;
-      const clave = [a.id || a.label, mejorB.id || mejorB.label].sort().join('|');
-      if (vistos.has(clave)) continue;
-      vistos.add(clave);
-      if (mejorD > lPx + 1e-6)
-        out.push({
-          piso: ctx.piso,
-          elemento: `${a.label || a.id || ''} ↔ ${mejorB.label || mejorB.id || ''}`,
-          regla: 'Separación entre ramales (L)',
-          medida: round2(mejorD * mPorPx),
-          limite: ctx.lM,
-        });
     }
+    for (const [, v] of peorPar)
+      out.push({
+        piso: ctx.piso,
+        elemento: `${v.a.label || v.a.id || ''} ↔ ${v.b.label || v.b.id || ''}`,
+        regla: 'Separación entre ramales (L)',
+        medida: round2(v.d * mPorPx),
+        limite: ctx.lM,
+      });
   }
 }
 
@@ -783,9 +849,11 @@ export function revisarRciCierre(
   const activoKey = planIdActivo != null ? String(planIdActivo) : '';
   const planActivo = (planos || []).find((p) => String(p.id) === activoKey);
   const sActivo = sDeEstado(est, activoKey) ?? (eng.sRci != null && eng.sRci > 0 ? eng.sRci : null);
-  const dmActivo =
-    (sActivo ? distanciaMaximaMuroRci(sActivo, riesgoDeEstado(est, activoKey)) : null) ??
-    (eng.dmuroRci != null && eng.dmuroRci > 0 ? eng.dmuroRci : null);
+  // La DMR sale del RIESGO (S máx ÷ 2), acotada por el Dmuro adoptado del piso/proyecto: ya no
+  // depende de la S digitada. Sin espejo, el valor inyectado al motor es el respaldo.
+  const dmActivo = est
+    ? distanciaMaximaMuroRci(riesgoDeEstado(est, activoKey), dmuroDeEstado(est, activoKey))
+    : (eng.dmuroRci ?? distanciaMaximaMuroRci('', null));
   evaluarPisoRci(
     {
       piso: pisoDePlan(planActivo, activoKey),
@@ -819,7 +887,7 @@ export function revisarRciCierre(
         ramalesPlano: ramales,
         scaleM,
         sM,
-        dmM: sM ? distanciaMaximaMuroRci(sM, riesgoDeEstado(est, key)) : null,
+        dmM: distanciaMaximaMuroRci(riesgoDeEstado(est, key), dmuroDeEstado(est, key)),
         lM: lDeEstado(est, key),
         engineDe: (muros) => engineDeDoc(muros, ramales, scaleM),
       },

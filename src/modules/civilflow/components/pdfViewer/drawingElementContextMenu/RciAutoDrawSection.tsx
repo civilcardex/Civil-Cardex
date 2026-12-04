@@ -10,6 +10,7 @@ import type { PlanoRamal } from '../../../lib/PlanoEngine/PlanoState.ts';
 import {
   sembrarRociadores,
   crearRamalesParalelos,
+  ejeDominanteHorizontal,
   type LadoParalelo,
 } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
 import { loadRciDatos } from '../../../services/projectDataService.ts';
@@ -88,7 +89,7 @@ export function RciAutoDrawSection({
       eng.triggerAlert(
         'Sin separación S',
         conMuros
-          ? 'Define S para verificar la distancia entre muro y rociador. Está en RCI → Tipologías → Pisos del edificio (columna S).'
+          ? 'Define S para sembrar los rociadores. Está en RCI → Tipologías → Pisos del edificio (columna S). La distancia a muro se verifica al cerrar el dibujo.'
           : 'Defina S en RCI → Tipologías → Pisos del edificio (columna S) y vuelva a intentarlo.',
       );
       return;
@@ -113,7 +114,7 @@ export function RciAutoDrawSection({
       );
       return;
     }
-    const res = crearRamalesParalelos(eng, ramal.id, l, v.n, v.lado, eng.dmuroRci);
+    const res = crearRamalesParalelos(eng, ramal.id, l, v.n, v.lado);
     if (res.error) {
       eng.triggerAlert('Distancia a muro', res.error);
       return;
@@ -121,12 +122,10 @@ export function RciAutoDrawSection({
     setAutoDraw(false);
     setContextMenuState(null);
   };
-  /* Orientación dominante del primer segmento (ped. usuario): trazo horizontal ofrece
-   * Arriba/Abajo y vertical Izquierda/Derecha — direcciones ABSOLUTAS de pantalla que el
+  /* Orientación dominante del SEGMENTO MÁS LARGO (misma fuente que el motor): trazo horizontal
+   * ofrece Arriba/Abajo y vertical Izquierda/Derecha — direcciones ABSOLUTAS de pantalla que el
    * motor respeta al proyectar la normal. */
-  const dxP = (ramal.pts?.[1]?.[0] ?? 0) - (ramal.pts?.[0]?.[0] ?? 0);
-  const dyP = (ramal.pts?.[1]?.[1] ?? 0) - (ramal.pts?.[0]?.[1] ?? 0);
-  const horizontal = Math.abs(dxP) >= Math.abs(dyP);
+  const horizontal = ejeDominanteHorizontal(ramal.pts);
   if (ramal.net !== 'rci' || ramal.tipo === 'tributario') return null;
   return (
     <>

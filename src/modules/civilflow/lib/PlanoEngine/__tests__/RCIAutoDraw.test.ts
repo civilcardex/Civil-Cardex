@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   sembrarRociadores,
   crearRamalesParalelos,
-  verificaSRociadores,
   renumeraRociadores,
   alternarCirculosS,
   circulosSVisibles,
@@ -11,6 +10,7 @@ import {
   valorRociadorNuevo,
   fijarFluyeRociador,
   esEtiquetaRociador,
+  ejeDominanteHorizontal,
 } from '../RCIAutoDraw.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 
@@ -20,9 +20,11 @@ function motorDe(ramales: PlanoRamal[], guideLines: unknown[] = []): IPlanoEngin
   return {
     ramales,
     guideLines,
+    bajantes: [],
     scaleM: 0.5,
     nivelActual: { n: 1, label: 'P1' } as never,
     _ramalDefaults: { material: '', diametro: '' } as never,
+    _netCounts: {},
     pxToM: (px: number) => (px / 96) * 2.54 * 0.5,
     updateElementById: vi.fn((id: string, fields: Record<string, unknown>) => {
       const r = ramales.find((x) => x.id === id);
@@ -213,7 +215,7 @@ describe('sembrarRociadores', () => {
     ]);
     const eng = motorDe([base]);
     sembrarRociadores(eng, 'RRCI1', 2.5); // base: rociador#1..4
-    const { ids } = crearRamalesParalelos(eng, 'RRCI1', 3.2, 1, 'abajo', null);
+    const { ids } = crearRamalesParalelos(eng, 'RRCI1', 3.2, 1, 'abajo');
     expect(ids).toEqual(['RRCI2']);
     const copia = eng.ramales.find((r) => r.id === 'RRCI2')!;
     sembrarRociadores(eng, 'RRCI2', 2.5); // la copia nace sin rociadores: continúa → #5..8
@@ -286,8 +288,10 @@ describe('crearRamalesParalelos', () => {
       [1000, 1000],
       [1200, 1000],
     ]);
+    // El paralelo hereda el diámetro del original (ped. usuario 2026-12-04).
+    base.diametro = '4"';
     const eng = motorDe([base, r2]);
-    const { ids } = crearRamalesParalelos(eng, 'RRCI1', 3.2, 2, 'abajo', null);
+    const { ids } = crearRamalesParalelos(eng, 'RRCI1', 3.2, 2, 'abajo');
     // COPIA PURA (ped. usuario): SIN conector — solo las n copias; la conexión la hace el
     // extractor por proximidad (tolPar). RRCI3/RRCI4 son las copias.
     expect(ids).toEqual(['RRCI3', 'RRCI4']);
@@ -295,10 +299,11 @@ describe('crearRamalesParalelos', () => {
     const p1 = eng.ramales.find((r) => r.id === 'RRCI3')!;
     expect(p1.pts[0][0]).toBe(0);
     expect(p1.pts[0][1] * px2m).toBeCloseTo(3.2, 1); // 'abajo' = +y en pantalla
+    expect(p1.diametro).toBe('4"');
     const p2 = eng.ramales.find((r) => r.id === 'RRCI4')!;
     expect(p2.pts[0][1] * px2m).toBeCloseTo(6.4, 1);
     // Dirección opuesta: 'arriba' = -y (aunque el trazo se dibuje →+x o →−x).
-    const { ids: idsArr } = crearRamalesParalelos(eng, 'RRCI1', 3.2, 1, 'arriba', null);
+    const { ids: idsArr } = crearRamalesParalelos(eng, 'RRCI1', 3.2, 1, 'arriba');
     expect(idsArr).toEqual(['RRCI5']);
     const p6 = eng.ramales.find((r) => r.id === 'RRCI5')!;
     expect(p6.pts[0][1] * px2m).toBeCloseTo(-3.2, 1);
@@ -315,8 +320,8 @@ describe('crearRamalesParalelos', () => {
       [0, 377.95],
     ]);
     const eng = motorDe([up, down]);
-    crearRamalesParalelos(eng, 'RRCI1', 3.2, 1, 'der', null);
-    crearRamalesParalelos(eng, 'RRCI2', 3.2, 1, 'der', null);
+    crearRamalesParalelos(eng, 'RRCI1', 3.2, 1, 'der');
+    crearRamalesParalelos(eng, 'RRCI2', 3.2, 1, 'der');
     const px2m = (2.54 * 0.5) / 96;
     // ids por llamada: [copia] — RRCI3 y RRCI4 (sin conector, copia pura).
     const a = eng.ramales.find((r) => r.id === 'RRCI3')!;
@@ -331,19 +336,109 @@ describe('crearRamalesParalelos', () => {
       [100, 0],
     ]);
     const eng = motorDe([base]);
-    expect(crearRamalesParalelos(eng, 'RRCI1', 0, 2, 'izq', null).ids).toEqual([]);
-    expect(crearRamalesParalelos(eng, 'NOPE', 2, 2, 'der', null).ids).toEqual([]);
+    expect(crearRamalesParalelos(eng, 'RRCI1', 0, 2, 'izq').ids).toEqual([]);
+    expect(crearRamalesParalelos(eng, 'NOPE', 2, 2, 'der').ids).toEqual([]);
     expect(eng.ramales).toHaveLength(1);
+  });
+
+  it('base de 2+ segmentos: la copia es SOLO el segmento más largo (2 puntos)', () => {
+    const base = ramalDe('RRCI1', [
+      [0, 0],
+      [377.95, 0],
+      [377.95, 80],
+    ]);
+    const eng = motorDe([base]);
+    const { ids } = crearRamalesParalelos(eng, 'RRCI1', 3.2, 1, 'abajo');
+    const copia = eng.ramales.find((r) => r.id === ids[0])!;
+    expect(copia.pts).toHaveLength(2);
+    expect(
+      Math.hypot(copia.pts[1][0] - copia.pts[0][0], copia.pts[1][1] - copia.pts[0][1]),
+    ).toBeCloseTo(377.95, 0);
+  });
+
+  it('base en L: el eje lo manda el segmento más largo, no el primero', () => {
+    // Primer tramo corto vertical + tramo largo horizontal. Antes el modal miraba el PRIMER
+    // segmento (ofrecía Izquierda/Derecha) mientras el motor usaba el más largo: pedir «izq»
+    // desplazaba en Y. Ahora ambos leen el mismo eje (horizontal → Arriba/Abajo).
+    const base = ramalDe('RRCI1', [
+      [0, 0],
+      [0, 30],
+      [400, 30],
+    ]);
+    expect(ejeDominanteHorizontal(base.pts)).toBe(true);
+    expect(
+      ejeDominanteHorizontal([
+        [0, 0],
+        [50, 0],
+        [50, 400],
+      ]),
+    ).toBe(false);
+
+    const eng = motorDe([base]);
+    const { ids: idsArr } = crearRamalesParalelos(eng, 'RRCI1', 3.2, 1, 'arriba');
+    const { ids: idsAba } = crearRamalesParalelos(eng, 'RRCI1', 3.2, 1, 'abajo');
+    const arriba = eng.ramales.find((r) => r.id === idsArr[0])!;
+    const abajo = eng.ramales.find((r) => r.id === idsAba[0])!;
+    // Solo se mueve Y: X queda igual al inicio del segmento más largo.
+    expect(arriba.pts[0][0]).toBeCloseTo(0, 5);
+    expect(arriba.pts[0][1]).toBeLessThan(30);
+    expect(abajo.pts[0][0]).toBeCloseTo(0, 5);
+    expect(abajo.pts[0][1]).toBeGreaterThan(30);
+  });
+
+  it('la copia que aterriza en otro ramal rci crea el vértice de la unión (símbolo de tee)', () => {
+    // Copia horizontal en y=100 que TERMINA sobre el cuerpo del ramal vertical x=200.
+    const base = ramalDe('RRCI1', [
+      [0, 0],
+      [200, 0],
+    ]);
+    const vertical = ramalDe('RRCI2', [
+      [200, 0],
+      [200, 200],
+    ]);
+    const eng = motorDe([base, vertical]);
+    // 100 px = 1.323 m a escala 0.5: la copia aterriza EN MEDIO del ramal vertical.
+    crearRamalesParalelos(eng, 'RRCI1', 1.323, 1, 'abajo');
+    // La unión (200,100) existe como vértice de algún ramal → renderJunctions ve 3 brazos y
+    // dibuja la tee. Antes la copia se creaba sin tocar la topología (ningún símbolo).
+    expect(
+      eng.ramales.some((r) => r.pts.some((p) => Math.hypot(p[0] - 200, p[1] - 100) < 0.5)),
+    ).toBe(true);
   });
 });
 
 import { chequeoMurosTrazo } from '../RCIAutoDraw.ts';
 
 describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
-  it('EXTREMOS vs muro perpendicular: se juzga SIN banda de 3·Dmuro (el ramal debe LLEGAR)', () => {
-    // Trazo horizontal y muro vertical lejos (10,58 m > 3·Dmuro): igual bloquea porque el
-    // extremo del trazo no llega a ≤ Dmuro del muro vertical más cercano (ped. 2026-11-27).
-    const eng = motorDe(
+  it('EXTREMOS vs muro perpendicular: se juzga dentro de la banda de 3·Dmuro', () => {
+    // Muro vertical a 200 px del extremo del trazo: 2,65 m > Dmuro (1,7) y < 5,1 (3·Dmuro) → bloquea.
+    const cerca = motorDe(
+      [],
+      [
+        {
+          id: 'GL-V',
+          net: 'rci',
+          esMuro: true,
+          pts: [
+            [600, 0],
+            [600, 500],
+          ],
+        },
+      ],
+    );
+    expect(
+      chequeoMurosTrazo(
+        cerca,
+        [
+          [0, 100],
+          [400, 100],
+        ],
+        1.7,
+      ),
+    ).toContain('2,65 m');
+    // El MISMO trazo con el muro a 10,58 m: fuera de la banda → otra zona/ramal, no bloquea
+    // (ped. usuario 2026-12-04: un muro lejano ya no presa el cierre).
+    const lejos = motorDe(
       [],
       [
         {
@@ -359,15 +454,15 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     );
     expect(
       chequeoMurosTrazo(
-        eng,
+        lejos,
         [
           [0, 100],
           [400, 100],
         ],
         1.7,
       ),
-    ).toContain('10,58 m');
-    // Y simétrico: trazo VERTICAL vs muro horizontal lejano, con los extremos.
+    ).toBeNull();
+    // Simétrico: trazo vertical y muro horizontal a 200 px por debajo del extremo.
     const eng2 = motorDe(
       [],
       [
@@ -376,8 +471,8 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
           net: 'rci',
           esMuro: true,
           pts: [
-            [0, 1200],
-            [800, 1200],
+            [0, 1000],
+            [800, 1000],
           ],
         },
       ],
@@ -391,7 +486,34 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
         ],
         1.7,
       ),
-    ).toContain('5,29 m');
+    ).toContain('2,65 m');
+  });
+
+  it('DMR por ROCIADOR: un muro al costado se mide desde el rociador, no solo desde los extremos', () => {
+    // Pipe de 0 a 1000 px con UN rociador en el extremo final [1000,0]; el muro vertical queda
+    // al costado (x=200, y 100..300). Los extremos del pipe darían 224 px (2,96 m ≤ DMR 4), pero
+    // el rociador más cercano está a 806 px (10,67 m) → la DMR se viola por el rociador.
+    const pts = [
+      [0, 0],
+      [1000, 0],
+    ];
+    const ramal = ramalDe('RRCI1', pts);
+    ramal.accesorioFin = 'rociador';
+    const eng = motorDe(
+      [ramal],
+      [
+        {
+          id: 'GL-V',
+          net: 'rci',
+          esMuro: true,
+          pts: [
+            [200, 100],
+            [200, 300],
+          ],
+        },
+      ],
+    );
+    expect(chequeoMurosTrazo(eng, pts, 4)).toContain('10,67 m');
   });
 
   it('TODAS LAS DIRECCIONES: muro VERTICAL se juzga aunque el trazo sea horizontal', () => {
@@ -435,9 +557,10 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     ).toBeNull();
   });
 
-  it('muro en L: la red existente NO excusa el muro vertical (el trazo debe LLEGAR)', () => {
-    // (ped. usuario 2026-11-27, captura): el extremo del ramal existente junto a la esquina
-    // NO tapa el muro vertical entero — el trazo nuevo debe llegar a ≤ Dmuro con los suyos.
+  it('muro en L: un muro ya atendido por otro ramal (≤ Dmuro) NO bloquea al nuevo', () => {
+    // Cambio de decisión (ped. usuario 2026-12-04): la DMR se juzga sobre el ramal MÁS
+    // CERCANO a cada muro. Antes el muro vertical bloqueaba aunque RRCI1 estuviera a
+    // 0,93 m de él: el ramal de arriba quedaba preso de muros que otros ramales ya cubren.
     const pts = [
       [50, 80],
       [380, 80],
@@ -463,7 +586,29 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
         },
       ],
     );
-    expect(chequeoMurosTrazo(eng, pts, 1.7)).toContain('3,17 m');
+    expect(chequeoMurosTrazo(eng, pts, 1.7)).toBeNull();
+    // Sin el ramal que atiende ese muro, el mismo trazo sí bloquea.
+    expect(
+      chequeoMurosTrazo(
+        motorDe(
+          [],
+          [
+            {
+              id: 'GL-L',
+              net: 'rci',
+              esMuro: true,
+              pts: [
+                [0, 0],
+                [620, 0],
+                [620, 500],
+              ],
+            },
+          ],
+        ),
+        pts,
+        1.7,
+      ),
+    ).toContain('3,17 m');
     // Un trazo que SÍ llega (extremo a 1,19 m ≤ Dmuro del muro vertical) pasa.
     expect(
       chequeoMurosTrazo(
@@ -938,43 +1083,6 @@ describe('ramalConRociadores (botón círculos S por ramal)', () => {
     ]);
     otro.net = 'af';
     expect(ramalConRociadores(otro)).toBe(false);
-  });
-});
-
-describe('S EXACTA entre rociadores (tolerancia solo numérica)', () => {
-  it('siembra automática: huecos exactamente S → verificaSRociadores = null', () => {
-    const r = ramalDe('RRCI1', [
-      [0, 0],
-      [755.9, 0],
-    ]);
-    const eng = motorDe([r]);
-    sembrarRociadores(eng, 'RRCI1', 2.5);
-    expect(verificaSRociadores(eng, 'RRCI1', 2.5)).toBeNull();
-  });
-
-  it('hueco MENOR que S (rociador manual a mitad): alerta con la desviación', () => {
-    // 2 rociadores a ~1.25 m (la mitad de S): hueco 47.25 px < pasoPx 94.5 px.
-    const r = ramalDe('RRCI2', [
-      [0, 0],
-      [400, 0],
-    ]);
-    r.accesorioInicio = 'rociador#1';
-    r.accMed = { accMed1: 'rociador#2' };
-    const eng = motorDe([r]);
-    const err = verificaSRociadores(eng, 'RRCI2', 2.5);
-    expect(err).toBeTruthy();
-    expect(err).toContain('debe ser exactamente');
-  });
-
-  it('hueco MAYOR que S: también alerta', () => {
-    const r = ramalDe('RRCI3', [
-      [0, 0],
-      [755.9, 0],
-    ]);
-    r.accesorioInicio = 'rociador#1';
-    r.accMed = { accMed3: 'rociador#2' }; // 3 pasos ≈ 7.5 m con S 2.5
-    const eng = motorDe([r]);
-    expect(verificaSRociadores(eng, 'RRCI3', 2.5)).toBeTruthy();
   });
 });
 

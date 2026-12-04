@@ -3,7 +3,6 @@ import { validateBeforeClose, revisarRciCierre } from './closeValidation';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoRamal } from '../../lib/PlanoEngine/PlanoState.ts';
 import { cmToPlanePx } from '../../lib/PlanoEngine/planoCoords.ts';
-import { AVISO_S_DMR } from '../../lib/rci/tables.ts';
 
 // Conversión ramal↔tributario: solo cambia el tipo del trazo — la carga (aparatos en el mapa
 // o fixtures en el propio elemento) debe seguir cubriendo el UC/UD del cierre (orig. usuario:
@@ -592,8 +591,9 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
 
   it('ramal en L junto a dos muros: 2 incidencias (mín + DMR)', () => {
     // Cabeza pegada al muro horizontal (60 px = 0,08 m < 0,10) y el tramo vertical del quiebre
-    // a 2 100 px (2,78 m) del muro vertical, por encima de la DMR 2 m. El muro vertical queda
-    // en x=100, DETRÁS del inicio del ramal (x=200): ningún tramo lo cruza.
+    // a 2 100 px (2,78 m) del muro vertical, por encima de la DMR 2,3 m. El muro vertical queda
+    // en x=100, DETRÁS del inicio del ramal (x=200): ningún tramo lo cruza. El rociador del
+    // extremo final es el que atiende ese muro (la DMR se mide por rociador).
     setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '1', S: 4, L: 3 }] } });
     const eng = engRci(
       [
@@ -604,6 +604,7 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
             [2200, 800],
           ],
           accesorioInicio: 'rociador',
+          accesorioFin: 'rociador',
         }),
       ],
       { sRci: 4, guideLines: [muroH(0), muroV(100)] },
@@ -617,16 +618,18 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(inc[1].regla).toBe('Distancia máxima a muro (DMR)');
     expect(inc[1].elemento).toBe('RRCI1');
     expect(inc[1].medida).toBeCloseTo(2.78, 5);
-    expect(inc[1].limite).toBeCloseTo(2, 5);
+    expect(inc[1].limite).toBeCloseTo(2.3, 5);
   });
 
-  it('falta S con muros: UNA incidencia por piso «Define S…»', () => {
+  it('sin S la DMR del riesgo se verifica igual (ya no depende de S)', () => {
+    // Riesgo sin declarar → leve, DMR 2,3 m. El ramal está a 1 890 px (2,50 m) del muro
+    // horizontal: viola la DMR aunque no haya S digitada. Antes se pedía «Define S…».
     const eng = engRci(
       [
         RC({
           pts: [
-            [600, 600],
-            [1200, 600],
+            [600, 1890],
+            [1200, 1890],
           ],
           accesorioInicio: 'rociador',
         }),
@@ -635,14 +638,39 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     );
     const inc = revisarRciCierre(eng, planos1, 1, onAlert);
     expect(inc).toHaveLength(1);
-    expect(inc[0].regla).toBe(AVISO_S_DMR);
-    expect(inc[0].piso).toBe('P1');
-    expect(inc[0].elemento).toBe('');
+    expect(inc[0].regla).toBe('Distancia máxima a muro (DMR)');
+    expect(inc[0].medida).toBeCloseTo(2.5, 5);
+    expect(inc[0].limite).toBeCloseTo(2.3, 5);
   });
 
-  it('heredero de «Nivel tipo»: la S vive en la fila BASE del tipo y NO pide S (ped. 2026-12-04)', () => {
+  it('Dmuro adoptado más restrictivo manda sobre la mitad de S máx.', () => {
+    // Riesgo leve (DMR normativa 2,3 m) pero el piso adoptó Dmuro 1,5 m: el ramal a 1 500 px
+    // (1,98 m) del muro pasa la normativa y NO el valor adoptado.
+    setLS('civilflow_rci_estado_vivo', {
+      pisos: { rows: [{ planId: '1', S: 4, L: 3, Dmuro: 1.5 }] },
+    });
+    const eng = engRci(
+      [
+        RC({
+          pts: [
+            [600, 1500],
+            [1200, 1500],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      { sRci: 4, guideLines: [muroH(0)] },
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc).toHaveLength(1);
+    expect(inc[0].regla).toBe('Distancia máxima a muro (DMR)');
+    expect(inc[0].medida).toBeCloseTo(1.98, 5);
+    expect(inc[0].limite).toBeCloseTo(1.5, 5);
+  });
+
+  it('heredero de «Nivel tipo»: el riesgo de la fila BASE resuelve la DMR (ped. 2026-12-04)', () => {
     // Piso activo con celda S vacía (hereda del tipo OFICINAS; el ★ es otro piso): el cierre
-    // debe resolver la S por tipología — sin reabrir el visor ni pedir «Define S…».
+    // resuelve riesgo y S por tipología, sin reabrir el visor.
     setLS('civilflow_rci_estado_vivo', {
       pisos: {
         rows: [
@@ -664,22 +692,23 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
       { sRci: null, guideLines: [muroH(0), muroV(300)] },
     );
     const inc = revisarRciCierre(eng, planos1, 1, onAlert);
-    expect(inc.find((i) => i.regla === AVISO_S_DMR)).toBeUndefined();
-    // El riesgo heredado (leve → S máx 4,6 → DMR 2) también sale por tipología: el ramal queda
-    // a ~2,52 m del muro vertical → viola la DMR heredada de 2 m.
-    expect(inc.some((i) => i.regla === 'Distancia máxima a muro (DMR)')).toBe(true);
+    // El riesgo heredado (leve → S máx 4,6 → DMR 2,3) también sale por tipología: el ramal
+    // queda a ~2,52 m del muro vertical → viola la DMR heredada de 2,3 m.
+    const dmr = inc.find((i) => i.regla === 'Distancia máxima a muro (DMR)');
+    expect(dmr).toBeTruthy();
+    expect(dmr?.limite).toBeCloseTo(2.3, 5);
   });
 
   it('ramal multisegmento con quiebre que viola la DMR (sin violar el mínimo)', () => {
-    // El brazo vertical queda a 1 600 px (2,12 m) del muro vertical: por encima de la DMR 2 m,
+    // El brazo vertical queda a 1 800 px (2,38 m) del muro vertical: por encima de la DMR 2,3 m,
     // aunque todo el trazo está lejos (> 0,10 m) de ambos muros.
     const eng = engRci(
       [
         RC({
           pts: [
             [500, 500],
-            [1600, 500],
-            [1600, 2500],
+            [1800, 500],
+            [1800, 2500],
           ],
         }),
       ],
@@ -689,8 +718,8 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(inc).toHaveLength(1);
     expect(inc[0].regla).toBe('Distancia máxima a muro (DMR)');
     expect(inc[0].elemento).toBe('RRCI1');
-    expect(inc[0].medida).toBeCloseTo(2.12, 5);
-    expect(inc[0].limite).toBeCloseTo(2, 5);
+    expect(inc[0].medida).toBeCloseTo(2.38, 5);
+    expect(inc[0].limite).toBeCloseTo(2.3, 5);
   });
 
   it('otro piso guardado con rociador a < 0,10 m: incidencia con el nombre de ESE piso', () => {
@@ -809,5 +838,137 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(inc[0].elemento).toBe('RRCI1 ↔ RRCI2');
     expect(inc[0].medida).toBeCloseTo(4, 5);
     expect(inc[0].limite).toBeCloseTo(3, 5);
+  });
+
+  it('S MÍNIMO entre rociadores intercalados de ramales distintos (no solo vecinos del ramal)', () => {
+    // Rociadores de dos ramales a 0,5 m en x y 1 m en y → 1,12 m < 1,80 m: el mínimo de NFPA 13
+    // es entre CUALQUIER pareja, aunque no compartan ramal.
+    const eng = engRci(
+      [
+        RC({
+          id: 'RRCI1',
+          label: 'RRCI1',
+          pts: [
+            [400, 400],
+            [400 + PX(2), 400],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+        RC({
+          id: 'RRCI2',
+          label: 'RRCI2',
+          pts: [
+            [400 + PX(0.5), 400 + PX(1)],
+            [400 + PX(2.5), 400 + PX(1)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      {},
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc).toHaveLength(1);
+    expect(inc[0].regla).toBe('Separación mínima entre rociadores');
+    expect(inc[0].medida).toBeCloseTo(Math.hypot(0.5, 1), 1);
+    expect(inc[0].limite).toBeCloseTo(1.8, 5);
+  });
+
+  it('L usa el peor hueco a lo largo del ramal, no la distancia mínima entre polilíneas', () => {
+    // Ramales que convergen: al final quedan a 2 m (cumple L 3) pero al inicio a 4 m (no cumple).
+    // La distancia mínima entre polilíneas sería 2 y dejaría pasar el hueco de 4.
+    setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '1', L: 3 }] } });
+    const eng = engRci(
+      [
+        RC({
+          id: 'RRCI1',
+          label: 'RRCI1',
+          pts: [
+            [400, 400],
+            [400 + PX(10), 400],
+          ],
+          accesorioInicio: 'rociador',
+          accMed: { accMed1: 'rociador' },
+        }),
+        RC({
+          id: 'RRCI2',
+          label: 'RRCI2',
+          pts: [
+            [400, 400 + PX(4)],
+            [400 + PX(10), 400 + PX(2)],
+          ],
+          accesorioInicio: 'rociador',
+          accMed: { accMed1: 'rociador' },
+        }),
+      ],
+      {},
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc).toHaveLength(1);
+    expect(inc[0].regla).toBe('Separación entre ramales (L)');
+    expect(inc[0].medida).toBeCloseTo(4, 5);
+    expect(inc[0].limite).toBeCloseTo(3, 5);
+  });
+
+  it('ramales intercalados: la punta del vecino no cuenta como diagonal de L', () => {
+    // A va de x=0 a 10 en y=0 con rociador en x=0; B de x=2 a 8 en y=3. La separación real es
+    // 3 m (= L), pero la proyección del rociador cae FUERA de B y la punta queda a 3,61 m:
+    // antes bloqueaba el cierre con un falso «Separación entre ramales (L)».
+    setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '1', L: 3 }] } });
+    const eng = engRci(
+      [
+        RC({
+          id: 'RRCI1',
+          label: 'RRCI1',
+          pts: [
+            [400, 400],
+            [400 + PX(10), 400],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+        RC({
+          id: 'RRCI2',
+          label: 'RRCI2',
+          pts: [
+            [400 + PX(2), 400 + PX(3)],
+            [400 + PX(8), 400 + PX(3)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      {},
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc).toHaveLength(0);
+  });
+
+  it('ramales intercalados a 3,2 m: sí reporta 3,20 m de separación perpendicular', () => {
+    setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '1', L: 3 }] } });
+    const eng = engRci(
+      [
+        RC({
+          id: 'RRCI1',
+          label: 'RRCI1',
+          pts: [
+            [400, 400],
+            [400 + PX(10), 400],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+        RC({
+          id: 'RRCI2',
+          label: 'RRCI2',
+          pts: [
+            [400 + PX(2), 400 + PX(3.2)],
+            [400 + PX(8), 400 + PX(3.2)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      {},
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc).toHaveLength(1);
+    expect(inc[0].regla).toBe('Separación entre ramales (L)');
+    expect(inc[0].medida).toBeCloseTo(3.2, 5);
   });
 });

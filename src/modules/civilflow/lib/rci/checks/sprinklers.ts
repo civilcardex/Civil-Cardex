@@ -31,12 +31,16 @@ function sinDimensionValido(t: TpsItem): { st: string; val: string; guide: strin
 }
 
 /* S/L por FILA de Pisos del edificio (ped. usuario 2026-11-18): el chequeo lee las CELDAS
- * de la tabla — cada piso con rociadores debe cumplir 1,8 ≤ S/L ≤ máximo de SU riesgo.
- * Sin valor en la celda → PENDIENTE nombrando el piso (antes leía el agregado de
- * tipologías y mostraba «0,00» cuando la fila del representante estaba vacía). */
+ * de la tabla. S debe cumplir 1,8 ≤ S ≤ máximo de SU riesgo (1,8 m es la separación mínima
+ * entre rociadores); L solo L ≤ máximo (el mínimo de 1,8 m se mide entre centros reales en el
+ * plano, no entre ramales). Sin valor en la celda → PENDIENTE nombrando el piso (antes leía el
+ * agregado de tipologías y mostraba «0,00» cuando la fila del representante estaba vacía). */
 function chequearSl(ctx: ChecksCtx, k: 'S' | 'L'): void {
   const { st, add, cita } = ctx;
-  const lab = `Separación entre ${k === 'S' ? 'rociadores' : 'ramales'} 1,8 m ≤ ${k} ≤ ${k} máx. (por piso)`;
+  const lab =
+    k === 'S'
+      ? 'Separación entre rociadores 1,8 m ≤ S ≤ S máx. (por piso)'
+      : 'Separación entre ramales L ≤ L máx. (por piso)';
   /* Riesgo por fila: solo el declarado en esa fila. Un piso SIN riesgo queda PENDIENTE:
      asignarle «Riesgo leve» en silencio producía cheques falsamente favorables. */
   const filas = (st.pisos.rows || [])
@@ -69,8 +73,8 @@ function chequearSl(ctx: ChecksCtx, k: 'S' | 'L'): void {
     const max = k === 'S' ? hz.s : hz.l;
     const v = num(r[k]);
     if (!v || v <= 0) pend.push(nom);
-    else if (v < 1.8 - 1e-9 || v > max + 1e-9)
-      mal.push(`${nom}: ${f1(v)} m (rango 1,8–${f1(max)} m)`);
+    else if ((k === 'S' && v < 1.8 - 1e-9) || v > max + 1e-9)
+      mal.push(`${nom}: ${f1(v)} m (${k === 'S' ? `rango 1,8–${f1(max)}` : `máx. ${f1(max)}`} m)`);
   });
   if (mal.length) {
     add(
@@ -78,7 +82,9 @@ function chequearSl(ctx: ChecksCtx, k: 'S' | 'L'): void {
       'NO CUMPLE',
       mal.slice(0, 4).join(' · ') + (mal.length > 4 ? ` · y ${mal.length - 4} más` : ''),
       cita,
-      `Corrija la columna ${k} en Pisos del edificio: 1,80 m ≤ ${k} ≤ máximo del riesgo.`,
+      k === 'S'
+        ? 'Corrija la columna S en Pisos del edificio: 1,80 m ≤ S ≤ máximo del riesgo. El mínimo también se comprueba entre centros de rociador en el plano.'
+        : 'Corrija la columna L en Pisos del edificio: L ≤ máximo del riesgo. El mínimo de 1,80 m se comprueba entre rociadores en el plano.',
       ['tipologias', 'pisos'],
     );
   } else if (pend.length) {
@@ -87,7 +93,9 @@ function chequearSl(ctx: ChecksCtx, k: 'S' | 'L'): void {
       'PENDIENTE',
       `Sin dato: ${pend.slice(0, 4).join(', ')}${pend.length > 4 ? ` y ${pend.length - 4} más` : ''}`,
       cita,
-      `Defina la columna ${k} en Pisos del edificio (1,80 m ≤ ${k} ≤ máximo del riesgo).`,
+      k === 'S'
+        ? 'Defina la columna S en Pisos del edificio (1,80 m ≤ S ≤ máximo del riesgo).'
+        : 'Defina la columna L en Pisos del edificio (L ≤ máximo del riesgo).',
       ['tipologias', 'pisos'],
     );
   } else {
@@ -117,7 +125,7 @@ export function verificarRociadores(ctx: ChecksCtx): void {
     return {
       st: o.Areal <= o.Acmax ? 'CUMPLE' : 'NO CUMPLE',
       val: `${f1(o.Areal, 0)} ≤ ${o.Acmax} ft²`,
-      guide: `Reduzca S × L a ${f1(o.Acmax * 0.092903)} m² o menos. Con S = ${f1(o.S)} m, L ≤ ${f1((o.Acmax * 0.092903) / o.S)} m.`,
+      guide: `Reduzca el área efectiva por rociador (S_ef × L_ef) a ${f1(o.Acmax * 0.092903)} m² o menos. Con S_ef = ${f1(o.Sef)} m, L_ef ≤ ${f1((o.Acmax * 0.092903) / o.Sef)} m. S_ef = max(S, 2·Dmuro) y L_ef = max(L, 2·Dmuro): el rociador junto al muro cubre también hasta el muro.`,
     };
   });
   const autoG = !!(st.auto && st.auto.on);

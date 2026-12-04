@@ -18,6 +18,11 @@ export function criterios(
     S = num(ro.S) || 0,
     L = num(ro.L) || 0,
     Dmuro = num(ro.Dmuro) || 0;
+  /* Cobertura EFECTIVA de cada rociador (NFPA 13): el lado junto al muro cubre también la
+   * mitad del vano hasta el muro, así que cada lado es max(separación, 2·Dmuro). Con Dmuro 0
+   * quedan S y L tal cual. Ej: S 4,3 y Dmuro 1,7 → S_ef 4,3; L 3,2 → L_ef 3,4. */
+  const Sef = Math.max(S, 2 * Dmuro);
+  const Lef = Math.max(L, 2 * Dmuro);
   const HtFt = (num(c.htecho) || 0) * 3.28084;
   const FSeco = c.sistema === 'Seco' ? 1.3 : 1;
   const RedQR =
@@ -36,7 +41,7 @@ export function criterios(
       : c.constr === 'Combustible, elementos < 0,91 m'
         ? Math.min(hz.cnc, 130)
         : hz.cnc;
-  const Areal = S > 0 && L > 0 ? (S * L) / 0.092903 : 0;
+  const Areal = S > 0 && L > 0 ? (Sef * Lef) / 0.092903 : 0;
   const Nreq = Areal > 0 ? ceilE(Adis / Areal) : 0;
   const Nramal = S > 0 ? ceilE(Llargo / S) : 0;
   const Q1 = hz.d * Areal;
@@ -49,6 +54,8 @@ export function criterios(
     Pmin,
     S,
     L,
+    Sef,
+    Lef,
     Dmuro,
     HtFt,
     FSeco,
