@@ -1073,6 +1073,25 @@ tr.rt-subrow-selected > td {
   width: 100%;
   max-width: 60px;
 }
+
+/* 15" (laptops de 1366–1680 px, ped. usuario 2026-12-04): la columna H techo cede ancho
+   (cabecera en dos líneas e input más corto) y QR lo aprovecha con un select más ancho. */
+@media (max-width: 1680px) {
+  .tbl th.ds-th[data-col='htecho'] {
+    white-space: normal;
+    max-width: 72px;
+    min-width: 0;
+  }
+  td[data-campo$=':htecho'] .ds-celda12 {
+    max-width: 44px;
+  }
+  .tbl th.ds-th[data-col='qr'] {
+    min-width: 96px;
+  }
+  .ds-qr-sel {
+    max-width: 84px;
+  }
+}
 .ds-px-84 {
   width: 100%;
   max-width: 84px;
@@ -1562,15 +1581,42 @@ tr.rt-subrow-selected > td {
   }
 }
 .dp-ghost {
+  /* Caja propia en vez del ghost pelado: borde, radio y flecha propia (appearance none) —
+     la estética del desplegable de Materiales por red (ped. usuario 2026-12-04). La LISTA
+     abierta sigue siendo nativa: sale OSCURA porque la app es color-scheme: dark — la clase
+     blanca .dp-light se retiró (era lo que la pintaba de blanco). */
   width: 100%;
+  box-sizing: border-box;
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 600;
-  color: var(--txt2);
-  border: none;
-  padding: 2px 4px;
-  background: transparent;
+  color: var(--txt);
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 22px 4px 8px;
   cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2398a6b2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  transition: border-color 0.15s ease;
+}
+.dp-ghost:hover:not(:disabled) {
+  border-color: var(--acc, #3b82f6);
+}
+.dp-ghost:focus-visible {
+  outline: 2px solid var(--acc, #3b82f6);
+  outline-offset: 1px;
+}
+.dp-ghost:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+/* La lista abierta hereda el esquema de color del documento (oscuro): quitar fondos claros. */
+.dp-ghost option {
+  background: var(--bg2);
+  color: var(--txt);
 }
 .dp-fade {
   cursor: pointer;
@@ -1751,13 +1797,13 @@ tr.rt-subrow-selected > td {
   font-weight: 600;
   color: var(--txt);
 }
-/* Material FIJO (no editable) de Materiales por red: mismo box que el select .dp-ghost de
- * la fila editable — así ambos textos quedan al mismo nivel y las filas a la misma altura. */
+/* Material FIJO (no editable) de Materiales por red: misma caja y tipografía que el select
+ * .dp-ghost de la fila editable — sin borde (el fijo no es un control). */
 .dp-mat-fixed {
   display: block;
   width: 100%;
   box-sizing: border-box;
-  padding: 2px 4px;
+  padding: 4px 8px;
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 600;
@@ -1775,12 +1821,6 @@ tr.rt-subrow-selected > td {
   font-weight: 600;
   color: var(--txt2);
   padding: 0;
-}
-.dp-light {
-  font-family: var(--body);
-  font-weight: 400;
-  color: #000;
-  background: #fff;
 }
 
 .dp-row-alt {
