@@ -1,10 +1,9 @@
 /** Lo que comparten los pasos de la Guía de diseño RCI: los estilos (franjas y texto del HTML
  *  de referencia, con variables del repo), los prefijos de verificación que la guía consulta y
  *  el paquete de props con el que la fachada RCIGuideSteps alimenta a cada paso.
- *  Ej: <PasoRiesgo ctx={ctx} chk={chk} /> usa TXT/UL/GST para pintar "Clasifique el riesgo". */
+ *  Ej: <PasoRiesgo ctx={ctx} /> usa TXT/UL/GST para pintar "Clasifique el riesgo". */
 import type { CSSProperties } from 'react';
 import type { RciCtx } from '../RCIUI.tsx';
-import type { Verificacion } from '../../../lib/rci/types.ts';
 import { criterios } from '../../../lib/rci/criteria.ts';
 
 /** Prefijos de verificación que la guía consulta (el chk(lab) del HTML, por startsWith). */
@@ -31,17 +30,11 @@ const ROC_GUIA_BASE = {
   Dmuro: '1.85',
 };
 
-/** Props comunes de los pasos: el ctx vivo del proyecto más lo que la fachada ya resolvió
- *  (chk/chkMap sobre las verificaciones). La fachada pasa los 4 a todos; cada paso toma los
- *  que usa. */
+/** Props comunes de los pasos: el ctx vivo del proyecto y el salto a la sección del dato. */
 export interface PropsPasoGuia {
   ctx: RciCtx;
   /** Salta a la sección del dato pendiente (los «Corregir» del paso ¿Listo para dibujar?). */
   irGo: (go: string[]) => void;
-  /** Estado ('CUMPLE'/'NO CUMPLE'/'PENDIENTE') de la verificación cuyo label empieza con el prefijo. */
-  chk: (p: PrefijoChk) => string;
-  /** Mapa prefijo → verificación (para el «Corregir» con el go real del motor). */
-  chkMap: Map<PrefijoChk, Verificacion>;
 }
 
 const TXT: CSSProperties = {

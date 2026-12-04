@@ -35,17 +35,6 @@ export function countKey(net: string, id: string, planId: string | number): stri
 }
 
 /**
- * Puntero entrepisos `plan|id` (así un bajante de un piso apunta al del otro).
- * Ej: ptr(2, 'BAN1') → '2|BAN1'.
- * @param planId - plano dueño.
- * @param id - id del elemento.
- * @returns puntero.
- */
-export function ptr(planId: string | number, id: string): string {
-  return `${planId}|${id}`;
-}
-
-/**
  * Parte `fam_id_plan` en [familia, id, plan o null]. El id puede traer `_` (MAF1_af):
  * se corta por el ÚLTIMO guion bajo y el plan debe ser numérico.
  * Ej: 'san_RS1_2' → ['san', 'RS1', '2'].

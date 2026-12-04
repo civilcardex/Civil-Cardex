@@ -30,12 +30,3 @@ export function leerPlansMeta(): PlanMeta[] {
     return [];
   }
 }
-
-/**
- * ¿Este plano está calibrado (tiene origen)? Lo usan el visor y el cargador de trazos.
- * @param meta - el `plans_meta` ya leído.
- * @param planId - el plano a preguntar.
- */
-export function planCalibrado(meta: PlanMeta[], planId: string | number): boolean {
-  return !!meta.find((m) => String(m.id) === String(planId) && m.origen);
-}

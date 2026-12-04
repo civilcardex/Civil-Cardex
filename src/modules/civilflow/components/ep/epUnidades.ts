@@ -37,11 +37,6 @@ export function esCampoPresion(field: string): boolean {
   return CAMPOS_PRESION.has(field);
 }
 
-/** m.c.a. → unidad activa (número). Ej: aUnidad(51, 'bar') ≈ 5.00. */
-export function aUnidad(vMca: number, un: EpUn): number {
-  return vMca * EP_UNI[un].f;
-}
-
 /** Unidad activa → m.c.a. (para commitear un input). Ej: aMca(5, 'bar') ≈ 50.98. */
 export function aMca(vUn: number, un: EpUn): number {
   return vUn / EP_UNI[un].f;

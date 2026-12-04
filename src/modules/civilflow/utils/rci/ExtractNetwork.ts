@@ -10,6 +10,6 @@
  * y pipeline.ts (derivación, tronco, nudos y filas R/T). Re-exporta los mismos nombres
  * públicos de siempre: los consumidores siguen importando de aquí.
  */
-export { TECHO_DEF, ALT_DERIV_DEF, MAT_DEF } from './extractNetwork/puras.ts';
+export { TECHO_DEF, ALT_DERIV_DEF } from './extractNetwork/puras.ts';
 export type { AvisoRci } from './extractNetwork/types.ts';
 export { extraerRedDePiso } from './extractNetwork/pipeline.ts';

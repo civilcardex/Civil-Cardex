@@ -20,35 +20,6 @@ export const PVC_SCH40 = [
  *  Ej: cálculo 6.4 HP -> se redondea a 7.5. */
 export const NEMA_HP = [0.5, 0.75, 1, 1.5, 2, 3, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100];
 
-/** Potencias comerciales de motor con su equivalencia en kW (kilovatios): pares hp/kw para
- *  reportes y selección de bombas del módulo ep. Ej: 5 hp -> 3.7 kW. */
-export const COMM_HP = [
-  { hp: 0.33, kw: 0.25 },
-  { hp: 0.5, kw: 0.37 },
-  { hp: 0.75, kw: 0.55 },
-  { hp: 1, kw: 0.75 },
-  { hp: 1.5, kw: 1.1 },
-  { hp: 2, kw: 1.5 },
-  { hp: 3, kw: 2.2 },
-  { hp: 4, kw: 3 },
-  { hp: 5, kw: 3.7 },
-  { hp: 5.5, kw: 4 },
-  { hp: 7.5, kw: 5.5 },
-  { hp: 10, kw: 7.5 },
-  { hp: 12.5, kw: 9.2 },
-  { hp: 15, kw: 11 },
-  { hp: 20, kw: 15 },
-  { hp: 25, kw: 18.5 },
-  { hp: 30, kw: 22 },
-  { hp: 40, kw: 30 },
-  { hp: 50, kw: 37 },
-  { hp: 60, kw: 45 },
-  { hp: 75, kw: 55 },
-  { hp: 100, kw: 75 },
-  { hp: 125, kw: 90 },
-  { hp: 150, kw: 110 },
-];
-
 /** Devuelve el primer diámetro PVC (Policloruro de Vinilo) Sch 40 cuya velocidad real no supere
  *  vmax * 1.15 (m/s); si ninguno cumple, el mayor del catálogo. Ej: selectDN(5, 2.0) -> dn 65
  *  con Vreal ≈ 1.62 m/s.

@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   countKey,
-  ptr,
   splitCount,
   splitTramo,
   splitPtr,
@@ -57,9 +56,6 @@ describe('keys', () => {
     // Id con guion bajo (el split('_') antiguo no lo encontraba) + legado sin plan.
     expect(renombrarIdEnClave('af_MAF1_af_5', 'MAF1_af', 'MAF2_af')).toBe('af_MAF2_af_5');
     expect(renombrarIdEnClave('san_RS4', 'RS4', 'RS1')).toBe('san_RS1');
-  });
-  it('ptr constructor', () => {
-    expect(ptr(3, 'BAN1')).toBe('3|BAN1');
   });
   it('claveDeBorrado: ramal, tributario, LD_ y legado se resuelven igual', () => {
     expect(claveDeBorrado('san_RS4_1', ['RS4'], new Set())).toBe(true);

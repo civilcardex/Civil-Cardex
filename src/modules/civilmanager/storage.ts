@@ -1,4 +1,4 @@
-import { hayRespaldoLegado, loadFromIdb, saveToIdb } from './storage/idb.ts';
+import { loadFromIdb, saveToIdb } from './storage/idb.ts';
 import {
   cmPendientesDe,
   cmPresupuestosPendientesDe,
@@ -59,7 +59,6 @@ export async function guardarCmSalida(
 }
 
 /** ¿Existe el respaldo legado de la era sin proyecto? (aviso one-shot, H-08). */
-export const hayRespaldoAnterior = hayRespaldoLegado;
 
 /** Recupera el estado del proyecto: borrador pendiente SUPERPUESTO sobre el servidor (H-01)
  *  cuando trae alcance registrado — colecciones y/o presupuestos por ID se componen sobre el

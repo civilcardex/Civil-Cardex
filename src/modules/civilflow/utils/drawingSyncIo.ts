@@ -20,7 +20,6 @@ export function buildSyncData(
   plans: SyncPlanInput[],
   families: Set<string>,
   prefix: string,
-  _storageKey: string,
 ): SyncDataResult {
   try {
     // Re-anclar primero: si el store perdió claves pero los trazos traen fixtures, se
@@ -40,7 +39,7 @@ export function buildSyncData(
 /** Sync hidro af (Agua Fria)/ac (Agua Caliente) a storage (con GC de huérfanas antes). */
 export function writeHydroDrawingSync(plans: SyncPlanInput[]) {
   try {
-    const data = buildSyncData(plans, HYDRO_FAMILIES, 'h', HYDRO_SYNC_KEY);
+    const data = buildSyncData(plans, HYDRO_FAMILIES, 'h');
     saveToStorage(HYDRO_SYNC_KEY, data);
     emitHidroSync(data);
     return data;
@@ -68,7 +67,7 @@ export function readHydroDrawingSync() {
 /** Sync sanitario san (Sanitaria)/ll (Lluvias)/vent (Ventilacion) a storage (con GC antes). */
 export function writeSanDrawingSync(plans: SyncPlanInput[]) {
   try {
-    const data = buildSyncData(plans, SAN_FAMILIES, '', SAN_SYNC_KEY);
+    const data = buildSyncData(plans, SAN_FAMILIES, '');
     saveToStorage(SAN_SYNC_KEY, data);
     emitSanSync(data);
     return data;

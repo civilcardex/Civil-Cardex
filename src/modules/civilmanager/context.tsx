@@ -24,10 +24,10 @@ import {
   civilManagerSave,
   cmDraftPendiente,
   defaultState,
-  hayRespaldoAnterior,
   guardarCmSalida,
   saveCmDraft,
 } from './storage.ts';
+import { hayRespaldoLegado } from './storage/idb.ts';
 import { captureCmScope, type CmStorageScope } from './storage/session.ts';
 import type { ApuCalculado, CargoCalculado, CivilManagerState } from './types.ts';
 
@@ -119,7 +119,7 @@ export function CivilManagerProvider({ children }: { children?: ReactNode }) {
           hydratedState.current = loadedState;
           dispatch({ type: 'LOAD', state: loadedState });
         }
-        const legado = await hayRespaldoAnterior();
+        const legado = await hayRespaldoLegado();
         if (!cancelled) {
           setAvisoLegado(legado);
         }

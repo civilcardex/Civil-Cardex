@@ -17,7 +17,7 @@ import type { PaisCodigo } from '../constants/jurisdiction.ts';
 
 /** Lectura/escritura del dataset core del proyecto en la BD (proyecto_general, pisos, materiales, profundidades, criterios, metadatos de planos y datos de gas) — una sola puerta para los RPCs (funciones seguras del servidor) de contenido. */
 
-export { loadProyectoData, loadProyectoDataConError } from './projectReadService.ts';
+export { loadProyectoDataConError } from './projectReadService.ts';
 export type { ProyectoDataRow } from './projectRows.ts';
 
 export type { GasDatosGenerales } from '../utils/gasRows.ts';

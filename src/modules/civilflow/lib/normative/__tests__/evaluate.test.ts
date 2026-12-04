@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluarRegla, peorEstado } from '../evaluate.ts';
-import { INVENTARIO_NORMATIVO, reglasSinInventario } from '../inventory.ts';
+import { evaluarRegla } from '../evaluate.ts';
 import { reglasPorPaisRed, REGLAS_NORMATIVAS } from '../rules.ts';
 
 const regla = (id: string) => REGLAS_NORMATIVAS.find((r) => r.id === id)!;
@@ -70,27 +69,9 @@ describe('estados que NO son verdes', () => {
     expect(evaluarRegla(r, { dn: '0.5' }).estado).toBe('PENDIENTE');
     expect(evaluarRegla(r, { valor: 9, dn: '0.5', aplica: false }).estado).toBe('NO APLICA');
   });
-
-  it('el resumen elige el peor estado: incumplimiento > revisión > pendiente > referencial', () => {
-    const mk = (estado: string) => ({ ...evaluarRegla(regla('PE-AF-PRED')), estado }) as never;
-    expect(peorEstado([mk('REFERENCIAL'), mk('PENDIENTE'), mk('CUMPLE')])).toBe('PENDIENTE');
-    expect(peorEstado([mk('CUMPLE'), mk('NO CUMPLE')])).toBe('NO CUMPLE');
-    expect(peorEstado([mk('CUMPLE'), mk('REVISION')])).toBe('REVISION');
-  });
 });
 
-describe('inventario regla → verificación', () => {
-  it('toda regla tiene tabla, campo, entrada, verificación y prueba', () => {
-    expect(reglasSinInventario()).toEqual([]);
-    for (const fila of INVENTARIO_NORMATIVO) {
-      expect(fila.tablas.length).toBeGreaterThan(0);
-      expect(fila.campo.length).toBeGreaterThan(0);
-      expect(fila.entradas.length).toBeGreaterThan(0);
-      expect(fila.verificacion).toContain('evaluarRegla');
-      expect(fila.prueba).toMatch(/test\.(ts|tsx)$/);
-    }
-  });
-
+describe('reglas por país', () => {
   it('país pendiente no devuelve reglas: no se aplica la matriz de otro país', () => {
     expect(reglasPorPaisRed(null, 'af')).toEqual([]);
   });

@@ -10,8 +10,6 @@ import type { AccDib, Punto, TrazoDib, TramoTronco } from './types.ts';
 export const TECHO_DEF = 5.3;
 /** Altura de la derivación del montante por defecto (m sobre el NPT), si el dibujo no trae altDeriv. */
 export const ALT_DERIV_DEF = 2.5;
-/** Material por defecto del montante (el mismo que asume building.ts cuando falta). */
-export const MAT_DEF = 'Acero SCH 10';
 
 /** Tolerancia de contacto extremo-extremo entre trazos, en px (la de junctionAutoSplit). */
 export const TOL_PUNTO = 0.5;

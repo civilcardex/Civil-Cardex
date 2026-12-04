@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { pisoOcupadoPor } from '../isLevelTaken';
-import { leerPlansMeta, planCalibrado } from '../plansMeta.ts';
+import { leerPlansMeta } from '../plansMeta.ts';
 
 /**
  * Los helpers que eran copias:
@@ -32,15 +32,5 @@ describe('pisoOcupadoPor', () => {
 describe('plansMeta', () => {
   it('leerPlansMeta devuelve una lista vac\u00eda si no hay nada guardado', () => {
     expect(leerPlansMeta()).toEqual([]);
-  });
-
-  it('planCalibrado solo da true con origen', () => {
-    const meta = [
-      { id: '1', scale: 0.5, origen: { x_px: 10, y_px: 20 } },
-      { id: '2', scale: 0.5, origen: null },
-    ];
-    expect(planCalibrado(meta, '1')).toBe(true);
-    expect(planCalibrado(meta, '2')).toBe(false);
-    expect(planCalibrado(meta, '3')).toBe(false);
   });
 });

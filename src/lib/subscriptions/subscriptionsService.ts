@@ -123,25 +123,6 @@ export function vigenciaDe(
   };
 }
 
-/** Consulta vía RPC (llamada a procedimiento remoto de Supabase) `mis_accesos` los módulos propios y por asiento empresarial; devuelve `null` ante fallo de red o RPC ausente. */
-async function consultarModulosConAcceso(): Promise<ModuloId[] | null> {
-  try {
-    const { data, error } = await supabase.rpc('mis_accesos');
-    if (error || !Array.isArray(data)) return null;
-    return data.filter((m: unknown): m is ModuloId => typeof m === 'string');
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Trae los módulos con acceso vigente (suscripciones propias más asientos de equipo) vía RPC (llamada a procedimiento remoto de Supabase) `mis_accesos`.
- * Ante fallo de lectura devuelve `[]` sin lanzar. Ej: `await fetchModulosConAcceso()` → `['flow', 'manage']`.
- */
-export async function fetchModulosConAcceso(): Promise<ModuloId[]> {
-  return (await consultarModulosConAcceso()) ?? [];
-}
-
 /**
  * Consulta el acceso efectivo del usuario al módulo, propio o por un asiento dentro del cupo.
  * Devuelve `null` si falla la consulta para que el consumidor distinga fallo de red de `false` (sin acceso). Ej: `await verificarAccesoModulo('manage')` → `true | false | null`.
@@ -197,19 +178,6 @@ export function suscripcionesHabilitadas(): Promise<boolean> {
 }
 
 // ─── Empresa: puestos de una suscripción (miembros del equipo) ───
-
-/** Miembros del equipo de una suscripción empresarial (RPC mis_miembros; RPC = función de la BD que se invoca por nombre). Ej: fetchMiembros(12) -> [{user_id, email, puede_editar, asignado_en}] o {error} con el código del server. */
-export async function fetchMiembros(suscripcionId: number) {
-  return await supabase.rpc('mis_miembros', { p_suscripcion_id: suscripcionId });
-}
-
-/** Asigna un puesto (asiento de un plan empresarial) a un correo con cuenta registrada (RPC asignar_puesto). Ej: asignarPuesto(12, 'ana@x.com'). El error.message es un código ('usuario_no_encontrado', 'sin_puestos_disponibles', ...) que la UI traduce. */
-export async function asignarPuesto(suscripcionId: number, email: string) {
-  return await supabase.rpc('asignar_puesto', {
-    p_suscripcion_id: suscripcionId,
-    p_email: email,
-  });
-}
 
 /** Quita a un miembro del equipo de una suscripción empresarial (RPC quitar_puesto). Ej: quitarPuesto(12, 'uuid-del-miembro'). */
 export async function quitarPuesto(suscripcionId: number, userId: string) {

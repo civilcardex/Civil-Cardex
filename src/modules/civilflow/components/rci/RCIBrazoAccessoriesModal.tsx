@@ -302,5 +302,3 @@ export function RciBrazoAccessoriesModal({
     </ModalShell>
   );
 }
-
-export default RciBrazoAccessoriesModal;

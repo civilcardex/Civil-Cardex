@@ -89,17 +89,6 @@ export function clearLocalWorkspace(opts: ClearLocalWorkspaceOptions = {}): void
   setActiveProyectoId(null);
 }
 
-/** Datos crudos que loadProyectoData entrega para volcar al storage de hand-off. */
-export interface ProyectoVolcado {
-  plans_meta?: PlanMeta[] | null;
-  pisos?: Piso[] | null;
-  proy?: Partial<Proyecto> | null;
-  mats?: Record<string, unknown> | null;
-  profs?: unknown[] | null;
-  crits?: unknown[] | null;
-  redesActivas?: string[] | null;
-}
-
 /**
  * Secuencia destructiva compartida de "abrir proyecto desde URL/id" (visor y workarea):
  * pausa el sync de nube, DESTRUYE el workspace local, vuelca el proyecto entrante al storage

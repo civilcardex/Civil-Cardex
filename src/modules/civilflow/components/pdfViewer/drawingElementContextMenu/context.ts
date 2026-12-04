@@ -134,7 +134,6 @@ export const MENU_SELECT_STYLE: React.CSSProperties = {
 /** Botón de acción del menú con borde punteado celeste: resalta la operación principal de la sección. Ej: conectar/desconectar en el panel de conexión del bajante. */
 
 // ponytail: mismo estilo de fila-checkbox que tramoEditor — una sola definición.
-export { CHECK_ROW_STYLE as MENU_CHECK_ROW_STYLE } from '../tramoEditor/context.ts';
 /** La caja flotante del menú contextual: se posiciona donde cae el clic derecho (ancho 170-320 px) y contiene todas las secciones. */
 /** Variante más ancha solo para menús de bajante/montante (más filas y selects largos). */
 

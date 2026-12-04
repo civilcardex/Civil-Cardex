@@ -114,26 +114,3 @@ export function evaluarRegla(regla: ReglaNormativa, entrada: EntradaRegla = {}):
   const cumple = mag.operador === '<=' ? entrada.valor <= limite : entrada.valor >= limite;
   return { ...base, estado: cumple ? 'CUMPLE' : 'NO CUMPLE', limite };
 }
-
-/**
- * Resume una lista de chequeos con el estado más severo en orden de prioridad (NO CUMPLE >
- * REVISION > PENDIENTE > SIN CALCULAR > REFERENCIAL > CRITERIO > SIN COBERTURA > NO APLICA > CUMPLE).
- * Con lista vacía devuelve 'CUMPLE'. Ej: ['CUMPLE', 'PENDIENTE'] → 'PENDIENTE'.
- * @param items - Chequeos normativos evaluados.
- * @returns El estado más severo presente (o 'CUMPLE' si `items` está vacío).
- */
-export function peorEstado(items: ChequeoNormativo[]): EstadoChequeo {
-  const prioridad: EstadoChequeo[] = [
-    'NO CUMPLE',
-    'REVISION',
-    'PENDIENTE',
-    'SIN CALCULAR',
-    'REFERENCIAL',
-    'CRITERIO',
-    'SIN COBERTURA',
-    'NO APLICA',
-    'CUMPLE',
-  ];
-  for (const e of prioridad) if (items.some((x) => x.estado === e)) return e;
-  return 'CUMPLE';
-}

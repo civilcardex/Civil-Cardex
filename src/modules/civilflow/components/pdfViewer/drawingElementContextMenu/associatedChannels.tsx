@@ -10,7 +10,8 @@ import {
   MATERIALES_CANAL_LL,
   MATERIALES_CUBIERTA_LL,
 } from '../../../constants/engineeringDataMaterials.ts';
-import { MENU_CHECK_ROW_STYLE, type ContextMenuState } from './context.ts';
+import { type ContextMenuState } from './context.ts';
+import { CHECK_ROW_STYLE } from '../tramoEditor/context.ts';
 
 /** Secciones de asociación del menú contextual y del panel derecho — estilos COMPARTIDOS (orig. usuario:
  * bajantes/cajas/canales/montantes/ramales deben verse idénticos) y lógica de toggle bidireccional. */
@@ -23,7 +24,7 @@ interface CtxMin {
 
 /** Fila de asociación (checkbox + nombre) con fondo — legible sobre el menú. */
 export const ASSOC_ROW_STYLE: React.CSSProperties = {
-  ...MENU_CHECK_ROW_STYLE,
+  ...CHECK_ROW_STYLE,
   padding: '4px 6px',
   background: '#1e2024',
   border: 'none',

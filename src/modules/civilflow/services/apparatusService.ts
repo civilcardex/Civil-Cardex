@@ -188,38 +188,3 @@ export async function loadAparatosUsuario(): Promise<AparatosUsuarioData | null>
     return null;
   }
 }
-
-/** Guarda tu catálogo entero de un golpe (borra e inserta). Lanza si el guardado falla: el
- *  snapshot es destructivo, así que un fallo silencioso dejaba el catálogo con la fila
- *  anterior sin que el usuario se enterara. Ej: editas un inodoro y queda en tus filas propias. */
-export async function saveAparatosUsuario(aps: ApsItem[]): Promise<void> {
-  try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return;
-
-    const { error } = await supabase.rpc('save_aparatos_usuario', {
-      p_aps: aps.map((a) => ({
-        client_id: a.id,
-        s: a.s,
-        n: a.n,
-        g: a.g,
-        ucaf: a.ucaf,
-        ucac: a.ucac,
-        ud: a.ud,
-        pmin: a.pmin,
-        pmax: a.pmax,
-        qg: a.qg,
-        ctrl: a.ctrl,
-        // Coerción defensiva: blk_ud es NOT NULL — un campo faltante (ítem creado por
-        // setApsVal sin _blkUd) tumbaría el INSERT completo del snapshot y vaciaría la BD.
-        blk_ud: !!a._blkUd,
-      })),
-    });
-    if (error) throw new Error(error.message);
-  } catch (e) {
-    devError('apparatusService save exception:', e);
-    throw e instanceof Error ? e : new Error(String(e));
-  }
-}

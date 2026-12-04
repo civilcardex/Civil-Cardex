@@ -25,22 +25,22 @@ type ToolDown = (eng: IPlanoEngineCore, px: number, py: number, x: number, y: nu
 
 /** Dispatch de herramienta → handler de mousedown (el `sel` se maneja en el método). */
 export const TOOL_DOWN: Record<string, ToolDown> = {
-  line: (e, px, py) => handleLineDown(e, px, py),
-  dim: (e, px, py) => handleDimDown(e, px, py),
-  guide: (e, px, py) => handleGuideDown(e, px, py),
+  line: handleLineDown,
+  dim: handleDimDown,
+  guide: handleGuideDown,
   // MURO (red rci): misma mecánica de guía (vértices + doble clic/Esc) — commitOpenGuide lo
   // marca esMuro nativo según el tool activo; el render rojo y el chequeo de finishRamal leen
   // esMuro. Ej: tool 'muro' en rci dibuja la pared para la verificación de distancia.
-  muro: (e, px, py) => handleGuideDown(e, px, py),
-  text: (e, px, py) => handleTextDown(e, px, py),
-  baj: (e, px, py) => handleBajanteDown(e, px, py),
-  mon: (e, px, py) => handleMontanteDown(e, px, py),
-  red_pub: (e, px, py) => handleRedPublicaDown(e, px, py),
-  cont: (e, px, py) => handleContadorDown(e, px, py),
-  calent: (e, px, py) => handleCalentadorDown(e, px, py),
-  canal: (e, px, py) => handleCanalDown(e, px, py),
-  caja: (e, px, py) => handleCajaDown(e, px, py),
-  gab: (e, px, py) => handleGabineteDown(e, px, py),
-  area: (e, px, py) => handleAreaDown(e, px, py),
+  muro: handleGuideDown,
+  text: handleTextDown,
+  baj: handleBajanteDown,
+  mon: handleMontanteDown,
+  red_pub: handleRedPublicaDown,
+  cont: handleContadorDown,
+  calent: handleCalentadorDown,
+  canal: handleCanalDown,
+  caja: handleCajaDown,
+  gab: handleGabineteDown,
+  area: handleAreaDown,
   erase: (e, _px, _py, x, y) => handleEraseDown(e, x, y),
 };

@@ -15,16 +15,6 @@ import {
  *  entre workarea, planos y redes. projectDataService re-exporta por compatibilidad. */
 
 /**
- * Carga el dataset core completo de un proyecto en una sola ida y vuelta vía el
- * RPC get_proyecto_data (proyecto_general + pisos + materiales + profundidades +
- * criterios + metadatos de planos), en lugar de 6 selects secuenciales a tablas.
- */
-export async function loadProyectoData(proyectoId: string): Promise<ProyectoDataRow | null> {
-  const { data } = await loadProyectoDataConError(proyectoId);
-  return data;
-}
-
-/**
  * Igual que loadProyectoData, pero DISTINGUE "el proyecto no tiene datos" (recién creado:
  * legítimo) de "la carga falló" (sin red, RLS, suscripción vencida) — con un único null el
  * workarea abría VACÍO y el usuario redibujaba encima de un proyecto que sí está en la nube.

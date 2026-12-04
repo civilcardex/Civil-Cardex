@@ -1,5 +1,6 @@
 import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { uniqDirs } from '../../shared/geometry.ts';
 import { indiceFrame } from './frameIndex.ts';
 
 /** Uniones geométricas del plano: los quiebres simples (tee recta = 3 segmentos en un vértice) se detectan y dibujan solos, sin depender de datos de accesorios que pueden quedar viejos. */
@@ -42,14 +43,6 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
         if (vistos.has(r) || !visible(r)) continue;
         vistos.add(r);
         out.push(r);
-      }
-      return out;
-    };
-    /** Vectores sin repetir: dos ramales colineales aportan la misma dirección. */
-    const uniqVectores = (vs: { x: number; y: number }[]): { x: number; y: number }[] => {
-      const out: { x: number; y: number }[] = [];
-      for (const v of vs) {
-        if (!out.some((u) => u.x * v.x + u.y * v.y > 0.99)) out.push(v);
       }
       return out;
     };
@@ -185,7 +178,7 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
     const junctions: JunctionData[] = [];
 
     vertexMap.forEach((P) => {
-      const uniqueVectors = uniqVectores(vecsEnPunto(P));
+      const uniqueVectors = uniqDirs(vecsEnPunto(P));
 
       if (uniqueVectors.length >= 3 && uniqueVectors.length <= 4) {
         let bestPair = { i: -1, j: -1, dot: 1 };
@@ -316,8 +309,8 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
       // Regla del usuario: Yee doble SOLO en un punto. Pares de dos uniones [P1,P2] ya no se
       // dibujan como doble — cada unión dibuja su Y simple en el pase por-junction.
       if (Math.hypot(B[0] - A[0], B[1] - A[1]) >= 0.5) continue;
-      let vA = uniqVectores(vecsEnPunto(A));
-      let vB = uniqVectores(vecsEnPunto(B));
+      let vA = uniqDirs(vecsEnPunto(A));
+      let vB = uniqDirs(vecsEnPunto(B));
       // Persistencia pedida: el símbolo debe mantenerse aunque un ramal del brazo principal
       // se borre. Si el tronco ya no pasa por el punto, vA/vB puede quedar con 1 solo vector
       // (la rama lateral) o vacío. Se sintetiza la dirección del tronco a partir del par
