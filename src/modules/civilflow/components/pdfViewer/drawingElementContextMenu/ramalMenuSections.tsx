@@ -215,6 +215,12 @@ export function RamalDerivacionFinalSection({
       >
         {marcado ? 'Quitar ramal final de derivación' : 'Definir como ramal final de derivación'}
       </button>
+      {/* El motivo se VE (antes solo en el title): un botón deshabilitado no explica nada. */}
+      {!marcado && motivo ? (
+        <p style={{ margin: '4px 10px 0', fontSize: 11, color: 'var(--txt3, #849495)' }}>
+          {motivo}
+        </p>
+      ) : null}
     </div>
   );
 }

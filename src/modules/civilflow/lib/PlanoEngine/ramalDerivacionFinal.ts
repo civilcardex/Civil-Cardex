@@ -26,17 +26,31 @@ function distASegmento(p: number[], a: number[], b: number[]): number {
  *  cumple las dos condiciones (montante en un extremo + otro ramal rci en el otro).
  *  Ej: motivoDerivFinal(eng, ramal) → 'Ningún extremo toca la derivación de un montante rci…'. */
 export function motivoDerivFinal(
-  eng: { ramales: PlanoRamal[]; bajantes: PlanoBajante[] },
+  eng: {
+    ramales: PlanoRamal[];
+    bajantes: PlanoBajante[];
+    nivelActual?: { label?: string } | null;
+  },
   ramal: PlanoRamal | undefined | null,
 ): string | null {
   const pts = ramal?.pts;
   if (!pts || pts.length < 2) return 'El ramal no tiene un trazo válido (mínimo 2 puntos).';
   const a = pts[0];
   const b = pts[pts.length - 1];
-  // El extractor lee el montante por su x,y del doc (mismo contrato en engine.bajantes).
+  // El montante puede estar DESPLAZADO en este piso: su posición dibujada es
+  // x + desplazamientos[nivel].dx (el mismo contrato que usa autoDetectRamalConnections).
+  // Comparar x,y crudos hacía que un extremo «tocando» el montante no se reconociera.
+  const nivel = eng.nivelActual?.label ?? '';
+  const posMontante = (m: PlanoBajante): { x: number; y: number } => {
+    const disp = m.desplazamientos?.[nivel] || {};
+    return { x: (m.x || 0) + (disp.dx || 0), y: (m.y || 0) + (disp.dy || 0) };
+  };
   const montantes = eng.bajantes.filter((m) => m.net === 'rci' && m.tipo === 'montante');
   const tocaMontante = (p: number[]): boolean =>
-    montantes.some((m) => Math.hypot((m.x || 0) - p[0], (m.y || 0) - p[1]) < TOL_MONTANTE);
+    montantes.some((m) => {
+      const pos = posMontante(m);
+      return Math.hypot(pos.x - p[0], pos.y - p[1]) < TOL_MONTANTE;
+    });
   const aMont = tocaMontante(a);
   const bMont = tocaMontante(b);
   if (!aMont && !bMont) {

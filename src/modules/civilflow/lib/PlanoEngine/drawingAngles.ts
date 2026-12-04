@@ -106,8 +106,14 @@ export function checkRamalAngles(
   return true;
 }
 
+/** Tolerancia (px de plano) para considerar que la intersección cae en una PUNTA: el trazo
+ *  que solo toca el extremo de otro no es un cruce (misma tolerancia de contacto del extractor). */
+const TOL_PUNTA_PX = 0.5;
+
 /** El punto donde dos tramos de tubería se CRUZAN de verdad (no donde apenas se tocan en una
- *  punta). null = no se cruzan. */
+ *  punta). null = no se cruzan. La tolerancia de punta es de dibujo (0,5 px): un contacto de
+ *  0,2 px por redondeo del trazado sigue siendo un toque, no un cruce.
+ *  Ej: trazo que termina sobre el cuerpo de otro → null; cruce que pasa de largo → punto. */
 export function segmentIntersectionPoint(
   a1: number[],
   a2: number[],
@@ -129,7 +135,8 @@ export function segmentIntersectionPoint(
   const dA2 = Math.hypot(ix - x2, iy - y2);
   const dB1 = Math.hypot(ix - x3, iy - y3);
   const dB2 = Math.hypot(ix - x4, iy - y4);
-  if (dA1 < 0.001 || dA2 < 0.001 || dB1 < 0.001 || dB2 < 0.001) return null;
+  if (dA1 < TOL_PUNTA_PX || dA2 < TOL_PUNTA_PX || dB1 < TOL_PUNTA_PX || dB2 < TOL_PUNTA_PX)
+    return null;
   return [ix, iy];
 }
 

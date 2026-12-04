@@ -258,8 +258,49 @@ function engineCruz(): {
   return { engine, alerts, decisiones };
 }
 
-describe('unión ambigua: una sola decisión al terminar el trazo', () => {
-  it('el trazo QUEDA creado, el punto se marca pendiente y se pide UNA decisión', () => {
+/** Dos ramas verticales colineales contra DOS troncos horizontales distintos: ya no es una tee
+ *  completa inequívoca (un solo tronco), así que el diálogo sigue siendo necesario. */
+function engineCruzVariosTroncos() {
+  const engine = makeEngine([
+    mkRamal(
+      'RRCI1',
+      'rci',
+      [
+        [100, -50],
+        [100, 0],
+      ],
+      { piso: '1' },
+    ),
+    mkRamal(
+      'RRCI3',
+      'rci',
+      [
+        [100, 0],
+        [100, 50],
+      ],
+      { piso: '1' },
+    ),
+    mkRamal(
+      'RRCI5',
+      'rci',
+      [
+        [50, 0],
+        [300, 0],
+      ],
+      { piso: '1' },
+    ),
+  ]);
+  const decisiones: { punto: number[]; opciones: string[] }[] = [];
+  (
+    engine as unknown as {
+      triggerTeeDecision: (d: { punto: number[]; opciones: string[] }) => void;
+    }
+  ).triggerTeeDecision = (d) => decisiones.push(d);
+  return { engine, decisiones };
+}
+
+describe('tee completa de dos brazos colineales: se une sola, sin diálogo', () => {
+  it('el trazo queda creado, el tronco se parte una sola vez y no queda pendiente', () => {
     const { engine, alerts, decisiones } = engineCruz();
     terminarTrazo(engine, [
       [0, 0],
@@ -267,35 +308,22 @@ describe('unión ambigua: una sola decisión al terminar el trazo', () => {
     ]);
 
     expect(alerts).toEqual([]); // sin alerta bloqueante para rci
-    expect(engine.ramales.some((r) => r.pts[0][0] === 0 && r.pts.at(-1)![0] === 220)).toBe(true);
-    expect(decisiones).toHaveLength(1); // UNA sola decisión, sin encadenar
-    expect(decisiones[0].punto).toEqual([100, 0]);
-    expect(decisiones[0].opciones).toHaveLength(2); // A/B (los dos emparejamientos)
-    expect(engine._teeRciPendiente?.punto).toEqual([100, 0]);
-    expect(engine._teeRciPendiente?.candidatos).toHaveLength(2);
-  });
-
-  it('resolverTeeRci(0) parte el tronco elegido; (-1) deja sin conectar', () => {
-    const { engine, decisiones } = engineCruz();
-    terminarTrazo(engine, [
+    const piezas = engine.ramales.map((r) => r.pts.map((p) => [...p]));
+    expect(piezas).toContainEqual([
       [0, 0],
+      [100, 0],
+    ]);
+    expect(piezas).toContainEqual([
+      [100, 0],
       [220, 0],
     ]);
-    engine.resolverTeeRci(0);
+    expect(decisiones).toHaveLength(0); // YA no se pregunta: ambas ramas se unen
     expect(engine._teeRciPendiente).toBeNull();
-    expect(engine.ramales.filter((r) => r.mergesFrom)).toHaveLength(1);
-
-    // Caso «no conectar»: mismo cruce, decisión -1 → nada se parte.
-    const { engine: eng2 } = engineCruz();
-    terminarTrazo(eng2, [
-      [0, 0],
-      [220, 0],
-    ]);
-    eng2.resolverTeeRci(-1);
-    expect(eng2._teeRciPendiente).toBeNull();
-    expect(eng2.ramales.filter((r) => r.mergesFrom)).toHaveLength(0);
-    expect(eng2.ramales).toHaveLength(3); // los trazos quedan creados, sin unir
-    void decisiones;
+    expect(engine.ramales.filter((r) => r.mergesFrom)).toHaveLength(1); // un solo split
+    // El vértice de la unión queda en [100,0] con las 4 piezas tocándolo (codo → tee).
+    expect(
+      engine.ramales.filter((r) => r.pts.some((p) => Math.hypot(p[0] - 100, p[1]) < 0.5)),
+    ).toHaveLength(4);
   });
 
   it('las demás redes conservan su alerta de tee ambigua (af)', () => {
@@ -333,10 +361,37 @@ describe('unión ambigua: una sola decisión al terminar el trazo', () => {
   });
 });
 
+describe('unión ambigua de verdad (varios troncos): UNA decisión al terminar el trazo', () => {
+  it('pide UNA decisión: 0 parte el tronco elegido; -1 deja los trazos sin unir', () => {
+    const { engine, decisiones } = engineCruzVariosTroncos();
+    terminarTrazo(engine, [
+      [0, 0],
+      [220, 0],
+    ]);
+    expect(decisiones).toHaveLength(1);
+    expect(decisiones[0].punto).toEqual([100, 0]);
+    expect(decisiones[0].opciones.length).toBeGreaterThanOrEqual(2);
+    expect(engine._teeRciPendiente!.candidatos.length).toBeGreaterThanOrEqual(2);
+
+    engine.resolverTeeRci(0);
+    expect(engine._teeRciPendiente).toBeNull();
+    expect(engine.ramales.filter((r) => r.mergesFrom)).toHaveLength(1);
+
+    const { engine: eng2 } = engineCruzVariosTroncos();
+    terminarTrazo(eng2, [
+      [0, 0],
+      [220, 0],
+    ]);
+    eng2.resolverTeeRci(-1);
+    expect(eng2._teeRciPendiente).toBeNull();
+    expect(eng2.ramales.filter((r) => r.mergesFrom)).toHaveLength(0);
+  });
+});
+
 describe('clasificarUnionesRci — agrupación por punto', () => {
   const dentro = () => false;
 
-  it('2 emparejamientos en el MISMO punto = 1 unión ambigua; en puntos distintos = 2 claras', () => {
+  it('2 emparejamientos colineales en el MISMO punto = 1 unión clara (unirTodas); en puntos distintos = 2 claras', () => {
     const vert1 = mkRamal('A', 'rci', [
       [100, -50],
       [100, 0],
@@ -354,7 +409,8 @@ describe('clasificarUnionesRci — agrupación por punto', () => {
       dentro,
     );
     expect(cruz).toHaveLength(1);
-    expect(cruz[0].clara).toBe(false);
+    expect(cruz[0].clara).toBe(true);
+    expect(cruz[0].unirTodas).toBe(true);
     expect(cruz[0].candidatos).toHaveLength(2);
 
     const r1 = mkRamal('R1', 'rci', [
@@ -461,7 +517,7 @@ describe('cruce en planta sin unión (comportamiento conservado)', () => {
 describe('resaltado de la unión pendiente (renderJunctions)', () => {
   it('dibuja el círculo de pendiente solo mientras haya decisión pendiente', async () => {
     const { renderJunctions } = await import('../renderers/renderJunctions.ts');
-    const { engine } = engineCruz();
+    const { engine } = engineCruzVariosTroncos();
     terminarTrazo(engine, [
       [0, 0],
       [220, 0],

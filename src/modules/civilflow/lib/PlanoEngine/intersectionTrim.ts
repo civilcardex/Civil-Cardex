@@ -122,6 +122,19 @@ export function candidatosTeeDibujo(
   return candidatos;
 }
 
+/** Dirección unitaria que sale del punto por el ramal (hacia su vértice vecino), o null si el
+ *  ramal no toca el punto. Sirve para reconocer los DOS brazos colineales de una tee completa. */
+function direccionRamaEnPunto(rama: TuboTee, punto: number[]): [number, number] | null {
+  const idx = rama.pts.findIndex((p) => cercaTee(p, punto));
+  if (idx < 0) return null;
+  const vecino = rama.pts[idx === 0 ? 1 : idx - 1];
+  if (!vecino) return null;
+  const dx = vecino[0] - punto[0],
+    dy = vecino[1] - punto[1];
+  const len = Math.hypot(dx, dy);
+  return len < TOL_TEE ? null : [dx / len, dy / len];
+}
+
 /** Una unión RCI (Red Contra Incendio) agrupada por punto: varios emparejamientos tee pueden
  *  caer en el MISMO punto (decisión del usuario) o en puntos distintos (uniones independientes,
  *  cada una se evalúa una sola vez al terminar el trazo). Ej: un conector entre dos ramales
@@ -131,15 +144,21 @@ export interface UnionRci {
   punto: number[];
   /** Emparejamientos posibles (rama que aterriza, tronco a partir) en ese punto. */
   candidatos: TeeDibujo[];
-  /** true = un solo emparejamiento y sin brazo extra: el motor la forma sin preguntar. */
+  /** true = el motor la forma sin preguntar (1 emparejamiento, o los 2 colineales de una tee). */
   clara: boolean;
+  /** true = unión clara de DOS ramas colineales sobre el MISMO tronco: se unen AMBAS, sin
+   *  diálogo. El primer split crea el vértice del tronco; la otra rama ya llega a ese vértice. */
+  unirTodas?: boolean;
 }
 
 /** Clasifica TODAS las uniones del trazo nuevo con la red rci (Red Contra Incendio), agrupando
  *  los EXTREMOS coincidentes por la tolerancia de dibujo (0,5 px) y evaluando cada unión UNA
  *  sola vez:
  *  - 1 emparejamiento y sin brazo extra → unión clara (el split se aplica solo).
- *  - 2+ emparejamientos en el mismo punto (o brazo extra) → unión ambigua: una única
+ *  - 2 emparejamientos sobre el MISMO tronco con las ramas COLINEALES en el punto → tee completa:
+ *    unión clara (`unirTodas`), se unen ambas sin diálogo (ped. usuario 2026-12-04: primero el
+ *    codo de 2 brazos, y al dibujarse el extremo hacia el otro lado, la tee en el sentido real).
+ *  - cualquier otro grupo de 2+ emparejamientos (o brazo extra) → unión ambigua: una única
  *    decisión al terminar el trazo (diálogo A/B/no conectar), sin alertas encadenadas.
  *  Ej: el tronco dibujado después y que pasa por el extremo del ramal y el ramal dibujado
  *  después y que llega al cuerpo del tronco producen la MISMA unión clara (1 símbolo). */
@@ -184,7 +203,19 @@ export function clasificarUnionesRci(
           return cercaTee([g.punto[0], g.punto[1]], [a[0] + t * dx, a[1] + t * dy]);
         }),
     );
-    g.clara = g.candidatos.length === 1 && terceros.length === 0;
+    // Dos ramas colineales que llegan al MISMO punto desde lados opuestos y sobre el MISMO
+    // tronco son una tee completa (no una decisión): el tronco ya quedó partido en dos piezas
+    // por el primer emparejamiento y la segunda rama aterriza en ese vértice.
+    const mismoTronco = g.candidatos.every((c) => c.tronco.id === g.candidatos[0].tronco.id);
+    const dirs = mismoTronco ? g.candidatos.map((c) => direccionRamaEnPunto(c.rama, g.punto)) : [];
+    const doblesColineales =
+      g.candidatos.length === 2 &&
+      dirs.length === 2 &&
+      !!dirs[0] &&
+      !!dirs[1] &&
+      dirs[0]![0] * dirs[1]![0] + dirs[0]![1] * dirs[1]![1] < -0.9;
+    g.unirTodas = doblesColineales;
+    g.clara = (g.candidatos.length === 1 || doblesColineales) && terceros.length === 0;
   }
   return grupos;
 }

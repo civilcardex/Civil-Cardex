@@ -271,20 +271,25 @@ export function validarYUnirRamal(
     // extractor RCI ordena el flujo por conexiones. El trazo queda creado siempre.
     for (const u of unionesRci || []) {
       if (!u.clara) continue;
-      const cand = u.candidatos[0];
-      const rama = engine.ramales.find((x) => x.id === cand.rama.id);
-      const tronco = engine.ramales.find((x) => x.id === cand.tronco.id);
-      if (!rama || !tronco) continue;
-      // Re-anclar contra los pts VIVOS: un split anterior en este mismo cierre pudo partir el
-      // tronco y mover sus índices de segmento.
-      const ancla = anclaTeeEnTronco(tronco, u.punto);
-      if (!ancla) continue;
-      autoSplitJunctionAndSumFlow(engine, rama, {
-        tronco: { id: tronco.id },
-        punto: u.punto,
-        vertice: ancla.vertice,
-        segmento: ancla.segmento,
-      });
+      // Una tee completa (`unirTodas`) trae 2 emparejamientos: se aplican los dos. El primero
+      // parte el tronco y crea el vértice de la unión; el segundo ya llega a ESE vértice, así
+      // que no hay nada que partir y queda unido por geometría (sin diálogo).
+      for (const cand of u.candidatos) {
+        const rama = engine.ramales.find((x) => x.id === cand.rama.id);
+        const tronco = engine.ramales.find((x) => x.id === cand.tronco.id);
+        if (!rama || !tronco) continue;
+        // Re-anclar contra los pts VIVOS: un split anterior en este mismo cierre pudo partir el
+        // tronco y mover sus índices de segmento. Si el punto ya cae en un extremo/vértice del
+        // tronco partido, `anclaTeeEnTronco` devuelve null y la rama ya está unida.
+        const ancla = anclaTeeEnTronco(tronco, u.punto);
+        if (!ancla) continue;
+        autoSplitJunctionAndSumFlow(engine, rama, {
+          tronco: { id: tronco.id },
+          punto: u.punto,
+          vertice: ancla.vertice,
+          segmento: ancla.segmento,
+        });
+      }
     }
     // Unión ambigua: UNA sola decisión al terminar el trazo. El trazo YA quedó creado y
     // editable; el punto se resalta (renderJunctions lo dibuja mientras esté pendiente) y el

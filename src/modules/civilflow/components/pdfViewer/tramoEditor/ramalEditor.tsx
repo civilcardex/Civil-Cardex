@@ -174,38 +174,46 @@ export function RamalEditor({
             const marcado = !!vivo.ramalFinalDerivacion;
             const motivo = engineRef.current ? motivoDerivFinal(engineRef.current, vivo) : null;
             return (
-              <button
-                type="button"
-                aria-pressed={marcado}
-                disabled={!marcado && !!motivo}
-                title={motivo || undefined}
-                onClick={() => {
-                  const eng = engineRef.current;
-                  if (!eng || !selElement) return;
-                  const r = eng.ramales.find((x) => x.id === selElement.id);
-                  if (!r) return;
-                  const proximo = !r.ramalFinalDerivacion;
-                  if (proximo && motivoDerivFinal(eng, r)) return;
-                  eng.updateElementById(r.id, { ramalFinalDerivacion: proximo });
-                  setSelElement({ ...selElement, ramalFinalDerivacion: proximo } as PlanoRamal);
-                }}
-                style={{
-                  width: '100%',
-                  minBlockSize: 28,
-                  marginBottom: 8,
-                  border: `1px solid ${marcado ? '#22D3EE' : 'var(--line, #3a494a)'}`,
-                  borderRadius: 4,
-                  background: marcado ? 'rgba(34,211,238,.12)' : 'var(--bg3, #1e2024)',
-                  color: marcado ? '#22D3EE' : '#9BA8AA',
-                  fontSize: 11.5,
-                  cursor: !marcado && motivo ? 'not-allowed' : 'pointer',
-                  opacity: !marcado && motivo ? 0.55 : 1,
-                }}
-              >
-                {marcado
-                  ? 'Quitar ramal final de derivación'
-                  : 'Definir como ramal final de derivación'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  aria-pressed={marcado}
+                  disabled={!marcado && !!motivo}
+                  title={motivo || undefined}
+                  onClick={() => {
+                    const eng = engineRef.current;
+                    if (!eng || !selElement) return;
+                    const r = eng.ramales.find((x) => x.id === selElement.id);
+                    if (!r) return;
+                    const proximo = !r.ramalFinalDerivacion;
+                    if (proximo && motivoDerivFinal(eng, r)) return;
+                    eng.updateElementById(r.id, { ramalFinalDerivacion: proximo });
+                    setSelElement({ ...selElement, ramalFinalDerivacion: proximo } as PlanoRamal);
+                  }}
+                  style={{
+                    width: '100%',
+                    minBlockSize: 28,
+                    marginBottom: 8,
+                    border: `1px solid ${marcado ? '#22D3EE' : 'var(--line, #3a494a)'}`,
+                    borderRadius: 4,
+                    background: marcado ? 'rgba(34,211,238,.12)' : 'var(--bg3, #1e2024)',
+                    color: marcado ? '#22D3EE' : '#9BA8AA',
+                    fontSize: 11.5,
+                    cursor: !marcado && motivo ? 'not-allowed' : 'pointer',
+                    opacity: !marcado && motivo ? 0.55 : 1,
+                  }}
+                >
+                  {marcado
+                    ? 'Quitar ramal final de derivación'
+                    : 'Definir como ramal final de derivación'}
+                </button>
+                {/* El motivo se VE (antes solo en el title). */}
+                {!marcado && motivo ? (
+                  <p style={{ margin: '0 0 8px', fontSize: 11, color: 'var(--txt3, #849495)' }}>
+                    {motivo}
+                  </p>
+                ) : null}
+              </>
             );
           })()
         : null}
