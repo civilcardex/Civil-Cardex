@@ -25,7 +25,9 @@
  * un ramal se conecta donde su punta toca el tronco, o hereda el nudo del ramal ya conectado con
  * el que toca (cadena ramal→ramal); la tee con giro la lleva el elemento ENTRANTE al nudo (su
  * flujo gira) salvo que el dibujo ya traiga una tee en ese vértice; la derivación no lleva
- * auto-tee; un tronco sin un solo nudo de ramales no se exporta (aviso).
+ * auto-tee; el piso se exporta SIEMPRE que tenga trazos — sin montante conectado la red sale
+ * con raíz vacía (los avisos de conexión los pone computeRed al calcular) y el ramal marcado
+ * «ramal final de derivación» aporta su fila R garantizada (≥1 codo 90° y ≥1 tee).
  */
 
 import { ESP_DEF } from '../../lib/rci/tables.ts';
@@ -167,6 +169,9 @@ export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: Opciones
     if (!rdp.red) continue;
     redes[piso.planId] = rdp.red;
     const idx = idxPorPlanId.get(piso.planId);
+    /* Piso sin montante conectado (la red se exporta sin raíz): nada que listar — un
+       montante con nombre vacío sería una fila fantasma en la pestaña Montantes. */
+    if (!rdp.idMont) continue;
     montantes.push({
       id: `${piso.planId}|${rdp.idMont}`,
       nombre: rdp.nombreMont,

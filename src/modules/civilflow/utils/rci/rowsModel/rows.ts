@@ -183,6 +183,18 @@ export interface FilaRamalRci {
   Peq: number | null;
   /** true si la ruta del ramal cerró con datos completos. */
   ok: boolean;
+  /* Accesorios del BRAZO (los que consume brazoAccessories): las 7 estándar en el orden
+   * FIT/LEQ de tables.ts (codo 45°, codo 90°, radio largo, tee giro, mariposa, compuerta,
+   * retención), el texto de especiales (esp: «VA+DF») y la otra longitud equivalente (m). */
+  c45?: number | null;
+  c90?: number | null;
+  clr?: number | null;
+  tee?: number | null;
+  mar?: number | null;
+  comp?: number | null;
+  ret?: number | null;
+  esp?: string;
+  leqOtros?: number | null;
 }
 
 /** Filas de ramales del piso activo, en el orden del dibujo (el primero es el más remoto).
@@ -226,6 +238,16 @@ export function filasRamales(red: Red | undefined, rd: RedResult | null): FilaRa
       Qeq: x?.Qeq ?? null,
       Peq: x?.Peq ?? null,
       ok: !!res?.valid,
+      /* Accesorios del brazo tal como los trae la fila del estado (TuberiaRow). */
+      c45: num(r.c45),
+      c90: num(r.c90),
+      clr: num(r.clr),
+      tee: num(r.tee),
+      mar: num(r.mar),
+      comp: num(r.comp),
+      ret: num(r.ret),
+      esp: txtDe(r.esp),
+      leqOtros: num(r.leqOtros),
     });
   }
   return filas;

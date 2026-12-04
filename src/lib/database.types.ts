@@ -1612,6 +1612,7 @@ export interface Database {
           copia_piso: boolean | null;
           sin_acc_med_interior: boolean | null;
           es_canal_id: string | null;
+          ramal_final_derivacion: boolean;
         };
         Insert: {
           id?: number | null;
@@ -1664,6 +1665,7 @@ export interface Database {
           copia_piso?: boolean | null;
           sin_acc_med_interior?: boolean | null;
           es_canal_id?: string | null;
+          ramal_final_derivacion?: boolean | null;
         };
         Update: {
           id?: number | null;
@@ -1716,6 +1718,7 @@ export interface Database {
           copia_piso?: boolean | null;
           sin_acc_med_interior?: boolean | null;
           es_canal_id?: string | null;
+          ramal_final_derivacion?: boolean | null;
         };
         Relationships: [];
       };

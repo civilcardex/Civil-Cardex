@@ -1,12 +1,38 @@
 /**
  * Una fila de la tabla de ramales RCI, memoizada. Se extrae de RCIRamalesTable para que abrir
- * el panel de ayuda (o cambiar estado local del padre) no repinta las 23 celdas de cada ramal.
+ * el panel de ayuda (o cambiar estado local del padre) no repinta las 21 celdas de cada ramal.
  * Ej: alternar «Ver ayuda» deja intactas las filas R1/R2/R3.
  */
-import { memo } from 'react';
+import { memo, type CSSProperties } from 'react';
 import { anchoValor, celdaEditable, TDC, CELDA } from './RCIEditableCell.tsx';
 import type { FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
+import { brazoAccessories } from '../../utils/rci/RCIRowsModel.ts';
+import { fmtEs } from '../../lib/rci/fmtEs.ts';
+import type { EspAcc } from '../../lib/rci/types.ts';
 import { DIAM_BY_MAT, diamListPorMaterial } from '../../constants/engineeringDataMaterials.ts';
+
+/** Botón «acc-btn» de la celda Accesorios del brazo (el del HTML de referencia): borde
+ *  DISCONTINUO, alineado a la izquierda y en DOS LÍNEAS — la lista de partes («1 codo 90° ·
+ *  1 tee giro») y debajo el Leq en azul acero; vacío → «+ Agregar». */
+const ACC_BTN: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: 1,
+  width: '100%',
+  minHeight: 28,
+  border: '1px dashed var(--line)',
+  background: 'transparent',
+  color: 'var(--txt2)',
+  borderRadius: 5,
+  fontSize: 10,
+  lineHeight: 1.2,
+  padding: '2px 5px',
+  cursor: 'pointer',
+  font: 'inherit',
+  fontWeight: 400,
+  textAlign: 'left',
+};
 
 /** Nombre EXACTO de la etiqueta del trazo en el dibujo (RRCI1…): vive en f.id tras el «|»
  *  (planId|idTrazo). Sin id estable (fila de ejemplo) cae al nombre calculado R1… */
@@ -42,9 +68,25 @@ interface RciRamalRowProps {
   editRam: boolean;
   setRamal: (i: number, k: 'dn' | 'troc') => (v: string) => void;
   zRamTxt: string;
+  /** Sistema del piso activo ('' = húmedo asumido): corrige el Leq (longitud equivalente) de los accesorios del brazo. */
+  sistema?: string;
+  /** Catálogo de accesorios especiales del proyecto (para el texto esp de la fila). */
+  catEsp?: EspAcc[];
+  /** Abrir el detalle de accesorios del brazo de esta fila. */
+  onAccesorios: (i: number) => void;
 }
 
-function RciRamalRow_({ f, i, piso, editRam, setRamal, zRamTxt }: RciRamalRowProps) {
+function RciRamalRow_({
+  f,
+  i,
+  piso,
+  editRam,
+  setRamal,
+  zRamTxt,
+  sistema,
+  catEsp,
+  onAccesorios,
+}: RciRamalRowProps) {
   return (
     <tr key={f.id || i}>
       <th
@@ -101,7 +143,6 @@ function RciRamalRow_({ f, i, piso, editRam, setRamal, zRamTxt }: RciRamalRowPro
             value={f.dn}
             onChange={(e) => setRamal(i, 'dn')(e.target.value)}
             aria-label={`Diámetro del ramal ${f.nombre}`}
-            title="Diámetro único del ramal. Auto: el menor que cumple la velocidad máxima. Mismas opciones que el desplegable del dibujo"
             style={{ ...CELDA, width: anchoValor(f.dn) }}
           >
             {diamOpcionesDe(f.mat).map((o) => (
@@ -119,15 +160,43 @@ function RciRamalRow_({ f, i, piso, editRam, setRamal, zRamTxt }: RciRamalRowPro
       >
         {f.Lr !== null ? f.Lr.toFixed(2) : '—'}
       </td>
-      <td
-        className="c"
-        style={{ ...TDC, background: 'var(--bg3)', color: 'var(--txt3)' }}
-        title="Cota de los ramales (m sobre el NPT) — se define en el panel superior"
-      >
+      <td className="c" style={{ padding: '1px 2px' }}>
+        {(() => {
+          const res = brazoAccessories(f, sistema ?? '', catEsp);
+          const partes = res.partes
+            .filter((p) => p.n > 0)
+            .map((p) => `${Number.isInteger(p.n) ? p.n : fmtEs(p.n)} ${p.nombre}`)
+            .join(' · ');
+          return (
+            <button
+              type="button"
+              onClick={() => onAccesorios(i)}
+              title="Ver el detalle de accesorios del brazo (codos, tees y especiales) con sus longitudes equivalentes (Leq)"
+              style={ACC_BTN}
+            >
+              <span>{partes || '+ Agregar'}</span>
+              {partes ? (
+                <span style={{ color: 'var(--acc, #4b9fd8)', fontWeight: 600 }}>
+                  {res.total !== null ? `Leq ${fmtEs(res.total)} m` : 'Leq con el Ø usado'}
+                </span>
+              ) : null}
+            </button>
+          );
+        })()}
+      </td>
+      <td className="c" style={{ ...TDC, background: 'var(--bg3)', color: 'var(--txt3)' }}>
         {zRamTxt || '—'}
       </td>
-      <td className="c" style={TDC}>
-        {f.brazo !== null ? f.brazo.toFixed(2) : '—'}
+      <td
+        className="c"
+        style={TDC}
+        title={
+          f.fluyen === 0
+            ? 'El ramal no tiene rociadores con flujo: no hay brazo que calcular'
+            : undefined
+        }
+      >
+        {f.fluyen === 0 ? 'No aplica' : f.brazo !== null ? f.brazo.toFixed(2) : '—'}
       </td>
       <td className="c" style={TDC}>
         {f.Pf !== null ? f.Pf.toFixed(2) : '—'}

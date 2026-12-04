@@ -253,9 +253,9 @@ describe('dragUpVertex / dragUpRamalBody / checkAccesorioTrigger', () => {
     expect(eng.ptDrag).toBeNull();
   });
 
-  it('con 2+ rociadores el arrastre que rompe la S exacta se REVIERTE con alerta', () => {
-    // La decisión del usuario: la alerta sale y el rociador vuelve a su punto original — la
-    // S exacta solo la siembran «Dibujar rociadores» y el desplegable del cuerpo.
+  it('el arrastre de un rociador se PROYECTA al eje y NO se revierte (la S se verifica al cierre)', () => {
+    // Ped. usuario 2026-12-03: el dibujo queda libre — la separación S se verifica para todo
+    // el proyecto al «Cerrar dibujo» (closeValidation), no revirtiendo cada arrastre.
     const raw = JSON.stringify({ pisos: { rows: [] }, roc: { S: 2.5 } });
     const original = (globalThis as unknown as { localStorage?: unknown }).localStorage;
     (globalThis as unknown as { localStorage?: unknown }).localStorage = { getItem: () => raw };
@@ -288,14 +288,17 @@ describe('dragUpVertex / dragUpRamalBody / checkAccesorioTrigger', () => {
       ];
       eng.ramales[0].pts[2] = [350, 0];
       dragUpVertex(eng);
-      expect(eng.ramales[0].pts[2][0]).toBeCloseTo(200); // volvió al punto original
-      expect(eng.triggerAlert).toHaveBeenCalledWith('Separación de rociadores', expect.any(String));
+      expect(eng.ramales[0].pts[2][0]).toBeCloseTo(350); // queda donde el usuario lo soltó
+      expect(eng.triggerAlert).not.toHaveBeenCalledWith(
+        'Separación de rociadores',
+        expect.any(String),
+      );
     } finally {
       (globalThis as unknown as { localStorage?: unknown }).localStorage = original;
     }
   });
 
-  it('revert por S restaura TAMBIÉN el accMed remapeado por el MOVE', () => {
+  it('sin revert: el accMed remapeado por el MOVE se conserva tras arrastrar el rociador', () => {
     const raw = JSON.stringify({ pisos: { rows: [] }, roc: { S: 2.5 } });
     const original = (globalThis as unknown as { localStorage?: unknown }).localStorage;
     (globalThis as unknown as { localStorage?: unknown }).localStorage = { getItem: () => raw };
@@ -327,18 +330,13 @@ describe('dragUpVertex / dragUpRamalBody / checkAccesorioTrigger', () => {
         [300, 0],
         [400, 0],
       ];
-      eng._dragBackupAccMed = {
-        accMed1: 'rociador#1',
-        accMed2: 'rociador#2',
-        accMed3: 'rociador#3',
-      };
       eng.ramales[0].pts[3] = [350, 0];
       dragUpVertex(eng);
-      expect(eng.ramales[0].pts[2][0]).toBeCloseTo(200);
+      expect(eng.ramales[0].pts[3][0]).toBeCloseTo(350);
       expect(eng.ramales[0].accMed).toEqual({
         accMed1: 'rociador#1',
-        accMed2: 'rociador#2',
-        accMed3: 'rociador#3',
+        accMed3: 'rociador#2',
+        accMed4: 'rociador#3',
       });
     } finally {
       (globalThis as unknown as { localStorage?: unknown }).localStorage = original;

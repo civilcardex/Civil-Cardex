@@ -53,6 +53,10 @@ export interface TuberiaRow {
   /** Tipo de rociador del ramal (v1.7.80): Colgante (default) | Montante | Oculto |
    *  'Colgante seco'. No cambia el cálculo; en sistema seco se exige montante/colgante seco. */
   troc?: string;
+  /** Ramal FINAL DE DERIVACIÓN (RCI = Red Contra Incendio): su extremo toca un montante y el
+   *  otro llega a la red. La tabla lo distingue para mostrar su aviso de derivación; el
+   *  extractor garantizó en la fila al menos 1 codo 90° y 1 tee (con o sin dibujo). */
+  derivFinal?: boolean;
   roc?: boolean;
   k?: NumIn;
   /* Solo rutas de alimentación: aportes de ramales equilibrados o caudales fijos */
@@ -128,6 +132,10 @@ export interface ZonaAlmacenamientoRci {
   disposicion?: string;
   repisa?: string;
   embalaje?: string;
+  /** Estiba (antes «palé»): material de la base de transporte. Ej: 'Madera'. */
+  estiba?: string;
+  /** Formato ANTERIOR de `estiba` (fichas viejas en BD). Solo se lee al cargar: se traduce
+   *  y se elimina (normalizarZonaAlmacenamiento). Ej: 'Sin palé' → estiba 'Sin estiba'. */
   pale?: string;
   expansion?: string;
   encapsulado?: string;

@@ -82,6 +82,9 @@ export function ramalToRow(planoId: number, userId: string, r: PlanoRamal) {
     // Ramal DE canal (ítem 2 usuario): sin esto el roundtrip BD lo devolvía como colector
     // normal (filtros de tablas lo recuperan por geometría, pero la marca viaja igual).
     es_canal_id: r.esCanalId ?? null,
+    // Ramal FINAL DE DERIVACIÓN (rci): su fila R sale siempre en la extracción; sin la
+    // columna la marca moría en el viaje BD y los glifos provisionales desaparecían.
+    ramal_final_derivacion: r.ramalFinalDerivacion ?? false,
   };
 }
 
@@ -135,6 +138,7 @@ export function rowToRamal(row: SupabaseRow): PlanoRamal {
     copiaPiso: g(row, 'copia_piso', undefined),
     _sinAccMedInterior: g(row, 'sin_acc_med_interior', undefined),
     esCanalId: g(row, 'es_canal_id', undefined),
+    ramalFinalDerivacion: g(row, 'ramal_final_derivacion', undefined),
   };
 }
 

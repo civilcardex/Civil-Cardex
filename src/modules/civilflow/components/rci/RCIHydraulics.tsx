@@ -40,6 +40,7 @@ import { TipologyHeader } from './RCITypologyHeader.tsx';
 import RciRamalesTable from './RCIRamalesTable.tsx';
 import RciTramosTable from './RCITramosTable.tsx';
 import { cOf } from '../../lib/rci/hydraulics.ts';
+import { RCI_MATERIAL_DEFECTO } from '../../lib/rci/tables.ts';
 import type { Red, TipCalc } from '../../lib/rci/types.ts';
 import {
   loadFromStorage,
@@ -202,7 +203,13 @@ export function RciHidraulica({
   const fijosT = useMemo(() => fijosPorId(grisRed?.tramos), [grisRed]);
   const raiz = String(red?.raiz || '').trim() || 'D';
   const nudosLista = nudosDeRed(red, raiz);
-  const C = cOf(red?.mat, tip?.g.sistema || estado.clas.sistema);
+  const sistemaRamales = tip?.g.sistema || estado.clas.sistema;
+  /* Material y sistema EFECTIVOS — los mismos que usa el cálculo: el material sin elegir manda
+     el que muestra el selector (RCI_MATERIAL_DEFECTO) y el sistema es el de la columna
+     «Sistema» del piso en Pisos del edificio (sin dato, criterio húmedo). */
+  const matRamales = red?.mat || RCI_MATERIAL_DEFECTO;
+  const C = cOf(matRamales, sistemaRamales);
+  const sinSistema = !String(sistemaRamales || '').trim();
   const strip = stripDerivacion(rd);
   const zRamTxt =
     red && red.zRam !== undefined && red.zRam !== null && red.zRam !== '' ? String(red.zRam) : '';
@@ -219,49 +226,69 @@ export function RciHidraulica({
     redRef.current = red;
   }, [red]);
   const setRamal = useCallback(
-    (i: number, k: 'dn' | 'mat' | 'S' | 'zr' | 'troc') => (v: string) => {
-      /* MATERIAL → DIBUJO (ped. usuario): lo digitado en la tabla se refleja en el trazo del
-       * visor (material + etiqueta del canvas). La fila sabe su trazo por id estable
-       * `planId|idTrazo`; se escribe el doc de trazos del piso con ts FRESCO + BD (regla del
-       * repo: la copia local solo gana a la BD por ts — sin ts, al reabrir el visor la BD
-       * revierte el material). Mismo gesto para 'dn' (Ø digitado → trazo.diametro). */
-      if (k === 'mat' || k === 'dn') {
-        const filaId = String(
-          redRef.current?.ramales?.[i]?.id ?? redRef.current?.ramales?.[i]?.nombre ?? '',
-        );
-        const elId = filaId.includes('|') ? filaId.slice(filaId.indexOf('|') + 1) : '';
-        if (elId && redKey) {
-          const doc = loadFromStorage<DrawingData | null>(
-            TRAZOS_PREFIX + redKey,
-            null,
-          ) as unknown as {
-            ts?: number;
-            ramales?: Array<{ id?: string; material?: string; diametro?: string }>;
-          } | null;
-          const trazo = doc?.ramales?.find((r) => r.id === elId);
-          const campo = k === 'mat' ? 'material' : 'diametro';
-          const actual = trazo ? (trazo as Record<string, string | undefined>)[campo] : undefined;
-          if (doc && trazo && (actual || '') !== v) {
-            (trazo as Record<string, string | undefined>)[campo] = v;
-            doc.ts = Date.now();
-            const ok = saveToStorage(TRAZOS_PREFIX + redKey, doc, { sinDiario: true });
-            if (ok) saveTrazosToDB(String(redKey), doc);
-            emitTrazosSaved(trazosDe(getActiveProyectoId(), redKey));
+    (
+      i: number,
+      k:
+        | 'dn'
+        | 'mat'
+        | 'S'
+        | 'zr'
+        | 'troc'
+        | 'c45'
+        | 'c90'
+        | 'clr'
+        | 'tee'
+        | 'mar'
+        | 'comp'
+        | 'ret'
+        | 'leqOtros',
+    ) =>
+      (v: string) => {
+        /* MATERIAL → DIBUJO (ped. usuario): lo digitado en la tabla se refleja en el trazo del
+         * visor (material + etiqueta del canvas). La fila sabe su trazo por id estable
+         * `planId|idTrazo`; se escribe el doc de trazos del piso con ts FRESCO + BD (regla del
+         * repo: la copia local solo gana a la BD por ts — sin ts, al reabrir el visor la BD
+         * revierte el material). Mismo gesto para 'dn' (Ø digitado → trazo.diametro). */
+        if (k === 'mat' || k === 'dn') {
+          const filaId = String(
+            redRef.current?.ramales?.[i]?.id ?? redRef.current?.ramales?.[i]?.nombre ?? '',
+          );
+          const elId = filaId.includes('|') ? filaId.slice(filaId.indexOf('|') + 1) : '';
+          if (elId && redKey) {
+            const doc = loadFromStorage<DrawingData | null>(
+              TRAZOS_PREFIX + redKey,
+              null,
+            ) as unknown as {
+              ts?: number;
+              ramales?: Array<{ id?: string; material?: string; diametro?: string }>;
+            } | null;
+            const trazo = doc?.ramales?.find((r) => r.id === elId);
+            const campo = k === 'mat' ? 'material' : 'diametro';
+            const actual = trazo ? (trazo as Record<string, string | undefined>)[campo] : undefined;
+            if (doc && trazo && (actual || '') !== v) {
+              (trazo as Record<string, string | undefined>)[campo] = v;
+              doc.ts = Date.now();
+              const ok = saveToStorage(TRAZOS_PREFIX + redKey, doc, { sinDiario: true });
+              if (ok) saveTrazosToDB(String(redKey), doc);
+              emitTrazosSaved(trazosDe(getActiveProyectoId(), redKey));
+            }
           }
         }
-      }
-      editar((e) => {
-        const r = e.redes[redKey];
-        if (!r) return e;
-        return {
-          ...e,
-          redes: {
-            ...e.redes,
-            [redKey]: { ...r, ramales: r.ramales.map((x, j) => (j === i ? { ...x, [k]: v } : x)) },
-          },
-        };
-      });
-    },
+        editar((e) => {
+          const r = e.redes[redKey];
+          if (!r) return e;
+          return {
+            ...e,
+            redes: {
+              ...e.redes,
+              [redKey]: {
+                ...r,
+                ramales: r.ramales.map((x, j) => (j === i ? { ...x, [k]: v } : x)),
+              },
+            },
+          };
+        });
+      },
     [editar, redKey],
   );
   const setTramo = (i: number, k: 'dn' | 'mat') => (v: string) =>
@@ -388,7 +415,7 @@ export function RciHidraulica({
                 {celdaEditable(
                   editRam,
                   <select
-                    value={red?.mat || 'Acero SCH 40'}
+                    value={matRamales}
                     onChange={(e) => setRedK('mat')(e.target.value)}
                     style={{ ...HBIN, width: 170 }}
                     aria-label="Material de los ramales"
@@ -402,12 +429,16 @@ export function RciHidraulica({
                 )}
               </label>
               <div style={HB}>
-                <span>Coef. H-W</span>
+                <span>Coeficiente Hazen-Williams</span>
                 <b
                   style={{ fontSize: 13, color: 'var(--txt)' }}
-                  title="C de Hazen-Williams del material (solo lectura)"
+                  title={`C de Hazen-Williams de ${matRamales} con la columna «Sistema» del piso: ${
+                    sinSistema
+                      ? 'sin dato (se aplica el criterio de sistema húmedo)'
+                      : sistemaRamales.toLowerCase()
+                  } — el mismo del cálculo (solo lectura)`}
                 >
-                  C = {C ?? 'Sin dato verificado'}
+                  C = {C ?? 'Sin C en el catálogo'}
                 </b>
               </div>
               <label style={HB}>
@@ -435,6 +466,9 @@ export function RciHidraulica({
               zRamTxt={zRamTxt}
               okN={okN}
               roc={ro}
+              sistema={sistemaRamales}
+              catEsp={estado.esp}
+              setAccesorio={setRamal}
             />
             <StripRci q={strip ? strip.Q : null} p={strip ? strip.P : null} />
           </SecRci>

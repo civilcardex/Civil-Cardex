@@ -1,0 +1,195 @@
+/**
+ * Franja RCI del visor: lee el espejo del estado vivo de RCI (Red Contra Incendio) para el
+ * piso activo y escribe S (separación entre rociadores) / L (separación entre ramales) en la
+ * TIPOLOGÍA BASE del piso, propagando a los herederos — la misma semántica que la tabla
+ * «Pisos del edificio» de la pestaña RCI, pero sin salir del visor. Jamás recoloca geometría
+ * (sembrarRociadores queda fuera de aquí): solo criterios.
+ */
+import { clasificar } from '../../lib/rci/index.ts';
+import { HZ } from '../../lib/rci/tables.ts';
+import { propagarCambioDeBase } from '../../utils/rci/rciTypes.ts';
+import { emitRciVivoSaved } from '../../utils/fixtureEvents.ts';
+import {
+  getActiveProyectoId,
+  loadFromStorage,
+  saveToStorage,
+} from '../../services/storageService.ts';
+import { saveRciDatos } from '../../services/projectDataService.ts';
+import { RCI_ESTADO_VIVO_KEY } from '../../constants/storage-keys.ts';
+import { devError } from '../../../../utils/devError.ts';
+import type { PisoRow, RciState, Tips, Tipologia } from '../../lib/rci/types.ts';
+
+/** Todo lo que la franja del visor necesita de UN plano: su fila del espejo, las tipologías
+ *  derivadas, la tipología del piso (grupo base) y los valores globales como placeholder.
+ *  Ej: leerEstadoRci('12')?.tipologia?.roc.Nreq → «Requeridos: 4». */
+export interface RciStripLectura {
+  planId: string;
+  est: RciState;
+  fila: PisoRow;
+  filaIdx: number;
+  tips: Tips;
+  /** Tipología (grupo) del piso; null si no calcula rociadores (ej: riesgo «Sin rociadores»). */
+  tipologia: Tipologia | null;
+  /** Nombre visible: «T1» en grupos automáticos o «TT1 · OFICINAS» en niveles tipo. */
+  nombreTipologia: string;
+  /** El planId tiene red en el espejo → el plano activo ES una planta RCI. */
+  esRci: boolean;
+  /** Globales del proyecto (est.roc) como texto: placeholder cuando la fila está vacía. */
+  globalS: string;
+  globalL: string;
+}
+
+/** Resultado de escribir S/L: el valor aceptado o el motivo por el que no se guardó
+ *  (fuera de rango, piso sin tipología…). El motivo va al title del input. */
+export type RciStripEscritura =
+  { ok: true; valor: number; nombreTipologia: string } | { ok: false; motivo: string };
+
+/** Acepta coma o punto decimal: '3,5' → 3.5. Null si no parsea. */
+function numDe(v: unknown): number | null {
+  const n = parseFloat(String(v ?? '').replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Valor como texto de celda: vacío si falta (vacío = hereda la global). */
+function txtDe(v: unknown): string {
+  return v === undefined || v === null || v === '' ? '' : String(v);
+}
+
+function hzDe(riesgo: string): (typeof HZ)[string] {
+  return HZ[riesgo] || HZ['Riesgo leve'];
+}
+
+/** clasificar blindado: un espejo viejo o a medio escribir no debe tumbar el visor. */
+function tipsDe(est: RciState): Tips | null {
+  try {
+    return clasificar(est);
+  } catch (e) {
+    devError('rciStripState: espejo RCI con forma inesperada', e);
+    return null;
+  }
+}
+
+/**
+ * Lee el espejo del estado vivo RCI para el plano activo y resuelve su tipología base.
+ * Ej: leerEstadoRci('12') → { fila: {S: 4.3, …}, tipologia: {roc: {Nreq: 4}}, … };
+ * null si no hay espejo o el planId no tiene fila (plano ajeno a RCI).
+ */
+export function leerEstadoRci(
+  planIdRaw: string | number | null | undefined,
+): RciStripLectura | null {
+  const planId = planIdRaw != null ? String(planIdRaw) : '';
+  if (!planId) return null;
+  const est = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
+  /* El plano es RCI si tiene FILA en el espejo: por planId o por `planta` (el motor usa la
+   * planta como clave de su red; espejos viejos pueden traer solo una de las dos). NO exigir
+   * est.redes[planId]: una fila vieja o una clave distinta escondía la franja aunque el
+   * piso fuera RCI (ped. usuario 2026-12-04). */
+  const esMismoPiso = (r: { planId?: unknown; planta?: unknown }): boolean =>
+    String(r.planId || '') === planId || String(r.planta || '') === planId;
+  const rows = est?.pisos?.rows;
+  const filaIdx = rows ? rows.findIndex(esMismoPiso) : -1;
+  if (!est || !rows || filaIdx < 0) return null;
+  /* Espejo a medio escribir (clasificar falló): la franja se retira en vez de tumbar el visor
+     — misma salida que el camino de escritura de abajo. */
+  const tips = tipsDe(est);
+  if (!tips) return null;
+  const gid = tips.tipOf[filaIdx] ?? null;
+  const tipologia = gid ? (tips.groups.find((g) => g.id === gid) ?? null) : null;
+  return {
+    planId,
+    est,
+    fila: rows[filaIdx],
+    filaIdx,
+    tips,
+    tipologia,
+    nombreTipologia: tipologia
+      ? tipologia.tipo
+        ? `${tipologia.id} · ${tipologia.tipo}`
+        : tipologia.id
+      : '',
+    esRci: true, // una fila del espejo con este planId = piso RCI (ver arriba)
+    globalS: txtDe(est.roc?.S),
+    globalL: txtDe(est.roc?.L),
+  };
+}
+
+/** Rango válido de S/L por riesgo (NFPA 13, Tabla 19.2.3.1.1): mínimo 1,8 m y el máximo
+ *  de la fila HZ del riesgo. Igual que rangoDe() en RCIFloorsTable. Ej: riesgo leve → S máx 4,6. */
+export function rangoSl(campo: 'S' | 'L', riesgo: string): { min: number; max: number } {
+  const hz = hzDe(riesgo);
+  return { min: 1.8, max: campo === 'S' ? hz.s : hz.l };
+}
+
+/**
+ * Escribe S o L desde la franja del visor EN LA TIPOLOGÍA BASE del piso del planId: valida
+ * rango (1,8 – máximo del riesgo), toca la fila ★ del «Nivel tipo» (o el piso base del grupo
+ * automático), propaga a los herederos y refresca las celdas de los miembros del grupo.
+ * Persiste espejo + BD (fire-and-forget) y avisa con EV_RCI_VIVO_SAVED. Devuelve el motivo
+ * sin escribir si algo falla (fuera de rango, piso sin tipología…). Ej: escribirSl('12','S','3,5').
+ */
+export function escribirSl(
+  planIdRaw: string | number | null | undefined,
+  campo: 'S' | 'L',
+  valorTxt: string,
+): RciStripEscritura {
+  const planId = planIdRaw != null ? String(planIdRaw) : '';
+  if (!planId) return { ok: false, motivo: 'Sin plano activo.' };
+  const est = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
+  if (!est?.pisos?.rows?.length) {
+    return { ok: false, motivo: 'El proyecto RCI no tiene estado vivo (abra la pestaña RCI).' };
+  }
+  const i = est.pisos.rows.findIndex((r) => String(r.planId || '') === planId);
+  if (i < 0) return { ok: false, motivo: 'Este plano no tiene fila en «Pisos del edificio».' };
+  const n = numDe(valorTxt);
+  if (n === null) return { ok: false, motivo: `«${valorTxt}» no es un número — no se guarda.` };
+
+  const tips = tipsDe(est);
+  const gid = tips ? (tips.tipOf[i] ?? null) : null;
+  const g = tips && gid ? (tips.groups.find((x) => x.id === gid) ?? null) : null;
+  if (!tips || !g) {
+    return {
+      ok: false,
+      motivo: 'Piso sin tipología (¿riesgo «Sin rociadores»?): no hay dónde escribir S/L.',
+    };
+  }
+
+  /* La celda vive en la BASE del grupo (el ★ del «Nivel tipo», o el piso base del automático):
+     los herederos copian de ahí, igual que editando la tabla de la pestaña RCI. */
+  const b = g.base;
+  const riesgoBase = est.pisos.rows[b]?.riesgo || est.pisos.rows[i].riesgo;
+  const rg = rangoSl(campo, riesgoBase);
+  if (n < rg.min || n > rg.max) {
+    const maxTxt = String(rg.max).replace('.', ',');
+    return {
+      ok: false,
+      motivo: `Fuera de rango: mínimo ${String(rg.min).replace('.', ',')} y máximo ${maxTxt} — no se guarda.`,
+    };
+  }
+
+  const despues: RciState = {
+    ...est,
+    pisos: {
+      ...est.pisos,
+      rows: est.pisos.rows.map((r, j) => (j === b ? { ...r, [campo]: n } : r)),
+    },
+  };
+  /* Propagación canónica del ★: los pisos del mismo «Nivel tipo» copian la celda cambiada. */
+  const propagado = propagarCambioDeBase(est, despues, b);
+  /* Miembros del grupo SIN «Nivel tipo» (agrupados por criterios): también actualizan su
+     celda para que la tabla los muestre iguales y el grupo no se parta en dos tipologías. */
+  const filas = propagado.pisos.rows.map((r, j) =>
+    j !== b && g.pisos.includes(j) && numDe(r[campo]) !== n ? { ...r, [campo]: n } : r,
+  );
+  const final: RciState = { ...propagado, pisos: { ...propagado.pisos, rows: filas } };
+
+  saveToStorage(RCI_ESTADO_VIVO_KEY, final, { sinDiario: true });
+  emitRciVivoSaved();
+  const proyectoId = getActiveProyectoId();
+  if (proyectoId) void saveRciDatos(proyectoId, final).catch(() => {});
+
+  return {
+    ok: true,
+    valor: n,
+    nombreTipologia: g.tipo ? `${g.id} · ${g.tipo}` : g.id,
+  };
+}

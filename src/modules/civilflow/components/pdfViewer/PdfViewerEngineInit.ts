@@ -39,6 +39,8 @@ interface UsePdfViewerEngineParams {
     net: string;
     isTee?: boolean;
   }) => void;
+  /** Decisión ÚNICA de una unión rci (Red Contra Incendio) ambigua (diálogo del visor). */
+  onTeeDecision: (data: { punto: number[]; opciones: string[] }) => void;
   setActiveNet: (net: string) => void;
   setScaleM: (sm: string) => void;
   setLoading: (v: boolean) => void;
@@ -63,6 +65,7 @@ export function usePdfViewerEngine({
   onRequestText,
   onAlert,
   onAccesorioModal,
+  onTeeDecision,
   setActiveNet,
   setScaleM,
   setLoading,
@@ -103,6 +106,7 @@ export function usePdfViewerEngine({
     onRequestText,
     onAlert,
     onAccesorioModal,
+    onTeeDecision,
     setActiveNet,
     onReady,
   });
@@ -117,6 +121,7 @@ export function usePdfViewerEngine({
       onRequestText,
       onAlert,
       onAccesorioModal,
+      onTeeDecision,
       setActiveNet,
       onReady,
     };
@@ -130,6 +135,7 @@ export function usePdfViewerEngine({
     onRequestText,
     onAlert,
     onAccesorioModal,
+    onTeeDecision,
     setActiveNet,
   ]);
 
@@ -256,6 +262,7 @@ export function usePdfViewerEngine({
     eng.onActiveNetChange((net) => callbacksRef.current.setActiveNet(net));
     eng.onAlert((title, msg) => callbacksRef.current.onAlert(title, msg));
     eng.onAccesorioModal((data) => callbacksRef.current.onAccesorioModal(data));
+    eng.onTeeDecision((data) => callbacksRef.current.onTeeDecision(data));
     eng.onDirty(() => {
       eng._dirty = true;
       callbacksRef.current.onDirty(eng);

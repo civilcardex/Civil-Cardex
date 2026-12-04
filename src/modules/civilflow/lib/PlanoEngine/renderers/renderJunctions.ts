@@ -385,6 +385,22 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
       ctx.restore();
     }
   });
+
+  // Unión rci (Red Contra Incendio) ambigua esperando la decisión del usuario: un círculo
+  // discontinuo naranja sobre el punto — desaparece cuando engine.resolverTeeRci resuelve.
+  const pend = engine._teeRciPendiente;
+  if (pend?.punto?.length === 2) {
+    ctx.save();
+    ctx.strokeStyle = '#F5A623';
+    ctx.lineWidth = 1.5 * engine.zoom * (engine.lineWidthScale || 1);
+    ctx.setLineDash([4 * engine.zoom, 3 * engine.zoom]);
+    const cP = engine.toCvs(pend.punto[0], pend.punto[1]);
+    const r = engine.mm2cvs(3);
+    ctx.beginPath();
+    ctx.arc(cP.x, cP.y, r, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export { renderJunctions };

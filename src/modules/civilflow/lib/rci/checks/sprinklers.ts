@@ -6,7 +6,29 @@
 import { fmtEs as f1 } from '../fmtEs.ts';
 import { num } from '../hydraulics';
 import { HZ } from '../tables';
-import type { ChecksCtx } from './helpers';
+import type { ChecksCtx, TpsItem } from './helpers';
+
+/** Tipología cuyo dimensionamiento NO se da por válido: (1) un piso con zona por encima de 3,66 m
+ *  de arrume → revisión hasta corregir la ficha; (2) sin riesgo declarado → pendiente (la densidad
+ *  y el área saldrían del mínimo de norma sin respaldo del diseñador). Devuelve null si nada aplica. */
+function sinDimensionValido(t: TpsItem): { st: string; val: string; guide: string } | null {
+  if (t.fueraAlcance.length) {
+    const pisos = t.fueraAlcance.join(', ');
+    return {
+      st: 'REVISAR',
+      val: `Fuera del alcance · ${pisos}`,
+      guide: `Una zona de almacenamiento de ${pisos} supera 3,66 m de arrume: el dimensionamiento de ese piso no es válido con criterios de ocupación hasta corregir la ficha (NFPA 13 cap. 20–25).`,
+    };
+  }
+  if (!String(t.riesgo || '').trim())
+    return {
+      st: 'PENDIENTE',
+      val: 'Sin riesgo declarado en el piso base',
+      guide:
+        'Elija el riesgo en Pisos del edificio: sin él la densidad y el área de diseño no están verificadas.',
+    };
+  return null;
+}
 
 /* S/L por FILA de Pisos del edificio (ped. usuario 2026-11-18): el chequeo lee las CELDAS
  * de la tabla — cada piso con rociadores debe cumplir 1,8 ≤ S/L ≤ máximo de SU riesgo.
@@ -81,6 +103,8 @@ export function verificarRociadores(ctx: ChecksCtx): void {
   chequearSl(ctx, 'S');
   chequearSl(ctx, 'L');
   addT('Área por rociador ≤ cobertura máxima', cita, ['tipologias', 'pisos'], (t) => {
+    const fuera = sinDimensionValido(t);
+    if (fuera) return fuera;
     const o = t.ro;
     /* Con S o L vacíos el área es 0: «0 ≤ cobertura» NO es cumplimiento. */
     if (!((num(o.S) ?? 0) > 0 && (num(o.L) ?? 0) > 0))
@@ -102,6 +126,8 @@ export function verificarRociadores(ctx: ChecksCtx): void {
     cita,
     ['hidraulica'],
     (t) => {
+      const fuera = sinDimensionValido(t);
+      if (fuera) return fuera;
       /* Nreq = 0 porque no hay S/L: 0 ≥ 0 NO acredita nada. */
       if (!((num(t.ro.S) ?? 0) > 0 && (num(t.ro.L) ?? 0) > 0) || !(t.ro.Nreq > 0))
         return {
@@ -125,6 +151,8 @@ export function verificarRociadores(ctx: ChecksCtx): void {
     cita,
     ['hidraulica'],
     (t) => {
+      const fuera = sinDimensionValido(t);
+      if (fuera) return fuera;
       if (!((num(t.ro.S) ?? 0) > 0 && (num(t.ro.L) ?? 0) > 0) || !(t.ro.Nreq > 0))
         return {
           st: 'PENDIENTE',
@@ -173,9 +201,18 @@ export function verificarTecho(ctx: ChecksCtx): void {
     ['entradas', 'clas.htecho'],
     (t) => {
       const h = t.ro.HtFt / 3.28084;
+      /* Sin altura de techo del piso no se verifica; por encima de 9,14 m el módulo no modela
+         los techos altos: queda en revisión técnica. Ninguno de los dos casos es «Cumple». */
+      if (!(t.ro.HtFt > 0))
+        return {
+          st: 'PENDIENTE',
+          val: 'Sin altura de techo del piso',
+          guide:
+            'Digite la altura de techo (m) del piso en Pisos del edificio para verificar el límite de 9,14 m.',
+        };
       return {
         st: h <= 9.14 ? 'CUMPLE' : 'REVISAR',
-        val: `${f1(h)} m`,
+        val: h <= 9.14 ? `${f1(h)} m` : `${f1(h)} m · Revisión técnica`,
         guide:
           'Con techos de más de 9,14 m aplique los requisitos de techos altos de NFPA 13 (edición según jurisdicción) (densidad mínima y aumento de área según riesgo y K).',
       };

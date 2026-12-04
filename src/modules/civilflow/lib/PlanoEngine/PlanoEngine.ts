@@ -13,6 +13,7 @@ import type {
   PlanoRamalDefaults,
   PlanoGuideLine,
   MultiDragOrigData,
+  TeeRciPendiente,
 } from './PlanoState.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import type { CrossFloorGhost } from '../../utils/associateBajanteAcrossFloors';
@@ -93,7 +94,9 @@ import {
   triggerAlert as triggerAlertFn,
   triggerOpciones as triggerOpcionesFn,
   triggerAccesorioModal as triggerAccesorioModalFn,
+  triggerTeeDecision as triggerTeeDecisionFn,
 } from './engineEmitters.ts';
+import { resolverTeeRciPendiente } from './rciTeeDecision.ts';
 import {
   setActiveNet as _setActiveNet,
   setTipoTramo as _setTipoTramo,
@@ -258,6 +261,10 @@ export default class PlanoEngine implements IPlanoEngineCore {
   nptLevels!: PlanoLevel[];
   _hiddenNets!: Set<string>;
   _lockedNets!: Set<string>;
+  /** Unión rci (Red Contra Incendio) ambigua pendiente de decisión — cuerpo en PlanoState.ts. */
+  _teeRciPendiente: TeeRciPendiente | null = null;
+  /** Puente al diálogo de decisión única de la unión rci ambigua (lo lee engineEmitters.ts). */
+  _onTeeDecisionCb: ((data: { punto: number[]; opciones: string[] }) => void) | null = null;
   activeNetworks!: Set<string> | undefined;
   _touchStartHandler?: (e: TouchEvent) => void;
   _touchMoveHandler?: (e: TouchEvent) => void;
@@ -322,6 +329,8 @@ export default class PlanoEngine implements IPlanoEngineCore {
   _dirty!: boolean;
   /** Input congelado (cambio de piso en vuelo): mousedown no dibuja ni arrastra. */
   _frozen!: boolean;
+  /** Acceso de solo lectura (H-03): teclas y clics de edición se ignoran. */
+  _soloLectura?: boolean;
   _lastRightClickTime!: number;
 
   _ramalDefaults!: PlanoRamalDefaults | null;
@@ -408,6 +417,22 @@ export default class PlanoEngine implements IPlanoEngineCore {
     }) => void,
   ): void {
     this._onAccesorioModalCb = cb;
+  }
+
+  /** Conecta el diálogo de la decisión ÚNICA de una unión rci (Red Contra Incendio) ambigua. */
+  onTeeDecision(cb: (data: { punto: number[]; opciones: string[] }) => void): void {
+    this._onTeeDecisionCb = cb;
+  }
+
+  /** (cuerpo en engineEmitters.ts — extraído al partir el archivo) */
+  triggerTeeDecision(data: { punto: number[]; opciones: string[] }): void {
+    triggerTeeDecisionFn(this, data);
+  }
+
+  /** Aplica la decisión del usuario (-1 = no conectar): parte el tronco elegido o solo retira
+   *  el resaltado. (cuerpo en rciTeeDecision.ts — extraído al partir el archivo) */
+  resolverTeeRci(indice: number): void {
+    resolverTeeRciPendiente(this, indice);
   }
 
   /** (cuerpo en engineEmitters.ts — extraído al partir el archivo) */

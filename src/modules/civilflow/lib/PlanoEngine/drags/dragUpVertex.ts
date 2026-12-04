@@ -15,7 +15,7 @@ import {
 import { asociarRamalABajantes } from '../drawingUtils.ts';
 import { dragFlowCheck, draggedOntoWrongPadre, tryRotateToValidAngle } from './dragValidation.ts';
 import { checkAccesorioTrigger } from './dragUpRamalBody.ts';
-import { verificaSRociadores, renumeraRociadores } from '../RCIAutoDraw.ts';
+import { renumeraRociadores } from '../RCIAutoDraw.ts';
 
 /** Vértice soltado: cadena de validaciones en orden — ángulos (primaryOk/linkedOk, con
  *  excepción de llegada a caja) → padre → flujo → autoSplit → asociación a bajantes. */
@@ -28,8 +28,8 @@ export function dragUpVertex(engine: IPlanoEngineCore): void {
   engine._markDirty();
   const ram = engine.ramales.find((r) => r.id === rId);
   /* ROCIADOR ARRastrado (ped. usuario 2026-11-13): un vértice interior con rociador rci se
-   * PROYECTA al eje del ramal (queda sobre su polilínea) y se verifica la separación S —
-   * hueco > S revierte el arrastre con los backups del move. */
+   * PROYECTA al eje del ramal (queda sobre su polilínea). La separación S ya NO revierte el
+   * arrastre (ped. usuario 2026-12-03): se verifica para todo el proyecto al «Cerrar dibujo». */
   const idxV = ptIdx;
   const accV = ram?.accMed?.[`accMed${idxV}`];
   if (
@@ -65,20 +65,6 @@ export function dragUpVertex(engine: IPlanoEngineCore): void {
       }
     }
     if (mejor) ram.pts[idxV] = mejor;
-    /* ARRastre BLOQUEADO si rompe S (ped. usuario 2026-11-20, tras ver la alerta): la
-     * separación fuera de S revierte el arrastre a los backups del move — el rociador
-     * vuelve a su punto original. Mover a mano jamás coincide con S al 1e-6 px, así que
-     * con 2+ rociadores todo arrastre se deshace: la S exacta solo la siembra «Dibujar
-     * rociadores» y el desplegable del cuerpo. Con UN solo rociador huecoMaxS da null y
-     * el deslizamiento por todo el ramal es libre (pasa las posiciones de borrados). */
-    const errS = verificaSRociadores(engine, ram.id);
-    if (errS && engine._dragBackupPts) {
-      ram.pts = engine._dragBackupPts;
-      /* El MOVE reordenó el vértice y remapeó accMed${k}: restaurar TAMBIÉN el accMed del
-       * mouse-down, o las claves quedarían apuntando a vértices equivocados tras el revert. */
-      if (engine._dragBackupAccMed) ram.accMed = engine._dragBackupAccMed;
-      engine.triggerAlert('Separación de rociadores', errS);
-    }
     engine._dragBackupPts = null;
     engine._dragBackupAccMed = null;
     renumeraRociadores(engine);

@@ -92,7 +92,7 @@ export function RciFloorDesignCells({
                   ? 'Con almacenamiento el riesgo mínimo es Riesgo ordinario G2: cambie este piso a G2 o a un riesgo superior.'
                   : conAlmacenDe(f)
                     ? 'Riesgo NFPA 13 — con almacenamiento se exige Riesgo ordinario G2 como mínimo.'
-                    : 'Riesgo NFPA 13 (vacío = sin clasificar; el motor usa el default de norma)'
+                    : undefined
             }
           >
             <option value="">—</option>
@@ -124,13 +124,26 @@ export function RciFloorDesignCells({
           </select>,
         )}
       </td>
+      <td className="ds-td-13 c" data-campo={`piso:${f.i}:htecho`}>
+        {celdaEditable(
+          edit,
+          <input
+            type="number"
+            step="any"
+            min={0}
+            value={f.htecho}
+            onChange={(e) => setPiso(f.i, 'htecho')(e.target.value)}
+            aria-label="Altura de techo del piso"
+            className="ds-celda12 ds-px-60"
+          />,
+        )}
+      </td>
       <td className="ds-td-13 c">
         {celdaEditable(
           edit,
           <select
             value={f.constr}
             onChange={(e) => setPiso(f.i, 'constr')(e.target.value)}
-            title={CONSTR_AYU[f.constr] || f.constr}
             className="ds-celda12 ds-px-84"
           >
             {CONSTR_CORTO.map(([v, l]) => (
@@ -179,8 +192,7 @@ export function RciFloorDesignCells({
           <select
             value={f.qr}
             onChange={(e) => setPiso(f.i, 'qr')(e.target.value)}
-            className="ds-celda12 ds-px-58"
-            title="Rociador de respuesta rápida (vacío = sin clasificar; el motor no aplica reducción QR)"
+            className="ds-celda12 ds-px-58 ds-qr-sel"
           >
             {['', ...SINO].map((o) => (
               <option key={o || 'pd'} value={o}>
@@ -289,7 +301,6 @@ export function RciFloorAssignmentCell({ f, edit, tipos, onAssign }: AssignmentP
           value={f.pisoTipo || 'auto'}
           aria-label={`Asignación de ${f.nombre}`}
           onChange={(e) => onAssign(f.i, e.target.value === 'auto' ? '' : e.target.value)}
-          title="Auto = sin tipo (agrupa por criterios). Al elegir un tipo se copian las características editables del piso base."
           className="ds-celda12 ds-px-104"
         >
           <option value="auto">Auto</option>

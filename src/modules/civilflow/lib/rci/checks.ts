@@ -38,6 +38,7 @@ import { verificarBombas } from './checks/pumps';
 import { verificarSismo } from './checks/seismic';
 import { verificarNormativaPais } from './checks/countryRules';
 import { verificarMurosDibujo } from './checks/drawingWalls';
+import { pisosFueraDeAlcance } from './storageZones';
 
 /** Evalúa las verificaciones sobre el resultado R. `dibujo` (opcional, del piso activo del
  *  visor) habilita la verificación de distancia de ramales a muros. No lanza: todo problema de
@@ -52,6 +53,8 @@ export function checks(st: RciState, R: RciResult, dibujo?: DibujoPiso): Verific
 
   const add = crearAdd(L);
   const E0: Edificio | null = R.edif;
+  /* Pisos con una zona por encima de 3,66 m de arrume (fuera del alcance del cálculo simplificado). */
+  const zonasAlm = st.clas.zonasAlmacenamiento;
   const tps: TpsItem[] = E0
     ? Object.values(E0.typ).map((t) => ({
         id: t.g.id,
@@ -67,6 +70,7 @@ export function checks(st: RciState, R: RciResult, dibujo?: DibujoPiso): Verific
             )
           : [],
         rows: [] as FilaRoute[],
+        fueraAlcance: pisosFueraDeAlcance(st.pisos.rows, zonasAlm, t.g.pisos),
       }))
     : [
         {
@@ -79,6 +83,7 @@ export function checks(st: RciState, R: RciResult, dibujo?: DibujoPiso): Verific
           Qroc: R.Qroc,
           routes: R.effRamales.map((b) => R.branches[b.id]).filter((x): x is RouteResult => !!x),
           rows: [] as FilaRoute[],
+          fueraAlcance: pisosFueraDeAlcance(st.pisos.rows, zonasAlm),
         },
       ];
   const tpsRed: TpsItem[] = E0 ? tps.filter((t) => t.rd) : tps;
@@ -104,6 +109,7 @@ export function checks(st: RciState, R: RciResult, dibujo?: DibujoPiso): Verific
             Nop: 0,
             Qroc: 0,
             routes: [],
+            fueraAlcance: [],
           },
         ]
       : [],

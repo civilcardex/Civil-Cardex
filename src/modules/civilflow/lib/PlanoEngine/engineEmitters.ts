@@ -29,6 +29,7 @@ type CbsWithAlert = IPlanoEngineCore & {
         isTee?: boolean;
       }) => void)
     | null;
+  _onTeeDecisionCb: ((data: { punto: number[]; opciones: string[] }) => void) | null;
 };
 
 export function emitStatus(engine: IPlanoEngineCore, msg: string): void {
@@ -90,4 +91,14 @@ export function triggerAccesorioModal(
 ): void {
   const eng = engine as CbsWithAlert;
   if (eng._onAccesorioModalCb) eng._onAccesorioModalCb(data);
+}
+
+/** ÚNICA decisión de una unión rci (Red Contra Incendio) ambigua: el visor abre el diálogo con
+ *  las uniones posibles (etiquetas) y resuelve con engine.resolverTeeRci(indice). */
+export function triggerTeeDecision(
+  engine: IPlanoEngineCore,
+  data: { punto: number[]; opciones: string[] },
+): void {
+  const eng = engine as CbsWithAlert;
+  if (eng._onTeeDecisionCb) eng._onTeeDecisionCb(data);
 }

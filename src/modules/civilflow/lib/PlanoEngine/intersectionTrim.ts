@@ -13,6 +13,12 @@ interface TeeDibujo {
   segmento: number;
 }
 
+/** Tolerancia de dibujo (px): la misma de junctionAutoSplit para extremos coincidentes. */
+const TOL_TEE = 0.5;
+
+/** Distancia (px) entre dos puntos del plano, para las comparaciones de unión. */
+const cercaTee = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < TOL_TEE;
+
 /** Detecta una tee de presión: extremo libre contra dos brazos colineales, en el plano cargado. */
 export function clasificarTeeDibujo(
   nuevo: TuboTee,
@@ -20,6 +26,47 @@ export function clasificarTeeDibujo(
   dentroDeCaja: (p: number[]) => boolean,
 ): { tee: TeeDibujo | null; ambigua: boolean } {
   if (!REDES_PRESION.has(nuevo.net) || nuevo.pts.length < 2) return { tee: null, ambigua: false };
+  const candidatos = candidatosTeeDibujo(nuevo, ramales, dentroDeCaja);
+  const tee = candidatos[0];
+  if (!tee) return { tee: null, ambigua: false };
+  const hayOtroBrazo = localesEnPunto(ramales, tee, nuevo).length > 0;
+  return candidatos.length > 1 || hayOtroBrazo
+    ? { tee: null, ambigua: true }
+    : { tee, ambigua: false };
+}
+
+/** Los ramales de la misma red/piso que tocan el punto de la tee sin ser su par (rama/tronco):
+ *  un brazo extra en el mismo punto vuelve la unión ambigua. */
+function localesEnPunto(ramales: readonly TuboTee[], tee: TeeDibujo, nuevo: TuboTee): TuboTee[] {
+  return ramales.filter(
+    (r) =>
+      r.id !== tee.rama.id &&
+      r.id !== tee.tronco.id &&
+      r.id !== nuevo.id &&
+      r.net === nuevo.net &&
+      (!r.piso || !nuevo.piso || r.piso === nuevo.piso) &&
+      r.pts.some((a, i) => {
+        const b = r.pts[i + 1];
+        if (!b) return false;
+        const dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          len = Math.hypot(dx, dy);
+        if (len < TOL_TEE) return cercaTee(a, tee.punto);
+        const [x, y] = tee.punto;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len ** 2));
+        return cercaTee([x, y], [a[0] + t * dx, a[1] + t * dy]);
+      }),
+  );
+}
+
+/** Todos los emparejamientos tee (rama, tronco) del trazo nuevo contra la red, EN AMBOS ÓRDENES
+ *  (extremo del nuevo contra cuerpo del viejo, y extremo del viejo contra cuerpo del nuevo). */
+export function candidatosTeeDibujo(
+  nuevo: TuboTee,
+  ramales: readonly TuboTee[],
+  dentroDeCaja: (p: number[]) => boolean,
+): TeeDibujo[] {
+  if (!REDES_PRESION.has(nuevo.net) || nuevo.pts.length < 2) return [];
   const tol = 0.5;
   const cerca = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < tol;
   const candidatos: TeeDibujo[] = [];
@@ -72,27 +119,111 @@ export function clasificarTeeDibujo(
     examinar(nuevo, r);
     examinar(r, nuevo);
   }
-  const tee = candidatos[0];
-  if (!tee) return { tee: null, ambigua: false };
-  const hayOtroBrazo = locales.some(
-    (r) =>
-      r.id !== tee.rama.id &&
-      r.id !== tee.tronco.id &&
-      r.pts.some((a, i) => {
-        const b = r.pts[i + 1];
-        if (!b) return false;
-        const dx = b[0] - a[0],
-          dy = b[1] - a[1],
-          len = Math.hypot(dx, dy);
-        if (len < tol) return cerca(a, tee.punto);
-        const [x, y] = tee.punto;
-        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len ** 2));
-        return cerca([x, y], [a[0] + t * dx, a[1] + t * dy]);
-      }),
-  );
-  return candidatos.length > 1 || hayOtroBrazo
-    ? { tee: null, ambigua: true }
-    : { tee, ambigua: false };
+  return candidatos;
+}
+
+/** Una unión RCI (Red Contra Incendio) agrupada por punto: varios emparejamientos tee pueden
+ *  caer en el MISMO punto (decisión del usuario) o en puntos distintos (uniones independientes,
+ *  cada una se evalúa una sola vez al terminar el trazo). Ej: un conector entre dos ramales
+ *  paralelos produce 2 uniones claras, no una ambigua. */
+export interface UnionRci {
+  /** Punto de la unión (px del plano), representante del grupo con TOL de dibujo. */
+  punto: number[];
+  /** Emparejamientos posibles (rama que aterriza, tronco a partir) en ese punto. */
+  candidatos: TeeDibujo[];
+  /** true = un solo emparejamiento y sin brazo extra: el motor la forma sin preguntar. */
+  clara: boolean;
+}
+
+/** Clasifica TODAS las uniones del trazo nuevo con la red rci (Red Contra Incendio), agrupando
+ *  los EXTREMOS coincidentes por la tolerancia de dibujo (0,5 px) y evaluando cada unión UNA
+ *  sola vez:
+ *  - 1 emparejamiento y sin brazo extra → unión clara (el split se aplica solo).
+ *  - 2+ emparejamientos en el mismo punto (o brazo extra) → unión ambigua: una única
+ *    decisión al terminar el trazo (diálogo A/B/no conectar), sin alertas encadenadas.
+ *  Ej: el tronco dibujado después y que pasa por el extremo del ramal y el ramal dibujado
+ *  después y que llega al cuerpo del tronco producen la MISMA unión clara (1 símbolo). */
+export function clasificarUnionesRci(
+  nuevo: TuboTee,
+  ramales: readonly TuboTee[],
+  dentroDeCaja: (p: number[]) => boolean,
+): UnionRci[] {
+  if (nuevo.net !== 'rci' || nuevo.pts.length < 2) return [];
+  const candidatos = candidatosTeeDibujo(nuevo, ramales, dentroDeCaja);
+  const grupos: UnionRci[] = [];
+  for (const c of candidatos) {
+    const g = grupos.find(
+      (u) => Math.hypot(u.punto[0] - c.punto[0], u.punto[1] - c.punto[1]) < TOL_TEE,
+    );
+    if (g) g.candidatos.push(c);
+    else grupos.push({ punto: [...c.punto], candidatos: [c], clara: true });
+  }
+  for (const g of grupos) {
+    const parIds = new Set<string>();
+    for (const c of g.candidatos) {
+      parIds.add(c.rama.id);
+      parIds.add(c.tronco.id);
+    }
+    // Brazo extra: un TERCER trazo tocando el punto sin ser parte de ningún emparejamiento.
+    const terceros = ramales.filter(
+      (r) =>
+        !parIds.has(r.id) &&
+        r.net === nuevo.net &&
+        (!r.piso || !nuevo.piso || r.piso === nuevo.piso) &&
+        r.pts.some((a, i) => {
+          const b = r.pts[i + 1];
+          if (!b) return false;
+          const dx = b[0] - a[0],
+            dy = b[1] - a[1],
+            len = Math.hypot(dx, dy);
+          if (len < TOL_TEE) return cercaTee(a, g.punto);
+          const t = Math.max(
+            0,
+            Math.min(1, ((g.punto[0] - a[0]) * dx + (g.punto[1] - a[1]) * dy) / len ** 2),
+          );
+          return cercaTee([g.punto[0], g.punto[1]], [a[0] + t * dx, a[1] + t * dy]);
+        }),
+    );
+    g.clara = g.candidatos.length === 1 && terceros.length === 0;
+  }
+  return grupos;
+}
+
+/** Re-ancla un emparejamiento tee contra los pts VIVOS del tronco (el tronco pudo haber sido
+ *  partido por un split anterior en el mismo cierre de trazo). Devuelve vértice/segmento
+ *  actualizados, o null si el punto ya no cae en su cuerpo (nada que dividir). */
+export function anclaTeeEnTronco(
+  tronco: { pts: number[][] },
+  punto: number[],
+): { vertice: number | null; segmento: number } | null {
+  const tol = TOL_TEE;
+  const cerca = cercaTee;
+  for (let i = 0; i < tronco.pts.length - 1; i++) {
+    const a = tronco.pts[i],
+      b = tronco.pts[i + 1];
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    if (len < tol) continue;
+    const v = i > 0 && cerca(a, punto) ? i : null;
+    if (i + 1 < tronco.pts.length - 1 && cerca(b, punto)) continue; // lo evalúa el segmento siguiente
+    const t = ((punto[0] - a[0]) * dx + (punto[1] - a[1]) * dy) / (len * len);
+    if (
+      v === null &&
+      (t <= tol / len ||
+        t >= 1 - tol / len ||
+        Math.hypot(punto[0] - a[0] - t * dx, punto[1] - a[1] - t * dy) >= tol)
+    )
+      continue;
+    if (v !== null) {
+      const prev = tronco.pts[v - 1];
+      const px = a[0] - prev[0],
+        py = a[1] - prev[1];
+      if (px * dx + py * dy <= 0.99 * len * Math.hypot(px, py)) continue;
+    }
+    return { vertice: v, segmento: i };
+  }
+  return null;
 }
 
 /**

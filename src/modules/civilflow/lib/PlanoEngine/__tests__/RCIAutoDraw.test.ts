@@ -7,6 +7,10 @@ import {
   alternarCirculosS,
   circulosSVisibles,
   ramalConRociadores,
+  rociadorFluye,
+  valorRociadorNuevo,
+  fijarFluyeRociador,
+  esEtiquetaRociador,
 } from '../RCIAutoDraw.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 
@@ -75,8 +79,11 @@ describe('sembrarRociadores', () => {
     const eng = motorDe([r]);
     const n = sembrarRociadores(eng, 'RRCI1', 2.5);
     expect(n).toBe(4);
-    expect(r.accesorioInicio).toBe('rociador#1');
-    const marcadores = Object.values(r.accMed || {}).filter((v) => /^rociador#/.test(v));
+    /* Nacen SIN FLUJO ('rociadorNF', ped. usuario 2026-12-03): la casilla «Fluye en el cálculo»
+       aparece desmarcada; el usuario los activa uno a uno. El ROC-N sigue consecutivo. */
+    expect(r.accesorioInicio).toBe('rociadorNF#1');
+    expect(rociadorFluye(r.accesorioInicio)).toBe(false);
+    const marcadores = Object.values(r.accMed || {}).filter((v) => /^rociadorNF#/.test(v));
     expect(marcadores).toHaveLength(3);
   });
 
@@ -91,11 +98,11 @@ describe('sembrarRociadores', () => {
     const eng = motorDe([r]);
     const n = sembrarRociadores(eng, 'RRCI-L', 2.5);
     expect(n).toBe(8);
-    expect(r.accesorioInicio).toBe('rociador#1');
-    const marcadores = Object.values(r.accMed || {}).filter((v) => /^rociador#/.test(v));
+    expect(r.accesorioInicio).toBe('rociadorNF#1');
+    const marcadores = Object.values(r.accMed || {}).filter((v) => /^rociadorNF#/.test(v));
     expect(marcadores).toHaveLength(7);
     // La esquina [755.9,0] ya era vértice: lleva rociador (#4) sin duplicar el vértice.
-    expect(r.accMed?.accMed3).toBe('rociador#4');
+    expect(r.accMed?.accMed3).toBe('rociadorNF#4');
     // 3 vértices originales + 6 puntos nuevos (la esquina NO se duplica).
     expect(r.pts).toHaveLength(9);
   });
@@ -121,7 +128,7 @@ describe('sembrarRociadores', () => {
     ]);
     const eng = motorDe([r]);
     expect(sembrarRociadores(eng, 'RRCI7', 4.3)).toBe(1);
-    expect(r.accesorioInicio).toBe('rociador#1');
+    expect(r.accesorioInicio).toBe('rociadorNF#1');
     expect(Object.keys(r.accMed || {})).toHaveLength(0);
   });
 
@@ -164,7 +171,7 @@ describe('sembrarRociadores', () => {
     const antes = JSON.stringify(r.pts);
     expect(sembrarRociadores(eng, 'RRCI9', 2.5)).toBe(0);
     expect(JSON.stringify(r.pts)).toBe(antes);
-    expect(Object.values(r.accMed || {}).filter((v) => /^rociador#/.test(v))).toHaveLength(3);
+    expect(Object.values(r.accMed || {}).filter((v) => /^rociadorNF#/.test(v))).toHaveLength(3);
   });
 
   it('S inválido: no-op; ramal corto: solo la cabeza (no se queda sin rociadores)', () => {
@@ -175,11 +182,11 @@ describe('sembrarRociadores', () => {
     const eng = motorDe([r]);
     expect(sembrarRociadores(eng, 'RRCI3', 0)).toBe(0);
     expect(sembrarRociadores(eng, 'RRCI3', 5)).toBe(1); // 20 px ≈ 0.53 m < 5 m: cabeza sí
-    expect(r.accesorioInicio).toBe('rociador#1');
+    expect(r.accesorioInicio).toBe('rociadorNF#1');
     expect(r.accMed).toBeUndefined();
   });
 
-  it('NUMERACIÓN ROC-N: siembra estampa rociador#1… consecutivos POR PISO (cabeza primero)', () => {
+  it('NUMERACIÓN ROC-N: siembra estampa rociadorNF#1… consecutivos POR PISO (cabeza primero)', () => {
     const a = ramalDe('RRCI1', [
       [0, 0],
       [755.9, 0],
@@ -191,10 +198,10 @@ describe('sembrarRociadores', () => {
     const eng = motorDe([a, b]);
     sembrarRociadores(eng, 'RRCI1', 2.5); // 4 rociadores → ROC-1..4
     sembrarRociadores(eng, 'RRCI2', 2.5); // 4 más → ROC-5..8
-    expect(a.accesorioInicio).toBe('rociador#1');
+    expect(a.accesorioInicio).toBe('rociadorNF#1');
     const numsA = Object.values(a.accMed || {}).map((v) => Number(v.split('#')[1]));
     expect(numsA).toEqual([2, 3, 4]); // vértice ASC
-    expect(b.accesorioInicio).toBe('rociador#5');
+    expect(b.accesorioInicio).toBe('rociadorNF#5');
     const numsB = Object.values(b.accMed || {}).map((v) => Number(v.split('#')[1]));
     expect(numsB).toEqual([6, 7, 8]);
   });
@@ -213,13 +220,59 @@ describe('sembrarRociadores', () => {
     const todos = eng.ramales
       .filter((r) => r.net === 'rci')
       .flatMap((r) => [
-        ...(r.accesorioInicio && /^rociador#/.test(r.accesorioInicio) ? [r.accesorioInicio] : []),
+        ...(r.accesorioInicio && /^rociadorNF#/.test(r.accesorioInicio) ? [r.accesorioInicio] : []),
         ...Object.values(r.accMed || {}),
       ])
       .map((v) => Number(String(v).split('#')[1]))
       .sort((x, y) => x - y);
     expect(todos).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(copia.accesorioInicio).toBe('rociador#5');
+    expect(copia.accesorioInicio).toBe('rociadorNF#5');
+  });
+});
+
+describe('rociador nuevo nace SIN flujo (ped. usuario 2026-12-03)', () => {
+  it('manual, de extremo o intermedio: el valor nuevo lleva NF y «Fluye» arranca desmarcado', () => {
+    for (const id of [
+      'rociador',
+      'rociadorMontante',
+      'rociadorSeco',
+      'rociadorOculto',
+      'rociadorArea',
+    ]) {
+      const v = valorRociadorNuevo(id);
+      expect(v, id).toBe(`${id}NF`);
+      expect(rociadorFluye(v), id).toBe(false);
+      expect(rociadorFluye(`${v}#3`), id).toBe(false);
+    }
+    // Un valor que ya es de rociador se respeta (no se marca dos veces); otro accesorio, intacto.
+    expect(valorRociadorNuevo('rociadorNF')).toBe('rociadorNF');
+    expect(valorRociadorNuevo('codo90rc')).toBe('codo90rc');
+    // Marcar/desmarcar no cambia el tipo ni el ROC-N; los guardados conservan su estado.
+    expect(rociadorFluye('rociadorMontante#7')).toBe(true);
+    expect(rociadorFluye(fijarFluyeRociador('rociadorMontante#7', false))).toBe(false);
+    expect(fijarFluyeRociador('rociadorNF#3', true)).toBe('rociador#3');
+  });
+
+  it('la renumeración conserva el estado: los sembrados quedan NF#1… y siguen sin flujo', () => {
+    const r = ramalDe('RRCI1', [
+      [0, 0],
+      [755.9, 0],
+    ]);
+    const eng = motorDe([r]);
+    sembrarRociadores(eng, 'RRCI1', 2.5);
+    renumeraRociadores(eng);
+    const todos = [r.accesorioInicio, ...Object.values(r.accMed || {})];
+    expect(todos).toHaveLength(4);
+    expect(todos.every((v) => /^rociadorNF#\d+$/.test(String(v)))).toBe(true);
+  });
+});
+
+describe('etiqueta de rociador en Inicio/Fin (sin rótulo grande)', () => {
+  it('esEtiquetaRociador reconoce «Rociador #1», «ROCIADOR#1», «roc 3» y no un texto de obra', () => {
+    for (const t of ['Rociador #1', 'ROCIADOR#1', 'rociador#12', 'rociadorNF#3', 'ROC-7', 'roc 3'])
+      expect(esEtiquetaRociador(t), t).toBe(true);
+    for (const t of ['', 'Eje F', 'Muro norte', 'ROC-7 bis', 'Rociadero', 'Acometida'])
+      expect(esEtiquetaRociador(t), t).toBe(false);
   });
 });
 
@@ -943,6 +996,6 @@ describe('tipo de rociador sincronizado con el símbolo', () => {
     expect(JSON.stringify(r.pts)).toBe(ptsAntes);
     // El ROC-N se conserva (renumera reasigna 1..4 en orden):
     expect(r.accMed?.['accMed1']).toBe('rociadorMontante#2');
-    expect(r.accesorioInicio).toBe('rociador#1');
+    expect(r.accesorioInicio).toBe('rociadorNF#1');
   });
 });

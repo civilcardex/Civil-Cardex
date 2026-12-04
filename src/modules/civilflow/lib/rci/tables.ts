@@ -279,12 +279,24 @@ export const FIT = ['c45', 'c90', 'clr', 'tee', 'mar', 'comp', 'ret'];
 /** Factor de Hazen-Williams relativo a C=120. Ej: cfOf(100) = 0.713 (un tubo más rugoso pierde menos longitud equivalente). */
 export const CF: Record<number, number> = { 100: 0.713, 120: 1.0, 130: 1.16, 140: 1.33, 150: 1.51 };
 
-/** Coeficiente del catálogo para ese sistema; vacío si no existe respaldo. Ej.: acero seco → 100. */
+/** Material que usa el cálculo cuando la red aún no eligió ninguno: el mismo que muestra el
+ *  selector por defecto («Acero SCH 40»). Así el C del indicador y el del cálculo coinciden. */
+export const RCI_MATERIAL_DEFECTO = 'Acero SCH 40';
+
+/** Identifica si el sistema del piso es seco para aplicar su coeficiente de fricción.
+ * Ej.: «Seco» usa el coeficiente seco; un sistema vacío no activa ninguna reducción de área. */
+export const esSistemaSeco = (sistema: string | null | undefined): boolean =>
+  String(sistema ?? '').trim() === 'Seco';
+
+/** Coeficiente C de Hazen-Williams (fórmula de pérdida por fricción) del catálogo para ese sistema.
+ *  El sistema viene de la columna «Sistema» del piso; vacío sigue el criterio húmedo. El guion
+ *  del catálogo («no aplica») devuelve null, nunca un C prestado.
+ *  Ej.: acero seco → 100 · 'PVC C900 RDE 18' seco → null. */
 export function cOf(mat: string | undefined, sistema: string): number | null {
   const clave = canonicalRciPipeMaterial(mat);
   if (!Object.hasOwn(RCI_PIPE_CATALOG, clave)) return null;
   const serie = RCI_PIPE_CATALOG[clave as keyof typeof RCI_PIPE_CATALOG];
-  return sistema === 'Seco' ? serie.seco : sistema === 'Húmedo' ? serie.humedo : null;
+  return esSistemaSeco(sistema) ? serie.seco : serie.humedo;
 }
 
 /** Factor de corrección por rugosidad para longitudes equivalentes. Ej: cfOf(150) = 1.51. */

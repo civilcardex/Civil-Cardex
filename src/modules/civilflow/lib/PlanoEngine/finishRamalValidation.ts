@@ -8,14 +8,18 @@ import {
   checkRamalAnglesExcludingConnections,
   puntoEnCaja,
 } from './junctionAutoSplit.ts';
-import { clasificarTeeDibujo, recortarEnPrimerCruce } from './intersectionTrim.ts';
-import { chequeoMurosTrazo } from './RCIAutoDraw.ts';
+import {
+  anclaTeeEnTronco,
+  clasificarTeeDibujo,
+  clasificarUnionesRci,
+  recortarEnPrimerCruce,
+} from './intersectionTrim.ts';
 
 /** Valida y aplica el recorte y la unión en el orden del editor. Un rechazo retira el ramal provisional. */
 export function validarYUnirRamal(
   engine: IPlanoEngineCore,
   r: PlanoRamal,
-  isTrib: boolean,
+  _isTrib: boolean,
   canalOrigenId: string | null,
 ): boolean {
   // Validación de dirección de flujo (san/vent/ll): todo ramal que se conecta a otro debe llevar
@@ -138,7 +142,10 @@ export function validarYUnirRamal(
       engine.render();
       return false;
     }
-  } else if (REDES_PRESION.has(r.net)) {
+  } else if (REDES_PRESION.has(r.net) && r.net !== 'rci') {
+    // rci (Red Contra Incendio) NO valida sentido aquí: un tramo rci puede ser entrada y salida
+    // a la vez según el nudo (el conector entre dos ramales "recibe" por ambos extremos) — la
+    // dirección real la ordena el extractor RCI por conexiones, no por flechas de dibujo.
     const TOL = 0.5;
     // r todavía no está en engine.ramales, así que se incluye explícitamente junto al array vivo.
     const candidates = [r, ...engine.ramales];
@@ -166,37 +173,33 @@ export function validarYUnirRamal(
     }
   }
 
-  /* Distancia de ramales a muros EN VIVO (ped. usuario): los muros de la BANDA del trazo (a
-     ≤ 2·Dmuro de él) deben quedar a ≤ Dmuro del ramal rci más cercano (el nuevo incluido).
-     Si alguno queda descubierto → modal de alerta y el trazo NO se crea (aborto limpio;
-     el estado no cambió — sin _markDirty, que dispararía un autosave inútil). El chequeo de
-     DMR vive SOLO en el dibujo (ped. usuario 2026-11-27). */
-  if (r.net === 'rci' && !isTrib) {
-    const errMuro = chequeoMurosTrazo(engine, r.pts, engine.dmuroRci);
-    if (errMuro) {
+  /* Distancia de ramales a muros: ya NO bloquea al terminar el trazo (ped. usuario 2026-12-03).
+     Todos los chequeos de muro y separación de RCI se hacen juntos al pulsar «Cerrar dibujo»
+     (closeValidation.revisarRciCierre) y lo que no cumpla sale en el resumen de cierre. */
+
+  // Clasificación de la(s) unión(es) ANTES de avisar o recortar. En rci (Red Contra Incendio)
+  // se agrupan los extremos coincidentes por punto y CADA unión se evalúa una sola vez al
+  // terminar el trazo: las claras se forman solas y las ambiguas piden UNA decisión (diálogo),
+  // sin bloquear el trazo ni encadenar alertas. Las demás redes conservan su alerta.
+  const esRci = r.net === 'rci';
+  const dentroDeCajaR = (p: number[]) => puntoEnCaja(engine, p, r.net);
+  let unionesRci: ReturnType<typeof clasificarUnionesRci> | null = null;
+  let tee: ReturnType<typeof clasificarTeeDibujo>['tee'] = null;
+  if (esRci) {
+    unionesRci = clasificarUnionesRci(r, engine.ramales, dentroDeCajaR);
+  } else {
+    const clasificacionTee = clasificarTeeDibujo(r, engine.ramales, dentroDeCajaR);
+    if (clasificacionTee.ambigua) {
       engine.triggerAlert(
-        engine.dmuroRci == null ? 'Verificación de DMR pendiente' : 'Distancia a muro',
-        errMuro,
+        'Conexión en tee ambigua',
+        'El punto toca más de dos trazos. Conecta a un solo ramal.',
       );
       engine.activeRamal = null;
       engine.render();
       return false;
     }
+    tee = clasificacionTee.tee;
   }
-
-  const clasificacionTee = clasificarTeeDibujo(r, engine.ramales, (p) =>
-    puntoEnCaja(engine, p, r.net),
-  );
-  if (clasificacionTee.ambigua) {
-    engine.triggerAlert(
-      'Conexión en tee ambigua',
-      'El punto toca más de dos trazos. Conecta a un solo ramal.',
-    );
-    engine.activeRamal = null;
-    engine.render();
-    return false;
-  }
-  let tee = clasificacionTee.tee;
   engine.ramales.push(r);
   // RECORTE EN EL PRIMER CRUCE (orig. usuario: "recortar siempre el excedente en la
   // intersección, no rechazar"): si el trazo se pasó del punto de unión, se corta JUSTO en el
@@ -207,7 +210,7 @@ export function validarYUnirRamal(
     const recorte = recortarEnPrimerCruce(r.pts, engine.ramales, r.net, {
       ignorarIds: [r.id],
       piso: r.piso,
-      dentroDeCaja: (p) => puntoEnCaja(engine, p, r.net),
+      dentroDeCaja: dentroDeCajaR,
     });
     if (recorte.invalido) {
       engine.triggerAlert(
@@ -223,7 +226,8 @@ export function validarYUnirRamal(
     if (recorte.cortado) {
       r.pts = recorte.pts;
       r.totalL = +calculateRamalLength(r.pts, engine).toFixed(3);
-      tee = clasificarTeeDibujo(r, engine.ramales, (p) => puntoEnCaja(engine, p, r.net)).tee;
+      if (esRci) unionesRci = clasificarUnionesRci(r, engine.ramales, dentroDeCajaR);
+      else tee = clasificarTeeDibujo(r, engine.ramales, dentroDeCajaR).tee;
     }
   }
   // Redes de presión (af/ac/gas/rci): las 3 verificaciones vivas BLOQUEAN el dibujo —
@@ -261,6 +265,54 @@ export function validarYUnirRamal(
   // Regla "Los ramales no se conectan a tributarios": autoSplitJunctionAndSumFlow devuelve si la
   // conexión fue bloqueada — aquí se hace cumplir retirando el ramal recién terminado (antes la
   // alerta salía y el ramal quedaba dibujado igualmente).
+  if (esRci) {
+    // rci: TODAS las uniones claras se aplican aquí, una sola vez cada una (el conector entre
+    // dos ramales parte AMBOS cuerpos si aterriza a mitad de ambos). Sin re-enraizado: el
+    // extractor RCI ordena el flujo por conexiones. El trazo queda creado siempre.
+    for (const u of unionesRci || []) {
+      if (!u.clara) continue;
+      const cand = u.candidatos[0];
+      const rama = engine.ramales.find((x) => x.id === cand.rama.id);
+      const tronco = engine.ramales.find((x) => x.id === cand.tronco.id);
+      if (!rama || !tronco) continue;
+      // Re-anclar contra los pts VIVOS: un split anterior en este mismo cierre pudo partir el
+      // tronco y mover sus índices de segmento.
+      const ancla = anclaTeeEnTronco(tronco, u.punto);
+      if (!ancla) continue;
+      autoSplitJunctionAndSumFlow(engine, rama, {
+        tronco: { id: tronco.id },
+        punto: u.punto,
+        vertice: ancla.vertice,
+        segmento: ancla.segmento,
+      });
+    }
+    // Unión ambigua: UNA sola decisión al terminar el trazo. El trazo YA quedó creado y
+    // editable; el punto se resalta (renderJunctions lo dibuja mientras esté pendiente) y el
+    // visor abre el diálogo con las uniones posibles (elegir parte el tronco elegido; «no
+    // conectar» deja los trazos sin unir).
+    const ambigua = (unionesRci || []).find((u) => !u.clara);
+    if (ambigua) {
+      const etiquetaDe = (id: string) => engine.ramales.find((x) => x.id === id)?.label || id;
+      const opciones: string[] = [];
+      const candidatosDecision = ambigua.candidatos.map((c) => ({
+        ramaId: c.rama.id,
+        troncoId: c.tronco.id,
+        punto: [...ambigua.punto],
+        vertice: c.vertice,
+        segmento: c.segmento,
+        etiqueta: `${etiquetaDe(c.rama.id)} + ${etiquetaDe(c.tronco.id)}`,
+      }));
+      for (const c of candidatosDecision)
+        if (!opciones.includes(c.etiqueta)) opciones.push(c.etiqueta);
+      engine._teeRciPendiente = {
+        punto: [...ambigua.punto],
+        ramalId: r.id,
+        candidatos: candidatosDecision,
+      };
+      engine.triggerTeeDecision({ punto: [...ambigua.punto], opciones });
+    }
+    return true;
+  }
   const ramaTee = tee && engine.ramales.find((x) => x.id === tee.rama.id);
   if (autoSplitJunctionAndSumFlow(engine, ramaTee || r, ramaTee && tee ? tee : undefined)) {
     engine.ramales = engine.ramales.filter((x) => x.id !== r.id);

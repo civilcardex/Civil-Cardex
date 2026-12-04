@@ -1,19 +1,27 @@
-/** Tabla de RAMALES del piso (sub Hidráulica): recorrido (ramal+cota, inicio, fin), rociadores
- *  (dibujados/fluyen), tubería (Ø/S/L), resultados del cálculo (n.º de rociadores, brazo,
- *  pérdidas, Pe, Q, P req, Keq, Vmax, Q/P equilibrados, estado) y los botones de orden.
- *  Extraída de RCIHydraulics por el guard de líneas (F9).
+/** Tabla de RAMALES del piso (sub Hidráulica): recorrido (inicio, fin), rociadores
+ *  (dibujados/fluyen), tubería (Ø/L), grupo Brazo (accesorios con su Leq + cota) y
+ *  resultados del cálculo (brazo geométrico, pérdidas, Pe, Q, P req, Keq, Vmax, Q/P
+ *  equilibrados, estado). Extraída de RCIHydraulics por el guard de líneas (F9).
  *  El estado y los handlers viven en el padre; esta tabla es markup + handlers recibidos.
  *  Ej: <RciRamalesTable rams={rams} ... /> pinta «Ramales del piso». */
-import { useState, type CSSProperties } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { TDC } from './RCIEditableCell.tsx';
 import { RciRamalRow } from './rciRamalRow.tsx';
+import { RciBrazoAccessoriesModal } from './RCIBrazoAccessoriesModal.tsx';
 import { TH } from '../../styles/sharedTableStyles.ts';
-import type { FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
+import type { ClaveAccesorioRamal, FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
 import { ChipEstado } from './RCIUI.tsx';
 import { fmt } from '../../utils/rci/RCIRowsModel2.ts';
+import { ESP_DEF, type EspAcc } from '../../lib/rci/tables.ts';
 import type { Criterios } from '../../lib/rci/types.ts';
 import type { RedResult } from '../../lib/rci/types.ts';
 import { RciHelpModal } from './RCIHelpModal.tsx';
+
+/** Catálogo de especiales por defecto para el resumen del brazo cuando el consumidor aún no
+ *  pasa el del proyecto (mismo arranque de sembrarRci). Módulo-nivel: identidad estable para
+ *  no romper el memo de las filas. */
+const CAT_ESP_DEF = ESP_DEF();
 
 const THW: CSSProperties = {
   ...TH,
@@ -104,7 +112,10 @@ const FIN_AYUDA = (
 );
 
 /** Props de la tabla de ramales: los handlers (setRamal/moverRamal) escriben en el estado
- *  del padre vía ctx.editar; los fijos vienen de la red GRIS (candados 🔒 de dibujo). */
+ *  del padre vía ctx.editar; los fijos vienen de la red GRIS (candados 🔒 de dibujo).
+ *  sistema/catEsp/setAccesorio son OPCIONALES (el consumidor actual no los pasa aún): sin
+ *  ellos el brazo se resume como húmedo asumido con el catálogo por defecto y el detalle de
+ *  accesorios es de solo lectura. */
 export function RciRamalesTable({
   rams,
   piso,
@@ -114,6 +125,9 @@ export function RciRamalesTable({
   zRamTxt,
   okN,
   roc,
+  sistema = '',
+  catEsp,
+  setAccesorio,
 }: {
   /** Filas ya calculadas (filasRamales del padre). */
   rams: FilaRamalRci[];
@@ -129,8 +143,21 @@ export function RciRamalesTable({
   okN: boolean;
   /** Criterios del área de diseño (Nreq/Nramal/Llargo del footer). */
   roc: Pick<Criterios, 'Nreq' | 'Nramal' | 'Llargo'>;
+  /** Sistema del piso activo ('' = húmedo asumido): C de Hazen-Williams para el Leq del brazo. */
+  sistema?: string;
+  /** Catálogo de accesorios especiales del proyecto (para el texto esp de cada fila). */
+  catEsp?: EspAcc[];
+  /** Escritor de accesorios del brazo (cantidades + otra longitud): sin él el detalle es
+   *  de solo lectura. La retención (ret) no se deja elegir nueva en la UI. */
+  setAccesorio?: (i: number, k: ClaveAccesorioRamal) => (v: string) => void;
 }) {
   const [finAyuda, setFinAyuda] = useState(false);
+  /** Índice de la fila cuyo detalle de accesorios del brazo está abierto (null = cerrado). */
+  const [accIdx, setAccIdx] = useState<number | null>(null);
+  /** Callback estable: las filas están memoizadas y no deben repintar al montar el modal. */
+  const verAccesorios = useCallback((i: number) => setAccIdx(i), []);
+  const filaAcc = accIdx !== null && accIdx < rams.length ? rams[accIdx] : null;
+  const cat = catEsp ?? CAT_ESP_DEF;
   return (
     <>
       {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- el foco permite desplazar la tabla con teclado */}
@@ -160,7 +187,7 @@ export function RciRamalesTable({
           <colgroup span={2} />
           <colgroup span={4} />
           <colgroup span={2} />
-          <colgroup span={1} />
+          <colgroup span={2} />
           <colgroup span={10} />
           <thead>
             <tr>
@@ -176,32 +203,23 @@ export function RciRamalesTable({
               <th scope="colgroup" colSpan={2} style={THW}>
                 Tubería del ramal (Ø único)
               </th>
-              <th
-                scope="col"
-                rowSpan={2}
-                style={THW}
-                title="Cota de los ramales (m sobre el NPT) — se define en el panel superior (solo lectura)"
-              >
-                Cota (m)
+              <th scope="colgroup" colSpan={2} style={THW}>
+                Brazo
               </th>
               <th scope="colgroup" colSpan={10} style={THW}>
                 Resultados
               </th>
             </tr>
             <tr>
-              <th
-                scope="col"
-                style={THW}
-                title="Rociador de la punta del ramal (el más remoto del ramal), con su número en el cálculo"
-              >
-                Inicio
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Rociador de la punta del ramal (el más remoto del ramal), con su número en el cálculo">
+                  Inicio
+                </InfoPopover>
               </th>
-              <th
-                scope="col"
-                style={THW}
-                title="Nudo donde conecta el ramal (la última letra es la derivación del montante)"
-              >
-                Fin
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Nudo donde conecta el ramal (la última letra es la derivación del montante)">
+                  Fin
+                </InfoPopover>
                 <button
                   type="button"
                   onClick={() => setFinAyuda(true)}
@@ -224,77 +242,85 @@ export function RciRamalesTable({
                   Ver ayuda
                 </button>
               </th>
-              <th scope="col" style={THW} title="Rociadores dibujados en el plano (del dibujo)">
-                Dibujados
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Rociadores dibujados en el plano (del dibujo)">
+                  Dibujados
+                </InfoPopover>
               </th>
-              <th
-                scope="col"
-                style={THW}
-                title="Rociadores con flujo. Vacío = reparto automático desde el más remoto hasta cubrir el área"
-              >
-                Fluyen
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Rociadores con flujo. Vacío = reparto automático desde el más remoto hasta cubrir el área">
+                  Fluyen
+                </InfoPopover>
               </th>
-              <th
-                scope="col"
-                style={THW}
-                title="Tipo de rociador del ramal: colgante (por defecto), montante, oculto o colgante seco. No cambia el cálculo: define el símbolo en PLANO y se verifica contra el tipo de sistema (en sistema seco solo montante o colgante seco)"
-              >
-                Tipo
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Tipo de rociador del ramal: colgante (por defecto), montante, oculto o colgante seco. No cambia el cálculo: define el símbolo en PLANO y se verifica contra el tipo de sistema (en sistema seco solo montante o colgante seco)">
+                  Tipo
+                </InfoPopover>
               </th>
-              <th scope="col" style={THW} title="Numeración global de rociadores del ramal">
-                Rociadores n.º
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Numeración global de rociadores del ramal">
+                  Rociadores n.º
+                </InfoPopover>
               </th>
-              <th
-                scope="col"
-                style={THW}
-                title="Diámetro único del ramal. Auto: el menor que cumple la velocidad máxima"
-              >
-                Ø
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Diámetro único del ramal. Auto: el menor que cumple la velocidad máxima">
+                  Ø
+                </InfoPopover>
               </th>
-              <th scope="col" style={THW} title="Longitud del ramal punta → conexión, del dibujo">
-                L ramal (m)
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Longitud del ramal punta → conexión, del dibujo">
+                  L ramal (m)
+                </InfoPopover>
               </th>
-              <th
-                scope="col"
-                style={THW}
-                title="Distancia real del dibujo desde el último rociador que fluye hasta la conexión. Sin geometría dibujada = L ramal − (fluyen − 1) × S"
-              >
-                Brazo (m)
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Clic: accesorios del brazo por nombre, con su longitud equivalente; solo los del brazo (las tees de salida a cada rociador no se cuentan)">
+                  Accesorios del brazo
+                </InfoPopover>
               </th>
-              <th
-                scope="col"
-                style={THW}
-                title="Fricción en la tubería del ramal + accesorios del brazo"
-              >
-                Pérdidas (psi)
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Cota de los ramales (m sobre el NPT) — se define en el panel superior (solo lectura)">
+                  Cota (m)
+                </InfoPopover>
               </th>
-              <th
-                scope="col"
-                style={THW}
-                title="Presión por diferencia de cota entre el ramal y su nudo"
-              >
-                Pe (psi)
+              <th scope="col" style={THW}>
+                <InfoPopover texto="L ramal − (fluyen − 1) × S: desde el último rociador que fluye hasta la conexión. Con geometría del dibujo es la distancia real">
+                  Brazo (m)
+                </InfoPopover>
               </th>
-              <th scope="col" style={THW} title="Caudal del ramal en su conexión">
-                Q ramal (gpm)
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Fricción en la tubería del ramal + accesorios del brazo">
+                  Pérdidas (psi)
+                </InfoPopover>
               </th>
-              <th scope="col" style={THW} title="Presión que pide el ramal en su conexión">
-                P req. (psi)
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Presión por diferencia de cota entre el ramal y su nudo">
+                  Pe (psi)
+                </InfoPopover>
               </th>
-              <th scope="col" style={THW} title="Q / √P del ramal visto desde su nudo">
-                K eq
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Caudal del ramal en su conexión">Q ramal (gpm)</InfoPopover>
               </th>
-              <th scope="col" style={THW} title="Velocidad máxima dentro del ramal">
-                V máx (m/s)
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Presión que pide el ramal en su conexión">
+                  P req. (psi)
+                </InfoPopover>
               </th>
-              <th scope="col" style={THW} title="Caudal con la presión real del nudo">
-                Q equil. (gpm)
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Q / √P del ramal visto desde su nudo">K eq</InfoPopover>
               </th>
-              <th scope="col" style={THW} title="Presión real del nudo">
-                P equil. (psi)
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Velocidad máxima dentro del ramal">V máx (m/s)</InfoPopover>
               </th>
-              <th scope="col" style={THW} title="Cálculo completo y dentro de límites">
-                Estado
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Caudal con la presión real del nudo">
+                  Q equil. (gpm)
+                </InfoPopover>
+              </th>
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Presión real del nudo">P equil. (psi)</InfoPopover>
+              </th>
+              <th scope="col" style={THW}>
+                <InfoPopover texto="Cálculo completo y dentro de límites">Estado</InfoPopover>
               </th>
             </tr>
           </thead>
@@ -308,11 +334,14 @@ export function RciRamalesTable({
                 editRam={editRam}
                 setRamal={setRamal}
                 zRamTxt={zRamTxt}
+                sistema={sistema}
+                catEsp={cat}
+                onAccesorios={verAccesorios}
               />
             ))}
             {rams.length === 0 && (
               <tr>
-                <td colSpan={20} style={TDC}>
+                <td colSpan={21} style={TDC}>
                   Sin ramales extraídos: dibuje trazos en el plano y confírmelo.
                 </td>
               </tr>
@@ -328,7 +357,7 @@ export function RciRamalesTable({
               <td className="c" style={{ ...TDC, fontWeight: 700 }}>
                 {rd ? rd.flTot : '—'}
               </td>
-              <td colSpan={15} className="c" style={{ ...TDC, color: 'var(--txt2)' }}>
+              <td colSpan={16} className="c" style={{ ...TDC, color: 'var(--txt2)' }}>
                 {rd ? (
                   <>
                     <ChipEstado
@@ -352,6 +381,18 @@ export function RciRamalesTable({
         <RciHelpModal titulo="Conecta en: nudos y tramos" onClose={() => setFinAyuda(false)}>
           {FIN_AYUDA}
         </RciHelpModal>
+      ) : null}
+      {/* Detalle de accesorios del brazo de la fila abierta (botón «acc-btn» de la fila). */}
+      {filaAcc ? (
+        <RciBrazoAccessoriesModal
+          fila={filaAcc}
+          i={accIdx as number}
+          sistema={sistema}
+          catEsp={cat}
+          editRam={editRam}
+          setAccesorio={setAccesorio}
+          onClose={() => setAccIdx(null)}
+        />
       ) : null}
     </>
   );

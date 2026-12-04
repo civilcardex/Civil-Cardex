@@ -29,6 +29,10 @@ export function handlePointerDown(engine: EngineFull, e: MouseEvent | TouchEvent
     return;
   }
 
+  // Solo lectura (H-03): con la herramienta de consulta no hay dibujo, arrastre ni menú
+  // contextual de edición; el paneo (arriba) y la rueda (zoom) siguen vivos.
+  if (engine._soloLectura) return;
+
   if (e instanceof MouseEvent && e.button === 2) {
     // Clic derecho durante el dibujo de un ramal: terminar el ramal
     if (engine.activeRamal && engine.tool === 'line') {

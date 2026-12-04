@@ -2,15 +2,17 @@
  *  líneas): una fila por tipología con rango de pisos, representativo y chip del estado de su
  *  red. Markup + handlers por props — el estado vive en el padre.
  *  Ej: <TablaTipologias grupos={tips.groups} rows={estado.pisos.rows} typ={R.edif.typ} onRep={setRep} />. */
-import type { CSSProperties } from 'react';
+import { type CSSProperties } from 'react';
 import { ChipEstado, SecRci } from './RCIUI.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { TD, TH } from '../../styles/sharedTableStyles.ts';
 import { rangoTipologia } from '../../utils/rci/RCIRowsModelExtras.ts';
 import { colorTip } from './RCISvgSchemas.tsx';
 import { CELDA12 } from './RCIEditableCell.tsx';
-import type { PisoRow, TipCalc, Tipologia } from '../../lib/rci/types.ts';
-/** Chip de estado de la red de una tipología (patrón .tchip del HTML). */
+import { pisosFueraDeAlcance } from '../../lib/rci/storageZones.ts';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
+import type { PisoRow, TipCalc, Tipologia, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
+/** Chip del estado de la red de una tipología (patrón .tchip del HTML). */
 const TCHIP: CSSProperties = {
   fontSize: 11,
   fontFamily: 'var(--mono)',
@@ -20,7 +22,8 @@ const TCHIP: CSSProperties = {
   borderRadius: 8,
   whiteSpace: 'nowrap',
 };
-/** Chip del estado de la red: Calculada (verde) / Sin red (ámbar) / Incompleta (rojo). */
+/** Chip del estado de la red: Calculada (verde) / Sin red (ámbar) / Incompleta (rojo) /
+ *  Fuera del alcance (ámbar: un piso tiene una zona de arrume > 3,66 m). */
 const CHIP: CSSProperties = {
   fontSize: 11,
   fontWeight: 700,
@@ -30,10 +33,43 @@ const CHIP: CSSProperties = {
   border: '1px solid var(--line)',
   whiteSpace: 'nowrap',
 };
+/** Ayuda de las columnas del resumen: de dónde sale cada cifra y cómo se ajusta (ped. usuario
+ *  2026-12-03: solo tooltips, sin paneles). El rótulo abre el InfoPopover compartido (API nativa
+ *  Popover: el globo va en la capa superior, así el contenedor con scroll no lo recorta). */
+const AYUDA_COLUMNA: Record<string, string> = {
+  Riesgo:
+    'Riesgo y sistema del piso representante de la tipología: de ahí salen la densidad y el área de diseño (tabla base de NFPA 13). La altura de techo del piso base está en Pisos del edificio (columna H techo); por encima de 9,14 m aplica revisión técnica (techos altos). Sin riesgo declarado, las cifras son solo las del mínimo de norma.',
+  'S × L (m)':
+    'Separación entre rociadores (S) y entre ramales (L) del piso base, en metros. S × L es el área que cubre cada rociador.',
+  'Densidad (gpm/ft²)':
+    'Densidad de diseño del riesgo de la tipología (gpm/ft²; 1 gpm/ft² = 40,746 mm/min). Viene de la tabla base de NFPA 13 para ese riesgo.',
+  'Área de diseño (m²)':
+    'Área base del riesgo con sus ajustes: sistema seco × 1,3; respuesta rápida hasta −40 % (mínimo 768 ft²); techo inclinado × 1,3; espacios ocultos combustibles mínimo 3000 ft². Sin el dato que exige un ajuste, el área no se da por validada.',
+  'Rociadores (n.º)':
+    'Área de diseño ÷ área por rociador (S × L), redondeando hacia arriba: es el número requerido con flujo dentro del área. Sin S y L no se puede exigir un número.',
+  'Q teórico (gpm)':
+    'Caudal teórico = densidad × área de diseño. El caudal hidráulico (el de la red calculada, con el equilibrio de nudos) suele ser mayor; la verificación exige que no sea menor.',
+};
 /** Chip "Red" de una tipología desde R.edif.typ: sin entrada → '—', ok → Calculada,
  *  pend → Sin red (la planta no tiene trazos), resto → Incompleta (cerró con errores).
  *  Los colores son los del ChipEstado (CUMPLE/REVISAR/NO CUMPLE) con palabra propia. */
-function ChipRed({ t, nombresPisos }: { t: TipCalc | undefined; nombresPisos: string }) {
+function ChipRed({
+  t,
+  nombresPisos,
+  fuera,
+}: {
+  t: TipCalc | undefined;
+  nombresPisos: string;
+  fuera: boolean;
+}) {
+  if (fuera)
+    return (
+      <ChipEstado
+        st="REVISAR"
+        label="Fuera del alcance"
+        title="Una zona de almacenamiento de estos pisos supera 3,66 m de arrume: su dimensionamiento no es válido hasta corregir la ficha"
+      />
+    );
   if (!t) return <span style={{ ...CHIP, color: 'var(--txt3)' }}>—</span>;
   const st = t.ok ? 'CUMPLE' : t.pend ? 'REVISAR' : 'NO CUMPLE';
   return (
@@ -54,15 +90,17 @@ function TablaTipologias({
   rows,
   typ,
   onRep,
+  zonas,
 }: {
   grupos: Tipologia[];
   rows: PisoRow[];
   typ: Record<string, TipCalc>;
   /** Fija el piso representativo de una tipología (el rep select del HTML). */
   onRep: (tipId: string, nombre: string) => void;
+  /** Fichas de almacenamiento del proyecto: marcan «Fuera del alcance» los pisos con arrume > 3,66 m. */
+  zonas?: ZonaAlmacenamientoRci[];
 }) {
-  /* El techo se define por ZONA de almacenamiento (no hay una altura única por tipología):
-     la columna H techo ya no va aquí. */
+  /* La altura de techo vive en Pisos del edificio (columna H techo); aquí se resume por tipología. */
   const COLS_T = [
     'Tipología',
     'Pisos',
@@ -77,6 +115,7 @@ function TablaTipologias({
     'Red',
     '',
   ];
+  const pisosFuera = zonas ? pisosFueraDeAlcance(rows, zonas) : [];
   return (
     <SecRci id="tipos" titulo="Resumen de tipologías" icono="/iconos/tipologias.webp">
       <TableScroll label="Tabla de tipologías">
@@ -102,7 +141,7 @@ function TablaTipologias({
             <tr>
               {COLS_T.map((l) => (
                 <th key={l} scope="col" style={{ ...TH, fontSize: 12, textAlign: 'center' }}>
-                  {l}
+                  {AYUDA_COLUMNA[l] ? <InfoPopover texto={AYUDA_COLUMNA[l]}>{l}</InfoPopover> : l}
                 </th>
               ))}
             </tr>
@@ -183,6 +222,9 @@ function TablaTipologias({
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
                     <ChipRed
                       t={t}
+                      fuera={g.pisos.some((i) =>
+                        pisosFuera.includes(rows[i].nombre || `Piso ${i + 1}`),
+                      )}
                       nombresPisos={g.pisos
                         .toReversed()
                         .map((i) => rows[i].nombre || '(sin nombre)')

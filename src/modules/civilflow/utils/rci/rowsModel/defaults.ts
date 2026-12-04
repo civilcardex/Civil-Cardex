@@ -111,6 +111,13 @@ export function sembrarRci(est: RciState, metaProyecto = ''): RciState {
       cambio = true;
       fila = { ...fila, Pmin: vacio(roc.Pmin) ? 7 : roc.Pmin };
     }
+    /* K del rociador por piso: nace con el valor EFECTIVO (la global del proyecto o 5,6
+       gpm/psi½, el usual de NFPA 13) como valor inicial editable — no es garantía de compatibilidad
+       con todo rociador o riesgo. Un valor digitado antes NO se toca. */
+    if (vacio(r.K)) {
+      cambio = true;
+      fila = { ...fila, K: vacio(roc.K) ? 5.6 : roc.K };
+    }
     return fila;
   });
 

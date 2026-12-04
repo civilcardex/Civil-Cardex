@@ -44,6 +44,8 @@ export interface RawElement {
   diametroFin?: string;
   accMed?: Record<string, string>;
   caudal?: number;
+  /** Ramal FINAL DE DERIVACIÓN (rci): marcado en menú/panel; el extractor RCI exporta su fila siempre. */
+  ramalFinalDerivacion?: boolean;
   /** Ramal de canal: id del canal del que nace (extremo inicial dentro de su rect). */
   esCanalId?: string | null;
   labelX?: number;

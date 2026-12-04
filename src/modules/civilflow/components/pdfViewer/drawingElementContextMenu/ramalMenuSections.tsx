@@ -23,6 +23,7 @@ import {
   circulosSVisibles,
   ramalConRociadores,
 } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
+import { motivoDerivFinal } from '../../../lib/PlanoEngine/ramalDerivacionFinal.ts';
 
 /** Lo que estas secciones tocan del menú contextual: motor, estado/cierre del menú,
  *  selección activa y las acciones portaladas al raíz (modal UC, inversión). */
@@ -64,7 +65,7 @@ export function RamalDirectionSection({ ctx, ramal }: { ctx: RamalMenuCtx; ramal
             setCirculos(alternarCirculosS(eng));
           }}
         >
-          {circulos ? 'Ocultar círculos S' : 'Mostrar círculos S'}
+          {circulos ? 'Ocultar círculos guía de rociadores' : 'Mostrar círculos guía de rociadores'}
         </button>
       ) : null}
       {/* Invertir dirección SIEMPRE en rci (ped. usuario): tras sembrar rociadores los nuevos
@@ -168,6 +169,52 @@ export function RamalDirectionSection({ ctx, ramal }: { ctx: RamalMenuCtx; ramal
             ⇄ Invertir dirección de flujo
           </button>
         )}
+    </div>
+  );
+}
+
+/** Sección «Ramal final de derivación» (SOLO red rci): marca el ramal cuya fila sale SIEMPRE
+ *  en la extracción (≥1 codo 90° y ≥1 tee garantizados) y pinta sus dos glifos provisionales.
+ *  Habilitado SOLO si un extremo toca un montante rci y el otro toca otro ramal rci; si no,
+ *  disabled con el motivo en el title (desmarcar siempre se puede). Ej: el ramal que baja del
+ *  montante MRCI1 y llega a RRCI2 → «Definir como ramal final de derivación». */
+export function RamalDerivacionFinalSection({
+  ctx,
+  ramal,
+}: {
+  ctx: RamalMenuCtx;
+  ramal: PlanoRamal;
+}) {
+  if (ramal.net !== 'rci') return null;
+  // El ramal vivo del motor manda (el del menú es la foto de la selección).
+  const vivo = ctx.engineRef.current?.ramales.find((x) => x.id === ramal.id);
+  const marcado = !!vivo?.ramalFinalDerivacion;
+  const motivo =
+    vivo && ctx.engineRef.current ? motivoDerivFinal(ctx.engineRef.current, vivo) : null;
+  return (
+    <div className="dcm-sep">
+      <button
+        type="button"
+        aria-pressed={marcado}
+        disabled={!marcado && !!motivo}
+        title={motivo || undefined}
+        className={marcado ? 'dcm-action-btn dcm-reversed' : 'dcm-action-btn'}
+        onClick={() => {
+          const eng = ctx.engineRef.current;
+          if (!eng) return;
+          const r = eng.ramales.find((x) => x.id === ramal.id);
+          if (!r) return;
+          const proximo = !r.ramalFinalDerivacion;
+          // Marcar exige las dos condiciones (el disabled ya lo bloquea; guard por si el
+          // menú quedó rancio). Desmarcar va siempre. updateElementById hace render +
+          // _markDirty en UN solo snapshot de historial.
+          if (proximo && motivoDerivFinal(eng, r)) return;
+          eng.updateElementById(r.id, { ramalFinalDerivacion: proximo });
+          ctx.setContextMenuState(null);
+        }}
+      >
+        {marcado ? 'Quitar ramal final de derivación' : 'Definir como ramal final de derivación'}
+      </button>
     </div>
   );
 }

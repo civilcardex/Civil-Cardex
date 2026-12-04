@@ -16,7 +16,6 @@ import {
   fijarFluyeRociador,
   valorRociadorNuevo,
   renumeraRociadores,
-  avisoSinSConMuro,
 } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
 import { hasTeeAtPoint } from '../../lib/PlanoEngine/ventElbowTeeFix';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
@@ -125,16 +124,12 @@ export default function ExtremeAccessoryEditor({
           }
         }
         const oldVal = selElement[field] || '';
-        /* RCI: rociador nuevo = «No fluye»; al cambiar de tipo se conserva el estado anterior. */
-        const valor = selElement.net === 'rci' && !oldVal ? valorRociadorNuevo(val) : val;
-        if (
-          selElement.net === 'rci' &&
-          !oldVal &&
-          /rociador/i.test(valor) &&
-          engineRef.current &&
-          avisoSinSConMuro(engineRef.current)
-        )
-          return;
+        /* RCI: rociador nuevo = «No fluye» — también cuando reemplaza OTRO accesorio (codo →
+           rociador). Al cambiar de tipo un rociador existente se conserva su estado. */
+        const valor =
+          selElement.net === 'rci' && !/rociador/i.test(oldVal) ? valorRociadorNuevo(val) : val;
+        /* Sin gate por «falta S» (ped. usuario 2026-12-03): el rociador se coloca; la distancia
+           a muro y la separación se verifican al «Cerrar dibujo». */
         const updates: Record<string, unknown> = { [field]: valor };
         const fieldDiam: 'diametroInicio' | 'diametroFin' =
           field === 'accesorioInicio' ? 'diametroInicio' : 'diametroFin';

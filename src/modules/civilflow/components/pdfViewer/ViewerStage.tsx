@@ -7,8 +7,19 @@ import type {
   SetStateAction,
 } from 'react';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
+import { useCallback, useEffect, useState } from 'react';
 import { useMediaQuery } from '../../../../hooks/useMediaQuery.ts';
 import { hitDelSeleccionado } from './drawingElementContextMenu/menuHit.ts';
+import { rociadorFluye } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
+import {
+  EV_PLAN_LOADED,
+  EV_RCI_VIVO_SAVED,
+  EV_STORAGE,
+  EV_TRAZOS_SAVED,
+  trazosSavedDe,
+} from '../../utils/fixtureEvents.ts';
+import { VISOR_ACTIVE_PLAN_ID_KEY } from '../../constants/storage-keys.ts';
+import { escribirSl, leerEstadoRci, type RciStripLectura } from './rciStripState.ts';
 import { ViewerDrawingActions } from './ViewerDrawingActions.tsx';
 import type { ElementItem } from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoElement, PlanoNet } from '../../lib/PlanoEngine/PlanoState.ts';
@@ -20,7 +31,7 @@ import type {
   LowerFloorRamales,
   ProbedElement,
 } from './drawingElementContextMenu/context.ts';
-import type { ConfirmState, AccesorioModalState } from './useViewerDialogs.ts';
+import type { ConfirmState, AccesorioModalState, TeeDecisionState } from './useViewerDialogs.ts';
 import PdfViewerToolbar, { STATUS } from './PdfViewerToolbar.tsx';
 import PdfViewerNetworkBar from './PdfViewerNetworkBar.tsx';
 import PdfCanvas from './PdfCanvas.tsx';
@@ -29,7 +40,9 @@ import TextInputOverlay from './TextInputOverlay.tsx';
 import DrawingElementContextMenu from './drawingElementContextMenu';
 import { ConfirmModal } from '../../../../components/shared/ConfirmModal.tsx';
 import AccesorioModal from './FittingModal.tsx';
+import { RciTeeDecisionModal } from './RciTeeDecisionModal.tsx';
 import { PdfViewerRightSidebar } from './PdfViewerRightSidebar.tsx';
+import { usePuedeEditar } from '../../../../components/shared/WriteGuard.tsx';
 
 /**
  * El escenario del visor: barra de redes, control de grosor, sidebars, canvas del PDF, diálogos
@@ -121,6 +134,9 @@ interface ViewerStageProps {
   accesorioModal: AccesorioModalState;
   setAccesorioModal: Dispatch<SetStateAction<AccesorioModalState>>;
   onAccesorioSelected: (ramalId: string, point: number[], _net: string, accId: string) => void;
+  /** Decisión ÚNICA de la unión rci (Red Contra Incendio) ambigua (punto resaltado). */
+  teeDecision: TeeDecisionState;
+  onTeeRciElegir: (indice: number) => void;
   // ── Sidebar derecha ──
   rightSidebarOpacity: CSSProperties;
   rejillasActive: boolean;
@@ -189,6 +205,7 @@ export const LEFT_COLLAPSED_WIDTH = 44;
 /** El escenario en sí: pinta el visor completo pieza por pieza con las props de arriba, sin lógica propia (cada clic delega en el handler que trae el orquestador). */
 export function ViewerStage(props: ViewerStageProps) {
   const coarsePointer = useMediaQuery('(any-pointer: coarse)');
+  const puedeEditar = usePuedeEditar();
   const {
     finalVisibleNets,
     activeNet,
@@ -256,6 +273,8 @@ export function ViewerStage(props: ViewerStageProps) {
     accesorioModal,
     setAccesorioModal,
     onAccesorioSelected,
+    teeDecision,
+    onTeeRciElegir,
     rightSidebarOpacity,
     rejillasActive,
     esCotaSel,
@@ -277,6 +296,77 @@ export function ViewerStage(props: ViewerStageProps) {
     loadingPlanRef,
     drawnElements,
   } = props;
+
+  /* ── Franja RCI: S/L del piso activo (solo si el plano es una planta RCI del espejo).
+   * El espejo cambia por fuera (pestaña RCI, otra pestaña del navegador, guardado) → se
+   * relee en EV_RCI_VIVO_SAVED y al cambiar de piso; los conteos de rociadores releen
+   * también en cada autosave de trazos (sembrar/toggle NF pasan por ahí). ── */
+  const [rciLectura, setRciLectura] = useState<RciStripLectura | null>(null);
+  const [rocCuenta, setRocCuenta] = useState<RocCuenta>({ dibujados: 0, enFlujo: 0 });
+
+  const planIdActivo = useCallback((): string => {
+    const eng = engineRef.current as { _loadedPlanId?: string | number | null } | null;
+    const p = eng?._loadedPlanId ?? currentIdRef.current;
+    return p != null && String(p) !== ''
+      ? String(p)
+      : (localStorage.getItem(VISOR_ACTIVE_PLAN_ID_KEY) ?? '');
+  }, [engineRef, currentIdRef]);
+
+  const refrescarRci = useCallback(
+    (pid?: string) => {
+      const planId = pid ?? planIdActivo();
+      setRciLectura(leerEstadoRci(planId));
+      /* Conteo vivo del piso: extremos (inicio/fin) + intermedios (accMed) que matcheen
+       * «rociador»; «en flujo» excluye los marcados NF (no participan en el cálculo). */
+      const ramales =
+        (
+          engineRef.current as {
+            ramales?: Array<{
+              net?: string;
+              accesorioInicio?: string;
+              accesorioFin?: string;
+              accMed?: Record<string, string>;
+            }>;
+          } | null
+        )?.ramales ?? [];
+      let dibujados = 0;
+      let enFlujo = 0;
+      const cuenta = (v: string | undefined): void => {
+        if (!v || !/rociador/i.test(v)) return;
+        dibujados += 1;
+        if (rociadorFluye(v)) enFlujo += 1;
+      };
+      for (const r of ramales) {
+        if (r.net !== 'rci') continue;
+        cuenta(r.accesorioInicio);
+        cuenta(r.accesorioFin);
+        for (const v of Object.values(r.accMed || {})) cuenta(v);
+      }
+      setRocCuenta({ dibujados, enFlujo });
+    },
+    [engineRef, planIdActivo],
+  );
+
+  useEffect(() => {
+    const onVivo = (): void => refrescarRci();
+    const onTrazos = (e: Event): void => {
+      const d = trazosSavedDe(e);
+      /* Sin detalle (emisor antiguo) se invalida amplio; con detalle, solo si es ESTE piso. */
+      if (d && String(d.planoId) !== planIdActivo()) return;
+      refrescarRci();
+    };
+    refrescarRci(currentId != null ? String(currentId) : undefined);
+    window.addEventListener(EV_RCI_VIVO_SAVED, onVivo);
+    window.addEventListener(EV_PLAN_LOADED, onVivo);
+    window.addEventListener(EV_STORAGE, onVivo);
+    window.addEventListener(EV_TRAZOS_SAVED, onTrazos);
+    return () => {
+      window.removeEventListener(EV_RCI_VIVO_SAVED, onVivo);
+      window.removeEventListener(EV_PLAN_LOADED, onVivo);
+      window.removeEventListener(EV_STORAGE, onVivo);
+      window.removeEventListener(EV_TRAZOS_SAVED, onTrazos);
+    };
+  }, [refrescarRci, planIdActivo, currentId]);
 
   function openSelectedOptions(button: HTMLButtonElement) {
     const engine = engineRef.current;
@@ -381,6 +471,13 @@ export function ViewerStage(props: ViewerStageProps) {
         >
           {lineWidthScale.toFixed(1)}×
         </div>
+        {/* Franja RCI (solo plantas RCI del espejo): S (separación entre rociadores) y
+            L (separación entre ramales) editables del piso activo — escribe en la tipología
+            base y propaga; los círculos guía se reinyectan solos (useDmuroRciInjection). */}
+        {/* Solo con la red RCI SELECCIONADA en la barra de redes (ped. usuario 2026-12-04). */}
+        {activeNet === 'rci' && rciLectura?.esRci ? (
+          <RciSlStrip lectura={rciLectura} cuenta={rocCuenta} />
+        ) : null}
       </div>
 
       <div style={{ flex: 1, display: 'flex', minHeight: 0, position: 'relative', minWidth: 0 }}>
@@ -439,8 +536,8 @@ export function ViewerStage(props: ViewerStageProps) {
           {!isMobile && currentFile && (
             <ViewerDrawingActions
               engineRef={engineRef}
-              drawing={tool === 'line'}
-              disabled={loading || cambioPiso}
+              drawing={puedeEditar && tool === 'line'}
+              disabled={loading || cambioPiso || !puedeEditar}
               onSave={handleSave}
               onUndo={handleUndo}
               /* El botón «Opciones» SOLO en tablets (coarse): es el acceso al menú
@@ -544,6 +641,9 @@ export function ViewerStage(props: ViewerStageProps) {
           onClose={() => setAccesorioModal((prev) => ({ ...prev, isOpen: false }))}
           onSelect={onAccesorioSelected}
         />
+        {/* Decisión ÚNICA de la unión rci ambigua (punto resaltado en el plano): elegir une y
+         *  parte el tronco; «No conectar» (o la única salida del diálogo) deja sin unir. */}
+        <RciTeeDecisionModal estado={teeDecision} onElegir={onTeeRciElegir} />
 
         {/* Barra lateral derecha (componente: pdfViewer/PdfViewerRightSidebar) */}
         <PdfViewerRightSidebar
@@ -623,5 +723,86 @@ export function ViewerStage(props: ViewerStageProps) {
         </button>
       </div>
     </div>
+  );
+}
+
+/* ── Franja RCI: mismos fondos/bordes/tipografía que el control de grosor para no romper
+   la línea de la barra. ── */
+/* Estilos de la franja S/L movidos a controls.css (.rci-strip-*): pills, foco azul RCI,
+ * separador degradado — la estética del resto del visor (ped. usuario 2026-12-04). */
+
+/** Conteo de rociadores del piso activo leído del engine vivo. Ej: {dibujados: 12, enFlujo: 9}. */
+interface RocCuenta {
+  dibujados: number;
+  enFlujo: number;
+}
+
+/** Inputs S/L + contadores dentro de la franja del visor: escribe en la TIPOLOGÍA BASE vía
+ *  escribirSl (commit al salir del campo o con Enter; acepta coma decimal). Sin tipología
+ *  (piso que no calcula rociadores) los inputs se deshabilitan con title explicativo. */
+function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuenta: RocCuenta }) {
+  const [borrador, setBorrador] = useState<{ k: 'S' | 'L'; val: string } | null>(null);
+  const [error, setError] = useState<{ k: 'S' | 'L'; msg: string } | null>(null);
+  const conTipo = !!lectura.tipologia;
+  const valorDe = (k: 'S' | 'L'): string => {
+    if (borrador && borrador.k === k) return borrador.val;
+    const v = lectura.fila[k];
+    return v === undefined || v === null || v === '' ? '' : String(v);
+  };
+  const comprometer = (k: 'S' | 'L'): void => {
+    if (!borrador || borrador.k !== k) return;
+    setBorrador(null);
+    const txt = borrador.val.trim();
+    if (txt === '') return; /* vacío = sin cambio (el placeholder ya muestra la global) */
+    const res = escribirSl(lectura.planId, k, txt);
+    setError(res.ok ? null : { k, msg: res.motivo });
+    /* El EV_RCI_VIVO_SAVED que escribirSl emite relee el espejo en ViewerStage. */
+  };
+  const input = (k: 'S' | 'L') => {
+    const etiqueta =
+      k === 'S' ? 'S (m): separación entre rociadores' : 'L (m): separación entre ramales';
+    const titleTip = conTipo
+      ? `Tipología: ${lectura.nombreTipologia} — edita la base y propaga a los pisos del nivel tipo`
+      : 'Piso sin tipología (¿riesgo «Sin rociadores»?): asígnele criterios en la pestaña RCI';
+    const errK = error && error.k === k ? error.msg : null;
+    return (
+      <input
+        type="text"
+        inputMode="decimal"
+        value={valorDe(k)}
+        placeholder={k === 'S' ? lectura.globalS : lectura.globalL}
+        aria-label={`${etiqueta} — ${conTipo ? lectura.nombreTipologia : 'sin tipología'}`}
+        title={errK ? `${titleTip} · ${errK}` : titleTip}
+        disabled={!conTipo}
+        onChange={(e) => {
+          setBorrador({ k, val: e.target.value });
+          setError(null);
+        }}
+        onBlur={() => comprometer(k)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+        }}
+        className={errK ? 'rci-strip-input rci-strip-err' : 'rci-strip-input'}
+      />
+    );
+  };
+  return (
+    <>
+      <div className="rci-strip-group">
+        <span className="rci-strip-label">S (m)</span>
+        {input('S')}
+        <div className="rci-strip-sep" aria-hidden="true" />
+        <span className="rci-strip-label">L (m)</span>
+        {input('L')}
+      </div>
+      {lectura.tipologia ? (
+        <div className="rci-strip-badge" title={`Tipología: ${lectura.nombreTipologia}`}>
+          Requeridos <b>{lectura.tipologia.roc.Nreq}</b>
+        </div>
+      ) : null}
+      <div className="rci-strip-badge">
+        Dibujados <b>{cuenta.dibujados}</b> · En flujo <b>{cuenta.enFlujo}</b>
+      </div>
+    </>
   );
 }

@@ -32,12 +32,23 @@ export type AccesorioModalData = {
   isTee?: boolean;
 };
 
+/** Decisión ÚNICA de una unión rci (Red Contra Incendio) ambigua: el punto y las uniones
+ *  posibles (etiquetas en el orden de los candidatos del engine). */
+export type TeeDecisionState = {
+  isOpen: boolean;
+  punto: number[];
+  opciones: string[];
+};
+
 export function useViewerDialogs(engineRef: React.RefObject<PlanoEngine | null>): {
   confirmState: ConfirmState;
   setConfirmState: React.Dispatch<React.SetStateAction<ConfirmState>>;
   accesorioModal: AccesorioModalState;
   setAccesorioModal: React.Dispatch<React.SetStateAction<AccesorioModalState>>;
   onAccesorioModalHandler: (data: AccesorioModalData) => void;
+  teeDecision: TeeDecisionState;
+  setTeeDecision: React.Dispatch<React.SetStateAction<TeeDecisionState>>;
+  onTeeDecisionHandler: (data: { punto: number[]; opciones: string[] }) => void;
   triggerConfirm: (
     title: string,
     message: string,
@@ -95,12 +106,23 @@ export function useViewerDialogs(engineRef: React.RefObject<PlanoEngine | null>)
     },
     [],
   );
+  const [teeDecision, setTeeDecision] = useState<TeeDecisionState>({
+    isOpen: false,
+    punto: [],
+    opciones: [],
+  });
+  const onTeeDecisionHandler = useCallback((data: { punto: number[]; opciones: string[] }) => {
+    setTeeDecision({ isOpen: true, punto: data.punto, opciones: data.opciones });
+  }, []);
   return {
     confirmState,
     setConfirmState,
     accesorioModal,
     setAccesorioModal,
     onAccesorioModalHandler,
+    teeDecision,
+    setTeeDecision,
+    onTeeDecisionHandler,
     triggerConfirm,
   };
 }

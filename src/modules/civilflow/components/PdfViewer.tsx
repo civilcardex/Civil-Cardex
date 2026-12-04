@@ -31,6 +31,8 @@ import { useDmuroRciInjection } from './pdfViewer/useDmuroRciInjection.ts';
 import { useMaterialRciInjection } from './pdfViewer/useMaterialRciInjection.ts';
 import { ScaleText, PlanoAsocInfo } from './pdfViewer/viewerInfoPanels.tsx';
 import { useCloseViewer } from './pdfViewer/useCloseViewer.ts';
+import { RciCloseSummaryModal } from './pdfViewer/RciCloseSummaryModal.tsx';
+import type { IncidenciaRci } from './pdfViewer/closeValidation.ts';
 
 import { emitAparatosClear, EV_STORAGE } from '../utils/fixtureEvents.ts';
 
@@ -50,6 +52,7 @@ import { useEngineBridge } from './pdfViewer/useEngineBridge.ts';
 import { useViewerMenus } from './pdfViewer/useViewerMenus.ts';
 import { useViewerShortcuts } from './pdfViewer/useViewerShortcuts.ts';
 import { ViewerStage, LEFT_COLLAPSED_WIDTH } from './pdfViewer/ViewerStage.tsx';
+import { usePuedeEditar } from '../../../components/shared/WriteGuard.tsx';
 
 const PdfViewer_EMPTY_PISOS: Piso[] = [];
 
@@ -99,6 +102,8 @@ function PdfViewer_({
 }: PdfViewerProps) {
   const { mats, proy } = useProject();
   const planosCtx = usePlans();
+  // H-03: permiso de edición del workspace (true si el visor no está bajo WriteGuard).
+  const puedeEditar = usePuedeEditar();
   const plansRef = useRef(planosCtx.plans);
   useEffect(() => {
     plansRef.current = planosCtx.plans;
@@ -296,6 +301,7 @@ function PdfViewer_({
         ]?.toString(),
       selectedNivel,
       pisos,
+      puedeEditar,
     });
 
   const onRequestTextCb = useCallback((x: number, y: number, cb: (text: string) => void) => {
@@ -316,8 +322,21 @@ function PdfViewer_({
     accesorioModal,
     setAccesorioModal,
     onAccesorioModalHandler,
+    teeDecision,
+    setTeeDecision,
+    onTeeDecisionHandler,
     triggerConfirm,
   } = useViewerDialogs(engineRef as React.RefObject<PlanoEngine | null>);
+
+  // Decisión ÚNICA de la unión rci (Red Contra Incendio) ambigua: resolverTeeRci aplica la
+  // elección en el motor (parte el tronco elegido o deja sin conectar) y cierra el diálogo.
+  const onTeeRciElegir = useCallback(
+    (indice: number) => {
+      engineRef.current?.resolverTeeRci(indice);
+      setTeeDecision((prev) => ({ ...prev, isOpen: false }));
+    },
+    [engineRef, setTeeDecision],
+  );
 
   // Grosor de líneas (slider bajo la barra de redes): factor multiplicador de todos los
   // lineWidth del dibujo, persistido por plano (cf_planos.line_width vía serializeWork).
@@ -338,6 +357,7 @@ function PdfViewer_({
     onRequestText: onRequestTextCb,
     onAlert: onAlertHandler,
     onAccesorioModal: onAccesorioModalHandler,
+    onTeeDecision: onTeeDecisionHandler,
     setActiveNet,
     setScaleM,
     setLoading,
@@ -486,7 +506,13 @@ function PdfViewer_({
     if (engineRef.current) engineRef.current.setPadreTributario(null);
   }, [resetKey]);
 
-  useKeyboardShortcuts({ setSnapOn, setTool, setTipoTramo, setGridOn, engineRef });
+  useKeyboardShortcuts({ setSnapOn, setTool, setTipoTramo, setGridOn, engineRef, puedeEditar });
+
+  // El motor también respeta el solo-lectura por su cuenta (teclas y clics de dibujo): la
+  // UI bloquea los controles y el motor cierra cualquier vía que quedara abierta.
+  useEffect(() => {
+    if (engineRef.current) engineRef.current._soloLectura = !puedeEditar;
+  }, [puedeEditar, engineReady, engineRef]);
 
   useViewerSelectionState({
     engineRef,
@@ -529,103 +555,117 @@ function PdfViewer_({
   const planoAsocInfo = <PlanoAsocInfo selectedNivel={selectedNivel} planos={planos} />;
 
   // Cierre del visor (hook useCloseViewer — verbatim: prefetch con tope, validación y navegación).
+  // RCI: si revisarRciCierre halla incidencias, el hook las entrega aquí y NO guarda ni navega.
+  const [incidenciasRci, setIncidenciasRci] = useState<IncidenciaRci[] | null>(null);
   const handleCerrarVisor = useCloseViewer({
     cerrandoRef,
     engineRef,
     planos,
     onAlertHandler,
     handleSave,
+    onIncidenciasRci: setIncidenciasRci,
   });
 
   return (
-    <ViewerStage
-      finalVisibleNets={finalVisibleNets}
-      activeNet={activeNet}
-      hiddenNets={hiddenNets}
-      lockedNets={lockedNets}
-      handleSelectNet={handleSelectNet}
-      handleToggleHidden={handleToggleHidden}
-      handleToggleLocked={handleToggleLocked}
-      scaleText={scaleText}
-      onCloseNetworkBar={handleCerrarVisor}
-      lineWidthScale={lineWidthScale}
-      setLineWidthScale={setLineWidthScale}
-      isMobile={isMobile}
-      isNarrow={isNarrow}
-      leftCollapsed={leftCollapsed}
-      rightCollapsed={rightCollapsed}
-      setLeftCollapsed={setLeftCollapsed}
-      setRightCollapsed={setRightCollapsed}
-      dynamicLeftStyle={dynamicLeftStyle}
-      dynamicRightStyle={dynamicRightStyle}
-      saveStatus={saveStatus}
-      bdError={bdError}
-      tool={tool}
-      tipoTramo={tipoTramo}
-      setTipoTramo={setTipoTramo}
-      snapOn={snapOn}
-      gridOn={gridOn}
-      setTool={setTool}
-      currentFile={currentFile}
-      recolectoraActive={recolectoraActive}
-      handleSnapToggle={handleSnapToggle}
-      handleGridToggle={handleGridToggle}
-      handleFit={handleFit}
-      handleSave={handleSave}
-      handleUndo={handleUndo}
-      handleRedo={handleRedo}
-      handleClear={handleClear}
-      handleClearGuides={handleClearGuides}
-      engineRef={engineRef}
-      cwRef={cwRef}
-      containerRef={containerRef}
-      pdfCanvasRef={pdfCanvasRef}
-      drawCanvasRef={drawCanvasRef}
-      error={error}
-      loading={loading}
-      cambioPiso={cambioPiso}
-      selectedNivel={selectedNivel}
-      pisos={pisos}
-      planos={planos}
-      textOverlay={textOverlay}
-      setTextOverlay={setTextOverlay}
-      textInputRef={textInputRef}
-      contextMenuState={contextMenuState}
-      setContextMenuState={setContextMenuState}
-      selElement={selElement}
-      setSelElement={setSelElement}
-      lowerFloorsRamales={lowerFloorsRamales}
-      upperFloorGroup={upperFloorGroup}
-      planosCtx={planosCtx}
-      mats={mats}
-      setDiamSel={setDiamSel}
-      triggerConfirm={triggerConfirm}
-      confirmState={confirmState}
-      setConfirmState={setConfirmState}
-      accesorioModal={accesorioModal}
-      setAccesorioModal={setAccesorioModal}
-      onAccesorioSelected={onAccesorioSelected}
-      rightSidebarOpacity={rightSidebarOpacity}
-      rejillasActive={rejillasActive}
-      esCotaSel={esCotaSel}
-      esAreaRejillas={esAreaRejillas}
-      currentId={currentId}
-      currentIdRef={currentIdRef}
-      setSelectedNivel={setSelectedNivel}
-      onSelectPlan={onSelectPlan}
-      planoAsocInfo={planoAsocInfo}
-      diamSel={diamSel}
-      gasMatSel={gasMatSel}
-      setGasMatSel={setGasMatSel}
-      pendSel={pendSel}
-      setPendSel={setPendSel}
-      pendInput={pendInput}
-      setPendInput={setPendInput}
-      handleUpdateSel={handleUpdateSel}
-      handleRotateLabel={handleRotateLabel}
-      loadingPlanRef={loadingPlanRef}
-      drawnElements={drawnElements}
-    />
+    <>
+      <ViewerStage
+        finalVisibleNets={finalVisibleNets}
+        activeNet={activeNet}
+        hiddenNets={hiddenNets}
+        lockedNets={lockedNets}
+        handleSelectNet={handleSelectNet}
+        handleToggleHidden={handleToggleHidden}
+        handleToggleLocked={handleToggleLocked}
+        scaleText={scaleText}
+        onCloseNetworkBar={handleCerrarVisor}
+        lineWidthScale={lineWidthScale}
+        setLineWidthScale={setLineWidthScale}
+        isMobile={isMobile}
+        isNarrow={isNarrow}
+        leftCollapsed={leftCollapsed}
+        rightCollapsed={rightCollapsed}
+        setLeftCollapsed={setLeftCollapsed}
+        setRightCollapsed={setRightCollapsed}
+        dynamicLeftStyle={dynamicLeftStyle}
+        dynamicRightStyle={dynamicRightStyle}
+        saveStatus={saveStatus}
+        bdError={bdError}
+        tool={tool}
+        tipoTramo={tipoTramo}
+        setTipoTramo={setTipoTramo}
+        snapOn={snapOn}
+        gridOn={gridOn}
+        setTool={setTool}
+        currentFile={currentFile}
+        recolectoraActive={recolectoraActive}
+        handleSnapToggle={handleSnapToggle}
+        handleGridToggle={handleGridToggle}
+        handleFit={handleFit}
+        handleSave={handleSave}
+        handleUndo={handleUndo}
+        handleRedo={handleRedo}
+        handleClear={handleClear}
+        handleClearGuides={handleClearGuides}
+        engineRef={engineRef}
+        cwRef={cwRef}
+        containerRef={containerRef}
+        pdfCanvasRef={pdfCanvasRef}
+        drawCanvasRef={drawCanvasRef}
+        error={error}
+        loading={loading}
+        cambioPiso={cambioPiso}
+        selectedNivel={selectedNivel}
+        pisos={pisos}
+        planos={planos}
+        textOverlay={textOverlay}
+        setTextOverlay={setTextOverlay}
+        textInputRef={textInputRef}
+        contextMenuState={contextMenuState}
+        setContextMenuState={setContextMenuState}
+        selElement={selElement}
+        setSelElement={setSelElement}
+        lowerFloorsRamales={lowerFloorsRamales}
+        upperFloorGroup={upperFloorGroup}
+        planosCtx={planosCtx}
+        mats={mats}
+        setDiamSel={setDiamSel}
+        triggerConfirm={triggerConfirm}
+        confirmState={confirmState}
+        setConfirmState={setConfirmState}
+        accesorioModal={accesorioModal}
+        setAccesorioModal={setAccesorioModal}
+        onAccesorioSelected={onAccesorioSelected}
+        teeDecision={teeDecision}
+        onTeeRciElegir={onTeeRciElegir}
+        rightSidebarOpacity={rightSidebarOpacity}
+        rejillasActive={rejillasActive}
+        esCotaSel={esCotaSel}
+        esAreaRejillas={esAreaRejillas}
+        currentId={currentId}
+        currentIdRef={currentIdRef}
+        setSelectedNivel={setSelectedNivel}
+        onSelectPlan={onSelectPlan}
+        planoAsocInfo={planoAsocInfo}
+        diamSel={diamSel}
+        gasMatSel={gasMatSel}
+        setGasMatSel={setGasMatSel}
+        pendSel={pendSel}
+        setPendSel={setPendSel}
+        pendInput={pendInput}
+        setPendInput={setPendInput}
+        handleUpdateSel={handleUpdateSel}
+        handleRotateLabel={handleRotateLabel}
+        loadingPlanRef={loadingPlanRef}
+        drawnElements={drawnElements}
+      />
+      {/* Resumen RCI del cierre (ped. usuario 2026-12-03): «Editar dibujo» solo cierra el modal. */}
+      {incidenciasRci && (
+        <RciCloseSummaryModal
+          incidencias={incidenciasRci}
+          onClose={() => setIncidenciasRci(null)}
+        />
+      )}
+    </>
   );
 }
 

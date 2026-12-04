@@ -13,6 +13,8 @@ import { drawExtremeAccessorySymbol } from './renderAccessorySymbols.ts';
 import { dibujaCuerpoRamal, dibujaEtiquetaRamal } from './ramalBody.ts';
 import { pintaAccesoriosExtremos } from './ramalJunctions.ts';
 import { flujoRciDelPlano, sentidoRciDesdeFin } from './rciFlow.ts';
+import { esEtiquetaRociador } from '../RCIAutoDraw.ts';
+import { drawDetectorFlujoProv, drawMariposaSwitchProv } from './accDerivacion.ts';
 
 export { pickTeeBranchDir };
 
@@ -22,7 +24,10 @@ const NET_POR_ID = new Map(NETS.map((n) => [n.id, n]));
 /** Texto digitado en Inicio/Final de un ramal RCI, pintado EN SU EXTREMO (ped. usuario):
  *  lo escribe el usuario en «Datos del tramo» y es lo que alimenta la columna Fin de la tabla
  *  de Ramales del piso. El ROC-N consecutivo ya lo pinta el glifo del rociador: aquí solo se
- *  dibuja el texto del usuario, nunca el sugerido (placeholder). */
+ *  dibuja el texto del usuario, nunca el sugerido (placeholder). SIN rótulo grande de
+ *  rociador (ped. usuario 2026-12-03): en un extremo que lleva rociador no se pinta nada —su
+ *  identificador es el ROC-N del glifo— y un texto que sea solo una etiqueta de rociador
+ *  («Rociador #1») tampoco. */
 function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
   ctx.save();
   ctx.font = `bold ${Math.max(11, 12 * engine.zoom)}px ${'sans-serif'}`;
@@ -33,10 +38,10 @@ function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEng
   for (const r of engine.ramales) {
     if (r.net !== 'rci' || engine._hiddenNets.has(r.net) || r.pts.length < 2) continue;
     for (const idx of [0, r.pts.length - 1]) {
-      const txt = String(idx === 0 ? r.ini || '' : r.fin || '')
-        .trim()
-        .toUpperCase();
-      if (!txt) continue;
+      const crudo = String(idx === 0 ? r.ini || '' : r.fin || '');
+      const txt = crudo.trim().toUpperCase();
+      if (!txt || esEtiquetaRociador(crudo)) continue;
+      if (rociadorEnExtremo(r, idx === 0)) continue;
       const pt = r.pts[idx];
       const vecino = r.pts[idx === 0 ? 1 : idx - 1];
       const len = Math.hypot(pt[0] - vecino[0], pt[1] - vecino[1]) || 1;
@@ -51,6 +56,67 @@ function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEng
     }
   }
   ctx.restore();
+}
+
+/** ¿El extremo (inicio si `esInicio`, fin si no) del ramal lleva un rociador, con o sin flujo? */
+function rociadorEnExtremo(r: PlanoRamal, esInicio: boolean): boolean {
+  return /rociador/i.test(String((esInicio ? r.accesorioInicio : r.accesorioFin) || ''));
+}
+
+/** Pase de los glifos PROVISIONALES del ramal final de derivación (red rci): detector de
+ *  flujo a 1/3 de la polilínea y válvula mariposa a 2/3, cada uno orientado al segmento que
+ *  cae en esa fracción del arco. Tamaño de válvulas (rad × 1.25, accDerivacion.ts).
+ *  Ej: marcar el ramal en el menú/panel → dos símbolos aparecen sobre su trazo. */
+function pintaGlifosDerivacionFinal(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
+  for (const r of engine.ramales) {
+    if (r.net !== 'rci' || !r.ramalFinalDerivacion || engine._hiddenNets.has(r.net)) continue;
+    const pts = r.pts;
+    if (!pts || pts.length < 2) continue;
+    let total = 0;
+    const lons: number[] = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+      lons.push(l);
+      total += l;
+    }
+    if (total === 0) continue;
+    /** Punto (px de plano) + dirección unitaria del segmento que cae en la fracción f del arco. */
+    const enFraccion = (f: number): { p: number[]; dx: number; dy: number } => {
+      let objetivo = total * f;
+      for (let i = 0; i < lons.length; i++) {
+        const len = lons[i];
+        if (objetivo > len) {
+          objetivo -= len;
+          continue;
+        }
+        const d = len || 1;
+        return {
+          p: [
+            pts[i][0] + (pts[i + 1][0] - pts[i][0]) * (objetivo / d),
+            pts[i][1] + (pts[i + 1][1] - pts[i][1]) * (objetivo / d),
+          ],
+          dx: (pts[i + 1][0] - pts[i][0]) / d,
+          dy: (pts[i + 1][1] - pts[i][1]) / d,
+        };
+      }
+      const u = lons.length - 1;
+      const d = lons[u] || 1;
+      return {
+        p: pts[u + 1],
+        dx: (pts[u + 1][0] - pts[u][0]) / d,
+        dy: (pts[u + 1][1] - pts[u][1]) / d,
+      };
+    };
+    // Base del tamaño de los glifos de cuerpo (las tees usan realMmToCanvasPx(23) * 0.6);
+    // cada glifo multiplica ×1.25 dentro (tamaño de válvulas).
+    const rad = engine.realMmToCanvasPx(23) * 0.6;
+    const tercio = enFraccion(1 / 3);
+    const c1 = engine.toCvs(tercio.p[0], tercio.p[1]);
+    drawDetectorFlujoProv(ctx, engine, c1.x, c1.y, tercio.dx, tercio.dy, rad);
+    const dosTercios = enFraccion(2 / 3);
+    const c2 = engine.toCvs(dosTercios.p[0], dosTercios.p[1]);
+    drawMariposaSwitchProv(ctx, engine, c2.x, c2.y, dosTercios.dx, dosTercios.dy, rad);
+  }
 }
 
 /** Memo de snapCandidates del trazo activo (un dibujo a la vez): lista cacheada por firma.
@@ -164,6 +230,9 @@ export function renderRamales(ctx: CanvasRenderingContext2D, engine: IPlanoEngin
   pintaAccesoriosExtremos(ctx, engine, declutter);
   // Etiquetas de extremo escritas por el usuario (Inicio/Final), sobre todo el resto.
   pintaTextosExtremosRci(ctx, engine);
+  // Glifos provisionales del ramal final de derivación (detector + mariposa), pase propio
+  // para que ningún trazo posterior los tape.
+  pintaGlifosDerivacionFinal(ctx, engine);
 
   // Símbolos de aparato (fixture) en los extremos — pase extraído a renderAparatoSymbols.ts
   // (con su cache de imágenes de nivel de módulo).

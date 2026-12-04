@@ -6,7 +6,7 @@ import { num } from '../../../lib/rci/hydraulics.ts';
 import { factorMPorPx } from '../../../lib/PlanoEngine/planoCoords.ts';
 import type { TuberiaRow } from '../../../lib/rci/types.ts';
 import type { BajanteRaw, DrawingData } from '../../drawingSyncTypes.ts';
-import { numeroRociador } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
+import { esEtiquetaRociador, numeroRociador } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
 import {
   TOL_PUNTO,
   TOL_BAJANTE,
@@ -15,6 +15,7 @@ import {
   RE_TEE,
   RE_CODO90,
   RE_CODO45,
+  RE_ROCIADOR,
   contarRociadores,
   contarRociadoresTotal,
   leerAltDeriv,
@@ -34,6 +35,8 @@ import {
   idxDePos,
   dirSalidaTronco,
   mejorConexion,
+  esDerivFinal,
+  arranqueTroncoSinDeriv,
   ALT_DERIV_DEF,
 } from './puras.ts';
 import type { AvisoRci, Punto, TrazoDib, TramoTronco, PiezaTronco, RedDePiso } from './types.ts';
@@ -145,18 +148,17 @@ export function extraerRedDePiso(
   };
 
   const deriv = derivacionDe(trazos, montantesDib);
-  if (!deriv) {
-    avisos.push({
-      piso: piso.label,
-      msg: `Ningún montante conectado — la red no se exporta. ${
-        montantesDib.length
-          ? `El montante ${montantesDib.map((m) => m.code || m.id).join(', ')} está dibujado pero ningún trazo toca su derivación.`
-          : 'No hay montante dibujado en el piso.'
-      } Arrastre un extremo del tronco hasta la derivación del montante.`,
-    });
-    return { ...vacio, gabinetes };
-  }
-  const { montDer, posMont, pDer } = deriv;
+  /* Sin montante conectado el piso TAMBIÉN se exporta (filas R de todos los ramales con
+   * rociadores + tramos/conectores detectados): el tronco se orienta desde una punta libre de
+   * la cadena sin rociadores (elección determinista, arranqueTroncoSinDeriv) y la raíz queda
+   * vacía — computeRed avisa «falta el nudo de conexión». Aquí NO se inventa montante,
+   * alimentación ni demanda: sin derivación, altDeriv es null y no hay bajada ni codos de
+   * bajada en las filas. */
+  const sinDeriv = !deriv;
+  const montDer: BajanteRaw | null = deriv ? deriv.montDer : null;
+  const arranque: Punto = sinDeriv ? arranqueTroncoSinDeriv(trazos) : { x: 0, y: 0 };
+  const posMont: Punto = deriv ? deriv.posMont : arranque;
+  const pDer: Punto = deriv ? deriv.pDer : arranque;
 
   /* Tronco: cadena de trazos SIN rociadores desde la derivación hacia lo remoto. Si se
      ramifica, se toma la continuación más larga y se avisa (simplificación Fase 1). */
@@ -167,7 +169,9 @@ export function extraerRedDePiso(
     let mejor: TrazoDib | null = null;
     let mejorBajaEsA = false;
     for (const t of trazos) {
-      if (t.rociTot > 0 || enTronco.has(t.orden)) continue;
+      // Un ramal final de derivación SIEMPRE sale como fila R: ni con rociTot 0 (sin
+      // rociadores) el tronco se lo come — el flag manda sobre la regla de la cadena.
+      if (t.rociTot > 0 || enTronco.has(t.orden) || esDerivFinal(t.el)) continue;
       const tocaA = Math.hypot(t.a.x - punto.x, t.a.y - punto.y) < TOL_PUNTO;
       const tocaB = Math.hypot(t.b.x - punto.x, t.b.y - punto.y) < TOL_PUNTO;
       if (!tocaA && !tocaB) continue;
@@ -212,20 +216,18 @@ export function extraerRedDePiso(
   }
   /* Avisos CONTADOS (ped. usuario: la captura mostraba 2 líneas idénticas): un solo aviso con
      el n.º de ramales excluidos y la salida práctica (paralelos nacen conectados; un ramal
-     manual debe tocar la red con su extremo). */
-  const sueltos = trazos.filter((t) => t.roci > 0 && !conexiones.has(t.orden));
-  if (sueltos.length > 0) {
+     manual debe tocar la red con su extremo). Sin montante conectado NO avisa: todos los
+     ramales con rociadores se exportan igual (sin raíz) y el aviso de conexión lo pone
+     computeRed al calcular. Los marcados como ramal final de derivación tampoco: su fila sale
+     siempre. */
+  const sueltos = trazos.filter(
+    (t) => t.roci > 0 && !conexiones.has(t.orden) && !esDerivFinal(t.el),
+  );
+  if (sueltos.length > 0 && !sinDeriv) {
     avisos.push({
       piso: piso.label,
       msg: `${sueltos.length} ramal(es) con rociadores no tocan la red y NO entran al cálculo: ${etiquetasDe(sueltos)}. Sus extremos deben tocar el montante, el tronco u otro ramal ya conectado. Los paralelos de «Dibujar ramales paralelos» nacen conectados; si lo dibujó a mano, arrastre su extremo hasta la red.`,
     });
-  }
-  if (conexiones.size === 0) {
-    avisos.push({
-      piso: piso.label,
-      msg: `El tronco del montante ${montDer.code || montDer.id} no recibe ningún ramal con rociadores — la red no se exporta. Conecte un ramal al tronco o revise que los ramales dibujados toquen la red.`,
-    });
-    return { ...vacio, gabinetes };
   }
 
   /* Nudos: clústeres de conexiones por posición (m a lo largo del tronco). Los que caen sobre
@@ -310,7 +312,9 @@ export function extraerRedDePiso(
   while (progreso) {
     progreso = false;
     for (const t of trazos) {
-      if (t.roci > 0 || enTronco.has(t.orden) || enConector.has(t.orden)) continue;
+      // El ramal final de derivación sale como fila R: nunca como conector (fila T).
+      if (t.roci > 0 || enTronco.has(t.orden) || enConector.has(t.orden) || esDerivFinal(t.el))
+        continue;
       const de = letraDeContacto(t.a);
       if (!de) continue;
       const a = letraDeContacto(t.b);
@@ -320,9 +324,11 @@ export function extraerRedDePiso(
       progreso = true;
     }
   }
-  /* Huérfanos reales: trazos sin rociadores fuera del tronco y sin dos contactos de red. */
+  /* Huérfanos reales: trazos sin rociadores fuera del tronco y sin dos contactos de red.
+     El ramal final de derivación nunca es huérfano: su fila R sale siempre. */
   const huerfanosT = trazos.filter(
-    (t) => t.roci === 0 && !enTronco.has(t.orden) && !enConector.has(t.orden),
+    (t) =>
+      t.roci === 0 && !enTronco.has(t.orden) && !enConector.has(t.orden) && !esDerivFinal(t.el),
   );
   if (huerfanosT.length > 0) {
     avisos.push({
@@ -360,25 +366,48 @@ export function extraerRedDePiso(
     }
   }
   accTronco.sort((p, q) => p.pos - q.pos);
+  /* Una MISMA unión física puede venir DOS veces (el motor estampa el codo de esquina en los
+   * extremos de AMBOS trazos del quiebre): dedupe por posición — un accesorio por punto, sin
+   * contar dos veces la misma unión al repartir entre piezas. */
+  const accUnicos: { pos: number; tipo: string }[] = [];
+  for (const a of accTronco) {
+    if (!accUnicos.some((b) => Math.abs(b.pos - a.pos) < 1e-6)) accUnicos.push(a);
+  }
+
+  /* Ids de piezas ESTABLES al recalcular: derivados del trazo ancla + la POSICIÓN del corte
+   * (ordinal del corte dentro del trazo, sobre la lista ordenada de cortes — cada corte se
+   * registra en el ancla de la pieza que TERMINA en él, la misma regla del bucle de abajo),
+   * nunca de un contador de enumeración. Mismo dibujo → mismos ids (extraer 2 veces = mismas
+   * filas). Ej: tronco t1+t2 con nudo B en la unión → T1='…t1' y T2='…t2'. */
+  const cortesDeTrazo = new Map<string, number[]>();
+  for (let i = 0; i < posiciones.length - 1; i++) {
+    const posFin = posiciones[i + 1];
+    const alojFin = troncoQueAloja(troncoPos, posFin, true);
+    const alojIni = troncoQueAloja(troncoPos, posiciones[i], false);
+    const ancla = (alojIni || alojFin)?.t;
+    if (!ancla) continue;
+    const lista = cortesDeTrazo.get(ancla.id) || [];
+    lista.push(posFin);
+    cortesDeTrazo.set(ancla.id, lista);
+  }
 
   const piezas: PiezaTronco[] = [];
-  const sufijoPorTrazo = new Map<string, number>();
   let ptr = 0;
   for (let i = 0; i < posiciones.length - 1; i++) {
     const posIni = posiciones[i],
       posFin = posiciones[i + 1];
     const accs: { tipo: string }[] = [];
-    while (ptr < accTronco.length && accTronco[ptr].pos < posIni - 1e-9) ptr++;
-    for (let k = ptr; k < accTronco.length && accTronco[k].pos < posFin - 1e-9; k++)
-      accs.push(accTronco[k]);
+    while (ptr < accUnicos.length && accUnicos[ptr].pos < posIni - 1e-9) ptr++;
+    for (let k = ptr; k < accUnicos.length && accUnicos[k].pos < posFin - 1e-9; k++)
+      accs.push(accUnicos[k]);
     const alojFin = troncoQueAloja(troncoPos, posFin, true);
     const alojIni = troncoQueAloja(troncoPos, posIni, false);
     const trazoAncla = (alojIni || alojFin || { t: null }).t;
     if (!trazoAncla) continue;
-    const nSuf = (sufijoPorTrazo.get(trazoAncla.id) || 0) + 1;
-    sufijoPorTrazo.set(trazoAncla.id, nSuf);
+    const cortesAncla = cortesDeTrazo.get(trazoAncla.id) || [];
+    const kCorte = cortesAncla.findIndex((c) => Math.abs(c - posFin) < 1e-9);
     piezas.push({
-      id: nSuf === 1 ? trazoAncla.id : `${trazoAncla.id}#${nSuf}`,
+      id: kCorte <= 0 ? trazoAncla.id : `${trazoAncla.id}#${kCorte + 1}`,
       posIni,
       posFin,
       de: letrasDePos.get(posIni.toFixed(4)) || null,
@@ -398,11 +427,19 @@ export function extraerRedDePiso(
     piezasUtiles[0].teeDib += piezas[0].teeDib;
   }
 
-  const altDeriv = leerAltDeriv(montDer) ?? ALT_DERIV_DEF;
+  /* altDeriv SOLO existe con montante real: sin derivación no se inventa (bajada 0 y sin
+     codos de llegada — celdas vacías, mismo criterio del estado gris). El DEFAULT (2.5)
+     aplica SOLO a la bajada/nodos; el campo devuelto conserva el valor CRUDO del dibujo
+     (null si el dibujo no lo trae) para que al mezclar sobreviva lo digitado. */
+  const altDeriv: number | null = montDer ? (leerAltDeriv(montDer) ?? ALT_DERIV_DEF) : null;
+  /** Bajada de la llegada (techo − altDeriv) solo cuando hay montante que la defina. */
+  const bajadaDe = (esLlegada: boolean): number =>
+    esLlegada && altDeriv !== null ? Math.max(0, techo - altDeriv) : 0;
 
-  /* Filas de ramales: orden remoto primero (posición del apeadero ASC, desempate orden de dibujo). */
+  /* Filas de ramales: orden remoto primero (posición del apeadero ASC, desempate orden de dibujo).
+     El marcado como RAMAL FINAL DE DERIVACIÓN entra SIEMPRE (fluya o no; conectado o suelto). */
   const ordenados = trazos
-    .filter((t) => t.roci > 0 && conDe.has(t.orden))
+    .filter((t) => esDerivFinal(t.el) || (t.roci > 0 && conDe.has(t.orden)))
     .sort(
       (x, y) =>
         (conexiones.get(x.orden)?.pos ?? 0) - (conexiones.get(y.orden)?.pos ?? 0) ||
@@ -412,14 +449,20 @@ export function extraerRedDePiso(
   let iR = 0;
   for (const t of ordenados) {
     const con = conDe.get(t.orden) || '';
-    const conecta = conexiones.get(t.orden)!;
-    const dA = Math.hypot(t.a.x - conecta.punto.x, t.a.y - conecta.punto.y);
-    const dB = Math.hypot(t.b.x - conecta.punto.x, t.b.y - conecta.punto.y);
-    const esB = dB <= dA;
+    /* Sin conexión (ramal final de derivación suelto, o red sin montante): manda el extremo
+     * pts[0] por defecto y sin letra de nudo — la conexión la avisará computeRed. */
+    const conecta = conexiones.get(t.orden);
+    const esDeriv = esDerivFinal(t.el);
+    let esB = false;
+    if (conecta) {
+      const dA = Math.hypot(t.a.x - conecta.punto.x, t.a.y - conecta.punto.y);
+      const dB = Math.hypot(t.b.x - conecta.punto.x, t.b.y - conecta.punto.y);
+      esB = dB <= dA;
+    }
     const pts = t.el.pts || [];
     const idxCon = esB ? pts.length - 1 : 0;
     const esLlegada = con === letraDeriv;
-    const bajada = esLlegada ? Math.max(0, techo - altDeriv) : 0;
+    const bajada = bajadaDe(esLlegada);
     /* Geometría REAL del dibujo (ped. usuario 2026-11-20): posición de arco (m) de cada
      *  rociador que fluye medida desde la PUNTA (el extremo opuesto a la conexión). El walk
      *  del motor usa estos tramos reales entre rociadores en vez de asumir S parejo. */
@@ -444,14 +487,38 @@ export function extraerRedDePiso(
           y: pts[pts.length - 1][1] - pts[pts.length - 2][1],
         }
       : { x: pts[0][0] - pts[1][0], y: pts[0][1] - pts[1][1] };
-    const dirSal = dirSalidaTronco(troncoPos, conecta.pos);
+    const dirSal = conecta ? dirSalidaTronco(troncoPos, conecta.pos) : null;
     const gira =
       !esLlegada && !!dirSal && anguloEntre(dirEnt.x, dirEnt.y, dirSal.x, dirSal.y) > UMBRAL_GIRO;
     flujoDesdeFin.set(t.el.id, esB);
     const delExtremo = (idx: number, texto?: string, accesorio?: string) => {
       const med = t.el.accMed?.[`accMed${idx}`];
-      return texto?.trim().toUpperCase() || numeroRociador(accesorio) || numeroRociador(med) || '';
+      /* Un texto que solo repite una etiqueta de rociador («Rociador #1») no va a la tabla de
+         recorrido: manda el ROC-N del glifo, igual que en el dibujo (ped. 2026-12-03). */
+      const digitado = texto?.trim();
+      return (
+        (digitado && !esEtiquetaRociador(digitado) ? digitado.toUpperCase() : '') ||
+        numeroRociador(accesorio) ||
+        numeroRociador(med) ||
+        ''
+      );
     };
+    /* Ramal final de derivación: SIEMPRE lleva 1 codo 90° y 1 tee (max, no suma — si el
+     * dibujo ya los contó no se duplican). Los 2 codos de llegada existen solo con bajada
+     * real (altDeriv del montante). */
+    const c90Base =
+      contarAcc(t.acc, RE_CODO90) +
+      (esLlegada && altDeriv !== null ? (codoEnVertice(t.acc, idxCon) ? 1 : 2) : 0);
+    /* Doctrina del brazo (HTML de referencia): las tees de SALIDA a cada rociador (vértice con
+     * accMed rociador*) son de PASO y NO se cuentan en la columna tee; sí cuentan la tee donde
+     * ENTREGA (nudo con, idxCon) y las tees en vértices sin rociador. La auto por giro (+1 sin
+     * tee dibujada en el nudo) queda igual. */
+    const verticeConRociador = (idx: number): boolean =>
+      t.acc.some((a) => a.idx === idx && RE_ROCIADOR.test(a.tipo));
+    const teesContables = t.acc.filter(
+      (a) => RE_TEE.test(a.tipo) && (a.idx === idxCon || !verticeConRociador(a.idx)),
+    ).length;
+    const teeBase = teesContables + (gira && teesEnVertice(t.acc, idxCon) === 0 ? 1 : 0);
     const fila: TuberiaRow = {
       nombre: `R${++iR}`,
       iniDibujo: delExtremo(0, t.el.ini, t.el.accesorioInicio),
@@ -464,8 +531,8 @@ export function extraerRedDePiso(
       S: '',
       Lr: t.L + bajada,
       c45: contarAcc(t.acc, RE_CODO45),
-      c90: contarAcc(t.acc, RE_CODO90) + (esLlegada ? (codoEnVertice(t.acc, idxCon) ? 1 : 2) : 0),
-      tee: contarAcc(t.acc, RE_TEE) + (gira && teesEnVertice(t.acc, idxCon) === 0 ? 1 : 0),
+      c90: esDeriv ? Math.max(c90Base, 1) : c90Base,
+      tee: esDeriv ? Math.max(teeBase, 1) : teeBase,
       mar: '',
       comp: '',
       ret: '',
@@ -475,6 +542,7 @@ export function extraerRedDePiso(
       con,
       id: t.id,
     };
+    if (esDeriv) fila.derivFinal = true;
     if (esLlegada) {
       fila.desgPlanta = t.L;
       fila.desgBajada = bajada;
@@ -494,7 +562,7 @@ export function extraerRedDePiso(
   let iT = 0;
   for (const p of piezasUtiles) {
     const esLlegada = p.a === letraDeriv;
-    const bajada = esLlegada ? Math.max(0, techo - altDeriv) : 0;
+    const bajada = bajadaDe(esLlegada);
     const planta = p.posFin - p.posIni;
     /* Tee del tramo ENTRANTE al nudo p.a: si su flujo gira y no hay tee dibujada ahí, 1 auto. */
     let tee = p.teeDib;
@@ -525,7 +593,12 @@ export function extraerRedDePiso(
       L: planta + bajada,
       c45: p.c45,
       c90:
-        p.c90 + (esLlegada && p.trazoFin ? (codoEnVertice(p.trazoFin.acc, p.idxFin) ? 1 : 2) : 0),
+        p.c90 +
+        (esLlegada && altDeriv !== null && p.trazoFin
+          ? codoEnVertice(p.trazoFin.acc, p.idxFin)
+            ? 1
+            : 2
+          : 0),
       tee,
       mar: '',
       comp: '',
@@ -560,32 +633,29 @@ export function extraerRedDePiso(
       desgPlanta: c.t.L,
     });
   }
-  if (piezasUtiles.length === 0 && tronco.length > 0) {
-    avisos.push({
-      piso: piso.label,
-      msg: 'Ningún ramal conecta a lo largo del tronco (solo en la derivación): el tronco no se exporta.',
-    });
-  }
 
   const nodos: Record<string, { z: number | string }> = {};
   for (const n of nudos) nodos[n.letra] = { z: '' };
-  nodos[letraDeriv] = { z: altDeriv };
+  nodos[letraDeriv] = { z: altDeriv !== null ? altDeriv : '' };
 
+  /* El piso se exporta SIEMPRE que tenga trazos: sin montante la raíz queda vacía (red sin
+   * raíz usable — los avisos de conexión los pone computeRed) y los datos del montante van
+   * vacíos (nada inventado). */
   return {
     flujoDesdeFin,
     red: {
-      raiz: letraDeriv,
+      raiz: sinDeriv ? '' : letraDeriv,
       mat: '',
       zRam: techo,
       nodos,
       ramales: ramalesRows,
       tramos: tramosRows,
     },
-    idMont: String(montDer.id),
-    nombreMont: montDer.code || 'Montante RCI',
-    matMont: leerMaterial(montDer),
-    dnMont: leerDn(montDer),
-    altDeriv: leerAltDeriv(montDer),
+    idMont: montDer ? String(montDer.id) : '',
+    nombreMont: montDer ? montDer.code || 'Montante RCI' : '',
+    matMont: montDer ? leerMaterial(montDer) : '',
+    dnMont: montDer ? leerDn(montDer) : '',
+    altDeriv: montDer ? leerAltDeriv(montDer) : null,
     gabinetes,
   };
 }

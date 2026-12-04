@@ -49,6 +49,9 @@ export type TpsItem = {
   bld?: boolean;
   /** Tipo de sistema de la tipología ('Húmedo'/'Seco'; el de clas si la tipología no lo trae). */
   sis: string;
+  /** Pisos de la tipología con una zona de almacenamiento por encima de 3,66 m de arrume: su
+   *  dimensionamiento no se da por válido (vacío = ninguno). */
+  fueraAlcance: string[];
 };
 
 /** Estados de una verificación ordenados de mejor a peor: el agregador informa el peor. */

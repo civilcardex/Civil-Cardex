@@ -4,7 +4,7 @@
  * presión requerida; los demás aportes se equilibran con su K equivalente (Q = K·√P).
  * Ej: en el nudo A del ejemplo gobierna R1 con 20.29 psi y R2 se equilibra a esa presión.
  */
-import { canonicalRciPipeMaterial, NOM, PIPES } from './tables';
+import { canonicalRciPipeMaterial, NOM, PIPES, RCI_MATERIAL_DEFECTO } from './tables';
 import { num, route, suggestDn } from './hydraulics';
 import type {
   CalcCtx,
@@ -29,7 +29,9 @@ export function calcRamal(
   ctx: CalcCtx,
 ): { rows: TuberiaRow[]; res: RouteResult } {
   const r = x.rEff || x.r,
-    mat = canonicalRciPipeMaterial(r.mat),
+    /* Sin material elegido se calcula con el del selector (RCI_MATERIAL_DEFECTO): lo que ve el
+       usuario y el C que muestra el indicador son los que entran al cálculo. */
+    mat = canonicalRciPipeMaterial(r.mat) || RCI_MATERIAL_DEFECTO,
     S = num(r.S) || ro.S,
     n = x.fl;
   const zr = num(r.zr) || 0,
@@ -261,7 +263,7 @@ export function computeRed(
         {},
         y.t,
         { ni: y.de, nf: y.a },
-        { mat: y.t.mat || red!.mat },
+        { mat: y.t.mat || red!.mat || RCI_MATERIAL_DEFECTO },
         porNudo ? { zi: zNode(y.de), zf: zNode(y.a) } : {},
       );
       y.res = route([row], nd.P!, nd.Q!, ctx, 'alim');

@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import { compute, clasificar, ejemploVerificacion, type PipeCalc } from '../index';
 import { pipeRow } from '../hydraulics.ts';
-import { PIPES } from '../tables.ts';
+import { cOf, PIPES } from '../tables.ts';
 import { diamListPorMaterial } from '../../../constants/engineeringDataMaterials.ts';
 
 /** El proyecto de ejemplo del HTML, sin ninguna mutación. */
@@ -41,9 +41,18 @@ it('comparte diámetro CAD y C de catálogo, y cambia el cálculo con el sistema
   expect(c900.C).toBe(150);
   expect(diamListPorMaterial('PVC C900 RDE 18')[0].id).toBe(c900.id);
   expect(PIPES['CPVC SDR 13,5']['2"'].id).toBe(50.9);
+  /* Plástico en seco: el catálogo dice «no aplica» → no se calcula con un C prestado ni cero. */
   expect(
     pipeRow({ mat: 'CPVC SDR 13,5', dn: '2"', L: 6 }, 7, 50, { ...ctx, sistema: 'Seco' }),
-  ).toMatchObject({ ok: false, err: expect.stringContaining('sin C aplicable') });
+  ).toMatchObject({ ok: false, err: expect.stringContaining('no aplica en sistema seco') });
+  expect(
+    pipeRow({ ...acero, mat: 'PVC C900 RDE 18' }, 100, 250, { ...ctx, sistema: 'Seco' }),
+  ).toMatchObject({ ok: false });
+  /* Sistema sin definir = húmedo asumido (ped. usuario 2026-12-03): calcula con el C húmedo. */
+  expect(pipeRow(acero, 100, 250, { ...ctx, sistema: '' })).toMatchObject({ ok: true, C: 120 });
+  expect(cOf('Acero SCH 40', '')).toBe(120);
+  expect(cOf('Acero SCH 10', 'Seco')).toBe(100);
+  expect(cOf('CPVC SDR 13,5', 'Seco')).toBeNull();
 });
 
 it('distingue el consumo faltante del cero y conserva la reserva de incendio', () => {
@@ -299,7 +308,7 @@ describe('rciEngine · contrato con el ejemplo de verificación del HTML', () =>
         mercancia: 'Clase I',
         disposicion: 'Apilado en bloque sobre piso',
         embalaje: 'En cartón',
-        pale: 'Madera',
+        estiba: 'Madera',
         arrume: '2',
         repisa: 'Por determinar', // no aplica y no deja la ficha pendiente
       },
@@ -331,6 +340,51 @@ describe('rciEngine · contrato con el ejemplo de verificación del HTML', () =>
     estado.clas.zonasAlmacenamiento = [{ id: 'z2', piso: 'eliminado', nombre: 'Archivo' }];
     expect(revisar()).toEqual([]);
     expect(estado.clas.zonasAlmacenamiento).toHaveLength(1);
+  });
+
+  it('arrume > 3,66 m: zona NO CUMPLE «Fuera del alcance» y el dimensionamiento del piso no se da por válido', () => {
+    const estado = ejemploVerificacion();
+    const piso = estado.pisos.rows[0];
+    Object.assign(piso, { planId: 'piso-1', riesgo: 'Riesgo ordinario G2', htecho: 6 });
+    piso.almacen = 'Sí';
+    const zona = {
+      id: 'z1',
+      piso: 'piso-1',
+      nombre: 'Repuestos',
+      tipo: 'Arrume bajo',
+      mercancia: 'Clase I',
+      disposicion: 'Apilado en bloque sobre piso',
+      embalaje: 'En cartón',
+      estiba: 'Madera',
+      arrume: '3.661', // no se redondea a 3,66 para admitirlo
+      repisa: 'Por determinar',
+    };
+    estado.clas.zonasAlmacenamiento = [zona];
+    const L = compute(estado, clasificar(estado)).checks;
+    expect(L.find((v) => v.lab === 'Almacenamiento · Repuestos')).toMatchObject({
+      st: 'NO CUMPLE',
+      val: 'Fuera del alcance · arrume 3,661 m > 3,66 m',
+      go: ['tipologias', 'piso:0:zonas'],
+    });
+    /* El dimensionamiento de la tipología con ese piso no sale como «Cumple». */
+    for (const lab of [
+      'Área por rociador ≤ cobertura máxima',
+      'Rociadores en operación ≥ requeridos por el área de diseño',
+      'Caudal de rociadores ≥ densidad × área de diseño',
+    ]) {
+      const v = L.find((c) => c.lab === lab);
+      expect(v?.st, lab).not.toBe('CUMPLE');
+      expect(v?.val, lab).toContain('Fuera del alcance');
+    }
+    /* La ficha y su dato se conservan para corregirlos. */
+    expect(estado.clas.zonasAlmacenamiento[0].arrume).toBe('3.661');
+    /* 3,66 exactos (inclusive) vuelve al alcance: en revisión técnica, no en NO CUMPLE. */
+    zona.arrume = '3.66';
+    expect(
+      compute(estado, clasificar(estado)).checks.find(
+        (v) => v.lab === 'Almacenamiento · Repuestos',
+      ),
+    ).toMatchObject({ st: 'PENDIENTE', val: 'Datos completos · requiere revisión técnica' });
   });
 
   it('compute es determinista: dos corridas dan el mismo resultado (puro, sin estado global)', () => {

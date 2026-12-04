@@ -12,7 +12,7 @@ import { canJoinTributario, puntoEnCaja } from './junctionAutoSplit.ts';
 import { cancelRamal, finishArea, reverseRamalEndpoints } from './drawingUtils.ts';
 import { commitOpenGuide } from './guideLines.ts';
 import { isLdesvioRamalId } from '../../utils/crossFloorStorage.ts';
-import { clasificarTeeDibujo } from './intersectionTrim.ts';
+import { clasificarTeeDibujo, clasificarUnionesRci } from './intersectionTrim.ts';
 
 /** Las herramientas del visor: sel (seleccionar), line (tubería), dim (cota), text, baj (bajante), mon (montante), pan, area, erase, segdel/delm (borrar segmento/montante), red_pub, cont (contador), calent, canal, caja, gab (gabinete) y guide (línea guía). */
 export type ToolType =
@@ -553,10 +553,20 @@ export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number)
       piso: String(engine.nivelActual?.n ?? ''),
       pts: [...engine.activeRamal.pts, [pt.x, pt.y]],
     };
+    // rci (Red Contra Incendio): la unión ambigua NO alerta aquí — se clasifica por punto y la
+    // ÚNICA decisión se pide al TERMINAR el trazo (validarYUnirRamal), sin bloquear el clic.
+    const esRci = propuesta.net === 'rci';
+    const paresUnionRci = esRci
+      ? clasificarUnionesRci(propuesta, engine.ramales, (p) =>
+          puntoEnCaja(engine, p, propuesta.net),
+        ).flatMap((u) =>
+          u.candidatos.map((c) => ({ ids: [c.rama.id, c.tronco.id] as const, punto: u.punto })),
+        )
+      : [];
     const union = clasificarTeeDibujo(propuesta, engine.ramales, (p) =>
       puntoEnCaja(engine, p, propuesta.net),
     );
-    if (union.ambigua) {
+    if (union.ambigua && !esRci) {
       engine.triggerAlert(
         'Conexión en tee ambigua',
         'El punto toca más de dos trazos. Conecta a un solo ramal.',
@@ -580,8 +590,17 @@ export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number)
             // una caja de la red (los trazos solo entran a ella, no se conectan entre sí)
             // no dispara la alerta.
             const hit = segmentIntersectionPoint(segStart, segEnd, r.pts[si], r.pts[si + 1]);
+            const eximeRci =
+              esRci &&
+              !!hit &&
+              paresUnionRci.some(
+                (p) =>
+                  (r.id === p.ids[0] || r.id === p.ids[1]) &&
+                  Math.hypot(hit![0] - p.punto[0], hit![1] - p.punto[1]) < 0.5,
+              );
             if (
               hit &&
+              !eximeRci &&
               union.tee &&
               (r.id === union.tee.rama.id || r.id === union.tee.tronco.id) &&
               Math.hypot(hit[0] - union.tee.punto[0], hit[1] - union.tee.punto[1]) < 0.5

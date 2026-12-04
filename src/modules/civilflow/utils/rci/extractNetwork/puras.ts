@@ -145,6 +145,37 @@ export function anguloEntre(ux: number, uy: number, vx: number, vy: number): num
 
 /* ============================ Accesorios ============================ */
 
+/** ¿El trazo está marcado como RAMAL FINAL DE DERIVACIÓN? (flag del menú/panel: un extremo
+ *  toca la derivación de un montante rci y el otro llega a la red). Su fila sale SIEMPRE,
+ *  fluya o no, y nunca se lo traga el tronco ni un conector. */
+export function esDerivFinal(el: RawElement): boolean {
+  return el.ramalFinalDerivacion === true;
+}
+
+/** Punta de arranque del tronco cuando el piso NO tiene montante conectado: un extremo LIBRE
+ *  (grado 1) de la cadena de trazos sin rociadores — el más al noroeste (x, y menores) para
+ *  que la elección no dependa del orden del dibujo. Sin puntas (cadena cerrada o sin cadena):
+ *  el primer trazo sin rociadores, o el primer trazo a secas. Ej: tronco t1+t2 (0,0 → 5.79,0)
+ *  arranca en (0,0) y la derivación queda en la otra punta (5.79,0). */
+export function arranqueTroncoSinDeriv(trazos: readonly TrazoDib[]): Punto {
+  const sinRoci = trazos.filter((t) => t.rociTot === 0 && !esDerivFinal(t.el));
+  const toca = (p: Punto, t: TrazoDib): boolean =>
+    Math.hypot(t.a.x - p.x, t.a.y - p.y) < TOL_PUNTO ||
+    Math.hypot(t.b.x - p.x, t.b.y - p.y) < TOL_PUNTO;
+  const puntas: Punto[] = [];
+  for (const t of sinRoci) {
+    for (const p of [t.a, t.b]) {
+      const grado = sinRoci.filter((o) => toca(p, o)).length;
+      const yaEsta = puntas.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < TOL_PUNTO);
+      if (grado === 1 && !yaEsta) puntas.push(p);
+    }
+  }
+  if (puntas.length === 0) return sinRoci.length ? sinRoci[0].a : trazos[0].a;
+  return puntas.reduce((m, p) =>
+    p.x < m.x - 1e-9 || (Math.abs(p.x - m.x) <= 1e-9 && p.y < m.y) ? p : m,
+  );
+}
+
 /** Accesorios del trazo: accMed<i> (vértice i) + accesorioInicio/Fin (extremos). */
 export function accesoriosDe(el: RawElement): AccDib[] {
   const out: AccDib[] = [];

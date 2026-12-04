@@ -560,6 +560,278 @@ describe('mezclarOverrides — lo amarillo sobrevive por id estable', () => {
   });
 });
 
+describe('extraerGris — export sin montante y ramal final de derivación', () => {
+  it('(a) doc sin montante: la red se exporta con sus filas R, raíz vacía y sin avisos de «no se exporta»', () => {
+    const doc = docP1();
+    doc.bajantes = []; // sin montante, sin fantasmas
+    const { estado, avisos } = extraerGris(pisosEjemplo(doc));
+    const red = estado.redes['p1'];
+    expect(red).toBeTruthy();
+    expect(red.raiz).toBe(''); // red sin raíz usable: el aviso lo pone computeRed
+    expect(red.ramales).toHaveLength(3);
+    /* Todas las filas R presentes con sus ids estables (r3 conecta a mitad del tronco → 1.º). */
+    expect(red.ramales.map((r) => r.id)).toEqual(['p1|r3', 'p1|r2', 'p1|r1']);
+    /* Sin montante no hay bajada ni codos de llegada: Lr = L dibujada y c90 = 0. */
+    expect(Number(red.ramales[0].Lr)).toBeCloseTo(26.07, 6);
+    expect(Number(red.ramales[0].c90)).toBe(0);
+    expect(estado.montantes).toEqual([]); // nada inventado
+    const msgs = avisos.map((a) => a.msg).join('\n');
+    expect(msgs).not.toContain('no se exporta');
+    expect(msgs).not.toContain('Ningún montante conectado');
+  });
+
+  it('(a2) montante dibujado pero sin trazo que lo toque: la red también se exporta, sin aviso', () => {
+    const doc = docP1();
+    doc.bajantes = [montanteRci({ x: 500, y: 500 })]; // lejos de cualquier trazo
+    const { estado, avisos } = extraerGris(pisosEjemplo(doc));
+    expect(estado.redes['p1'].ramales).toHaveLength(3);
+    expect(estado.redes['p1'].raiz).toBe('');
+    expect(avisos).toEqual([]);
+  });
+
+  it('(b) ramal con ramalFinalDerivacion: su fila sale con c90 ≥ 1, tee ≥ 1 y derivFinal true', () => {
+    const doc = docP1();
+    /* Ramal colgado a mitad del tronco (1,0), 1 rociador y SIN accesorios dibujados. */
+    doc.ramales!.push({
+      ...ramalRci(
+        'r9',
+        [
+          [1, -2],
+          [1, 0],
+        ],
+        2,
+        1,
+      ),
+      ramalFinalDerivacion: true,
+    });
+    const { estado } = extraerGris(pisosEjemplo(doc));
+    const fila = estado.redes['p1'].ramales.find((r) => r.id === 'p1|r9');
+    expect(fila).toBeTruthy();
+    expect(fila?.derivFinal).toBe(true);
+    expect(Number(fila?.c90)).toBeGreaterThanOrEqual(1);
+    expect(Number(fila?.tee)).toBeGreaterThanOrEqual(1);
+    /* Sin flag el mismo dibujo NO garantiza nada: c90 vuelve a lo dibujado (0). */
+    const docSin = docP1();
+    docSin.ramales!.push(
+      ramalRci(
+        'r9',
+        [
+          [1, -2],
+          [1, 0],
+        ],
+        2,
+        1,
+      ),
+    );
+    const sin = extraerGris(pisosEjemplo(docSin)).estado.redes['p1'].ramales.find(
+      (r) => r.id === 'p1|r9',
+    );
+    expect(sin?.derivFinal).toBeFalsy();
+    expect(Number(sin?.c90)).toBe(0);
+  });
+
+  it('(c) al quitar el flag y re-extraer, la fila vuelve a sus accesorios dibujados', () => {
+    const conFlag = docP1();
+    conFlag.ramales!.push({
+      ...ramalRci(
+        'r9',
+        [
+          [1, -2],
+          [1, 0],
+        ],
+        2,
+        1,
+      ),
+      ramalFinalDerivacion: true,
+    });
+    const antes = extraerGris(pisosEjemplo(conFlag)).estado.redes['p1'].ramales.find(
+      (r) => r.id === 'p1|r9',
+    );
+    expect(antes?.derivFinal).toBe(true);
+    expect(Number(antes?.c90)).toBe(1); // garantizado por el flag (no había codo dibujado)
+
+    const sinFlag = docP1();
+    sinFlag.ramales!.push(
+      ramalRci(
+        'r9',
+        [
+          [1, -2],
+          [1, 0],
+        ],
+        2,
+        1,
+      ),
+    );
+    const despues = extraerGris(pisosEjemplo(sinFlag)).estado.redes['p1'].ramales.find(
+      (r) => r.id === 'p1|r9',
+    );
+    expect(despues?.derivFinal).toBeFalsy();
+    /* Sin flag manda el dibujo: cero codos 90° dibujados → cero en la fila. La tee auto por
+     * giro (regla de auto-tee) es independiente del flag y no se toca aquí. */
+    expect(Number(despues?.c90)).toBe(0);
+  });
+});
+
+describe('tee de salida a rociador: de paso, NO cuenta como tee del brazo', () => {
+  /** Tronco corto (derivación en la punta x=5) + un brazo vertical colgado en A(0,0). */
+  function docBrazo(brazo: RawElement): DrawingData {
+    return {
+      ramales: [
+        {
+          id: 't1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 0],
+            [5, 0],
+          ],
+          totalL: 5,
+        },
+        brazo,
+      ],
+      bajantes: [montanteRci({ x: 5, y: 0 })],
+    };
+  }
+  const extraer = (doc: DrawingData) =>
+    extraerGris(pisosEjemplo(doc)).estado.redes['p1'].ramales.find((r) => r.id === 'p1|rb');
+
+  it('una tee en un vértice que lleva rociador es de paso: la fila solo cuenta la del giro', () => {
+    /* Tee dibujada en el vértice 0 (accMed) donde TAMBIÉN cuelga el rociador (extreme). */
+    const fila = extraer(
+      docBrazo(
+        ramalRci(
+          'rb',
+          [
+            [0, -3],
+            [0, 0],
+          ],
+          3,
+          1,
+          { accMed: { accMed0: 'tee' }, accesorioInicio: 'rociador#1' },
+        ),
+      ),
+    );
+    /* Sin la regla serían 2 (tee de paso + auto por giro de 90°): la de paso NO suma. */
+    expect(Number(fila?.tee)).toBe(1);
+  });
+
+  it('una tee en un vértice SIN rociador sí cuenta, además de la auto por giro', () => {
+    const fila = extraer(
+      docBrazo(
+        ramalRci(
+          'rb',
+          [
+            [0, -3],
+            [0, -1.5],
+            [0, 0],
+          ],
+          3,
+          1,
+          { accMed: { accMed0: 'rociador#1', accMed1: 'tee' } },
+        ),
+      ),
+    );
+    expect(Number(fila?.tee)).toBe(2); // la tee del vértice 1 + la auto del giro en el nudo
+  });
+
+  it('la tee donde ENTREGA (nudo con, vértice de conexión) cuenta y apaga la auto', () => {
+    const fila = extraer(
+      docBrazo(
+        ramalRci(
+          'rb',
+          [
+            [0, -3],
+            [0, 0],
+          ],
+          3,
+          1,
+          { accMed: { accMed0: 'rociador#1' }, accesorioFin: 'tee' },
+        ),
+      ),
+    );
+    expect(Number(fila?.tee)).toBe(1); // la tee de entrega; sin duplicar la auto
+  });
+});
+
+describe('ids de piezas del tronco estables al recalcular', () => {
+  it('extraer 2 veces el mismo dibujo → mismos ids de tramos (con nudo y con conector)', () => {
+    const idsDe = (doc: DrawingData): string[] =>
+      extraerRedDePiso({ planId: 'p1', label: 'P1', doc }, 5.3, []).red?.tramos.map(
+        (t) => `${t.id}:${t.de}-${t.a}`,
+      ) || [];
+    const base = idsDe(docP1());
+    expect(base).toEqual(idsDe(docP1()));
+    expect(base).toEqual(['p1|t1:A-B', 'p1|t2:B-C']);
+
+    /* Conector a mitad del tronco: el nudo NUEVO corta el trazo t1 en dos piezas (t1 y t1#2)
+       y el sufijo sale de la POSICIÓN del corte, no de un contador de enumeración. */
+    const conCorte = docP1();
+    conCorte.ramales!.push({
+      id: 'c1',
+      net: 'rci',
+      tipo: 'ramal',
+      pts: [
+        [2, -2],
+        [2, 0],
+      ],
+      totalL: 2,
+    });
+    const conCorteIds = idsDe(conCorte);
+    expect(conCorteIds).toEqual(idsDe(conCorte));
+    /* El conector c1 también sale como fila T (B→D: su punta libre queda a tolerancia de
+       paralelo del ramal r3 conectado en B). */
+    expect(conCorteIds).toEqual(['p1|t1:A-D', 'p1|t1#2:D-B', 'p1|t2:B-C', 'p1|c1:B-D']);
+  });
+});
+
+describe('accesorios del tronco sin doble conteo', () => {
+  it('un codo de esquina estampado en AMBOS trazos del quiebre cuenta UNA vez en la fila T', () => {
+    /* Tronco en L dibujado como dos trazos (el motor estampa codo90rc en ambos extremos del
+       quiebre): la fila T del recorrido debe ver UN codo, no dos. */
+    const doc: DrawingData = {
+      ramales: [
+        {
+          id: 't1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 0],
+            [2, 0],
+          ],
+          totalL: 2,
+          accesorioFin: 'codo90rc', // el quiebre visto desde t1
+        },
+        {
+          id: 't2',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [2, 0],
+            [2, 3],
+          ],
+          totalL: 3,
+          accesorioInicio: 'codo90rc', // el MISMO quiebre visto desde t2
+        },
+        ramalRci(
+          'r1',
+          [
+            [0, -4],
+            [0, 0],
+          ],
+          4,
+          1,
+        ),
+      ],
+      bajantes: [montanteRci({ x: 2, y: 3 })],
+    };
+    const { estado } = extraerGris(pisosEjemplo(doc));
+    const fila = estado.redes['p1'].tramos[0];
+    expect(fila.id).toBe('p1|t1');
+    /* 1 codo del quiebre (sin dedupe serían 2) + los 2 codos de la bajada de llegada. */
+    expect(Number(fila.c90)).toBe(3);
+  });
+});
+
 describe('Inicio/Final digitados en Datos del tramo', () => {
   it('el flujo físico sale de la conexión aunque el ramal se haya dibujado en sentido contrario', () => {
     const doc = docP1();
@@ -579,6 +851,17 @@ describe('Inicio/Final digitados en Datos del tramo', () => {
     expect(fila?.finDibujo).toBe('ZONA Z');
     expect(fila?.con).toBe('B'); // el texto no sustituye al nodo hidráulico
     expect(fila?.iniDibujo).toBe('A');
+  });
+
+  it('un Final que solo repite la etiqueta del rociador («Rociador #1») se muestra como ROC-N', () => {
+    const doc = docP1();
+    const r3 = doc.ramales!.find((r) => r.id === 'r3') as RawElement;
+    r3.fin = 'Rociador #1';
+    r3.accesorioFin = 'rociadorNF#4';
+    const fila = extraerGris(pisosEjemplo(doc)).estado.redes.p1.ramales.find(
+      (r) => r.id === 'p1|r3',
+    );
+    expect(fila).toMatchObject({ finDibujo: 'ROC-4', con: 'B' });
   });
 
   it('sin texto digitado conserva la letra de nudo automática', () => {

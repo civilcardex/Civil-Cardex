@@ -146,6 +146,7 @@ export function RciTipologias({ ctx }: { ctx: RciCtx }) {
             rows={estado.pisos.rows}
             typ={R.edif.typ}
             onRep={setRep}
+            zonas={estado.clas.zonasAlmacenamiento}
           />
         </div>
       ) : null}

@@ -1,5 +1,6 @@
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 import type { AccSimboloArgs } from './renderAccessorySymbols.ts';
+import { ROC_INACTIVO } from './accValves.ts';
 
 /** Coseno y seno de 45° — las X de los rociadores van en ejes absolutos, como en el PDF. */
 const DIAG = Math.SQRT1_2;
@@ -11,10 +12,10 @@ const DIAG = Math.SQRT1_2;
 export function drawRciSymbols(a: AccSimboloArgs): boolean {
   const { ctx, engine, accType, c, dx, dy, px, py } = a;
   // Tipo base sin consecutivo ni flag NF ('rociadorMontanteNF#7' → 'rociadorMontante'):
-  // el glifo es el mismo si fluye o no — el estado NF lo muestra la etiqueta en azul-gris.
+  // el glifo es el mismo si fluye o no — el estado NF lo muestra la etiqueta en gris neutro.
   const tipo = accType.split('#')[0].replace(/NF$/, '');
-  /* Rociador que NO fluye = círculo HUeco (borde azul-gris); el que fluye = círculo LLENO
-     azul-gris. Igual criterio que el rociador colgante (accValves). */
+  /* Rociador que NO fluye = círculo HUeco con trazo gris neutro (plano, sin relleno); el que
+     fluye = círculo LLENO azul. Igual criterio que el rociador colgante (accValves). */
   const noFluye = /NF(?:#|$)/.test(accType);
   // Mismo tamaño que las válvulas (rad × 1.25): la familia se lee pareja sobre el trazo.
   const r = a.rad * 1.25;
@@ -144,7 +145,7 @@ export function drawRciSymbols(a: AccSimboloArgs): boolean {
   return false;
 }
 
-/** Trazo base de los glifos rci: lleno si fluye, hueco si no, y el grosor de las válvulas. */
+/** Trazo base de los glifos rci: lleno (azul) si fluye; plano, gris neutro y sin relleno si no. */
 function estilo(
   ctx: CanvasRenderingContext2D,
   engine: IPlanoEngineCore,
@@ -152,7 +153,7 @@ function estilo(
   noFluye = false,
 ): void {
   ctx.fillStyle = noFluye ? '#ffffff' : '#8ab4d6';
-  ctx.strokeStyle = noFluye ? '#8ab4d6' : '#000000';
+  ctx.strokeStyle = noFluye ? ROC_INACTIVO : '#000000';
   ctx.lineWidth = 0.35 * engine.zoom * (engine.lineWidthScale || 1) * grosor;
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'round';
@@ -209,8 +210,8 @@ export function drawEtiquetaRoc(a: {
   const { ctx, engine, accType, c, dx, dy } = a;
   const circR = a.rad * 1.25 * 1.2;
   const fs = Math.max(8, circR * 1.35);
-  // NO fluye → etiqueta azul-gris (mismo código que el glifo del colgante en accValves).
-  ctx.fillStyle = /NF(?:#|$)/.test(accType) ? '#8ab4d6' : '#000000';
+  // NO fluye → etiqueta gris neutra (ROC_INACTIVO), como el glifo plano.
+  ctx.fillStyle = /NF(?:#|$)/.test(accType) ? ROC_INACTIVO : '#000000';
   ctx.font = `bold ${fs}px sans-serif`;
   const vertical = Math.abs(dx) < Math.abs(dy);
   if (vertical) {

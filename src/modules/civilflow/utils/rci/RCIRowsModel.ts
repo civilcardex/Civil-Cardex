@@ -28,9 +28,19 @@ export {
   GRUPOS_CHECK,
   grupoDeCheck,
   filasVerificaciones,
+  brazoAccessories,
+  textoResumenBrazo,
   kvRociadorDiseno,
   kvRociadorCobertura,
   kvSiamesa,
   kvBombaTanque,
 } from './rowsModel/index.ts';
-export type { FilaTipologia, FilaRamalRci, FilaTramoRci, KvRci } from './rowsModel/index.ts';
+export type {
+  FilaTipologia,
+  FilaRamalRci,
+  FilaTramoRci,
+  KvRci,
+  BrazoAccessoriesRes,
+  ParteBrazo,
+  ClaveAccesorioRamal,
+} from './rowsModel/index.ts';

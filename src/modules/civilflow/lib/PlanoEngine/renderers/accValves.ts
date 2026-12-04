@@ -1,5 +1,9 @@
 import type { AccSimboloArgs } from './renderAccessorySymbols.ts';
 
+/** Color del rociador que NO fluye: gris NEUTRO y plano (sin el relleno azul del que fluye).
+ *  Se usa para el trazo del glifo y para su etiqueta ROC-N. */
+export const ROC_INACTIVO = '#8a8f98';
+
 /** Símbolos de VÁLVULAS (compuerta, globo, cheque...) y del rociador rci: triángulos y círculos
  *  un poco más grandes que el resto de accesorios. true = dibujó algo. */
 export function drawValveSymbols(a: AccSimboloArgs): boolean {
@@ -7,7 +11,7 @@ export function drawValveSymbols(a: AccSimboloArgs): boolean {
   // Válvulas un POCO más grandes que el resto (orig. usuario 2026-10-29).
   const rad = a.rad * 1.25;
   // rociador ('rociador'), numerado ('rociador#7' → etiqueta ROC-7 del renumeraRociadores) o
-  // NO FLUYE ('rociadorNF#3' → glifo azul-gris; se excluye del conteo de rociadores).
+  // NO FLUYE ('rociadorNF#3' → glifo plano gris neutro; se excluye del conteo de rociadores).
   const mRoc = /^(rociador(?:NF)?)(?:#(\d+))?$/.exec(accType);
   const noFluye = accType.startsWith('rociadorNF');
   if (mRoc) {
@@ -18,10 +22,10 @@ export function drawValveSymbols(a: AccSimboloArgs): boolean {
     // ramal (accMed/extremo con id 'rociador').
     const circR = rad * 1.2; // (ped. usuario 2026-11-13: símbolo de rociador más grande)
     const arm = circR * 0.98;
-    /* Círculo LLENO = rociador que fluye (participa del cálculo); HUeco = no fluye. El color
-       azul-gris marca el inactivo sin perder la X negra de la simbología. */
+    /* Círculo LLENO azul = rociador que fluye (participa del cálculo); PLANO, gris neutro y
+       sin relleno (solo tapa el trazo con blanco) = no fluye (ped. usuario 2026-12-03). */
     ctx.fillStyle = noFluye ? '#ffffff' : '#8ab4d6';
-    ctx.strokeStyle = noFluye ? '#8ab4d6' : '#000000';
+    ctx.strokeStyle = noFluye ? ROC_INACTIVO : '#000000';
     ctx.lineWidth = 0.35 * engine.zoom * (engine.lineWidthScale || 1);
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
@@ -55,7 +59,7 @@ export function drawValveSymbols(a: AccSimboloArgs): boolean {
       /* Proporcional al glifo (que escala con el zoom): SIN piso en px — antes el piso 11
        * mantenía el texto grande al alejar y "crecía" respecto del dibujo (ped. usuario). */
       const fs = circR * 1.35;
-      ctx.fillStyle = noFluye ? '#8ab4d6' : '#000000';
+      ctx.fillStyle = noFluye ? ROC_INACTIVO : '#000000';
       ctx.font = `bold ${fs}px sans-serif`;
       const vertical = Math.abs(dx) < Math.abs(dy);
       if (vertical) {

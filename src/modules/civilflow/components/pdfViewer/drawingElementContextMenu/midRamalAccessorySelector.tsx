@@ -16,11 +16,9 @@ import {
 import { ramalVivoDelPlanoCargado } from './ramalMenuHelpers.ts';
 import {
   renumeraRociadores,
-  verificaSRociadores,
   rociadorFluye,
   fijarFluyeRociador,
   valorRociadorNuevo,
-  avisoSinSConMuro,
 } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
 import { emitAparatosClear, EV_APARATOS_CLEAR, EV_STORAGE } from '../../../utils/fixtureEvents.ts';
 import { MidRamalAparatos } from './MidRamalAparatos.tsx';
@@ -151,19 +149,15 @@ export function MidRamalAccessorySelector({
             onChange={(e) => {
               const accId = e.target.value;
               /* Los rociadores NUEVOS entran como «No fluye» (ped. plan 2026-11-27); el usuario
-                 los activa con la casilla Fluye. Los que ya existían conservan su estado. */
+                 los activa con la casilla Fluye. Un rociador que ya existía conserva su estado
+                 aunque se cambie de tipo; reemplazar OTRO accesorio (codo → rociador) también
+                 nace sin flujo. */
               const accEscrito =
-                element.net === 'rci' && !valExistente ? valorRociadorNuevo(accId) : accId;
-              if (
-                element.net === 'rci' &&
-                !valExistente &&
-                /rociador/i.test(accEscrito) &&
-                engineRef.current &&
-                avisoSinSConMuro(engineRef.current)
-              ) {
-                e.target.blur();
-                return;
-              }
+                element.net === 'rci' && !/rociador/i.test(valExistente)
+                  ? valorRociadorNuevo(accId)
+                  : accId;
+              /* Los chequeos de separación S y de distancia a muro ya NO bloquean al colocar un
+                 rociador (ped. usuario 2026-12-03): se verifican al «Cerrar dibujo». */
               // Suelta el foco: si queda en el <select>, el Ctrl+Z del motor no llega (el
               // keydown se aborta sobre selects) y el usuario no puede deshacer la asignación.
               e.target.blur();
@@ -219,26 +213,16 @@ export function MidRamalAccessorySelector({
               eng.pauseHistory();
               if (campoExtremo) {
                 /* Rociador en EXTREMO (ped. usuario 2026-11-19): vive en accesorioInicio/Fin —
-                 *  elegir escribe ese campo, «Ninguno» lo quita. El vértice NO se toca. */
+                 *  elegir escribe ese campo, «Ninguno» lo quita. El vértice NO se toca. Entra al
+                 *  consecutivo ROC-N; la separación S se verifica al «Cerrar dibujo». */
                 eng.updateElementById(element.id, { [campoExtremo]: accEscrito });
-                let rechazadoS = false;
                 if (element.net === 'rci' && accId && /rociador/i.test(accId)) {
                   renumeraRociadores(eng);
-                  const errS = verificaSRociadores(eng, element.id);
-                  if (errS) {
-                    // Rechazo (ped. usuario: el dibujo NO debe permitir violar S): se quita el
-                    // rociador recién puesto y queda el extremo como estaba.
-                    eng.updateElementById(element.id, { [campoExtremo]: valExtremo });
-                    eng.triggerAlert('Separación de rociadores', errS);
-                    rechazadoS = true;
-                  }
                 }
                 setSelElement(null);
-                // El panel debe mostrar lo que quedó en el engine, no el valor rechazado.
-                const extremoFinal = rechazadoS ? valExtremo : accEscrito;
                 setContextMenuState((prev) =>
                   prev
-                    ? { ...prev, element: { ...prev.element, [campoExtremo]: extremoFinal } }
+                    ? { ...prev, element: { ...prev.element, [campoExtremo]: accEscrito } }
                     : null,
                 );
               } else if (existingKey) {
@@ -249,12 +233,9 @@ export function MidRamalAccessorySelector({
                   delete newAccMed[existingKey];
                 }
                 eng.updateElementById(element.id, { accMed: newAccMed });
-                // rci: el rociador MANUAL entra al consecutivo ROC-N y verifica la separación S
-                // del piso (hueco > S → alerta; el rociador queda colocado).
+                // rci: el rociador MANUAL entra al consecutivo ROC-N.
                 if (element.net === 'rci' && accId && /rociador/i.test(accId)) {
                   renumeraRociadores(eng);
-                  const errS = verificaSRociadores(eng, element.id);
-                  if (errS) eng.triggerAlert('Separación de rociadores', errS);
                 }
                 if (selElement?.id === element.id)
                   setSelElement({ ...selElement, accMed: newAccMed });
@@ -284,27 +265,14 @@ export function MidRamalAccessorySelector({
                 }
                 shiftedAccMed[`accMed${newIdx}`] = accEscrito;
                 eng.updateElementById(element.id, { pts: newPts, accMed: shiftedAccMed });
-                // Rechazo de S (ped. usuario 2026-11-19: el dibujo NO debe permitir violar la
-                // separación exacta): si viola, se deshace — vértice y accMed vuelven a como
-                // estaban — y queda solo la alerta.
-                let rechazadoS = false;
-                if (element.net === 'rci' && /rociador/i.test(accId)) {
-                  renumeraRociadores(eng);
-                  const errS = verificaSRociadores(eng, element.id);
-                  if (errS) {
-                    eng.updateElementById(element.id, { pts: fresh.pts, accMed: fresh.accMed });
-                    eng.triggerAlert('Separación de rociadores', errS);
-                    rechazadoS = true;
-                  }
-                }
-                // Tras un rechazo, el panel y la selección vuelven a los pts/accMed del engine.
-                const ptsFinales = rechazadoS ? fresh.pts : newPts;
-                const accMedFinal = rechazadoS ? fresh.accMed : shiftedAccMed;
+                /* Sin reversión por separación S (ped. usuario 2026-12-03): el rociador queda
+                   colocado; la separación y la distancia a muro se verifican al «Cerrar dibujo». */
+                if (element.net === 'rci' && /rociador/i.test(accId)) renumeraRociadores(eng);
                 if (selElement?.id === element.id)
                   setSelElement({
                     ...(selElement as PlanoRamal),
-                    pts: ptsFinales,
-                    accMed: accMedFinal,
+                    pts: newPts,
+                    accMed: shiftedAccMed,
                   });
                 setContextMenuState((prev) =>
                   prev
@@ -312,8 +280,8 @@ export function MidRamalAccessorySelector({
                         ...prev,
                         element: {
                           ...(prev.element as PlanoRamal),
-                          pts: ptsFinales,
-                          accMed: accMedFinal,
+                          pts: newPts,
+                          accMed: shiftedAccMed,
                         },
                       }
                     : null,

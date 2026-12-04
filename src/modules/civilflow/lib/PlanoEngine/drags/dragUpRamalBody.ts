@@ -1,7 +1,8 @@
 /**
  * Soltar el arrastre del CUERPO de un ramal (dragRamalBody lo movió): valida ángulo, padre
- * correcto y dirección de flujo (con rollback de pts y del bajante origen si es un Ldesvio),
- * chequea muros RCI y termina con la cola postDragRamal (split en T + modal de accesorios).
+ * correcto y dirección de flujo (con rollback de pts y del bajante origen si es un Ldesvio)
+ * y termina con la cola postDragRamal (split en T + modal de accesorios). Los muros de RCI ya
+ * no revierten el arrastre: se verifican al «Cerrar dibujo» (ped. usuario 2026-12-03).
  * Extraído verbatim de handleDragUp.ts. Ej: soltar un ramal sobre un bajante asocia al instante.
  */
 import type { IPlanoEngineCore } from '../PlanoState.ts';
@@ -11,7 +12,6 @@ import {
   checkRamalAnglesExcludingConnections,
 } from '../PlanoEngineDrawing.ts';
 import { updateCrossFloorGhostPositionBySource } from '../../../utils/associateBajanteAcrossFloors';
-import { chequeoMurosTrazo } from '../RCIAutoDraw.ts';
 import { dragFlowCheck, draggedOntoWrongPadre } from './dragValidation.ts';
 
 // Las uniones de san/ll/vent (tee/codo/yee) se crean solas vía calcSanitaryAccessories +
@@ -116,24 +116,10 @@ export function dragUpRamalBody(engine: IPlanoEngineCore): void {
         engine._markDirty();
         engine.render();
       }
-    } else if (ram.net === 'rci' && ram.tipo === 'ramal') {
-      /* Distancia de ramales a muros EN VIVO también al MOVER un trazo ya dibujado (ped.
-         usuario): si el ramal movido deja un muro de su BANDA (a ≤ 2·Dmuro de él) a >
-         Dmuro del ramal más cercano, el movimiento se revierte con la alerta. El ramal ya
-         está movido en engine.ramales — chequeoMurosTrazo evalúa el estado post-movimiento.
-         El chequeo de DMR vive SOLO en el dibujo (ped. usuario 2026-11-27). */
-      const errMuro = chequeoMurosTrazo(engine, ram.pts, engine.dmuroRci);
-      if (errMuro) {
-        engine.triggerAlert(
-          engine.dmuroRci == null ? 'Verificación de DMR pendiente' : 'Distancia a muro',
-          errMuro,
-        );
-        if (origPts) {
-          ram.pts = origPts;
-          engine._markDirty();
-          engine.render();
-        }
-      } else postDragRamal(engine, ram, origPts, srcBaj);
-    } else postDragRamal(engine, ram, origPts, srcBaj);
+    } else {
+      /* RCI: mover un trazo ya no se revierte por distancia a muro (ped. usuario 2026-12-03):
+         la verificación de todos los pisos se hace al «Cerrar dibujo». */
+      postDragRamal(engine, ram, origPts, srcBaj);
+    }
   }
 }

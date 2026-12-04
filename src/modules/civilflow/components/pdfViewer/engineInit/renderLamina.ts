@@ -30,6 +30,8 @@ export interface CallbacksVisor {
     net: string;
     isTee?: boolean;
   }) => void;
+  /** Decisión ÚNICA de una unión rci (Red Contra Incendio) ambigua (diálogo del visor). */
+  onTeeDecision: (data: { punto: number[]; opciones: string[] }) => void;
   setActiveNet: (net: string) => void;
   onReady?: () => void;
 }

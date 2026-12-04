@@ -1,11 +1,11 @@
 /** Dibujo automático de la red rci (Red Contra Incendio) con los S/L del proyecto: sembrar
  *  rociadores colgantes sobre un ramal cada S (m) desde el INICIO del trazo (pts[0]) y crear
- *  ramales paralelos al primero separados L (m) — con CONECTOR físico hasta las cabezas, para
- *  que la red quede realmente unida y su longitud entre al cálculo de pérdidas.
+ *  ramales paralelos al primero separados L (m). Los chequeos de muro y separación NO bloquean
+ *  el dibujo: se hacen todos juntos al «Cerrar dibujo» (ped. usuario 2026-12-03).
  *  Ej: sembrarRociadores(eng, 'RRCI1', 3.2) deja un rociador en la cabeza y uno cada 3,2 m. */
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import { AVISO_S_DMR } from '../rci/tables.ts';
-import { cmToPlanePx, factorMPorPx } from './planoCoords.ts';
+import { cmToPlanePx } from './planoCoords.ts';
 import { calculateRamalLength } from './ramalMeasure.ts';
 import { nextFreeRamalId } from './planoNumbering.ts';
 import { _firstSegmentAngle } from './drawingAngles.ts';
@@ -60,12 +60,13 @@ function distPoli(a: number[][], b: number[][]): number {
   return mejor;
 }
 
-/** Siembra rociadores colgantes ('rociador') sobre el ramal cada `sM` metros, COMENZANDO en el
- *  extremo donde se empezó a dibujar el trazo (pts[0]): el primero va en el propio extremo
- *  (accesorioInicio) y los demás como marcadores de cuerpo (accMed). No toca los accesorios
- *  existentes (solo desplaza sus claves al insertar vértices). IDEMPOTENTE: las posiciones
- *  que ya tienen rociador no se duplican (segunda llamada con el mismo S → no-op).
- *  Devuelve n.º de rociadores NUEVOS sembrados.
+/** Siembra rociadores colgantes sobre el ramal cada `sM` metros, COMENZANDO en el extremo
+ *  donde se empezó a dibujar el trazo (pts[0]): el primero va en el propio extremo
+ *  (accesorioInicio) y los demás como marcadores de cuerpo (accMed). Todos nacen SIN FLUJO
+ *  ('rociadorNF', ped. usuario 2026-12-03): el usuario los activa uno a uno con «Fluye en el
+ *  cálculo». No toca los accesorios existentes (solo desplaza sus claves al insertar vértices).
+ *  IDEMPOTENTE: las posiciones que ya tienen rociador no se duplican (segunda llamada con el
+ *  mismo S → no-op). Devuelve n.º de rociadores NUEVOS sembrados.
  *  Ej: ramal de 10 m con S = 2.5 sin rociadores previos → 4. */
 export function sembrarRociadores(engine: IPlanoEngineCore, ramalId: string, sM: number): number {
   const r = engine.ramales.find((x) => x.id === ramalId);
@@ -126,7 +127,7 @@ export function sembrarRociadores(engine: IPlanoEngineCore, ramalId: string, sM:
        * rociador) NO se pisa — esa posición se omite y se informa al final. */
       const clave = `accMed${vertice}`;
       if (!accMed[clave]) {
-        accMed[clave] = 'rociador';
+        accMed[clave] = 'rociadorNF';
       } else {
         omitidos++;
         continue;
@@ -136,14 +137,14 @@ export function sembrarRociadores(engine: IPlanoEngineCore, ramalId: string, sM:
     const idx = ins.idx + offset;
     pts = [...pts.slice(0, idx), [ins.x, ins.y], ...pts.slice(idx)];
     accMed = shiftAccMed(accMed, idx, 1);
-    accMed[`accMed${idx}`] = 'rociador';
+    accMed[`accMed${idx}`] = 'rociadorNF';
     offset++;
   }
   /* El rociador del EXTREMO inicial solo entra si ese extremo está libre: si ya trae un
-   * accesorio (ej: codo en la cabeza) no se pisa — el conteo real lo refleja. */
+     accesorio (ej: codo en la cabeza) no se pisa — el conteo real lo refleja. */
   engine.updateElementById(ramalId, {
     ...(inserciones.length ? { pts, accMed } : {}),
-    ...(pusoInicio ? { accesorioInicio: 'rociador' } : {}),
+    ...(pusoInicio ? { accesorioInicio: 'rociadorNF' } : {}),
     totalL: +calculateRamalLength(pts, engine).toFixed(3),
   });
   if (omitidos > 0)
@@ -231,16 +232,6 @@ export function numeroRociador(v: string | undefined): string | null {
   return m ? `ROC-${m[1]}` : null;
 }
 
-/** Al CREAR un rociador con muro marcado pero sin S: avisa y NO deja colocar el accesorio.
- *  El dato está en RCI → Tipologías → Pisos del edificio (columna S); las verificaciones enlazan
- *  ahí con `go: ['tipologias','pisos']`. Devuelve true si bloqueó la acción. */
-export function avisoSinSConMuro(engine: IPlanoEngineCore): boolean {
-  const conMuro = (engine.guideLines || []).some((g) => g.esMuro === true);
-  if (!conMuro || (engine.sRci != null && engine.sRci > 0)) return false;
-  engine.triggerAlert('Define S para verificar la distancia entre muro y rociador', AVISO_S_DMR);
-  return true;
-}
-
 /** ¿Este RAMAL tiene al menos un rociador sembrado? (base 'rociador'/'rociadorMontante' en
  *  extremos y accMed, con o sin NF ni # — la misma detección del renderer de círculos S).
  *  Ej: el botón «Ocultar círculos S» solo aparece con el ramal seleccionado con rociadores. */
@@ -263,6 +254,16 @@ export function ramalConRociadores(r: PlanoRamal | undefined | null): boolean {
  *  Ej: elegir «Rociador montante» guarda 'rociadorMontanteNF' (y luego el consecutivo '#N'). */
 export function valorRociadorNuevo(accId: string): string {
   return /rociador/i.test(accId) && !/NF(?:#|$)/.test(accId) ? `${accId}NF` : accId;
+}
+
+/** ¿El texto de Inicio/Fin de un ramal rci es solo una ETIQUETA DE ROCIADOR («Rociador #1»,
+ *  «rociadorNF#3», «ROC-7»)? Esos no se pintan ni como rótulo grande en el dibujo ni en las
+ *  columnas de recorrido: el identificador del rociador es su glifo con ROC-N. Ej:
+ *  esEtiquetaRociador('ROCIADOR#1') → true · esEtiquetaRociador('Eje F') → false. */
+export function esEtiquetaRociador(texto: string | undefined): boolean {
+  return /^\s*(?:rociador(?:\s*(?:montante|seco|oculto|area))?\s*(?:nf)?|roc)\s*#?\s*-?\s*\d*\s*$/i.test(
+    String(texto || ''),
+  );
 }
 
 /** Distancia en px entre rociadores VECINOS a lo largo de un ramal (orden vértice): devuelve
@@ -384,22 +385,17 @@ function ramalDe(
 
 /** Crea `n` ramales rci paralelos al ramal dado, separados `lM` metros entre sí (el k-ésimo a
  *  k·L), desplazados en perpendicular al PRIMER segmento del trazo, hacia la dirección
- *  ABSOLUTA elegida, más el CONECTOR físico que une sus cabezas con la del base (la red queda
- *  unida de verdad: sin el conector el extractor los daría por conectados por proximidad y su
- *  longitud no entraría al cálculo de pérdidas — subestimación de la bomba). Ids/labels
- *  consecutivos (RRCIn), mismo material/pendiente que el base. VERIFICA MUROS antes de crear
- *  nada: MÍNIMO, ninguna copia a < MIN_MURO_M (0,10 m, NFPA 13) de ningún muro (gana siempre);
- *  MÁXIMO, los muros de la BANDA del grupo (a ≤ 2·Dmuro de las copias) deben quedar a ≤ Dmuro
- *  del ramal rci más cercano (base, copias o existentes). Si viola → NO se crea nada y devuelve
- *  el error con la peor distancia.
- *  Ej: base + 3 copias a L = 3.2 m → ids [RRCI2..4] + conector RRCI5 (3 tramos de L). */
+ *  ABSOLUTA elegida. Ids/labels consecutivos (RRCIn), mismo material/pendiente que el base.
+ *  `dm` (distancia máxima a muro del piso) ya NO bloquea la creación: la distancia a muro y la
+ *  separación se verifican todas juntas al «Cerrar dibujo» (ped. usuario 2026-12-03).
+ *  Ej: base + 3 copias a L = 3.2 m → ids [RRCI2..4]. */
 export function crearRamalesParalelos(
   engine: IPlanoEngineCore,
   ramalId: string,
   lM: number,
   n: number,
   lado: LadoParalelo,
-  dm: number | null | undefined,
+  _dm: number | null | undefined,
 ): { ids: string[]; error: string | null } {
   const base = engine.ramales.find((x) => x.id === ramalId);
   if (!base || !base.pts || base.pts.length < 2 || n <= 0) return { ids: [], error: null };
@@ -439,57 +435,9 @@ export function crearRamalesParalelos(
       pts: base.pts.map(([x, y]) => [x + nx * k, y + ny * k] as [number, number]),
     });
   }
-  /* VERIFICACIÓN MUROS antes de crear nada. Dos violaciones independientes: MÍNIMO (copia a
-   * < 0,10 m de un muro — gana SIEMPRE sobre el máximo, sea cual sea el orden en que se
-   * detecten) y MÁXIMO (muro de la banda del grupo sin cobertura a ≤ Dmuro). */
-  /* VERIFICACIÓN MUROS antes de crear nada. Dos violaciones independientes: MÍNIMO (copia a
-   * < 0,10 m de un muro — gana SIEMPRE sobre el máximo, sea cual sea el orden en que se
-   * detecten) y MÁXIMO (muro de la banda del grupo sin cobertura a ≤ Dmuro). El chequeo de
-   * DMR vive SOLO en el dibujo (ped. usuario 2026-11-27). */
-  const muros = engine.guideLines.filter((g) => g.esMuro && g.pts && g.pts.length >= 2);
-  if (muros.length) {
-    if (dm == null) return { ids: [], error: AVISO_S_DMR };
-    let peorMin = Infinity;
-    for (const c of candidatos) {
-      for (const muro of muros) {
-        const dM = engine.pxToM(distPoli(muro.pts, c.pts));
-        if (dM < MIN_MURO_M - 1e-9 && dM < peorMin) peorMin = dM;
-      }
-    }
-    if (peorMin < Infinity) {
-      return {
-        ids: [],
-        error: `Los ramales no se pueden crear: alguno quedaría a ${peorMin.toFixed(2).replace('.', ',')} m de un muro y la distancia mínima a muro es de 0,10 m (NFPA 13). Aleje los ramales del muro.`,
-      };
-    }
-    if (dm && dm > 0) {
-      /* Muros de la BANDA del grupo: solo los que las copias podrían cubrir (a ≤ 2·Dmuro de
-       * alguna copia) se exigen aquí — los lejanos esperan su propio ramal. El ramal más
-       * cercano incluye el base, las copias y los ramales rci existentes. */
-      const polis = [
-        base.pts,
-        ...candidatos.map((c) => c.pts),
-        ...engine.ramales
-          .filter((r) => r.net === 'rci' && r.tipo === 'ramal' && r.pts.length >= 2)
-          .map((r) => r.pts),
-      ];
-      const bandaPx = (2 * dm) / factorMPorPx(engine.scaleM);
-      let peor = 0;
-      for (const muro of muros) {
-        const dGrupo = Math.min(...candidatos.map((c) => distPoli(muro.pts, c.pts)));
-        if (dGrupo > bandaPx) continue;
-        const dMejor = Math.min(...polis.map((p) => distPoli(muro.pts, p)));
-        const dMejorM = engine.pxToM(dMejor);
-        if (dMejorM > dm + 1e-9 && dMejorM > peor) peor = dMejorM;
-      }
-      if (peor > 0) {
-        return {
-          ids: [],
-          error: `Los ramales no se pueden crear: un muro de su zona quedaría a ${peor.toFixed(2).replace('.', ',')} m del ramal más cercano y la distancia máxima a muro (DMR) es de ${String(dm).replace('.', ',')} m. Dibuje un ramal más cerca de ese muro.`,
-        };
-      }
-    }
-  }
+  /* SIN bloqueo por muros (ped. usuario 2026-12-03): la distancia a muro y la separación se
+     verifican todas juntas al pulsar «Cerrar dibujo» (closeValidation). Aquí el trazo
+     automático se crea siempre; lo que no cumpla sale en el resumen de cierre. */
   /* COPIA PURA (ped. usuario, ya resuelto antes): SIN conector entre paralelos — la conexión
    * la resuelve el extractor por proximidad perpendicular (tolPar en ExtractNetwork). */
   const ids: string[] = [];

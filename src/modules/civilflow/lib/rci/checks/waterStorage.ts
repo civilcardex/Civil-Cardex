@@ -8,7 +8,7 @@ import { fmtEs as f1 } from '../fmtEs.ts';
 import { isSi } from '../hydraulics';
 import { RIESGOS_BAJO_MINIMO_ALMACENAMIENTO } from '../tables.ts';
 import type { ChecksCtx } from './helpers';
-import { evaluarZona, pisoDeZona } from '../storageZones.ts';
+import { evaluarZona, pisoDeZona, superaArrume } from '../storageZones.ts';
 import type { PisoRow } from '../types.ts';
 
 /** Clave estable del piso (la misma que vincula las fichas: planId o planta). */
@@ -72,16 +72,23 @@ export function verificarAlmacenamiento(ctx: ChecksCtx): void {
     for (const zona of fichas) {
       const pisoZona = mapa.get(zona.piso);
       const rev = evaluarZona(zona, pisoZona);
+      /* Arrume > 3,66 m: el límite del módulo (NFPA 13 cap. 20-25) → NO CUMPLE, sin redondear;
+         el dato y la ficha se conservan para corregirlos. Los demás «fuera» quedan en revisión. */
+      const excede = pisoZona !== undefined && superaArrume(rev);
       add(
         `Almacenamiento · ${zona.nombre.trim() || 'Zona sin nombre'}`,
-        pisoZona && rev.fuera ? 'REVISAR' : 'PENDIENTE',
+        excede ? 'NO CUMPLE' : pisoZona && rev.fuera ? 'REVISAR' : 'PENDIENTE',
         !pisoZona ? 'Pendiente de datos · asigne un piso' : rev.estado,
-        'Alcance del cálculo simplificado de CivilFlow · NFPA 13',
+        excede
+          ? 'NFPA 13 (edición según jurisdicción) cap. 20–25'
+          : 'Alcance del cálculo simplificado de CivilFlow · NFPA 13',
         !pisoZona
           ? 'Elija o reasigne el piso de la ficha.'
-          : rev.estado === 'Pendiente de datos'
-            ? 'Complete los datos faltantes o corrija las dimensiones de la ficha.'
-            : 'Revise el diseño de almacenamiento con el profesional responsable.',
+          : excede
+            ? `El arrume supera 3,66 m (12 ft): el dimensionamiento de ${piso.nombre || `Piso ${i + 1}`} no es válido con los criterios de ocupación. Baje el arrume o diseñe el almacenamiento con los capítulos 20 a 25 de NFPA 13.`
+            : rev.estado === 'Pendiente de datos'
+              ? 'Complete los datos faltantes o corrija las dimensiones de la ficha.'
+              : 'Revise el diseño de almacenamiento con el profesional responsable.',
         ['tipologias', `piso:${i}:zonas`],
       );
     }

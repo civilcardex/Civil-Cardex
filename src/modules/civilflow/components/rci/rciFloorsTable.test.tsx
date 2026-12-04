@@ -224,3 +224,37 @@ it('ficha huérfana: aviso con el conteo y reasignación explícita', async () =
     await r.unmount();
   }
 });
+
+it('la columna «H techo (m)» vuelve entre Sistema y Techo y edita piso.htecho (ped. 2026-12-03)', async () => {
+  const st = ejemploVerificacion();
+  st.pisos.rows[0].htecho = 5.3;
+  const r = await montarTabla(
+    ctxStub(st),
+    filasTipologias(st, clasificar(st)),
+    vi.fn(),
+    () => null,
+  );
+  try {
+    const etiquetas = Array.from(r.container.querySelectorAll('thead tr:nth-child(2) th')).map(
+      (th) => th.textContent || '',
+    );
+    const iSistema = etiquetas.findIndex((t) => t.startsWith('Sistema'));
+    expect(etiquetas[iSistema + 1]).toContain('H techo (m)');
+    expect(etiquetas[iSistema + 2]).toContain('Techo');
+    /* Cabecera de 2 niveles: «Clasificación NFPA 13» cubre 6 columnas otra vez. */
+    const grupos = Array.from(r.container.querySelectorAll('thead tr:first-child th')).map(
+      (th) => [th.textContent, Number(th.getAttribute('colSpan'))] as const,
+    );
+    expect(grupos.find(([t]) => t === 'Clasificación NFPA 13')?.[1]).toBe(6);
+    const celda = r.container.querySelector('[data-campo="piso:0:htecho"]');
+    expect(celda).not.toBeNull();
+    expect(celda!.querySelector('input')?.getAttribute('aria-label')).toBe(
+      'Altura de techo del piso',
+    );
+    expect(
+      r.container.querySelector<HTMLInputElement>('[data-campo="piso:0:htecho"] input')?.value,
+    ).toBe('5.3');
+  } finally {
+    await r.unmount();
+  }
+});

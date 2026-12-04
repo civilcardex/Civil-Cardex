@@ -100,6 +100,11 @@ export interface PlanoRamal {
   // dirigido general por este punto (ese árbol se orienta hacia la fuente real de toda la red,
   // y en una unión local arbitraria puede correr en cualquier dirección).
   mergesFrom?: [string, string];
+  // Ramal FINAL DE DERIVACIÓN (red rci): un extremo toca la derivación de un montante rci y el
+  // otro llega a la red (se marca desde el menú contextual o el panel). El extractor RCI exporta
+  // su fila SIEMPRE, fluya o no, garantizando 1 codo 90° y 1 tee; el renderer pinta sus dos
+  // glifos provisionales (detector de flujo + válvula mariposa) a 1/3 y 2/3 del trazo.
+  ramalFinalDerivacion?: boolean;
   // Solo para el viaje de ida/vuelta a la base de datos: aparato-id -> cantidad, el mismo dato
   // que FixturesPanel.tsx guarda en APARATOS_BY_TRAMO_KEY (localStorage) para este ramal. El
   // motor NO lo lee — se adjunta aquí solo para que storageService.ts lo lleve hacia/desde la
@@ -357,6 +362,33 @@ export type MultiDragOrigData = Record<
   }
 >;
 
+/** Un emparejamiento posible de una unión rci (Red Contra Incendio) ambigua: partir el tronco
+ *  en el punto y unirlo a la rama. Ej: el tronco cruza dos ramales colineales → 2 candidatos. */
+export interface TeeRciCandidato {
+  /** Trazo que aterriza en la unión (su extremo o su cuerpo cruza el punto). */
+  ramaId: string;
+  /** Trazo a PARTIR en el punto (el cuerpo colineal que se divide en dos piezas). */
+  troncoId: string;
+  /** Punto de la unión (px del plano, tolerancia de dibujo 0,5). */
+  punto: number[];
+  /** Vértice interior del tronco en la unión (null = corte dentro de un segmento). */
+  vertice: number | null;
+  /** Índice del segmento del tronco que contiene la unión. */
+  segmento: number;
+  /** Etiqueta legible para el diálogo ("RRCI1 + RRCI2"). */
+  etiqueta: string;
+}
+
+/** Unión rci ambigua esperando la decisión del usuario (una sola por cierre de trazo). */
+export interface TeeRciPendiente {
+  /** Punto resaltado en el plano hasta resolver. */
+  punto: number[];
+  /** Trazo recién terminado que originó la unión ambigua. */
+  ramalId: string;
+  /** Uniones posibles, en el orden en que el diálogo las ofrece. */
+  candidatos: TeeRciCandidato[];
+}
+
 /** Todo lo que el motor de dibujo sabe de un momento a otro: qué hay en el plano (ramales,
  *  bajantes, áreas...), cómo se ve (zoom, escala scaleM (escala metros por pixel), red activa) y
  *  qué gesto está en curso (arrastre, cota a medias...). Es la "foto" que leen los handlers. */
@@ -385,6 +417,9 @@ export interface IPlanoEngineCore {
   // Traza DEV del flujo de selección (handleSelectDown/selectAt) — imprime _onDownHandler.
   _debugSel?: { x: number; y: number; notes: string[]; final: string | null } | null;
   _yeeFlashKey: string | null;
+  /** Unión rci (Red Contra Incendio) ambigua pendiente de la decisión del usuario: el punto se
+   *  resalta en el plano (renderJunctions) hasta que resolverTeeRci la resuelva o la cancele. */
+  _teeRciPendiente: TeeRciPendiente | null;
   _hiddenNets: Set<string>;
   _lockedNets: Set<string>;
   activeNetworks: Set<string> | undefined;
@@ -456,6 +491,9 @@ export interface IPlanoEngineCore {
   _dirty: boolean;
   /** Input congelado (cambio de piso en vuelo): mousedown no dibuja ni arrastra. */
   _frozen?: boolean;
+  /** Acceso de solo lectura (H-03): el motor solo permite mirar (paneo); teclas y clics de
+   *  edición se ignoran aunque alguna herramienta de dibujo quedara activa. */
+  _soloLectura?: boolean;
   _onRequestTextCb: ((x: number, y: number, cb: (text: string) => void) => void) | null;
   _loadedPlanId: string | number | null;
   planId?: string | number;
@@ -626,6 +664,12 @@ export interface IPlanoEngineCore {
     net: string;
     isTee?: boolean;
   }): void;
+  /** Pide al visor la ÚNICA decisión de una unión rci (Red Contra Incendio) ambigua
+   *  (diálogo con las uniones posibles + no conectar). */
+  triggerTeeDecision(data: { punto: number[]; opciones: string[] }): void;
+  /** Aplica la decisión del usuario sobre la unión pendiente: índice del emparejamiento
+   *  elegido (orden de `opciones` del diálogo), -1 = no conectar. */
+  resolverTeeRci(indice: number): void;
 }
 
 // ── Tipos de la clase PlanoEngine movidos aquí (Oleada 1.6 — la clase no se divide) ──

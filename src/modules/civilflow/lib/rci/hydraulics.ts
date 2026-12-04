@@ -139,7 +139,9 @@ export function pipeRow(row: TuberiaRow, P: number, Q: number, ctx: CalcCtx): Pi
   if (C === null)
     return {
       ok: false,
-      err: `Catálogo: ${mat} sin C aplicable en sistema ${sistema.toLowerCase() || 'sin definir'}`,
+      /* Solo llega aquí un material cuyo catálogo dice «no aplica» (guion) en sistema seco:
+         no se calcula con el C de otro material ni con cero. */
+      err: `Catálogo: ${mat} no aplica en sistema seco (sin C: úselo solo en húmedo)`,
     };
   const ref40 = PIPES['Acero SCH 40'][row.dn!].id;
   const leqBase = FIT.reduce((s, f, i) => s + (num(row[f]) || 0) * LEQ[row.dn!][i], 0);

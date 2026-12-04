@@ -108,6 +108,25 @@ describe('persistencia RCI por proyecto', () => {
     });
   });
 
+  it('G: ficha vieja con `pale` se normaliza a `estiba` al abrir y sobrevive guardar/recargar', async () => {
+    const estado = ejemploVerificacion();
+    estado.clas.zonasAlmacenamiento = [
+      { id: 'z1', piso: 'piso-1', nombre: 'Archivo', pale: 'Sin palé' },
+      { id: 'z2', piso: 'piso-1', nombre: 'Bodega', pale: 'Madera' },
+      { id: 'z3', piso: 'piso-1', nombre: 'Rack', estiba: 'Metal', pale: 'Sin palé' },
+    ];
+    fila = { datos: JSON.parse(JSON.stringify(estado)), updated_at: '2026-11-01T10:00:00Z' };
+    const abierto = await loadRciDatos('p1');
+    const esperado = [
+      { id: 'z1', piso: 'piso-1', nombre: 'Archivo', estiba: 'Sin estiba' },
+      { id: 'z2', piso: 'piso-1', nombre: 'Bodega', estiba: 'Madera' },
+      { id: 'z3', piso: 'piso-1', nombre: 'Rack', estiba: 'Metal' },
+    ];
+    expect(abierto?.clas.zonasAlmacenamiento).toEqual(esperado);
+    await expect(saveRciDatos('p1', abierto!)).resolves.toBe(true);
+    expect((await loadRciDatos('p1'))?.clas.zonasAlmacenamiento).toEqual(esperado);
+  });
+
   it('B: load sin fila → null', async () => {
     await expect(loadRciDatos('p-vacio')).resolves.toBeNull();
   });

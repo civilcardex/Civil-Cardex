@@ -9,6 +9,17 @@ import { commitCanalAncho } from './drawingCreations.ts';
 export function handleKeyDown(engine: IPlanoEngineCore, e: KeyboardEvent): void {
   const tag = (e.target as HTMLElement).tagName;
   const k = e.key.toLowerCase();
+  // Solo lectura (H-03): ninguna tecla muta el dibujo. Escape solo cancela el estado en
+  // curso/suelta la selección, igual que hoy, para que el visor no quede atrapado.
+  if (engine._soloLectura) {
+    if (k === 'escape' && engine.tool === 'sel' && engine.selId) {
+      engine.selId = null;
+      engine._emitSelect(null);
+      engine.render();
+      e.preventDefault();
+    }
+    return;
+  }
   // Congelado (cambio de piso en vuelo): el motor aún muestra el piso ANTERIOR bajo el id
   // del nuevo — un Ctrl+Z aquí restaura un snapshot cross-piso, enciende _dirty y el
   // autosave lo persiste como fotocopia del piso entrante. Teclas que solo cambian de

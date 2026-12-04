@@ -81,8 +81,9 @@ export function kvRociadorDiseno(ro: Criterios, qrTxt: string, sistemaTxt: strin
   ];
 }
 
-/** Criterios de rociadores — tabla 2 «Cobertura y caudales» (10 filas, orden del HTML).
- *  S y L faltantes se muestran «—» con la indicación del dato (nunca un cero calculado).
+/** Criterios de rociadores — tabla 2 «Cobertura y caudales» (9 filas, orden del HTML).
+ *  S y L faltantes se muestran «—» con la indicación del dato (nunca un cero calculado). La
+ *  distancia a muro no se presenta aquí: se verifica en el dibujo (ped. usuario 2026-12-03).
  *  Ej: con el ejemplo, «Rociadores requeridos» = 7 (3 ramales × 3; 7 con flujo). */
 export function kvRociadorCobertura(ro: Criterios, Nop: number | null): KvRci[] {
   const faltaSL = !(ro.S > 0) || !(ro.L > 0);
@@ -152,15 +153,6 @@ export function kvRociadorCobertura(ro: Criterios, Nop: number | null): KvRci[] 
       v: ro.dmin === ro.dmax ? `${ro.dmin}` : `${ro.dmin}–${ro.dmax}`,
       u: 'min',
       nota: 'Tabla 19.2.3.1.1',
-    },
-    {
-      l: 'Distancia máxima a muro',
-      v: ro.Dmuro > 0 ? f1(ro.Dmuro, 2) : '—',
-      u: 'm',
-      nota:
-        ro.Dmuro > 0
-          ? `Entre 0,10 y ${f1(ro.hz.s / 2, 2)} m (S máx./2)`
-          : 'Falta la DMR del piso base (Pisos del edificio)',
     },
   ];
 }

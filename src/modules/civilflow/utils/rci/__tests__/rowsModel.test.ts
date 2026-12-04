@@ -106,12 +106,12 @@ describe('rowsModel · tablas del piso activo contra el ejemplo de verificación
     expect(porL.get('Reducción por rociadores QR')!.v).toContain('28,9');
     const cob = kvRociadorCobertura(R.roc, R.Nop);
     const porC = new Map(cob.map((k) => [k.l, k]));
-    expect(cob).toHaveLength(10); // 8 del HTML + DMR añadida
+    expect(cob).toHaveLength(9); // sin «Distancia máxima a muro»: se verifica en el dibujo
+    expect(porC.has('Distancia máxima a muro')).toBe(false);
     expect(porC.get('Rociadores requeridos en el área')!.v).toBe('7');
     expect(porC.get('Rociadores requeridos en el área')!.nota).toContain('16 con flujo');
     expect(porC.get('Caudal mínimo del rociador más remoto')!.v).toBe('16,34');
     expect(porC.get('Presión del rociador más remoto')!.v).toBe('8,5');
-    expect(porC.get('Distancia máxima a muro')!.v).toBe('1,70');
   });
 
   it('tipologías: una T1 con los 3 pisos, representativo P3 y derivación 45.08 psi / 311.17 gpm', () => {
@@ -243,7 +243,9 @@ describe('sembrarRci · amarillos del proyecto nuevo', () => {
     expect(est.mont.cuarto).toEqual([]);
     expect(est.pisos.rows.map((r) => r.riesgo)).toEqual(['', '']);
     expect(est.pisos.rows.map((r) => r.planta)).toEqual(['p1', 'p2']);
-    expect(est.pisos.rows.map((r) => r.K)).toEqual(['', '']);
+    /* K por piso nace en 5,6 gpm/psi½ (valor inicial editable, ped. usuario 2026-12-03);
+       la global del proyecto sigue vacía. */
+    expect(est.pisos.rows.map((r) => r.K)).toEqual([5.6, 5.6]);
     /* Salida GRIS del extractor: 'Ninguna' sin gabinetes dibujados. */
     expect(est.pisos.rows.map((r) => r.salida)).toEqual(['Ninguna', 'Ninguna']);
   });

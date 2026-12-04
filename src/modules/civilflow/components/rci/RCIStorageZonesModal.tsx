@@ -5,7 +5,9 @@
  *  <RCIStorageZonesModal ctx={ctx} piso={{ clave: '12', nombre: 'Piso 3' }} onClose={...} />. */
 import { useId, useMemo, useState } from 'react';
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import {
+  ARRUME_BAJO_ZONA,
   ESPECIAL_ZONA,
   MISCELANEO_ZONA,
   MIXTO_ZONA,
@@ -53,9 +55,12 @@ const BTN_X: CSSProperties = {
   padding: '2px 8px',
   fontSize: 13,
 };
+/* Iguala la apariencia del label de .rci-zone-field (rciStorageZones.css) para que el botón
+ *  disparador del InfoPopover se vea igual a la etiqueta que reemplaza. */
+const ETIQUETA_ZONA: CSSProperties = { fontSize: 12, color: 'var(--txt2)', fontWeight: 600 };
 
 const SI_NO = ['Sí', 'No'];
-const TIPOS = [MISCELANEO_ZONA, 'Arrume bajo', ESPECIAL_ZONA];
+const TIPOS = [MISCELANEO_ZONA, ARRUME_BAJO_ZONA, ESPECIAL_ZONA];
 const MERCANCIAS = [
   'Clase I',
   'Clase II',
@@ -67,7 +72,7 @@ const MERCANCIAS = [
   ...[
     'Neumáticos',
     'Papel en rollos',
-    'Palés vacíos',
+    'Estibas vacías',
     'Aerosoles',
     'Líquidos inflamables o combustibles',
     'Baterías',
@@ -90,19 +95,21 @@ const DISPOSICIONES = [
 type Campo = Exclude<keyof ZonaAlmacenamientoRci, 'id' | 'zonaBaseId' | 'personalizada'>;
 type Opcion = string | { valor: string; texto: string };
 
-/** Guía COMPLETA por campo (title del control, ped. 2026-11-27): qué significa cada opción y
- *  cuál escoger según el diseño. La nota corta sigue visible bajo el control. */
+/** Guía COMPLETA por campo (popover de la etiqueta, ped. 2026-12-04; antes title del control,
+ *  ped. 2026-11-27): qué significa cada opción y cuál escoger según el diseño. La nota corta
+ *  sigue visible bajo el control y como title del control. */
 const GUIA: Partial<Record<Campo, string>> = {
   tipo: 'Misceláneo: mercancía suelta o apilada a mano (sin rack) dentro del alcance del cálculo simplificado. Arrume bajo: carga apilada sobre piso a ≤ 3,66 m, también dentro del alcance. Almacenamiento alto o de diseño específico: racks altos, sistemas de movimiento, alturas o configuraciones que el módulo no cubre — la ficha queda FUERA del cálculo simplificado y exige diseño específico. Elija el tipo que define su diseño; la altura por sí sola no basta.',
   mercancia:
-    'Clase I: producto no combustible en cajas de cartón. Clase II: producto no combustible en cajas de madera. Clase III: madera, papel, textiles naturales. Clase IV: mezcla de producto no combustible con plástico limitado. Plástico grupo A/B/C: según el plástico dominante de la carga. Especial · …: neumáticos, papel en rollos, palés vacíos, aerosoles, líquidos inflamables o baterías — quedan fuera del cálculo simplificado. Mercancía mixta y Otro caso también quedan fuera y exigen diseño específico. Clasifique la carga COMPLETA: producto + embalaje + palé.',
+    'Clase I: producto no combustible en cajas de cartón. Clase II: producto no combustible en cajas de madera. Clase III: madera, papel, textiles naturales. Clase IV: mezcla de producto no combustible con plástico limitado. Plástico grupo A/B/C: según el plástico dominante de la carga — quedan FUERA del cálculo simplificado, salvo plástico grupo A no expandido y sin encapsular a ≤ 3,66 m en Misceláneo o Arrume bajo (NFPA 13 permite ahí criterios de ocupación ordinaria). Especial · …: neumáticos, papel en rollos, estibas vacías, aerosoles, líquidos inflamables o baterías — quedan fuera del cálculo simplificado. Mercancía mixta y Otro caso también quedan fuera y exigen diseño específico. Clasifique la carga COMPLETA: producto + embalaje + estiba.',
   disposicion:
-    'Apilado en bloque sobre piso: mercancía directamente sobre el piso, sin rack. Paletizado: sobre palé sin estantería. Cajas contenedoras: bins o contenedores cerrados. Estantería y sus variantes de rack: estante fijo o rack (una, dos o múltiples filas, o espalda con espalda) — la forma define la exigencia del diseño: un palé en rack se registra como rack.',
+    'Apilado en bloque sobre piso: mercancía directamente sobre el piso, sin rack. Paletizado: sobre estiba sin estantería. Cajas contenedoras: bins o contenedores cerrados. Estantería y sus variantes de rack: estante fijo o rack (una, dos o múltiples filas, o espalda con espalda) — la forma define la exigencia del diseño: una carga con estiba en rack se registra como rack.',
   repisa:
     'Abiertas: repisas que no obstruyen el agua de los rociadores. Sólidas: estantes planos que bloquean la descarga (más exigente). Mixtas: combinación de ambas. Solo aplica con estantería o rack.',
   embalaje:
     'En cartón: cajas de cartón en el exterior de la carga. Expuesto o sin cartón: producto desnudo o atado. Otro caso: describa el embalaje real en el campo de detalle — queda fuera del alcance simplificado.',
-  pale: 'Sin palé: carga directamente sobre piso o estante. Madera: el palé de madera, el más común. Plástico reforzado / no reforzado: mayor exigencia de diseño por el combustible del palé. Otro caso: descríbalo en el detalle.',
+  estiba:
+    'Sin estiba: carga directamente sobre piso o estante. Madera: la estiba de madera, la más común. Plástico reforzado / no reforzado: mayor exigencia de diseño por el combustible de la estiba. Otro caso: descríbalo en el detalle.',
   expansion:
     'Expandido: plástico celular o espumado (la más exigente). No expandido: plástico sólido. Mixto: ambos presentes en la carga.',
   encapsulado:
@@ -110,9 +117,7 @@ const GUIA: Partial<Record<Campo, string>> = {
   detalle:
     'Texto libre: describa el caso con lo necesario para que el profesional responsable pueda revisarlo (material, forma, alturas, protecciones).',
   arrume:
-    'Altura de arrume en METROS: desde el piso terminado hasta la parte superior de la mercancía (producto + embalaje + palé). Debe ser positiva y menor que la altura del techo; el máximo del módulo sin revisión especial es 3,66 m.',
-  techo:
-    'Altura de techo de LA ZONA en metros. Déjelo VACÍO para heredar la altura libre del piso; escriba un valor solo si esta zona tiene un techo distinto (mezanina, caja). Debe ser positiva y mayor que el arrume.',
+    'Altura de arrume en METROS: desde el piso terminado hasta la parte superior de la mercancía (producto + embalaje + estiba). Debe ser positiva y menor que la altura de techo del piso (columna «H techo» en Pisos del edificio); el máximo del módulo sin revisión especial es 3,66 m.',
   recinto:
     'Área del recinto en m²: superficie TOTAL del cuarto/recinto en planta. Solo para almacenamiento Misceláneo.',
   area: 'Área total almacenada en m²: suma de las superficies ocupadas por las pilas. Debe ser ≤ el área del recinto. Solo para Misceláneo.',
@@ -143,25 +148,36 @@ function CampoZona({
   invalido?: boolean;
 }) {
   const id = useId();
-  const title = GUIA[campo] ? `${nota} — ${GUIA[campo]}` : nota;
+  const guia = GUIA[campo];
   const props = {
     id,
     name: campo,
     'aria-describedby': `${id}-nota`,
     'aria-invalid': invalido || undefined,
     value: zona[campo] ?? '',
+    /* Con la guía en popover la etiqueta deja de ser <label> (el disparador es un botón):
+       el nombre accesible del control va aquí para no perderlo. */
+    ...(guia ? { 'aria-label': label } : {}),
   };
   return (
     <div className="rci-zone-field">
-      {/* La guía completa vive en el title del control Y del título del campo (ped.
-       *  2026-11-27): hover sobre el nombre muestra qué opción escoger según el diseño. */}
-      <label htmlFor={id} title={title}>
-        {label}
-      </label>
+      {/* CASO 2 (ped. 2026-12-04): la etiqueta abre el globo con la guía completa (API nativa
+       *  Popover, popover="auto": capa superior, no la recorta el scroll del modal); el control
+       *  conserva SOLO la nota corta como title, sin duplicar la guía. Sin guía, el label queda
+       *  tal cual. */}
+      {guia ? (
+        <InfoPopover texto={guia} etiquetaEstilo={ETIQUETA_ZONA}>
+          {label}
+        </InfoPopover>
+      ) : (
+        <label htmlFor={id} title={nota}>
+          {label}
+        </label>
+      )}
       {opciones ? (
         <select
           {...props}
-          title={title}
+          title={nota}
           data-campo={campo === 'piso' ? `clas.zona-${zona.id}` : undefined}
           onChange={(e) => onChange(campo, e.target.value)}
         >
@@ -183,7 +199,7 @@ function CampoZona({
         <input
           {...props}
           type={numerico ? 'number' : 'text'}
-          title={title}
+          title={nota}
           min={numerico ? 0 : undefined}
           inputMode={numerico ? 'decimal' : undefined}
           step={numerico ? 'any' : undefined}
@@ -215,7 +231,6 @@ function FichaZona({
   const piso = pisos.find((p) => pisoDeZona(p) === zona.piso);
   const resultado = evaluarZona(zona, piso);
   const opciones = pisos.map((p) => ({ valor: pisoDeZona(p), texto: p.nombre }));
-  const techo = resultado.techo;
   const nombre = zona.nombre.trim() || 'Zona sin nombre';
   const campo = (
     clave: Campo,
@@ -231,7 +246,7 @@ function FichaZona({
       nota={nota}
       opciones={opts}
       numerico={num}
-      invalido={resultado.alturasInvalidas && (clave === 'arrume' || clave === 'techo')}
+      invalido={resultado.alturasInvalidas && clave === 'arrume'}
       onChange={onChange}
     />
   );
@@ -267,13 +282,13 @@ function FichaZona({
         {campo(
           'mercancia',
           'Clase de mercancía',
-          'Considere la carga completa: producto, embalaje y palé.',
+          'Considere la carga completa: producto, embalaje y estiba.',
           MERCANCIAS,
         )}
         {campo(
           'disposicion',
           'Forma de almacenamiento',
-          'Un palé en un rack se registra como rack.',
+          'Una carga con estiba en rack se registra como rack.',
           DISPOSICIONES,
         )}
         {llevaRepisas(zona) &&
@@ -287,8 +302,8 @@ function FichaZona({
           'Expuesto o sin cartón',
           OTRO_ZONA,
         ])}
-        {campo('pale', 'Palé', 'Indique el material de la base de transporte.', [
-          'Sin palé',
+        {campo('estiba', 'Estiba', 'Indique el material de la base de transporte.', [
+          'Sin estiba',
           'Madera',
           'Plástico reforzado',
           'Plástico no reforzado',
@@ -320,17 +335,9 @@ function FichaZona({
           undefined,
           true,
         )}
-        {campo(
-          'techo',
-          'Altura de techo de la zona (m)',
-          zona.techo
-            ? 'Valor propio de esta zona. Bórrelo para volver a heredar.'
-            : techo === null
-              ? 'Sin altura de piso disponible: indique la altura de la zona.'
-              : `Se hereda la altura libre del piso: ${techo.toLocaleString('es-CO')} m.`,
-          undefined,
-          true,
-        )}
+        {/* SIN campo «Techo» (ped. usuario 2026-12-04): la altura la da SIEMPRE la columna
+           «H techo» del piso en Pisos del edificio (evaluarZona la hereda; el valor propio
+           guardado de fichas viejas ya no se aplica). */}
         {zona.tipo === MISCELANEO_ZONA && (
           <>
             {campo(
@@ -442,7 +449,7 @@ export function RCIStorageZonesModal({
   const invalidas = borrador.filter((z) => evaluarZona(z, pisoDeFicha(z)).alturasInvalidas);
   /* TODOS los campos son obligatorios para guardar (ped. usuario): antes solo se bloqueaban
      alturas inválidas y la ficha se guardaba incompleta. `faltan` incluye nombre, tipo,
-     mercancía, disposición, embalaje, palé, repisa/expansión/encapsulado cuando aplican,
+     mercancía, disposición, embalaje, estiba, repisa/expansión/encapsulado cuando aplican,
      arrume/techo y las medidas de Misceláneo (recinto, área, pila y separación). */
   const incompletas = borrador.filter((z) => evaluarZona(z, pisoDeFicha(z)).faltan);
   const arrumes = borrador

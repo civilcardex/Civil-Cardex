@@ -62,8 +62,8 @@ function makeEngine(net: string, ramales: PlanoRamal[]): IPlanoEngineCore {
   return engine as IPlanoEngineCore;
 }
 
-describe('finishRamal — DMR en el dibujo', () => {
-  it('un muro marcado impide confirmar sin S; con S el mismo ramal pasa', () => {
+describe('finishRamal — DMR trasladada al cierre (ped. usuario 2026-12-03)', () => {
+  it('con muro marcado el ramal se crea igual, con o sin S (la DMR se verifica al cerrar)', () => {
     const engine = makeEngine('rci', []);
     const alert = vi.fn();
     engine.triggerAlert = alert;
@@ -91,17 +91,39 @@ describe('finishRamal — DMR en el dibujo', () => {
       finishRamal(engine);
     };
 
+    // Sin S: el ramal SE CREA (antes bloqueaba con «Verificación de DMR pendiente»).
     draw();
-    expect(alert).toHaveBeenCalledWith(
-      'Verificación de DMR pendiente',
-      expect.stringContaining('Define S para verificar la distancia'),
-    );
-    expect(engine.ramales).toHaveLength(0);
-
-    engine.dmuroRci = 2.3;
-    draw();
-    expect(alert).toHaveBeenCalledTimes(1);
     expect(engine.ramales).toHaveLength(1);
+    expect(alert).not.toHaveBeenCalledWith('Verificación de DMR pendiente', expect.any(String));
+    expect(alert).not.toHaveBeenCalledWith('Distancia a muro', expect.any(String));
+
+    // Con S definida: tampoco cambia nada en el dibujo (engine fresco, mismo escenario).
+    const engine2 = makeEngine('rci', []);
+    engine2.triggerAlert = alert;
+    engine2.scaleM = 0.5;
+    engine2.pxToM = (px) => px * 0.01;
+    engine2.dmuroRci = 2.3;
+    engine2.guideLines.push({
+      id: 'GL1',
+      net: 'rci',
+      esMuro: true,
+      pts: [
+        [0, 0],
+        [200, 0],
+      ],
+    });
+    engine2.activeRamal = {
+      net: 'rci',
+      tipo: 'ramal',
+      padre: null,
+      pts: [
+        [0, 80],
+        [200, 80],
+      ],
+    } as never;
+    finishRamal(engine2);
+    expect(engine2.ramales).toHaveLength(1);
+    expect(alert).not.toHaveBeenCalledWith('Distancia a muro', expect.any(String));
   });
 });
 

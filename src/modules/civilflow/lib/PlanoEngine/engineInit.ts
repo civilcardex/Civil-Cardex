@@ -31,6 +31,7 @@ interface EngineInitView extends EngineFull {
         isTee?: boolean;
       }) => void)
     | null;
+  _onTeeDecisionCb: ((data: { punto: number[]; opciones: string[] }) => void) | null;
   _lastRightClickTime: number;
   _onDownHandler: (e: MouseEvent | TouchEvent) => void;
   _onMouseMoveHandler: (e: MouseEvent | TouchEvent) => void;
@@ -159,6 +160,8 @@ export function initEngineState(
   engine._onActiveNetChangeCb = null;
   engine._onAlertCb = null;
   engine._onAccesorioModalCb = null;
+  engine._onTeeDecisionCb = null;
+  engine._teeRciPendiente = null;
   engine._dirty = false;
   engine._frozen = false;
   engine._lastRightClickTime = 0;

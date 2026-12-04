@@ -20,21 +20,57 @@ export function useDmuroRciInjection(
     const inyectar = (): void => {
       const vivo = loadFromStorage<{
         clas?: { riesgo?: string };
-        pisos?: { rows?: Array<{ planId?: string; riesgo?: string; S?: number | string | null }> };
+        pisos?: {
+          rows?: Array<{
+            planId?: string;
+            riesgo?: string;
+            S?: number | string | null;
+            L?: number | string | null;
+            pisoTipo?: string;
+          }>;
+        };
+        roc?: { S?: number | string | null; L?: number | string | null };
       } | null>(RCI_ESTADO_VIVO_KEY, null);
       const planId =
         currentId != null ? String(currentId) : localStorage.getItem(VISOR_ACTIVE_PLAN_ID_KEY);
       const fila = planId
         ? vivo?.pisos?.rows?.find((r) => String(r.planId || '') === planId)
         : null;
+      /* Herencia de «Nivel tipo» (ped. usuario 2026-12-04, igual que el cierre): los herederos
+       * NO repiten el dato — la celda vive en la fila BASE del tipo (el primero que lo definió).
+       * Fila propia → primera fila de su mismo pisoTipo con dato → global del proyecto. */
+      const celda = (campo: 'S' | 'L'): string | number | null | undefined => {
+        const propio = fila?.[campo];
+        if (propio !== '' && propio != null) return propio;
+        const tipo = String(fila?.pisoTipo || '').trim();
+        const base = tipo
+          ? (vivo?.pisos?.rows || []).find(
+              (r) =>
+                String(r.pisoTipo || '').trim() === tipo && r[campo] !== '' && r[campo] != null,
+            )
+          : undefined;
+        if (base) return base[campo];
+        return campo === 'S' ? vivo?.roc?.S : vivo?.roc?.L;
+      };
+      const sDato = celda('S');
+      const riesgoDato =
+        fila?.riesgo ||
+        (String(fila?.pisoTipo || '').trim()
+          ? (vivo?.pisos?.rows || []).find(
+              (r) =>
+                String(r.pisoTipo || '').trim() === String(fila?.pisoTipo || '').trim() && r.riesgo,
+            )?.riesgo
+          : undefined) ||
+        vivo?.clas?.riesgo ||
+        '';
       /* Numeración ROC-N al cargar el piso (ped. usuario 2026-11-13): rociadores guardados
        * antes del consecutivo quedan con el valor pelado ('rociador') y el glifo mostraba
        * «ROC-rociador». Al cargar/inyectar se estampa el # global por piso. Idempotente. */
       const eng = engineRef.current;
       if (eng) {
-        const s = Number(String(fila?.S ?? '').replace(',', '.'));
+        const s = Number(String(sDato ?? '').replace(',', '.'));
         eng.sRci = Number.isFinite(s) && s > 0 ? s : null;
-        eng.dmuroRci = distanciaMaximaMuroRci(fila?.S, fila?.riesgo || vivo?.clas?.riesgo || '');
+        eng.dmuroRci = distanciaMaximaMuroRci(sDato, riesgoDato);
       }
       if (
         eng &&

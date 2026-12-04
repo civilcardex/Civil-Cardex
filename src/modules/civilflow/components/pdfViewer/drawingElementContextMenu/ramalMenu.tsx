@@ -16,6 +16,7 @@ import {
   AddCalentadorSection,
   CreateMontanteSection,
   RamalAccessorySection,
+  RamalDerivacionFinalSection,
   RamalDirectionSection,
   TributarioConvertSection,
 } from './ramalMenuSections.tsx';
@@ -55,6 +56,8 @@ export function RamalMenu() {
   return (
     <>
       <RamalDirectionSection ctx={ctx} ramal={ramalEl} />
+      {/* Ramal final de derivación (solo rci): el botón trae su guard de montante+red dentro. */}
+      <RamalDerivacionFinalSection ctx={ctx} ramal={ramalEl} />
       <TributarioConvertSection ctx={ctx} ramal={ramalEl} />
       <CreateMontanteSection ctx={ctx} ramal={ramalEl} isOccupiedTee={isOccupiedTee} />
       {/* Dibujo automático rci (ped. usuario, sección ARRIBA): vive en RciAutoDrawSection

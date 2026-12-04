@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ejemploVerificacion } from '../../lib/rci/example.ts';
+import { RCI_ESTADO_VIVO_KEY } from '../../constants/storage-keys.ts';
+import {
+  loadFromStorage,
+  saveToStorage,
+  setActiveProyectoId,
+} from '../../services/storageService.ts';
+import type { RciState } from '../../lib/rci/types.ts';
+import { escribirSl, leerEstadoRci, rangoSl } from './rciStripState.ts';
+
+/* Mock del respaldo BD: la cadena projectDataService→supabase exige env al importar y aquí
+ * solo interesa afirmar que el fire-and-forget salió (con qué proyecto y qué estado). */
+vi.mock('../../services/projectDataService.ts', () => ({
+  saveRciDatos: vi.fn(async () => true),
+}));
+import { saveRciDatos } from '../../services/projectDataService.ts';
+
+const UUID = '11111111-1111-4111-8111-111111111111';
+
+/** localStorage crudo con un Map (entorno node): misma técnica que closeValidation.test. */
+function resetStorage() {
+  (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => m.set(k, String(v)),
+      removeItem: (k: string) => m.delete(k),
+      clear: () => m.clear(),
+      key: (_i: number) => null,
+      get length() {
+        return m.size;
+      },
+    };
+  })();
+  /* emitRciVivoSaved (y los listeners) pasan por window: stub mínimo de despacho. */
+  (globalThis as unknown as { window: unknown }).window = {
+    dispatchEvent: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+}
+
+const filaDe = (est: RciState, nombre: string) => est.pisos.rows.find((r) => r.nombre === nombre);
+
+/** Espejo con 2 pisos que comparten el «Nivel tipo» OFICINAS: P3 es el ★ (tipoRep, la BASE
+ *  de la tipología) y P2 el heredero. La red vive bajo el planId 'PA' (esRci solo ahí). */
+const semillaTipo = (): RciState => {
+  const est = ejemploVerificacion();
+  const rows = [est.pisos.rows[0], est.pisos.rows[1]].map((r, j) => ({
+    ...r,
+    planId: j === 0 ? 'PA' : 'PB',
+    pisoTipo: 'OFICINAS',
+  }));
+  return {
+    ...est,
+    redes: { PA: est.redes['A'] },
+    pisos: { ...est.pisos, rows, tipoRep: { OFICINAS: 'P3' } },
+  };
+};
+
+/** Misma semilla pero SIN «Nivel tipo»: los pisos caen en un grupo automático por criterios. */
+const semillaAuto = (): RciState => {
+  const est = semillaTipo();
+  return {
+    ...est,
+    pisos: {
+      ...est.pisos,
+      rows: est.pisos.rows.map((r) => ({ ...r, pisoTipo: '' })),
+      tipoRep: {},
+    },
+  };
+};
+
+const sembrar = (est: RciState): void => {
+  saveToStorage(RCI_ESTADO_VIVO_KEY, est, { sinDiario: true });
+};
+
+describe('rciStripState', () => {
+  beforeEach(() => {
+    resetStorage();
+    setActiveProyectoId(UUID);
+    vi.mocked(saveRciDatos).mockClear();
+  });
+
+  it('escribir S en el piso HEREDERO actualiza la BASE (★) y propaga al heredero', () => {
+    sembrar(semillaTipo());
+    const res = escribirSl('PB', 'S', '3,5');
+    expect(res.ok).toBe(true);
+    expect(res.ok && res.valor).toBe(3.5);
+    expect(res.ok && res.nombreTipologia).toContain('OFICINAS');
+    const est = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
+    expect(filaDe(est as RciState, 'P3')?.S).toBe(3.5); // BASE
+    expect(filaDe(est as RciState, 'P2')?.S).toBe(3.5); // HEREDERO
+    /* L intacto y espejo guardado con ts del proyecto activo (fire-and-forget a la BD). */
+    expect(filaDe(est as RciState, 'P3')?.L).toBe(3.53);
+    expect(saveRciDatos).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(saveRciDatos).mock.calls[0]?.[0]).toBe(UUID);
+  });
+
+  it('leerEstadoRci resuelve fila, tipología base, globales y esRci', () => {
+    sembrar(semillaTipo());
+    const lec = leerEstadoRci('PB');
+    expect(lec).not.toBeNull();
+    expect(lec?.fila.nombre).toBe('P2');
+    expect(lec?.tipologia?.tipo).toBe('OFICINAS');
+    expect(lec?.tipologia?.base).toBe(estIdxDe(lec, 'P3'));
+    expect(lec?.nombreTipologia).toContain('OFICINAS');
+    /* esRci ya NO exige red extraída: tener FILA en el espejo basta (ped. 2026-12-04 —
+     * una fila vieja o sin red no debe esconder la franja). Solo un planId ajeno da null. */
+    expect(lec?.esRci).toBe(true);
+    expect(leerEstadoRci('PA')?.esRci).toBe(true);
+    expect(lec?.globalS).toBe('4.3');
+    expect(lec?.globalL).toBe('3.53');
+    expect(leerEstadoRci('NOEXISTE')).toBeNull();
+    expect(leerEstadoRci('')).toBeNull();
+  });
+
+  it('rechaza valores fuera de rango o no numéricos sin escribir nada', () => {
+    sembrar(semillaTipo());
+    const antes = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
+    expect(escribirSl('PB', 'S', '6').ok).toBe(false); // riesgo leve: S máx 4,6
+    expect(escribirSl('PB', 'L', '1,2').ok).toBe(false); // mínimo 1,8
+    expect(escribirSl('PB', 'S', 'abc').ok).toBe(false);
+    const despues = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
+    expect(despues).toEqual(antes);
+    expect(saveRciDatos).not.toHaveBeenCalled();
+  });
+
+  it('sin tipología (riesgo «Sin rociadores») no escribe y devuelve motivo', () => {
+    const est = semillaTipo();
+    const heredero = est.pisos.rows.find((r) => r.nombre === 'P2');
+    if (heredero) heredero.riesgo = 'Sin rociadores';
+    sembrar(est);
+    const res = escribirSl('PB', 'S', '3');
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.motivo).toContain('tipología');
+    const despues = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
+    expect(filaDe(despues as RciState, 'P3')?.S).toBe(4.3);
+    expect(saveRciDatos).not.toHaveBeenCalled();
+  });
+
+  it('en grupo automático (sin «Nivel tipo») actualiza también las celdas de los miembros', () => {
+    sembrar(semillaAuto());
+    const res = escribirSl('PB', 'L', '2,5');
+    expect(res.ok).toBe(true);
+    const est = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
+    expect(filaDe(est as RciState, 'P3')?.L).toBe(2.5); // BASE del grupo automático
+    expect(filaDe(est as RciState, 'P2')?.L).toBe(2.5); // MIEMBRO
+    expect(filaDe(est as RciState, 'P2')?.S).toBe(4.3); // S sin tocar
+  });
+
+  it('rangoSl replica los límites de HZ con fallback a riesgo leve', () => {
+    expect(rangoSl('S', 'Riesgo leve')).toEqual({ min: 1.8, max: 4.6 });
+    expect(rangoSl('L', 'Riesgo leve')).toEqual({ min: 1.8, max: 4.6 });
+    expect(rangoSl('S', 'riesgo-inexistente').max).toBe(4.6);
+  });
+});
+
+/** Índice de la fila por nombre dentro de la lectura (para comparar con tipologia.base). */
+function estIdxDe(lec: ReturnType<typeof leerEstadoRci>, nombre: string): number {
+  return lec ? lec.est.pisos.rows.findIndex((r) => r.nombre === nombre) : -1;
+}

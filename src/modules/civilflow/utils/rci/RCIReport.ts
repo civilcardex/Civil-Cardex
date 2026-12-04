@@ -4,14 +4,22 @@
  * misma forma en que gas agrega su tabla y ep la suya.
  */
 import { clasificar, compute, num } from '../../lib/rci/index.ts';
-import type { RciState } from '../../lib/rci/types.ts';
+import type { PisoRow, RciState, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
+import {
+  evaluarZona,
+  normalizarZonaAlmacenamiento,
+  pisoDeZona,
+} from '../../lib/rci/storageZones.ts';
 import { devError } from '../../../../utils/devError.ts';
 import type { MemoriaTable } from '../exportReportFinal.ts';
 
-/** Lo que el Informe consume del bloque RCI: la tabla de la memoria y los fallos (labs de las
- *  verificaciones NO CUMPLE) para los chips del resumen. */
+/** Lo que el Informe consume del bloque RCI: las tablas de la memoria (resumen compacto +
+ *  zonas de almacenamiento por piso) y los fallos (labs de las verificaciones NO CUMPLE)
+ *  para los chips del resumen. */
 export interface RciInforme {
   tabla: MemoriaTable;
+  /** Tabla HORIZONTAL de zonas por piso; null si no hay pisos con almacenamiento ni fichas. */
+  tablaZonas: MemoriaTable | null;
   fallos: string[];
 }
 
@@ -22,6 +30,77 @@ const f2 = (n: number | null | undefined): string =>
 /** Entero o '—'. Ej: gpm de la bomba cuando el estado aún no cierra la hidráulica. */
 const f0 = (n: number | null | undefined): string =>
   typeof n === 'number' && isFinite(n) ? String(Math.round(n)) : '—';
+
+/** Encabezados de la tabla horizontal de zonas (una fila por ficha). */
+const ZONAS_HEADERS = [
+  'Piso',
+  'Zona',
+  'Tipo',
+  'Mercancía',
+  'Disposición',
+  'Estiba',
+  'Arrume (m)',
+  'Techo (m)',
+  'Estado',
+];
+
+/** Fila de la tabla de zonas: datos de la ficha + estado de evaluarZona (fuente única).
+ *  Ej: ['P1', 'Archivo', 'Misceláneo', 'Clase I', …, '3.5', '5', 'Datos completos…']. */
+function filaZona(
+  piso: string,
+  z: ZonaAlmacenamientoRci,
+  fila: PisoRow | undefined,
+): (string | number)[] {
+  const r = evaluarZona(z, fila);
+  return [
+    piso,
+    z.nombre || '—',
+    z.tipo || '—',
+    z.mercancia || '—',
+    z.disposicion || '—',
+    z.estiba || '—',
+    r.arrume !== null ? String(r.arrume) : '—',
+    r.techo !== null ? String(r.techo) : '—',
+    r.estado,
+  ];
+}
+
+/** Tabla horizontal de zonas de almacenamiento por piso (o null si no hay nada que mostrar):
+ *  una fila por ficha; los pisos con almacenamiento «Sí» y sin fichas salen con «Sin zonas»;
+ *  las fichas cuyo piso ya no existe van al final como «Huérfana».
+ *  Ej: 3 pisos con almacenamiento y 2 fichas → 5 filas. */
+function tablaZonasDe(st: RciState): MemoriaTable | null {
+  const zonas = (st.clas.zonasAlmacenamiento ?? []).map(normalizarZonaAlmacenamiento);
+  // Fichas pendientes por clave de piso: el primer piso que reclama una clave se queda con
+  // ellas (claves repetidas no duplican fichas).
+  const pendientes = new Map<string, ZonaAlmacenamientoRci[]>();
+  for (const z of zonas) {
+    const lista = pendientes.get(z.piso) ?? [];
+    lista.push(z);
+    pendientes.set(z.piso, lista);
+  }
+
+  const filas: (string | number)[][] = [];
+  st.pisos.rows.forEach((fila, i) => {
+    const nombre = fila.nombre || `P${i + 1}`;
+    const clave = pisoDeZona(fila);
+    const propias = pendientes.get(clave) ?? [];
+    pendientes.delete(clave);
+    if (fila.almacen !== 'Sí' && propias.length === 0) return;
+    if (propias.length === 0) {
+      filas.push([nombre, 'Sin zonas', '—', '—', '—', '—', '—', '—', '—']);
+      return;
+    }
+    for (const z of propias) filas.push(filaZona(nombre, z, fila));
+  });
+  for (const restantes of pendientes.values()) {
+    for (const z of restantes) filas.push(filaZona('Huérfana', z, undefined));
+  }
+
+  return filas.length
+    ? { title: 'Zonas de almacenamiento por piso', headers: ZONAS_HEADERS, rows: filas }
+    : null;
+}
 
 /**
  * Corre compute() sobre el estado guardado y arma el bloque compacto. null = el estado no
@@ -89,6 +168,7 @@ export function construirInformeRci(st: RciState): RciInforme | null {
     );
     return {
       tabla: { title: 'Red contra incendio (RCI)', headers: ['Concepto', 'Valor'], rows: filas },
+      tablaZonas: tablaZonasDe(st),
       fallos: R.checks.filter((c) => c.st === 'NO CUMPLE').map((c) => c.lab),
     };
   } catch (e) {

@@ -119,11 +119,13 @@ export function autoSplitJunctionAndSumFlow(
         // Regla del usuario: un RAMAL no se conecta al vértice de un TRIBUTARIO (salvo que el
         // punto sea también vértice de un ramal normal — la conexión real es ramal-a-ramal,
         // ver alsoNormalRamalHere). Retorno bloqueado: el caller revierte/retira el ramal.
-        // Los tributarios sí pueden unirse entre sí (tribToTribOk).
+        // Los tributarios sí pueden unirse entre sí (tribToTribOk). rci (Red Contra Incendio)
+        // no tiene tributarios — todos sus trazos son tramos iguales y la unión siempre pasa.
         else if (
           incoming.tipo === 'ramal' &&
           existing.tipo === 'tributario' &&
-          !alsoNormalRamalHere
+          !alsoNormalRamalHere &&
+          incoming.net !== 'rci'
         ) {
           engine.triggerAlert('Conexión no permitida', 'Los ramales no se conectan a tributarios.');
           return true;
@@ -248,7 +250,8 @@ export function autoSplitJunctionAndSumFlow(
         // cuerpo sobre un tributario debe bloquearse con alerta (antes continuaba en silencio,
         // y la división heredaba `tipo: 'tributario'` cargando UC/UD fusionados mal etiquetados).
         // Retorno bloqueado: el caller revierte/retira el ramal (punto sin mutaciones aún).
-        if (incoming.tipo === 'ramal') {
+        // rci no lo bloquea: sus trazos son todos tramos y el extractor ordena por conexiones.
+        if (incoming.tipo === 'ramal' && incoming.net !== 'rci') {
           engine.triggerAlert('Conexión no permitida', 'Los ramales no se conectan a tributarios.');
           return true;
         }
@@ -276,7 +279,7 @@ export function autoSplitJunctionAndSumFlow(
       // entre ellos mientras no se toquen sus flags por separado, así que fijar la salida del
       // tributario aquí basta para garantizar la unión de "2 salidas + 1 entrada" sin validación
       // adicional en el momento de crearla.
-      if (incoming.tipo === 'tributario') {
+      if (incoming.tipo === 'tributario' && incoming.net !== 'rci') {
         const epIsStart = Math.hypot(incoming.pts[0][0] - ep[0], incoming.pts[0][1] - ep[1]) < TOL;
         // La convención de la punta de flecha difiere según la red: af/ac/gas fluyen DESDE la
         // unión hacia el aparato (flecha en el extremo libre); san/ll drenan HACIA la unión

@@ -71,7 +71,7 @@ test('zonas de almacenamiento: crear por piso, conservar al suspender y reasigna
   await modal.getByLabel('Plástico grupo A', { exact: true }).selectOption('No expandido');
   await modal.getByLabel('¿Carga encapsulada?').selectOption('No');
   await modal.getByLabel('Embalaje').selectOption('En cartón');
-  await modal.getByLabel('Palé', { exact: true }).selectOption('Madera');
+  await modal.getByLabel('Estiba', { exact: true }).selectOption('Madera');
   await modal.getByLabel('Altura de arrume (m)', { exact: true }).fill('2.5');
   await expect(modal.getByLabel('Altura de techo de la zona (m)')).toHaveAccessibleDescription(
     /hereda.*4 m/,

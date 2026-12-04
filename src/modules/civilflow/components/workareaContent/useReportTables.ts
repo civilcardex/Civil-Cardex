@@ -431,6 +431,7 @@ export function useInfTablas(state: WorkAreaState) {
     acTable,
     gasTable,
     rciTable: rciInf?.tabla ?? null,
+    rciZonasTable: rciInf?.tablaZonas ?? null,
     hasCheckedNet,
     allOk,
     normChecks,
