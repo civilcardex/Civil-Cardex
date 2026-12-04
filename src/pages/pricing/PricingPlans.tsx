@@ -1,19 +1,25 @@
 /**
  * Tarjetas de módulos y resumen de compra de /pricing (modo suscripciones). Las tarjetas son
  * el control de selección completo (role=checkbox); el resumen arma el total con descuentos
- * y el CTA de pago (o el contacto negociado de 25+ puestos). El estado vive en PricingPage.
+ * y el CTA de pago (o el contacto negociado de 25+ puestos, o el enlace "Crear cuenta" del
+ * visitante). El estado vive en PricingPage; los precios pintados son los VIGENTES (app_precios
+ * confirmado, o el literal de referencia mientras tanto). Ronda compra-tipos: cada módulo con
+ * suscripción activa muestra su tipo real (Renovación / Ampliación prorrateada hasta la fecha
+ * de fin / Cambio de plan con efecto hoy) y la reducción de cupo exige confirmación explícita.
  * Ej: clic en la tarjeta "CivilFlow" la marca (borde dorado) y el resumen lista su precio.
  */
+import { Link } from 'react-router';
 import {
   CATALOGO,
   formatUSD,
-  precioDePeriodo,
+  precioVigenteDe,
   type ModuloId,
   type ModuloVenta,
   type Periodo,
 } from '../../lib/subscriptions/catalog.ts';
 import { BENEFICIOS, LOGO, PUESTOS_CAP_STEPPER } from '../pricingData.ts';
 import { fechaVencimiento } from '../../lib/subscriptions/subscriptionsService.ts';
+import type { DetalleTipoModulo } from '../../../supabase/functions/_shared/purchaseType.ts';
 
 /** Botón +/− del stepper de puestos (mismo estilo para ambos). */
 const StepperBtn = ({
@@ -30,6 +36,19 @@ const StepperBtn = ({
   </button>
 );
 
+/** Etiqueta del tipo de compra de un módulo con suscripción activa.
+ *  Ej: ampliación con fin 2027-01-05 → «Ampliación (prorrateada hasta 5/1/2027)». */
+export function etiquetaTipo(d: DetalleTipoModulo | undefined): string | null {
+  if (!d) return null;
+  if (d.tipo === 'ampliacion') {
+    const hasta = d.fechaFinBase ? fechaVencimiento(d.fechaFinBase) : '';
+    return hasta ? `Ampliación (prorrateada hasta ${hasta})` : 'Ampliación (prorrateada)';
+  }
+  if (d.tipo === 'cambio_plan') return 'Cambio de plan (al confirmar el pago)';
+  if (d.tipo === 'renovacion') return 'Renovación';
+  return null;
+}
+
 /** Tarjeta de un módulo: logo, precio del período, stepper de puestos y beneficios. */
 function ModuleCard({
   modulo,
@@ -41,6 +60,7 @@ function ModuleCard({
   empresarial,
   puesto,
   onPuestos,
+  tipoDetalle,
 }: {
   modulo: ModuloVenta;
   periodo: Periodo;
@@ -51,8 +71,10 @@ function ModuleCard({
   empresarial: boolean;
   puesto: number;
   onPuestos: (n: number) => void;
+  tipoDetalle?: DetalleTipoModulo;
 }) {
-  const precio = precioDePeriodo(modulo, periodo);
+  const precio = precioVigenteDe(modulo, periodo);
+  const etiqueta = etiquetaTipo(tipoDetalle);
   return (
     // Tarjeta = control de selección completo (role=checkbox): clic en cualquier parte.
     <div
@@ -146,6 +168,14 @@ function ModuleCard({
           Activo hasta {fechaVencimiento(vigencia.fecha_fin)}
         </p>
       )}
+      {!loading && seleccionado && etiqueta && (
+        <p className="pr-card-tipo text-[12px] mt-1 flex items-center gap-1">
+          <span aria-hidden="true" className="pr-card-active-icon material-symbols-outlined">
+            autorenew
+          </span>
+          {etiqueta}
+        </p>
+      )}
     </div>
   );
 }
@@ -165,6 +195,8 @@ export interface PricingPlansProps {
   puestos: Record<ModuloId, number>;
   onPuestos: (id: ModuloId, n: number) => void;
   vigente: VigenteFn;
+  /** Clasificación por módulo (tipo de compra real: renovación/ampliación/cambio de plan). */
+  tiposPorModulo?: Partial<Record<ModuloId, DetalleTipoModulo>>;
 }
 
 /** Grilla de tarjetas de módulo (una por entrada del catálogo). */
@@ -177,6 +209,7 @@ export function PricingPlans({
   puestos,
   onPuestos,
   vigente,
+  tiposPorModulo,
 }: PricingPlansProps) {
   return (
     <section className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
@@ -192,6 +225,7 @@ export function PricingPlans({
           empresarial={empresarial}
           puesto={puestos[m.id] ?? 1}
           onPuestos={(n) => onPuestos(m.id, n)}
+          tipoDetalle={tiposPorModulo?.[m.id]}
         />
       ))}
     </section>
@@ -214,9 +248,22 @@ export interface PricingResumenProps {
   negociado: boolean;
   hayPago: boolean;
   abriendoCheckout: boolean;
+  /** ¿app_precios ya confirmó el precio? Si no, el total es de REFERENCIA: se marca con «≈» y
+   *  Pagar se deshabilita — nunca se inicia un cobro contra un precio sin confirmar. */
+  preciosConfirmados: boolean;
+  /** Guarda el borrador de compra antes de ir a /register (visitante sin sesión). */
+  alCrearCuenta: () => void;
   user: { email?: string } | null;
   pagar: () => void;
   vigente: VigenteFn;
+  /** Clasificación por módulo (etiquetas de tipo en el desglose de la compra). */
+  tiposPorModulo?: Partial<Record<ModuloId, DetalleTipoModulo>>;
+  /** Aviso de reducción de cupo (cambio de plan con menos asientos) o null si no aplica.
+   *  Mientras no se marque la confirmación, Pagar queda deshabilitado. */
+  avisoReduccion?: string | null;
+  /** Estado del checkbox «Entiendo el efecto» de la confirmación de reducción. */
+  confirmaReduccion?: boolean;
+  onConfirmaReduccion?: (v: boolean) => void;
 }
 
 /** Resumen de compra: módulos elegidos, descuentos, total y botón de pago. */
@@ -232,11 +279,20 @@ export function PricingResumen({
   negociado,
   hayPago,
   abriendoCheckout,
+  preciosConfirmados,
+  alCrearCuenta,
   user,
   pagar,
   vigente,
+  tiposPorModulo,
+  avisoReduccion,
+  confirmaReduccion = false,
+  onConfirmaReduccion,
 }: PricingResumenProps) {
   const conDescuento = descPct > 0;
+  const bloqueadoPorPrecio = hayPago && !preciosConfirmados;
+  // La reducción de cupo exige confirmación explícita ANTES de pagar (el checkbox habilita).
+  const bloqueadoPorReduccion = Boolean(hayPago && avisoReduccion && !confirmaReduccion);
   return (
     <section className="pr-summary max-w-4xl mx-auto mt-8">
       <div className="flex items-center justify-between flex-wrap gap-5">
@@ -262,6 +318,12 @@ export function PricingResumen({
                       <span className="text-on-surface-variant">
                         {' '}
                         × {puestos[id] ?? 1} {(puestos[id] ?? 1) === 1 ? 'puesto' : 'puestos'}
+                      </span>
+                    )}
+                    {tiposPorModulo?.[id] && (
+                      <span className="pr-summary-tipo text-[12px] text-on-surface-variant">
+                        {' '}
+                        · {etiquetaTipo(tiposPorModulo[id])}
                       </span>
                     )}
                   </span>
@@ -291,7 +353,25 @@ export function PricingResumen({
               {periodo === 'mensual' ? '/mes' : periodo === 'semestral' ? '/6 meses' : '/año'}
             </span>
           </div>
+          {bloqueadoPorPrecio && (
+            <p className="text-[12px] text-outline mt-1">
+              ≈ (precio de referencia) — confirmando el precio vigente…
+            </p>
+          )}
           <p className="text-[13px] text-outline mb-3">renovación manual</p>
+          {avisoReduccion && hayPago && (
+            <div className="pr-reduccion mt-1 mb-3 text-left" data-testid="aviso-reduccion">
+              <p className="text-[12px] text-on-surface-variant">{avisoReduccion}</p>
+              <label className="flex items-center gap-2 mt-2 text-[12px]">
+                <input
+                  type="checkbox"
+                  checked={confirmaReduccion}
+                  onChange={(e) => onConfirmaReduccion?.(e.target.checked)}
+                />
+                Entiendo el efecto
+              </label>
+            </div>
+          )}
           {negociado ? (
             <a
               href="mailto:contacto@civilcardex.com?subject=Plan%20empresarial%2025%2B%20puestos"
@@ -303,22 +383,45 @@ export function PricingResumen({
               </span>
             </a>
           ) : (
-            <button
-              type="button"
-              onClick={pagar}
-              disabled={!hayPago || abriendoCheckout}
-              aria-label={user || !hayPago ? undefined : 'Inicia sesión para pagar'}
-              className="pr-cta pr-cta-btn pr-cta-buy inline-flex items-center gap-2 uppercase tracking-widest font-bold"
-            >
-              {abriendoCheckout
-                ? 'Preparando pago…'
-                : user || !hayPago
-                  ? 'Pagar ahora'
-                  : 'Inicia sesión y paga'}
-              <span aria-hidden="true" className="pr-cta-icon material-symbols-outlined">
-                arrow_forward
-              </span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={pagar}
+                disabled={
+                  !hayPago || abriendoCheckout || !preciosConfirmados || bloqueadoPorReduccion
+                }
+                aria-label={
+                  user || !hayPago
+                    ? undefined
+                    : bloqueadoPorPrecio
+                      ? 'Esperando confirmación del precio vigente'
+                      : 'Inicia sesión para pagar'
+                }
+                className="pr-cta pr-cta-btn pr-cta-buy inline-flex items-center gap-2 uppercase tracking-widest font-bold"
+              >
+                {abriendoCheckout
+                  ? 'Preparando pago…'
+                  : user || !hayPago
+                    ? 'Pagar ahora'
+                    : 'Inicia sesión y paga'}
+                <span aria-hidden="true" className="pr-cta-icon material-symbols-outlined">
+                  arrow_forward
+                </span>
+              </button>
+              {!user && hayPago && (
+                <p className="mt-2 text-[13px] text-on-surface-variant">
+                  ¿Sin cuenta?{' '}
+                  <Link
+                    to="/register"
+                    onClick={alCrearCuenta}
+                    className="text-primary font-bold hover:underline"
+                  >
+                    Crear cuenta
+                  </Link>{' '}
+                  — tu pedido queda guardado.
+                </p>
+              )}
+            </>
           )}
           <p className="pr-secure flex items-center justify-end gap-1 mt-2 text-[13px]">
             <span aria-hidden="true" className="pr-secure-icon material-symbols-outlined">

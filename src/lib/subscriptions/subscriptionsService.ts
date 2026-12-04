@@ -2,6 +2,7 @@
 import { supabase } from '../supabase';
 import type { ModuloId, Periodo, PuestosPorModulo } from './catalog.ts';
 import { devError } from '../../utils/devError.ts';
+import { leerDetalleAcceso } from './accessState.ts';
 
 /** Fila de app_suscripciones (una compra vigente de un módulo). Ej: {modulo:'flow', periodo:'mensual', fecha_fin:'2026-11-01'} -> acceso a flow hasta esa fecha. */
 export interface SuscripcionRow {
@@ -22,8 +23,8 @@ export function dispararRefetchSuscripciones(): void {
   window.dispatchEvent(new Event(EV_SUSCRIPCIONES));
 }
 
-/** Trae las suscripciones guardadas del usuario; si no hay sesión o falla la lectura devuelve [] (la app se comporta como sin suscripción). */
-export async function fetchSuscripciones(): Promise<SuscripcionRow[]> {
+/** Distingue una lista vacía de un fallo de consulta. Ej: `null` permite mostrar un reintento después de perder conexión. */
+export async function leerSuscripciones(): Promise<SuscripcionRow[] | null> {
   try {
     const { data, error } = await supabase
       .from('app_suscripciones')
@@ -31,13 +32,18 @@ export async function fetchSuscripciones(): Promise<SuscripcionRow[]> {
       .limit(100);
     if (error) {
       devError('fetchSuscripciones:', error.message);
-      return [];
+      return null;
     }
     return (data ?? []) as SuscripcionRow[];
   } catch (e) {
     devError('fetchSuscripciones:', e);
-    return [];
+    return null;
   }
+}
+
+/** Trae filas de suscripción cuando son información adicional. Ej: omite el detalle de fechas si la lectura falla después de mostrar el pago aprobado. */
+export async function fetchSuscripciones(): Promise<SuscripcionRow[]> {
+  return (await leerSuscripciones()) ?? [];
 }
 
 /** ¿La suscripción sigue al día? Debe estar marcada como activa y su fecha de fin tiene que ser futura. Ej: fecha_fin '2026-11-01' con hoy 2026-10-14 → true. */
@@ -137,11 +143,11 @@ export async function fetchModulosConAcceso(): Promise<ModuloId[]> {
 }
 
 /**
- * Consulta en vivo vía RPC (llamada a procedimiento remoto de Supabase) `mis_accesos` si el usuario tiene acceso al módulo (propio o por asiento empresarial).
+ * Consulta el acceso efectivo del usuario al módulo, propio o por un asiento dentro del cupo.
  * Devuelve `null` si falla la consulta para que el consumidor distinga fallo de red de `false` (sin acceso). Ej: `await verificarAccesoModulo('manage')` → `true | false | null`.
  */
 export async function verificarAccesoModulo(modulo: ModuloId): Promise<boolean | null> {
-  return (await consultarModulosConAcceso())?.includes(modulo) ?? null;
+  return (await leerDetalleAcceso({ modulo }))?.modulos[modulo]?.acceso ?? null;
 }
 
 /** Lista rápida de módulos con suscripción al día (sin repetidos). */
@@ -254,11 +260,16 @@ async function edgeConTimeout<T>(
 /**
  * Consulta el estado de un pago al volver del checkout vía edge function `verificar-pago` (solo lectura de la fila propia, nunca activa).
  * Aplica timeout de 20 s (`error.message === 'timeout-pago'`) para que el consumidor siga sondeando en vez de mostrar pasarela caída.
- * Ej: `verificarPago('REF-123')` → `{ data: { aprobado: true, estado: 'aprobada' }, error: null }`.
+ * `estado` distingue pendiente/aprobado/revision/anulada; SIN `estado` (o con error) el lector debe mostrar fallo de consulta, no «verificando».
+ * Ej: `verificarPago('REF-123')` → `{ data: { aprobado: true, estado: 'aprobado', entorno: 'sandbox' }, error: null }`.
  */
 export async function verificarPago(referencia: string) {
   return edgeConTimeout(() =>
-    supabase.functions.invoke<{ aprobado?: boolean; estado?: string }>('verificar-pago', {
+    supabase.functions.invoke<{
+      aprobado?: boolean;
+      estado?: string;
+      entorno?: string | null;
+    }>('verificar-pago', {
       body: { referencia },
     }),
   );
@@ -266,16 +277,38 @@ export async function verificarPago(referencia: string) {
 
 /**
  * Solicita a la edge function `crear-checkout` una transacción de Paddle con precios calculados en servidor desde `app_precios` (timeout 20 s → `'timeout-pago'`).
- * Ej: `crearCheckout(['flow'], 'anual', { flow: 3 })` → `{ data: { transactionId, referencia }, error: null }`.
+ * `importeEsperadoCentavos` es lo que el cliente MOSTRÓ en /pricing: si difiere del total REAL,
+ * la edge responde 409 `{error:'precio_cambiado', totalCentavos, moneda, desglose}` sin crear
+ * transacción (FunctionsHttpError con `context.json()`). `modo` y `tipoCompra` (opcionales)
+ * acompañan la clasificación del server: la edge valida ambos contra las suscripciones reales.
+ * Ej: `crearCheckout(['flow'], 'anual', { flow: 3 }, 25500, 'empresarial', 'ampliacion')` → `{ data: { transactionId, referencia, totalCentavos, tipoCompra }, error: null }`.
  */
 export async function crearCheckout(
   modulos: ModuloId[],
   periodo: Periodo,
   puestos?: PuestosPorModulo,
+  importeEsperadoCentavos?: number,
+  modo?: 'individual' | 'empresarial',
+  tipoCompra?: 'compra' | 'renovacion' | 'ampliacion' | 'cambio_plan',
+  ampliacionesEsperadas?: { modulo: ModuloId; cupo: number; fin: string }[],
 ) {
   return edgeConTimeout(() =>
-    supabase.functions.invoke<{ transactionId: string; referencia: string }>('crear-checkout', {
-      body: { modulos, periodo, puestosPorModulo: puestos ?? {} },
+    supabase.functions.invoke<{
+      transactionId: string;
+      referencia: string;
+      totalCentavos?: number;
+      moneda?: string;
+      tipoCompra?: string;
+    }>('crear-checkout', {
+      body: {
+        modulos,
+        periodo,
+        puestosPorModulo: puestos ?? {},
+        ...(typeof importeEsperadoCentavos === 'number' ? { importeEsperadoCentavos } : {}),
+        ...(modo ? { modo } : {}),
+        ...(tipoCompra ? { tipoCompra } : {}),
+        ...(ampliacionesEsperadas?.length ? { ampliacionesEsperadas } : {}),
+      },
     }),
   );
 }
@@ -288,4 +321,46 @@ export function abrirPortalFacturacion() {
   return edgeConTimeout(() =>
     supabase.functions.invoke<{ url: string }>('paddle-portal', { method: 'POST' }),
   );
+}
+
+// ─── Órdenes: «Mis pagos» del perfil ───
+
+/** Fila de app_pagos (una orden de compra, cobrada o no) lista para pintar en el perfil.
+ *  Ej: {referencia:'REF-42', modulos:['flow'], estado:'aprobado', monto_centavos:25500}. */
+export interface PagoRow {
+  referencia: string;
+  modulos: string[];
+  periodo: string;
+  monto_centavos: number;
+  moneda: string;
+  estado: string;
+  created_at: string;
+  aprobado_at: string | null;
+}
+
+/**
+ * Trae las ÓRDENES del usuario (RLS: solo las suyas) más recientes primero, tope 20.
+ * Ante fallo de lectura devuelve [] sin lanzar (la sección muestra su vacío, no un error crudo).
+ * Ej: `fetchPagos(user.id)` → [{referencia:'REF-42', estado:'pendiente', …}].
+ */
+export async function fetchPagos(userId: string): Promise<PagoRow[]> {
+  try {
+    const { data, error } = await supabase
+      .from('app_pagos')
+      .select(
+        'referencia, modulos, periodo, monto_centavos, moneda, estado, created_at, aprobado_at',
+      )
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (error) {
+      devError('fetchPagos:', error.message);
+      return [];
+    }
+    // Cast por el debt de database.types (modulos text[] llega tipado como string).
+    return (data ?? []) as unknown as PagoRow[];
+  } catch (e) {
+    devError('fetchPagos:', e);
+    return [];
+  }
 }

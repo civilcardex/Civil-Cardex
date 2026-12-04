@@ -7,6 +7,7 @@ import AuthSubmitButton from './AuthSubmitButton.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { mensajeAuthGenerico } from '../../utils/authMessage.ts';
 import { usePageMeta } from '../../hooks/usePageMeta.ts';
+import { hayPedidoPendiente } from '../../lib/subscriptions/pendingOrder.ts';
 
 import { AUTH_ERROR_STYLE } from '../../components/shared/sharedStyles.ts';
 const REGISTER_JSONLD = {
@@ -102,7 +103,10 @@ function RegisterPage() {
           telefono: form.telefono,
         },
       });
-      navigate('/perfil');
+      // Con confirmación de correo activa signUp no devuelve sesión y navega igual (el usuario
+      // confirma desde el email). Borrador de compra pendiente → destino /pricing: la compra
+      // que vino a iniciar va primero que el perfil.
+      navigate(hayPedidoPendiente() ? '/pricing' : '/perfil');
     } catch (err) {
       // Mensajes genéricos: "User already registered" confirma existencia de cuenta.
       setError(mensajeAuthGenerico(err, 'Error al crear la cuenta'));

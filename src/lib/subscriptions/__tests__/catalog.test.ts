@@ -1,13 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+// Mock del cliente de Supabase (rpc de obtener_catalogo): la fábrica delega en mockRpc para que
+// cada test del estado de precios decida qué responde la "BD".
+const mockRpc = vi.fn();
+vi.mock('../../supabase', () => ({
+  supabase: { rpc: (...args: unknown[]) => mockRpc(...args) },
+}));
 import {
+  CATALOGO,
   DESCUENTO_BASE,
   DESCUENTO_POR_MODULO,
   calcularTotalCentavos,
   descuentoAplicado,
+  estadoPrecios,
   formatUSD,
+  sincronizarPreciosBd,
+  suscribirseAPreciosCambios,
 } from '../catalog.ts';
 
 describe('calcularTotalCentavos (USD)', () => {
+  beforeEach(() => {
+    mockRpc.mockReset();
+  });
+
   it('un módulo mensual = $25.00 (sin descuento base)', () => {
     expect(calcularTotalCentavos(['flow'], 'mensual')).toBe(2500);
   });
@@ -51,5 +65,99 @@ describe('calcularTotalCentavos (USD)', () => {
   it('formatUSD muestra dólares con decimales (prefijo US$ inequívoco)', () => {
     expect(formatUSD(2500)).toBe('US$25.00');
     expect(formatUSD(13500)).toBe('US$135.00');
+  });
+});
+
+/** Precio confirmado de BD DISTINTO al literal (flow mensual $30), con la forma EXACTA que
+ *  devuelve el RPC obtener_catalogo (claves camelCase del jsonb_build_object del SQL). */
+const PRECIOS_BD = {
+  flow: {
+    id: 'flow',
+    precioMensualCentavos: 3000,
+    precioSemestralCentavos: 18000,
+    precioAnualCentavos: 36000,
+  },
+  manage: {
+    id: 'manage',
+    precioMensualCentavos: 2500,
+    precioSemestralCentavos: 15000,
+    precioAnualCentavos: 30000,
+  },
+};
+
+describe('estado de precios (referencia → confirmado, SIN mutar CATALOGO)', () => {
+  beforeEach(() => {
+    mockRpc.mockReset();
+  });
+
+  it('estado inicial: referencia con los precios LISTA expuestos (nunca vacíos)', () => {
+    const estado = estadoPrecios();
+    expect(estado.estado).toBe('referencia');
+    expect(estado.precios.flow).toEqual({ mensual: 2500, semestral: 15000, anual: 30000 });
+    expect(estado.precios.manage).toEqual({ mensual: 2500, semestral: 15000, anual: 30000 });
+  });
+
+  it('sincronizarPreciosBd sin BD (error RPC) queda en referencia y el total usa literales', async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { message: 'permission denied' } });
+    const estado = await sincronizarPreciosBd();
+    expect(estado.estado).toBe('referencia');
+    expect(calcularTotalCentavos(['flow'], 'mensual')).toBe(2500); // literal, NO 3000
+  });
+
+  it('RPC ok → confirmado: expone precios, el total usa la BD y CATALOGO queda INTACTO', async () => {
+    mockRpc.mockResolvedValue({ data: PRECIOS_BD, error: null });
+    const estado = await sincronizarPreciosBd();
+    expect(estado.estado).toBe('confirmado');
+    expect(estado.precios.flow).toEqual({
+      mensual: 3000,
+      semestral: 18000,
+      anual: 36000,
+    });
+    // El total del módulo confirmado sale de la BD ($30), no del literal ($25)…
+    expect(calcularTotalCentavos(['flow'], 'mensual')).toBe(3000);
+    // …y el módulo SIN precio cambiado sigue con el suyo.
+    expect(calcularTotalCentavos(['manage'], 'mensual')).toBe(2500);
+    // PRUEBA CLAVE de no-mutación: el singleton conserva los literales de referencia.
+    expect(CATALOGO.find((m) => m.id === 'flow')?.precioMensualCentavos).toBe(2500);
+  });
+
+  it('fila de BD inválida (precio ≤ 0) no se confirma: ese módulo no entra al estado', async () => {
+    mockRpc.mockResolvedValue({
+      data: {
+        flow: {
+          precioMensualCentavos: 0,
+          precioSemestralCentavos: 18000,
+          precioAnualCentavos: 36000,
+        },
+      },
+      error: null,
+    });
+    const estado = await sincronizarPreciosBd();
+    expect(estado.estado).toBe('referencia'); // ningún módulo trajo los 3 precios válidos
+  });
+
+  it('lanzar (sin BD accesible) también cae a referencia, sin explotar', async () => {
+    mockRpc.mockRejectedValue(new TypeError('supabase.rpc is not a function'));
+    const estado = await sincronizarPreciosBd();
+    expect(estado.estado).toBe('referencia');
+  });
+
+  it('suscribirseAPreciosCambios avisa en cada cambio y la baja corta las notificaciones', async () => {
+    const vistas: string[] = [];
+    const baja = suscribirseAPreciosCambios((e) => vistas.push(e.estado));
+    mockRpc.mockResolvedValue({ data: PRECIOS_BD, error: null });
+    await sincronizarPreciosBd(); // cargando → confirmado
+    expect(vistas).toContain('cargando');
+    expect(vistas).toContain('confirmado');
+    baja();
+    mockRpc.mockResolvedValue({ data: null, error: { message: 'x' } });
+    await sincronizarPreciosBd(); // confirmado → referencia (NO notifica: ya está de baja)
+    expect(vistas).not.toContain('referencia');
+  });
+
+  afterEach(async () => {
+    // Dejar el store en referencia para no contaminar otros archivos (estado a nivel de módulo).
+    mockRpc.mockResolvedValue({ data: null, error: { message: 'reset' } });
+    await sincronizarPreciosBd();
   });
 });

@@ -290,6 +290,25 @@
   font-size: 14px;
 }
 
+/* Etiqueta del tipo de compra (Renovación / Ampliación prorrateada / Cambio de plan). */
+.pr-card-tipo {
+  color: #e8c84a;
+}
+
+.pr-summary-tipo {
+  color: #e8c84a;
+}
+
+/* Bloque de confirmación de reducción de cupo (cambio de plan con menos asientos). */
+.pr-reduccion {
+  border: 1px solid #3a494a;
+  border-radius: 8px;
+  background: #16191d;
+  padding: 10px 12px;
+  max-width: 320px;
+  margin-left: auto;
+}
+
 /* Resumen de compra. */
 .pr-summary {
   border: 1px solid #3a494a;

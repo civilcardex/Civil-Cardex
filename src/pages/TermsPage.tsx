@@ -81,13 +81,15 @@ function TermsPage() {
         4.4. La suscripción se activa una vez la pasarela confirma el pago. El comprobante es la
         referencia de pago emitida al momento de la transacción.
       </p>
+      {/* POLÍTICA PROPUESTA — aprobar antes de publicar */}
       <p className="legal-p">
-        4.5. <strong>Reembolsos:</strong> dado que la renovación es manual y el servicio se presta
-        de inmediato, no se realizan reembolsos por periodos ya iniciados, salvo defecto grave e
-        imputable a la Plataforma que la inhabilite por completo, caso en el cual procederá
-        reposición del servicio o devolución proporcional a criterio del Titular. Lo anterior sin
-        perjuicio de las facultades de la Superintendencia de Industria y Comercio y del régimen de
-        retracto legal cuando aplique conforme a la ley colombiana. [AJUSTA SEGÚN TU POLÍTICA REAL]
+        4.5. <strong>Reembolsos:</strong> al ser un prepago con activación inmediata, no hay
+        reembolso por el período ya iniciado. Si el servicio no estuvo disponible por un fallo
+        atribuible a CivilCardex durante más de 72 horas continuas del período pagado, se prorratea
+        un crédito o reembolso por el tiempo afectado. Un contracargo o reclamación bancaria
+        iniciada sin contacto previo con soporte puede suspender la licencia hasta resolverlo. Lo
+        anterior sin perjuicio de las facultades de la Superintendencia de Industria y Comercio y
+        del régimen de retracto legal cuando aplique conforme a la ley colombiana.
       </p>
       <p className="legal-p">
         4.6. El Titular podrá modificar los precios publicados. La modificación no afecta

@@ -7,6 +7,8 @@ import AuthSubmitButton from './AuthSubmitButton.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { mensajeAuthGenerico } from '../../utils/authMessage.ts';
 import { usePageMeta } from '../../hooks/usePageMeta.ts';
+import { hayPedidoPendiente } from '../../lib/subscriptions/pendingOrder.ts';
+import { InfoPopover } from '../../components/shared/InfoPopover.tsx';
 
 import { AUTH_ERROR_STYLE } from '../../components/shared/sharedStyles.ts';
 const LOGIN_JSONLD = {
@@ -47,7 +49,9 @@ function LoginPage() {
       // Volver al destino que pidió login (ModulePage pasa state.from) — default /perfil.
       // useLocation() (react-router), NO el location global: window.location.state no existe.
       const from = (routeLocation.state as { from?: string } | null)?.from ?? '/perfil';
-      navigate(from);
+      // Borrador de compra pendiente (/pricing): al entrar volvemos a /pricing para restaurar
+      // la selección y completar el pago (pisa incluso un from distinto: la compra va primero).
+      navigate(hayPedidoPendiente() ? '/pricing' : from);
     } catch (err) {
       // Mensajes genéricos: el error crudo de Supabase enumera cuentas ("Email not confirmed").
       setError(mensajeAuthGenerico(err, 'Error al iniciar sesión'));
@@ -89,21 +93,27 @@ function LoginPage() {
         </fieldset>
 
         <div className="flex items-center justify-between" style={{ marginTop: 12 }}>
-          <label
-            className="flex items-center gap-2 cursor-pointer"
-            title="Desmarcado: la sesión termina al cerrar el navegador"
-          >
-            <input
-              type="checkbox"
-              checked={recordarme}
-              onChange={(e) => setRecordarme(e.target.checked)}
-              className="w-4 h-4 border accent-[#00dce5]"
-              style={{ borderColor: '#3a494a', background: '#0a0e14' }}
-            />
-            <span className="text-xs" style={{ color: '#6b8cae' }}>
-              Recordarme
-            </span>
-          </label>
+          <span className="flex items-center gap-1">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={recordarme}
+                onChange={(e) => setRecordarme(e.target.checked)}
+                className="w-4 h-4 border accent-[#00dce5]"
+                style={{ borderColor: '#3a494a', background: '#0a0e14' }}
+              />
+              {/* «Recordarme» es ahora el disparador de la ayuda (InfoPopover): al ser un botón
+                  dentro del label, el clic en el TEXTO abre el globo y ya no alterna el checkbox
+                  (la activación del label no se dispara sobre contenido interactivo); el toggle
+                  vive en el propio checkbox. */}
+              <InfoPopover
+                texto="Desmarcado: la sesión termina al cerrar el navegador."
+                etiquetaEstilo={{ fontSize: 12, color: '#6b8cae' }}
+              >
+                Recordarme
+              </InfoPopover>
+            </label>
+          </span>
           <Link to="/restablecer" className="text-xs hover:underline" style={{ color: '#00dce5' }}>
             ¿Olvidó su contraseña?
           </Link>

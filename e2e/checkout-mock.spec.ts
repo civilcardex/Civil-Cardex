@@ -70,3 +70,23 @@ test('el tipo de plan y el período cambian los precios mostrados en /pricing', 
   // Jamás navegamos al checkout externo: la URL sigue siendo /pricing.
   await expect(page).toHaveURL(/\/pricing/);
 });
+
+// ── R2 (ronda de pagos 2, con purchaseJourney.spec): viaje completo del borrador de compra ──
+// La restauración y el candado de precios YA se ejercitan en jsdom
+// (src/test/__tests__/pricingOrderRestore.test.tsx); este E2E añade el tramo con login REAL
+// (crea usuario de prueba vía API y ejerce state.from), que aquí sería costoso y frágil:
+//
+// test.fixme('sin sesión: pedido sobrevive a /login y se paga con precio confirmado', async ({ page, request }) => {
+//   await page.goto('/pricing');                       // VITE_SUSCRIPCIONES=true
+//   await aceptarBannerCookies(page);
+//   // 1) seleccionar 2 módulos + semestral → clic "Inicia sesión y paga" → /login
+//   // 2) entrar con E2E_EMAIL/E2E_PASS (o registro) → vuelve a /pricing
+//   // 3) aviso "Recuperamos tu pedido" + selección restaurada (2 tarjetas marcadas)
+//   // 4) con la migración 20261203000001 aplicada, obtener_catalogo confirma para el
+//    //    visitante autenticado → sufijo «≈» desaparece y Pagar queda habilitado
+//   // 5) mock del relay de funciones para crear-checkout (200 con totalCentavos y 409
+//    //    precio_cambiado) → verificar el diálogo "$X → $Y" y la reconfirmación única
+// });
+//
+// Nota de contrato: crear-checkout ahora acepta importeEsperadoCentavos y responde
+// 409 { error: 'precio_cambiado', totalCentavos, moneda, desglose } sin crear transacción.

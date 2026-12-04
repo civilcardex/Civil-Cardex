@@ -44,6 +44,15 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev -- --port 5200',
     url: 'http://localhost:5200',
+    // Credenciales de Paddle "de munición de prueba" para el server de dev: bastan para que
+    // cargarPaddle() pase su validación de entorno/token; el overlay REAL lo simula el
+    // fixture de purchaseJourney (window.PaddleBillingV1) y ningún spec abre un cobro.
+    // CI define VITE_SUPABASE_*/VITE_SUSCRIPCIONES a nivel de job; estas dos no dependen
+    // de secretos y faltaban ahí.
+    env: {
+      VITE_PADDLE_ENVIRONMENT: 'sandbox',
+      VITE_PADDLE_CLIENT_TOKEN: 'test_e2e_paddle_stub',
+    },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
