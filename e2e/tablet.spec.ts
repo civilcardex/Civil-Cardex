@@ -39,23 +39,20 @@ test.describe('Dibujo RCI táctil', () => {
     });
   }
 
-  test('DMR: no permite terminar un ramal en L con el muro vertical fuera del límite', async ({
+  test('DMR: el dibujo ya no se bloquea en vivo (la distancia a muro se revisa al cerrar)', async ({
     page,
   }) => {
     await page.goto('/e2e/tablet.html?rci-drawing=dmr');
     const canvas = page.getByLabel('Lienzo de prueba');
     const tap = (x: number, y: number) => canvas.tap({ position: { x, y } });
     await page.getByRole('button', { name: 'Dibujar ramal', exact: true }).tap();
+    // Ramal en L cuya pata vertical queda FUERA de la DMR: ped. usuario 2026-12-03, el trazo
+    // se crea igual y la verificación (muro/S/L) sale al «Cerrar dibujo» como resumen.
     await tap(70, 155);
     await tap(245, 155);
     await tap(245, 65);
     await tap(245, 65);
-    await expect(page.getByRole('alert')).toContainText('distancia máxima a muro (DMR)');
-    await expect(page.getByTestId('ramales')).toHaveText('0');
-    await tap(70, 155);
-    await tap(390, 155);
-    await tap(390, 65);
-    await tap(390, 65);
+    await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByTestId('ramales')).toHaveText('1');
   });
 });

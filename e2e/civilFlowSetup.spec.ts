@@ -73,9 +73,9 @@ test('zonas de almacenamiento: crear por piso, conservar al suspender y reasigna
   await modal.getByLabel('Embalaje').selectOption('En cartón');
   await modal.getByLabel('Estiba', { exact: true }).selectOption('Madera');
   await modal.getByLabel('Altura de arrume (m)', { exact: true }).fill('2.5');
-  await expect(modal.getByLabel('Altura de techo de la zona (m)')).toHaveAccessibleDescription(
-    /hereda.*4 m/,
-  );
+  /* SIN campo «Techo» (ped. usuario 2026-12-04): la altura de techo de la zona siempre es la
+   * columna «H techo» del piso (4 m en la fixture de este piso) y no se digita en la ficha. */
+  await expect(modal.getByLabel('Altura de techo de la zona (m)')).toHaveCount(0);
   await modal.getByRole('button', { name: 'Guardar zona' }).click(); // vuelve a la LISTA
   await modal.getByRole('button', { name: 'Guardar zonas' }).click(); // confirma y cierra
 
@@ -104,9 +104,9 @@ test('zonas de almacenamiento: crear por piso, conservar al suspender y reasigna
   await expect(modal.getByText(/El piso asignado ya no existe/)).toBeVisible();
   await modal.getByLabel('Piso', { exact: true }).selectOption('piso-2');
   await expect(modal.getByText(/El piso asignado ya no existe/)).toBeHidden();
-  await expect(modal.getByLabel('Altura de techo de la zona (m)')).toHaveAccessibleDescription(
-    /hereda.*5 m/,
-  );
+  // La ficha reasignada evalúa con la altura de techo del PISO destino (columna «H techo»);
+  // ya no hay campo «Techo» en la ficha que heredar (ped. usuario 2026-12-04).
+  await expect(modal.getByLabel('Altura de techo de la zona (m)')).toHaveCount(0);
   await modal.getByRole('button', { name: 'Guardar zona' }).click(); // ficha → lista
   await modal.getByRole('button', { name: 'Guardar zonas' }).click(); // cierra
 
