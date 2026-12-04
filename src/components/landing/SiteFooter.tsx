@@ -6,6 +6,8 @@ const LINKS: [string, string][] = [
   ['/aprende', 'Aprende'],
   ['/pricing', 'Precios'],
   ['/terminos', 'Términos'],
+  ['/privacidad', 'Privacidad'],
+  ['/reembolsos', 'Reembolsos'],
 ];
 
 /** Footer global del sitio con enlaces principales y créditos. */

@@ -5,6 +5,7 @@
  * estructurado nunca divergen. Solo presentación; sin estado.
  * Ej: "¿La renovación es automática?" responde que no: el usuario paga cada período cuando quiere.
  */
+import { Link } from 'react-router';
 import { FAQ_ITEMS } from '../pricingData.ts';
 
 /** Props del cierre: nombres de los módulos en camino (omitir = sin sección "Próximamente"). */
@@ -50,6 +51,17 @@ export default function PricingFaq({ modulosProx = [] }: PricingFaqProps) {
         <p className="text-[12px] text-outline">
           Precios en USD. Pago único por período elegido; la renovación es manual — la app le
           avisará al vencer.
+        </p>
+        <p className="text-[12px] text-outline">
+          ¿Dudas sobre un plan o un pago? Escríbanos a{' '}
+          <a href="mailto:soporte@civilcardex.com" className="underline">
+            soporte@civilcardex.com
+          </a>
+          . Consulte también la{' '}
+          <Link to="/reembolsos" className="underline">
+            política de reembolsos
+          </Link>
+          .
         </p>
       </section>
     </>

@@ -56,6 +56,7 @@ import RegisterPage from './pages/auth/RegisterPage.tsx';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage.tsx';
 import TermsPage from './pages/TermsPage.tsx';
 import PrivacyPage from './pages/PrivacyPage.tsx';
+import RefundPage from './pages/RefundPage.tsx';
 import CookiesPage from './pages/CookiesPage.tsx';
 import CookieBanner from './components/CookieBanner.tsx';
 import PricingPage from './pages/PricingPage.tsx';
@@ -139,6 +140,7 @@ function App() {
                 ['/restablecer', ResetPasswordPage],
                 ['/terminos', TermsPage],
                 ['/privacidad', PrivacyPage],
+                ['/reembolsos', RefundPage],
                 ['/cookies', CookiesPage],
                 ['/pricing', PricingPage],
                 ['/welcome', WelcomePage],

@@ -7,6 +7,7 @@ import DocsPage from '../modules/civilflow/pages/DocsPage.tsx';
 import ModulePage from '../pages/ModulePage.tsx';
 import TermsPage from '../pages/TermsPage.tsx';
 import PrivacyPage from '../pages/PrivacyPage.tsx';
+import RefundPage from '../pages/RefundPage.tsx';
 import CookiesPage from '../pages/CookiesPage.tsx';
 import HunterNtc1500Page from '../pages/learn/HunterNtc1500Page.tsx';
 import SanTractiveForcePage from '../pages/learn/SanTractiveForcePage.tsx';
@@ -27,6 +28,7 @@ const PAGES: Record<string, React.ReactNode> = {
   '/civilroads': <ModulePage moduleId="roads" />,
   '/terminos': <TermsPage />,
   '/privacidad': <PrivacyPage />,
+  '/reembolsos': <RefundPage />,
   '/cookies': <CookiesPage />,
   '/aprende': <LearnIndexPage />,
   '/aprender/metodo-hunter': <HunterNtc1500Page />,

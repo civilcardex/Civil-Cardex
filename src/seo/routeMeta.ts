@@ -261,6 +261,15 @@ export const ROUTE_META: RouteMeta[] = [
     lastmod: '2026-10-20',
   },
   {
+    path: '/reembolsos',
+    title: 'Política de Reembolsos',
+    description:
+      'Política de reembolsos de CivilCardex: cuándo aplica el prorrateo por fallo del servicio, cómo solicitarlo, plazos, contracargos y derecho de retracto.',
+    changefreq: 'yearly',
+    priority: '0.3',
+    lastmod: '2026-12-04',
+  },
+  {
     path: '/cookies',
     title: 'Política de Cookies',
     description:
