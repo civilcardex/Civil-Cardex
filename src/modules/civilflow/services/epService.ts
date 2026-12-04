@@ -4,6 +4,10 @@
  * Ej: `loadEpDatos('uuid-p1')` → `{ qac, pmin, modo, ... }` o `null`.
  */
 import { supabase } from '../../../lib/supabase';
+import {
+  assertWorkspaceWriteAccess,
+  rejectWorkspaceWrite,
+} from '../../../lib/subscriptions/writeAccess.ts';
 import { devError } from '../../../utils/devError.ts';
 import { CF_TABLES } from '../constants/tableNames.ts';
 import { emitErrorGuardado } from '../../../utils/saveEvents.ts';
@@ -161,6 +165,8 @@ export async function saveEpDatos(proyectoId: string, ep: EPData): Promise<void>
     emitErrorGuardado('sin-sesion', 'epService: sin sesión, EP no guardado.');
     return;
   }
+  const scope = { modulo: 'flow', proyectoId, userId: session.user?.id } as const;
+  assertWorkspaceWriteAccess(scope);
   const { error } = await supabase.rpc('save_ep_datos', {
     p_proyecto_id: proyectoId,
     p_datos: {
@@ -168,5 +174,5 @@ export async function saveEpDatos(proyectoId: string, ep: EPData): Promise<void>
       extra: Object.fromEntries(EP_EXTRA_KEYS.map((k) => [k, ep[k]])),
     },
   });
-  if (error) throw new Error(error.message);
+  if (error) rejectWorkspaceWrite(scope, error);
 }

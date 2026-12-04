@@ -10,6 +10,12 @@ import {
 } from './storage/rpc.ts';
 import { captureCmScope, cmScopeKey, type CmStorageScope } from './storage/session.ts';
 import type { CivilManagerState } from './types.ts';
+import {
+  getWorkspaceWriteAccess,
+  notifyWorkspaceWriteRejected,
+  reportWorkspaceSave,
+  type WorkspaceWriteScope,
+} from '../../lib/subscriptions/writeAccess.ts';
 
 export { defaultState, migrateState } from './storage/serialize.ts';
 
@@ -39,6 +45,7 @@ export async function guardarCmSalida(
   state: CivilManagerState,
 ): Promise<void> {
   const alcance = cmPendientesDe(scope, state);
+  const acceso: WorkspaceWriteScope = { modulo: 'manage', ...scope };
   const ok = await saveToIdb(
     scope,
     state,
@@ -47,6 +54,7 @@ export async function guardarCmSalida(
     alcance,
     cmPresupuestosPendientesDe(scope, state),
   );
+  if (alcance.length > 0) reportWorkspaceSave(acceso, 'manager', ok ? 'draft' : 'draft-failed');
   if (!ok) throw new Error('IndexedDB rechazó la escritura del borrador de salida.');
 }
 
@@ -97,6 +105,12 @@ export async function civilManagerLoad(scope: CmStorageScope): Promise<CivilMana
   return remote.state;
 }
 
+/** Devuelve el borrador aún en espera de confirmar. Ej: después de renovar se reanuda el proyecto con sus insumos locales. */
+export function cmDraftPendiente(scope: CmStorageScope): CivilManagerState | null {
+  const draft = latestDrafts.get(cmScopeKey(scope));
+  return draft && cmPendientesDe(scope, draft).length > 0 ? draft : null;
+}
+
 /** Encola el guardado con el proyecto capturado al editar, incluso si cambia la ruta.
  *  El delta parcial se calcula contra la base confirmada AL EJECUTAR (H-01, dentro del RPC). */
 export async function civilManagerSave(
@@ -105,6 +119,7 @@ export async function civilManagerSave(
 ): Promise<void> {
   const scope = capturedScope ?? (await captureCmScope());
   if (!scope) return;
+  const acceso: WorkspaceWriteScope = { modulo: 'manage', ...scope };
   const key = cmScopeKey(scope);
   const job = (saveQueues.get(key) ?? Promise.resolve())
     .catch(() => {})
@@ -119,7 +134,18 @@ export async function civilManagerSave(
         cmPendientesDe(scope, enVuelo),
         cmPresupuestosPendientesDe(scope, enVuelo),
       );
+      if (getWorkspaceWriteAccess(acceso) !== 'allowed') {
+        reportWorkspaceSave(acceso, 'manager', local ? 'draft' : 'draft-failed');
+        if (!local) {
+          throw new Error(
+            'El guardado en la nube está pausado y no se pudo conservar el borrador en este dispositivo.',
+          );
+        }
+        return;
+      }
       await saveToSupabase(state, scope).catch((error) => {
+        reportWorkspaceSave(acceso, 'manager', local ? 'draft' : 'draft-failed');
+        notifyWorkspaceWriteRejected(acceso, error);
         if (local === false)
           throw new Error('No se pudo guardar en nube ni en el navegador.', { cause: error });
         throw error;
@@ -127,13 +153,18 @@ export async function civilManagerSave(
       const latest = latestDrafts.get(key);
       const final = latest ?? state;
       const pendientes = cmPendientesDe(scope, final);
-      await saveToIdb(
+      const finalLocal = await saveToIdb(
         scope,
         final,
         null,
         pendientes.length > 0,
         pendientes,
         cmPresupuestosPendientesDe(scope, final),
+      );
+      reportWorkspaceSave(
+        acceso,
+        'manager',
+        pendientes.length === 0 ? 'saved' : finalLocal ? 'draft' : 'draft-failed',
       );
       if (latest === state && latestDrafts.get(key) === state) latestDrafts.delete(key);
     });

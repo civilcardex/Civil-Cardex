@@ -1,4 +1,8 @@
 import { supabase } from '../../../lib/supabase';
+import {
+  getWorkspaceWriteAccess,
+  notifyWorkspaceWriteRejected,
+} from '../../../lib/subscriptions/writeAccess.ts';
 import {} from './storageService.ts';
 import { emitErrorGuardado } from '../../../utils/saveEvents.ts';
 import { devError } from '../../../utils/devError.ts';
@@ -8,6 +12,7 @@ import { type ProyectoCoreData, proyToProyectoGeneralRow } from './projectRows.t
 import type { PlanMeta } from '../lib/shared/projectTypes.ts';
 import type { GasDatosGenerales } from '../utils/gasRows.ts';
 import type { RciState } from '../lib/rci/index.ts';
+import { normalizarZonaAlmacenamiento } from '../lib/rci/storageZones.ts';
 import type { PaisCodigo } from '../constants/jurisdiction.ts';
 
 /** Lectura/escritura del dataset core del proyecto en la BD (proyecto_general, pisos, materiales, profundidades, criterios, metadatos de planos y datos de gas) — una sola puerta para los RPCs (funciones seguras del servidor) de contenido. */
@@ -21,14 +26,16 @@ export type { GasDatosGenerales } from '../utils/gasRows.ts';
  * Esqueleto común de los guardados RPC (Remote Procedure Call, funciones seguras en la BD):
  * exige sesión (emite 'sin-sesion' si no hay), corre la escritura, emite el error etiquetado
  * y convierte la excepción en false.
- * Ej: conSesion('save-gas', () => supabase.rpc('save_gas_datos', {...})) → true solo si la
+ * Ej: conSesion('save-gas', proyectoId, () => supabase.rpc('save_gas_datos', {...})) → true solo si la
  * RPC volvió sin error.
  * @param etiqueta etiqueta corta para el canal de alertas (ej. 'save-core').
+ * @param proyectoId proyecto al que pertenece el trabajo.
  * @param fn la escritura; se ejecuta solo con sesión activa.
  * @returns true si la RPC terminó sin error; false sin sesión, con error o con excepción.
  */
 async function conSesion(
   etiqueta: string,
+  proyectoId: string,
   // PromiseLike: el builder de Postgrest es thenable pero no Promise nativa.
   fn: () => PromiseLike<{ error: { message: string } | null }>,
 ): Promise<boolean> {
@@ -40,8 +47,11 @@ async function conSesion(
       emitErrorGuardado('sin-sesion', 'proyectoDataService: sin sesión, respaldo no guardado.');
       return false;
     }
+    const scope = { modulo: 'flow', proyectoId, userId: session.user?.id } as const;
+    if (getWorkspaceWriteAccess(scope) !== 'allowed') return false;
     const { error } = await fn();
     if (error) {
+      notifyWorkspaceWriteRejected(scope, error);
       emitErrorGuardado(etiqueta, error.message);
       return false;
     }
@@ -54,7 +64,7 @@ async function conSesion(
 
 /** Guarda juntos país y código, incluso antes de crear pisos. Ej: CO→PE deja ambos en Perú. */
 export async function saveProjectCountry(proyectoId: string, codigo: PaisCodigo): Promise<boolean> {
-  return conSesion('save-country', () =>
+  return conSesion('save-country', proyectoId, () =>
     supabase.rpc('cf_set_project_country', {
       p_proyecto_id: proyectoId,
       p_pais_codigo: codigo,
@@ -69,7 +79,7 @@ export async function saveNormativeEvidence(
   aplica: boolean,
   referencia: string,
 ): Promise<boolean> {
-  return conSesion('save-normative-evidence', () =>
+  return conSesion('save-normative-evidence', proyectoId, () =>
     supabase.rpc('cf_set_normative_evidence', {
       p_proyecto_id: proyectoId,
       p_regla_id: reglaId,
@@ -89,16 +99,8 @@ export async function saveProyectoCoreData(
   proyectoId: string,
   core: ProyectoCoreData,
 ): Promise<boolean> {
-  try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) {
-      emitErrorGuardado('sin-sesion', 'proyectoDataService: sin sesión, respaldo no guardado.');
-      return false;
-    }
-
-    const { error } = await supabase.rpc('save_proyecto_core', {
+  return conSesion('save-core', proyectoId, () =>
+    supabase.rpc('save_proyecto_core', {
       p_proyecto_id: proyectoId,
       p_data: {
         proyecto_general: proyToProyectoGeneralRow(core.proy),
@@ -139,21 +141,13 @@ export async function saveProyectoCoreData(
           orden: i,
         })),
       },
-    });
-    if (error) {
-      emitErrorGuardado('save-core', error.message);
-      return false;
-    }
-    return true;
-  } catch (e) {
-    devError('proyectoDataService saveCore exception:', e);
-    return false;
-  }
+    }),
+  );
 }
 
 /** Guarda la elección de una red antes de que el proyecto tenga niveles. */
 export function saveMaterialDeRed(proyectoId: string, red: string, material: string) {
-  return conSesion('save-material-red', () =>
+  return conSesion('save-material-red', proyectoId, () =>
     supabase.rpc('save_cf_network_material', {
       p_proyecto_id: proyectoId,
       p_red: red,
@@ -168,7 +162,7 @@ export function saveMaterialDeRed(proyectoId: string, red: string, material: str
  * independiente del guardado principal del proyecto.
  */
 export async function saveRedesActivas(proyectoId: string, redes: string[]): Promise<boolean> {
-  return conSesion('save-redes', () =>
+  return conSesion('save-redes', proyectoId, () =>
     supabase.rpc('save_redes_activas', {
       p_proyecto_id: proyectoId,
       p_redes: redes,
@@ -212,7 +206,7 @@ export async function loadGasDatos(proyectoId: string): Promise<GasDatosGenerale
  * verdad; localStorage queda como caché en vivo.
  */
 export async function saveGasDatos(proyectoId: string, datos: GasDatosGenerales): Promise<boolean> {
-  return conSesion('save-gas', () =>
+  return conSesion('save-gas', proyectoId, () =>
     supabase.rpc('save_gas_datos', {
       p_proyecto_id: proyectoId,
       p_datos: {
@@ -275,6 +269,15 @@ export async function loadRciDatos(proyectoId: string): Promise<RciState | null>
       );
       return null;
     }
+    // Fichas viejas: `pale` (formato anterior) → `estiba`, una sola vez al leer. Es el único
+    // lector de cf_rci_datos_proyecto, así que el resto de la app ya ve el formato actual.
+    const zonas = fila.datos.clas?.zonasAlmacenamiento;
+    if (Array.isArray(zonas)) {
+      return {
+        ...fila.datos,
+        clas: { ...fila.datos.clas, zonasAlmacenamiento: zonas.map(normalizarZonaAlmacenamiento) },
+      };
+    }
     return fila.datos;
   } catch (e) {
     devError('proyectoDataService loadRciDatos exception:', e);
@@ -297,11 +300,14 @@ export async function saveRciDatos(proyectoId: string, estado: RciState): Promis
       emitErrorGuardado('sin-sesion', 'proyectoDataService: sin sesión, respaldo no guardado.');
       return false;
     }
+    const scope = { modulo: 'flow', proyectoId, userId: session.user?.id } as const;
+    if (getWorkspaceWriteAccess(scope) !== 'allowed') return false;
     const { error } = await supabase.rpc('save_rci_datos', {
       p_proyecto_id: proyectoId,
       p_datos: estado,
     });
     if (error) {
+      notifyWorkspaceWriteRejected(scope, error);
       if (esObjetoAusente(error)) {
         devError(
           'proyectoDataService saveRciDatos: save_rci_datos no existe aún (migración 20261102000000 sin aplicar); RCI sin persistencia en esta sesión.',
@@ -327,7 +333,7 @@ export async function saveProyectoPlansMeta(
   proyectoId: string,
   plansMeta: PlanMeta[],
 ): Promise<boolean> {
-  return conSesion('save-planos-meta', () =>
+  return conSesion('save-planos-meta', proyectoId, () =>
     supabase.rpc('save_planos_meta', {
       p_proyecto_id: proyectoId,
       p_planos: plansMeta.map((p) => ({
@@ -354,7 +360,7 @@ export async function saveCampoProyectoGeneral(
   campo: 'af_alimentacion' | 'tanque_npt' | 'presion_garantizada' | 'rejillas',
   value: string,
 ): Promise<void> {
-  await conSesion(`save-${campo}`, () =>
+  await conSesion(`save-${campo}`, proyectoId, () =>
     supabase.rpc('save_proyecto_general_campo', {
       p_proyecto_id: proyectoId,
       p_campo: campo,

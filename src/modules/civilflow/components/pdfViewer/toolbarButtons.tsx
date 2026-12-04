@@ -24,6 +24,11 @@ export const SUSCRIPCION_VENCIDA_TXT =
 // algún shortcut vuelve a necesitar abreviarse en la franja colapsada.
 export const compactShortcut = (s: string) => (s === 'Espacio' ? 'Esp' : s);
 
+/** Destino de "Renovar" CON contexto: /pricing siembra el módulo (flow, el del visor) y marca
+ *  el pedido como renovación (?tipo=renovacion) para sembrar también el período vigente.
+ *  Ej: clic en Renovar → /pricing con Civil Flow marcado y su período actual seleccionado. */
+const RUTA_RENOVAR = '/pricing?modulo=flow&tipo=renovacion';
+
 /** Estado efectivo del guardado (cualquier valor desconocido cae a 'error', como antes). */
 const statusDe = (s: string): 'saved' | 'saving' | 'error' =>
   s === 'saved' || s === 'saving' ? s : 'error';
@@ -98,6 +103,7 @@ export function ToolbarCollapsed({
         <div className="tb-mt-2">
           <button
             type="button"
+            data-lectura="true"
             onClick={onSnapToggle}
             aria-label="Snap"
             title={`Snap (${'G'})`}
@@ -109,6 +115,7 @@ export function ToolbarCollapsed({
           </button>
           <button
             type="button"
+            data-lectura="true"
             onClick={onGridToggle}
             aria-label="Grilla (H)"
             title="Mostrar/ocultar grilla (H)"
@@ -125,6 +132,7 @@ export function ToolbarCollapsed({
         <div className="tb-list">
           <button
             type="button"
+            data-lectura="true"
             onClick={onFit}
             disabled={!currentFile}
             aria-label="Ajustar PDF al visor"
@@ -152,7 +160,7 @@ export function ToolbarCollapsed({
           </button>
           {esSuscripcionVencida && (
             <Link
-              to="/pricing"
+              to={RUTA_RENOVAR}
               title="Ir a Precios para renovar la suscripción"
               className="tb-renew"
             >
@@ -249,6 +257,7 @@ export function ToolbarExpanded({
         <div className="tb-mt-4">
           <button
             type="button"
+            data-lectura="true"
             onClick={onSnapToggle}
             aria-label="Snap"
             data-on={snapOn ? 'true' : 'false'}
@@ -260,6 +269,7 @@ export function ToolbarExpanded({
           </button>
           <button
             type="button"
+            data-lectura="true"
             onClick={onGridToggle}
             aria-label="Mostrar/ocultar grilla"
             data-on={gridOn ? 'true' : 'false'}
@@ -279,7 +289,7 @@ export function ToolbarExpanded({
             <div role="alert" className="tb-warn-banner">
               {SUSCRIPCION_VENCIDA_TXT}{' '}
               <Link
-                to="/pricing"
+                to={RUTA_RENOVAR}
                 title="Ir a Precios para renovar la suscripción"
                 className="tb-link"
               >
@@ -289,6 +299,7 @@ export function ToolbarExpanded({
           )}
           <button
             type="button"
+            data-lectura="true"
             onClick={onFit}
             disabled={!currentFile}
             className="tb-acc tb-acc-fit"

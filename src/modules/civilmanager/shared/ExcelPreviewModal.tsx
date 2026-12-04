@@ -70,12 +70,18 @@ export function ExcelPreviewModal({ excel }: { excel: ExcelHandle }) {
         <div className="cm-modal-actions">
           <button
             type="button"
+            data-lectura={isExport ? 'true' : undefined}
             className={`cm-btn ${isExport ? 'cm-btn-warn' : 'cm-btn-ok'}`}
             onClick={isExport ? excel.doExport : excel.doImport}
           >
             {isExport ? 'Descargar Excel' : 'Aceptar e Importar'}
           </button>
-          <button type="button" className="cm-btn" onClick={excel.doImportCancel}>
+          <button
+            type="button"
+            data-lectura="true"
+            className="cm-btn"
+            onClick={excel.doImportCancel}
+          >
             Cancelar
           </button>
         </div>

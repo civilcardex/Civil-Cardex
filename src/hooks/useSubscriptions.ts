@@ -1,99 +1,213 @@
-/** Hook de suscripciones: lee las filas al entrar y las recarga cuando llega el evento
- *  de pago aprobado. `activos` son los módulos que el usuario puede usar HOY; para el
- *  candado estricto de rutas está RequireModule, que revisa la fecha de vencimiento
- *  en cada render. */
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
 import {
+  demoraHastaCambio,
+  leerDetalleAcceso,
+  MODULOS_CON_SUSCRIPCION,
+  type DetalleAcceso,
+} from '../lib/subscriptions/accessState.ts';
+import { SUSCRIPCIONES_ACTIVAS, type ModuloId } from '../lib/subscriptions/catalog.ts';
+import {
   EV_SUSCRIPCIONES,
-  fetchModulosConAcceso,
-  fetchSuscripciones,
-  modulosActivos,
-  suscripcionesHabilitadas,
+  leerSuscripciones,
   type SuscripcionRow,
 } from '../lib/subscriptions/subscriptionsService.ts';
-import {
-  SUSCRIPCIONES_ACTIVAS,
-  sincronizarPreciosBd,
-  type ModuloId,
-} from '../lib/subscriptions/catalog.ts';
+import { WORKSPACE_WRITE_REJECTED } from '../lib/subscriptions/writeAccess.ts';
 
-// Caché de sesión (ped. usuario: salir del visor no debe re-mostrar «Verificando
-// suscripción...»): una vez resuelto, los remontajes de RequireModule hidratan al instante
-// desde aquí y el effect sigue refrescando en vivo. Se invalida al cambiar de usuario.
-let cacheSesion: {
+type EstadoConsulta = 'comprobando' | 'verificado' | 'no_disponible';
+
+interface ConsultaAcceso {
+  clave: string;
+  estado: EstadoConsulta;
+  detalle: DetalleAcceso | null;
+}
+
+interface AlcanceAcceso {
   userId: string | null;
-  rows: SuscripcionRow[];
-  flagBD: boolean | null;
-  accesos: ModuloId[];
-} | null = null;
+  modulo?: ModuloId;
+  proyectoId?: string;
+  pausarEscritura?: () => void;
+}
 
-/** Fuente cliente del estado de suscripciones: filas propias + asientos de empresa + flag BD, con caché por sesión. Ej: `activos.has('flow')` decide si el botón entra a civilflowareatrabajo. */
-export function useSuscripciones() {
-  const { user } = useAuth();
-  const userId = user?.id ?? null;
-  // Hidratar SOLO si la caché es del usuario actual: el hook se desmonta al cerrar sesión,
-  // así que el guard del effect no corre entre sesión y sesión — sin este filtro, el primer
-  // render del siguiente usuario en la misma pestaña ve rows/accesos del anterior.
-  const propia = cacheSesion && cacheSesion.userId === userId ? cacheSesion : null;
-  const [rows, setRows] = useState<SuscripcionRow[] | null>(propia?.rows ?? null);
-  // null = aún consultando el flag de BD (evita el flash en RequireModule).
-  const [flagBD, setFlagBD] = useState<boolean | null>(propia?.flagBD ?? null);
-  // Módulos del RPC mis_accesos (propias + asientos de empresa); [] sin sesión o
-  // sin migración (fail-open — ver fetchModulosConAcceso).
-  const [accesos, setAccesos] = useState<ModuloId[]>(propia?.accesos ?? []);
+/** Solicita revalidar los accesos y planes cargados en esta pestaña. Ej: al pulsar «Reintentar» después de un fallo de red. */
+function reintentar(): void {
+  window.dispatchEvent(new Event(EV_SUSCRIPCIONES));
+}
+
+/** Conserva el último acceso confirmado al verificar de nuevo sin confundir una caída de red con un vencimiento. Ej: revalida Civil Flow cuando vence uno de sus puestos. */
+export function useAccesoSuscripcion({
+  userId,
+  modulo,
+  proyectoId,
+  pausarEscritura,
+}: AlcanceAcceso) {
+  const clave = JSON.stringify([userId, modulo, proyectoId]);
+  const [consulta, setConsulta] = useState<ConsultaAcceso | null>(null);
+  const vigente = consulta?.clave === clave ? consulta : null;
 
   useEffect(() => {
-    // Feature apagada: nada consume rows/accesos/flag (bloqueando=false fijo; el dialog del
-    // perfil va directo con !subsBloqueando) — cero round-trips de red, sin setState.
-    if (!SUSCRIPCIONES_ACTIVAS) return;
-    // Invalidación de la caché de sesión al cambiar de usuario (fuera del render — regla
-    // de pureza del react-compiler).
-    if (cacheSesion && cacheSesion.userId !== userId) cacheSesion = null;
-    // Precios desde BD (fuente única, deuda #4): pisa CATALOGO con app_precios antes de
-    // que ningún modal muestre/mande un total. Fallback silencioso sin migración.
-    void sincronizarPreciosBd();
-    // Patrón del codebase (cf. ProfilePage): función async local + bandera
-    // ignore — evita setState síncrono desde el effect (react-hooks).
-    let ignore = false;
-    async function cargar() {
-      const [filas, hab, acc] = await Promise.all([
-        user ? fetchSuscripciones() : Promise.resolve([]),
-        // VITE off → ni siquiera se consulta el flag (resuelve false).
-        SUSCRIPCIONES_ACTIVAS ? suscripcionesHabilitadas() : Promise.resolve(false),
-        // Asientos de empresa: sin sesión no hay nada que unir (activos queda igual).
-        user ? fetchModulosConAcceso() : Promise.resolve<ModuloId[]>([]),
-      ]);
-      if (!ignore) {
-        cacheSesion = { userId, rows: filas, flagBD: hab, accesos: acc };
-        setRows(filas);
-        setFlagBD(hab);
-        setAccesos(acc);
+    if (!userId || !SUSCRIPCIONES_ACTIVAS) return;
+    let activo = true;
+    let secuencia = 0;
+    let temporizador: number | undefined;
+
+    async function verificar(uid: string, suspender: boolean, motivo?: Event): Promise<void> {
+      const turno = ++secuencia;
+      if (suspender) {
+        pausarEscritura?.();
+        setConsulta((previa) => ({
+          clave,
+          estado: 'comprobando',
+          detalle: previa?.clave === clave ? previa.detalle : null,
+        }));
+      }
+
+      const detalle = await leerDetalleAcceso({ modulo, proyectoId }, uid, motivo);
+      if (!activo || turno !== secuencia) return;
+      // Pausar en el mismo turno que recibe un rechazo o error, antes de retirar el área.
+      if (
+        !detalle ||
+        (proyectoId
+          ? !detalle.proyecto?.puede_editar
+          : detalle.sistema_activo && modulo && !detalle.modulos[modulo]?.acceso)
+      )
+        pausarEscritura?.();
+      setConsulta((previa) => ({
+        clave,
+        estado: detalle ? 'verificado' : 'no_disponible',
+        detalle: detalle ?? (previa?.clave === clave ? previa.detalle : null),
+      }));
+      window.clearTimeout(temporizador);
+      const demora = detalle ? demoraHastaCambio(detalle) : null;
+      if (demora !== null) {
+        temporizador = window.setTimeout(
+          () => void verificar(uid, true, new Event('vencimiento')),
+          demora,
+        );
       }
     }
-    void cargar();
-    const onCambio = () => void cargar();
-    window.addEventListener(EV_SUSCRIPCIONES, onCambio);
-    return () => {
-      ignore = true;
-      window.removeEventListener(EV_SUSCRIPCIONES, onCambio);
-    };
-  }, [user, userId]);
 
-  // activos = suscripciones propias (RLS) + asientos de empresa (mis_accesos):
-  // el gating cliente no puede ver los asientos con la lectura owner-only.
-  // SIN useMemo: la fecha de vencimiento se evalúa EN CADA render — un memo congelaba el
-  // resultado al montaje y una suscripción vencida seguía dando acceso (activos.has)
-  // hasta un remount/refetch. El Set es diminuto; reconstruirlo por render es gratis.
-  const activos = modulosActivos(rows ?? []);
-  for (const m of accesos) activos.add(m);
+    const onFocus = () => void verificar(userId, false);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') onFocus();
+    };
+    const onCambio = (evento: Event) => void verificar(userId, false, evento);
+    const onRechazo = (evento: Event) => {
+      const scope = (
+        evento as CustomEvent<{ userId?: string; modulo?: ModuloId; proyectoId?: string }>
+      ).detail;
+      if (
+        (scope?.userId && scope.userId !== userId) ||
+        (modulo && scope?.modulo && scope.modulo !== modulo) ||
+        (proyectoId && scope?.proyectoId && scope.proyectoId !== proyectoId)
+      )
+        return;
+      void verificar(userId, true, evento);
+    };
+
+    void verificar(userId, false);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener(EV_SUSCRIPCIONES, onCambio);
+    window.addEventListener(WORKSPACE_WRITE_REJECTED, onRechazo);
+    return () => {
+      activo = false;
+      window.clearTimeout(temporizador);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener(EV_SUSCRIPCIONES, onCambio);
+      window.removeEventListener(WORKSPACE_WRITE_REJECTED, onRechazo);
+    };
+  }, [clave, modulo, proyectoId, userId, pausarEscritura]);
+
   const pruebaIndividual =
     import.meta.env.DEV &&
     import.meta.env.VITE_PADDLE_ENVIRONMENT === 'sandbox' &&
     userId !== null &&
     userId === import.meta.env.VITE_PADDLE_SANDBOX_USER_ID;
-  const bloqueando = SUSCRIPCIONES_ACTIVAS && (flagBD === true || pruebaIndividual);
-  const decidido = !SUSCRIPCIONES_ACTIVAS || pruebaIndividual || flagBD !== null;
 
-  return { rows: rows ?? [], activos, loading: rows === null, bloqueando, decidido };
+  return {
+    estadoAcceso: vigente?.estado ?? 'comprobando',
+    detalle: vigente?.detalle ?? null,
+    pruebaIndividual,
+    reintentar,
+  };
+}
+
+interface FilasSuscripciones {
+  userId: string;
+  rows: SuscripcionRow[];
+  error: boolean;
+}
+
+const filasEnCurso = new Map<string, Promise<SuscripcionRow[] | null>>();
+let cacheFilas: FilasSuscripciones | null = null;
+
+function consultarFilas(userId: string): Promise<SuscripcionRow[] | null> {
+  const previa = filasEnCurso.get(userId);
+  if (previa) return previa;
+  const consulta = leerSuscripciones().finally(() => filasEnCurso.delete(userId));
+  filasEnCurso.set(userId, consulta);
+  return consulta;
+}
+
+/** Separa las filas que se muestran al usuario del acceso efectivo. Ej: una factura puede figurar aunque el puesto esté vencido. */
+export function useSuscripciones() {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const { detalle, estadoAcceso, pruebaIndividual } = useAccesoSuscripcion({ userId });
+  const [filas, setFilas] = useState(() => (cacheFilas?.userId === userId ? cacheFilas : null));
+  const propias = filas?.userId === userId ? filas : null;
+
+  useEffect(() => {
+    if (!SUSCRIPCIONES_ACTIVAS || !userId) return;
+    let activo = true;
+
+    async function cargar(uid: string) {
+      const rows = await consultarFilas(uid);
+      if (!activo) return;
+      if (rows !== null) {
+        const resultado = { userId: uid, rows, error: false };
+        cacheFilas = resultado;
+        setFilas(resultado);
+        return;
+      }
+      setFilas((previas) => ({
+        userId: uid,
+        rows: previas?.userId === uid ? previas.rows : [],
+        error: true,
+      }));
+    }
+
+    const recargar = () => void cargar(userId);
+    recargar();
+    window.addEventListener(EV_SUSCRIPCIONES, recargar);
+    window.addEventListener('focus', recargar);
+    return () => {
+      activo = false;
+      window.removeEventListener(EV_SUSCRIPCIONES, recargar);
+      window.removeEventListener('focus', recargar);
+    };
+  }, [userId]);
+
+  const requiereConsulta = SUSCRIPCIONES_ACTIVAS && userId !== null;
+  const bloqueando =
+    requiereConsulta &&
+    (detalle?.sistema_activo !== false || pruebaIndividual || estadoAcceso !== 'verificado');
+  const activos = new Set<ModuloId>(
+    estadoAcceso === 'verificado'
+      ? MODULOS_CON_SUSCRIPCION.filter((modulo) => detalle?.modulos[modulo]?.acceso)
+      : [],
+  );
+
+  return {
+    rows: propias?.rows ?? [],
+    activos,
+    loading: requiereConsulta && propias === null,
+    errorFilas: propias?.error ?? false,
+    bloqueando,
+    decidido: !requiereConsulta || estadoAcceso !== 'comprobando',
+    estadoAcceso: requiereConsulta ? estadoAcceso : 'verificado',
+    reintentar,
+  };
 }

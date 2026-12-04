@@ -31,6 +31,7 @@ import { PLANS_META_KEY } from '../constants/storage-keys.ts';
 import { useDebouncedEffect } from '../../../hooks/useDebouncedEffect.ts';
 import { devError } from '../../../utils/devError.ts';
 import { guardaConReintento } from '../../../utils/saveToCloud.ts';
+import { getWorkspaceWriteAccess } from '../../../lib/subscriptions/writeAccess.ts';
 import type { PlanMeta } from '../lib/shared/projectTypes.ts';
 export type { PlanMeta } from '../lib/shared/projectTypes.ts';
 
@@ -500,6 +501,8 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
   );
 
   const removePlan = useCallback((id: number) => {
+    const proyectoId = getActiveProyectoId();
+    if (getWorkspaceWriteAccess({ modulo: 'flow', proyectoId }) !== 'allowed') return;
     setPlans((prev) => prev.filter((p) => p.id !== id));
     // H-05: el borrado EXPLÍCITO es el único que quita la meta de la unión (y de BD vía
     // deletePlanMeta de abajo) — una restauración parcial jamás lo hace por su cuenta.
@@ -515,10 +518,9 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
     // Auditoría 2026-11-27 (Alta 4): meta y binario se borran CON REINTENTOS; si algo falla se
     // avisa (podría quedar un PDF huérfano o un plano sin su archivo) en vez de fingir éxito.
     void (async () => {
-      const proyectoId = getActiveProyectoId();
       const [pdfOk, metaOk] = await Promise.all([
         proyectoId ? deletePlanPDF(proyectoId, id) : Promise.resolve(true),
-        deletePlanMeta(id),
+        deletePlanMeta(id, proyectoId),
       ]);
       if (!pdfOk || !metaOk)
         setError(

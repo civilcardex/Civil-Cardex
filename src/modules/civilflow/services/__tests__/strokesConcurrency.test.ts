@@ -40,8 +40,8 @@ describe('el guardado LWW de trazos (sin reloj de versión)', () => {
 
   it('un error de rpc no revienta la cola (queda en el diario y sigue)', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'sin conexión' } });
-    await expect(saveTrazosToDB('1', draft)).resolves.toBeUndefined();
-    await expect(saveTrazosToDB('1', draft)).resolves.toBeUndefined();
+    await expect(saveTrazosToDB('1', draft)).resolves.toBe(false);
+    await expect(saveTrazosToDB('1', draft)).resolves.toBe(false);
   });
 });
 

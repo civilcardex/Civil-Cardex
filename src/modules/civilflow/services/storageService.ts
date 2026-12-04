@@ -19,5 +19,6 @@ export {
   trazosBdGanaALocalVacia,
   arbitrarCarga,
   saveTrazosToDB,
+  loadPausedFlowDraft,
   loadTrazosFromDB,
 } from './storage/strokesDb';

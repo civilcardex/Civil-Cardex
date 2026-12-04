@@ -11,11 +11,18 @@ import {
 } from 'react';
 import { devError } from '../../utils/devError.ts';
 import { emitErrorGuardado } from '../../utils/saveToCloud.ts';
+import {
+  getWorkspaceWriteAccess,
+  getWorkspaceSaveStatus,
+  WORKSPACE_WRITE_ACCESS_CHANGED,
+  type WorkspaceWriteChange,
+} from '../../lib/subscriptions/writeAccess.ts';
 import { configurarMoneda } from './calc.ts';
 import { useCivilManagerCosts } from './useCivilManagerCosts.ts';
 import {
   civilManagerLoad,
   civilManagerSave,
+  cmDraftPendiente,
   defaultState,
   hayRespaldoAnterior,
   guardarCmSalida,
@@ -72,6 +79,19 @@ export function CivilManagerProvider({ children }: { children?: ReactNode }) {
   const scopeRef = useRef<CmStorageScope | null>(null);
   const hydratedState = useRef<CivilManagerState | null>(null);
   const hadDataRef = useRef(false);
+
+  const reanudarBorrador = useCallback((scope: CmStorageScope) => {
+    const permiso = { modulo: 'manage', ...scope } as const;
+    if (getWorkspaceWriteAccess(permiso) !== 'allowed') return;
+    const estado = getWorkspaceSaveStatus(permiso);
+    if (estado !== 'draft') return;
+    const borrador = cmDraftPendiente(scope);
+    if (!borrador) return;
+    civilManagerSave(borrador, scope).catch((e) => {
+      devError('CivilManagerContext reanudar borrador:', e);
+      emitErrorGuardado('civilmanager', e instanceof Error ? e.message : String(e));
+    });
+  }, []);
 
   // Un solo símbolo de moneda para todo el módulo (fmtMoneda): se actualiza
   // al cargar y ante cualquier cambio de config.moneda.
@@ -146,6 +166,25 @@ export function CivilManagerProvider({ children }: { children?: ReactNode }) {
       flush();
     };
   }, []);
+
+  useEffect(() => {
+    function revalidado(evento: Event) {
+      const alcance = (evento as CustomEvent<WorkspaceWriteChange>).detail;
+      const scope = scopeRef.current;
+      if (
+        !scope ||
+        alcance?.modulo !== 'manage' ||
+        !alcance.restaurado ||
+        (alcance.userId && alcance.userId !== scope.userId) ||
+        (alcance.proyectoId && alcance.proyectoId !== scope.proyectoId)
+      ) {
+        return;
+      }
+      reanudarBorrador(scope);
+    }
+    window.addEventListener(WORKSPACE_WRITE_ACCESS_CHANGED, revalidado);
+    return () => window.removeEventListener(WORKSPACE_WRITE_ACCESS_CHANGED, revalidado);
+  }, [reanudarBorrador]);
 
   useEffect(() => {
     ultimoEstado.current = state;

@@ -10,6 +10,7 @@ import {
   loadFromStorage,
   saveTrazosToDB,
   loadTrazosFromDB,
+  loadPausedFlowDraft,
   arbitrarCarga,
   saveTrazosLocales,
   trazosDocHasContent,
@@ -59,7 +60,7 @@ export function useTrazosLoader({
         }
         return saved;
       };
-      const localData = tryLoad(resolvedId);
+      let localData = tryLoad(resolvedId);
       let initiallyLoaded = false;
       // Sin caché local: el motor aún muestra el piso ANTERIOR. Vaciarlo ANTES del await —
       // con `_frozen` el usuario no puede dibujar encima, y no hay contenido viejo que el
@@ -104,7 +105,7 @@ export function useTrazosLoader({
           tieneContenido: trazosDocHasContent(d),
         };
       };
-      const localInfo = escalaTsDe(localData);
+      let localInfo = escalaTsDe(localData);
       let docDibujado = !!(localInfo.ts || localInfo.tieneContenido);
       let bdInfo = escalaTsDe(null);
       // El usuario pudo cambiar de piso durante el await de red: el motor ya es del piso
@@ -137,6 +138,10 @@ export function useTrazosLoader({
       try {
         const dbData = await loadTrazosFromDB(String(resolvedId));
         if (!pisoVigente()) return initiallyLoaded;
+        const borrador = proyectoId
+          ? await loadPausedFlowDraft(proyectoId, String(resolvedId))
+          : null;
+        if (!pisoVigente()) return initiallyLoaded;
         // El usuario dibujó durante el await de red: el engine tiene ediciones que aún no
         // llegaron a caché/BD — aplicar dbData (loadWork reemplaza TODO) las destruiría y el
         // autosave siguiente consolidaría el vaciado. La caché local (ya escrita por el
@@ -153,6 +158,23 @@ export function useTrazosLoader({
             saveTrazosToDB(String(resolvedId), fresco);
             return initiallyLoaded;
           }
+        }
+        const infoBorrador = escalaTsDe(borrador);
+        if (
+          borrador &&
+          validaDocTrazos(borrador) &&
+          (!localData || (infoBorrador.ts ?? 0) > (localInfo.ts ?? 0))
+        ) {
+          localData = borrador;
+          localInfo = infoBorrador;
+          docDibujado = !!(localInfo.ts || localInfo.tieneContenido);
+          eng.loadWork(JSON.stringify(borrador));
+          docScale = eng.scaleM;
+          if (docScale) setScaleM(String(docScale));
+          setActiveNet(eng.activeNet || activeNetRef.current || 'af');
+          saveTrazosLocales(resolvedId, borrador as Record<string, unknown>);
+          reEncuadrar();
+          initiallyLoaded = true;
         }
         if (dbData) {
           bdInfo = escalaTsDe(dbData);

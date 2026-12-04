@@ -12,6 +12,8 @@ interface UseKeyboardShortcutsParams {
   setTipoTramo: (t: 'ramal' | 'tributario') => void;
   setGridOn: React.Dispatch<React.SetStateAction<boolean>>;
   engineRef: React.MutableRefObject<PlanoEngine | null>;
+  /** Acceso de edición de la cuenta: en solo lectura ningún atajo de dibujo/borrado actúa. */
+  puedeEditar: boolean;
 }
 
 /** Atajos de teclado del visor: r ramal principal, t tributario, c texto, h grilla, g snap y Suprimir borra la selección fantasma (el borrado del resto de elementos lo maneja el propio engine en su keydown).
@@ -22,10 +24,11 @@ export function useKeyboardShortcuts({
   setTipoTramo,
   setGridOn,
   engineRef,
+  puedeEditar,
 }: UseKeyboardShortcutsParams): void {
-  const latest = useRef({ setSnapOn, setTool, setTipoTramo, setGridOn, engineRef });
+  const latest = useRef({ setSnapOn, setTool, setTipoTramo, setGridOn, engineRef, puedeEditar });
   useEffect(() => {
-    latest.current = { setSnapOn, setTool, setTipoTramo, setGridOn, engineRef };
+    latest.current = { setSnapOn, setTool, setTipoTramo, setGridOn, engineRef, puedeEditar };
   });
 
   useEffect(() => {
@@ -43,7 +46,10 @@ export function useKeyboardShortcuts({
         setTipoTramo: selectTipo,
         setGridOn: toggleGrid,
         engineRef: engRef,
+        puedeEditar: editable,
       } = latest.current;
+      // Solo lectura: ningún atajo muta (el motor también ignora sus propias teclas).
+      if (!editable) return;
       if (e.key.toLowerCase() === 'g') {
         toggleSnap((p) => !p);
         e.preventDefault();

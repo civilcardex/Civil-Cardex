@@ -1,6 +1,11 @@
 import { useCivilManager } from '../context.tsx';
 import { useState } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import { supabase } from '../../../lib/supabase.ts';
+import {
+  assertWorkspaceWriteAccess,
+  notifyWorkspaceWriteRejected,
+} from '../../../lib/subscriptions/writeAccess.ts';
 import { NumInput } from '../shared/NumInput.tsx';
 import { XlRowNum, XlScroll, XlWrap } from '../shared/XlTable.tsx';
 import { DimEnLectura, TableHeader } from '../shared/EditLock.tsx';
@@ -75,15 +80,20 @@ export function PerfilPaisPanel() {
       showToast('Abre un proyecto antes de fijar su país.');
       return;
     }
+    const scope = { modulo: 'manage', proyectoId } as const;
     setFijandoPais(true);
     try {
+      assertWorkspaceWriteAccess(scope);
       const { error } = await supabase.rpc('cm_asignar_pais_proyecto', {
         p_proyecto_id: proyectoId,
         p_pais_codigo: state.config.pais,
       });
+      if (error) notifyWorkspaceWriteRejected(scope, error);
       showToast(
         error ? `No se fijó el país: ${error.message}` : `País del proyecto: ${state.config.pais}`,
       );
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'No se pudo fijar el país.');
     } finally {
       setFijandoPais(false);
     }
@@ -98,10 +108,13 @@ export function PerfilPaisPanel() {
         setErrorConfirmacion('Abre un proyecto antes de confirmar sus parámetros.');
         return;
       }
+      const scope = { modulo: 'manage', proyectoId } as const;
+      assertWorkspaceWriteAccess(scope);
       const { error } = await supabase.rpc('cm_confirmar_economia', {
         p_proyecto_id: proyectoId,
       });
       if (error) {
+        notifyWorkspaceWriteRejected(scope, error);
         setErrorConfirmacion(
           error.message === 'no_autorizado_o_economia_pendiente'
             ? 'El propietario debe guardar el país y los parámetros económicos del proyecto antes de confirmar.'
@@ -157,38 +170,44 @@ export function PerfilPaisPanel() {
               <thead>
                 <tr>
                   <th scope="col">#</th>
-                  <th scope="col" title="Código ISO del país (CO, PE…).">
-                    Código
+                  <th scope="col">
+                    <InfoPopover texto="Código ISO del país (CO, PE…).">Código</InfoPopover>
                   </th>
-                  <th scope="col" title="Nombre del país.">
-                    País
+                  <th scope="col">
+                    <InfoPopover texto="Nombre del país.">País</InfoPopover>
                   </th>
-                  <th scope="col" title="Moneda oficial para mostrar valores.">
-                    Moneda
+                  <th scope="col">
+                    <InfoPopover texto="Moneda oficial para mostrar valores.">Moneda</InfoPopover>
                   </th>
-                  <th scope="col" title="Salario mínimo mensual legal vigente (año de referencia).">
-                    SMMLV
+                  <th scope="col">
+                    <InfoPopover texto="Salario mínimo mensual legal vigente (año de referencia).">
+                      SMMLV
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    title="Tasa general del impuesto al valor agregado (IVA/IGV) del país."
-                  >
-                    IVA %
+                  <th scope="col">
+                    <InfoPopover texto="Tasa general del impuesto al valor agregado (IVA/IGV) del país.">
+                      IVA %
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Días laborales por mes; divide el salario en jornales.">
-                    Días/mes
+                  <th scope="col">
+                    <InfoPopover texto="Días laborales por mes; divide el salario en jornales.">
+                      Días/mes
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Horas laborales por mes; base del costo hora.">
-                    Horas/mes
+                  <th scope="col">
+                    <InfoPopover texto="Horas laborales por mes; base del costo hora.">
+                      Horas/mes
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Si el salario se define por mes o por hora (jornal).">
-                    Unidad salario
+                  <th scope="col">
+                    <InfoPopover texto="Si el salario se define por mes o por hora (jornal).">
+                      Unidad salario
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    title="País en uso; Usar cambia salario, moneda, IVA y jornadas de todo el módulo (y siembra los FP del país si no los editaste a mano)."
-                  >
-                    Activo
+                  <th scope="col">
+                    <InfoPopover texto="País en uso; Usar cambia salario, moneda, IVA y jornadas de todo el módulo (y siembra los FP del país si no los editaste a mano).">
+                      Activo
+                    </InfoPopover>
                   </th>
                 </tr>
               </thead>

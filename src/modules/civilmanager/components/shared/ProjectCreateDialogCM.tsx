@@ -12,6 +12,7 @@ import {
 import { NombreProyectoDialog } from '../../../../components/shared/NombreProyectoDialog.tsx';
 import SuscripcionInactivaModal, {
   codigoProyecto,
+  VerificacionSuscripcionModal,
 } from '../../../../components/shared/SubscriptionInactiveModal';
 
 interface Props {
@@ -24,7 +25,7 @@ export default function ProjectCreateDialogCM({ open, onClose }: Props) {
   const [creating, setCreating] = useState(false);
   const [pais, setPais] = useState<PaisCodigo | ''>('');
   const navigate = useNavigate();
-  const { activos, loading: subsLoading, bloqueando: subsBloqueando } = useSuscripciones();
+  const { activos, bloqueando: subsBloqueando, estadoAcceso, reintentar } = useSuscripciones();
 
   async function handleCreate(name: string) {
     if (!name || creating || !esCodigoPais(pais)) return;
@@ -49,10 +50,16 @@ export default function ProjectCreateDialogCM({ open, onClose }: Props) {
 
   if (!open) return null;
 
-  // Candado de UX; el real es la política INSERT de cm_proyectos con
-  // acceso_modulo(). Bloquea solo si VITE y el flag de BD están encendidos;
-  // mientras cargan se deja pasar.
-  if (subsBloqueando && !subsLoading && !activos.has('manage')) {
+  if (subsBloqueando && (estadoAcceso === 'comprobando' || estadoAcceso === 'no_disponible')) {
+    return (
+      <VerificacionSuscripcionModal
+        pendiente={estadoAcceso === 'comprobando'}
+        onClose={onClose}
+        reintentar={reintentar}
+      />
+    );
+  }
+  if (subsBloqueando && !activos.has('manage')) {
     return <SuscripcionInactivaModal modulo="CivilManager" onClose={onClose} />;
   }
 

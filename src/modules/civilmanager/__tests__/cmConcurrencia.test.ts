@@ -8,8 +8,13 @@ import {
 } from '../storage.ts';
 import type { CivilManagerState } from '../types.ts';
 import type { CmStorageScope } from '../storage/session.ts';
+import {
+  getWorkspaceSaveStatus,
+  setWorkspaceWriteAccess,
+} from '../../../lib/subscriptions/writeAccess.ts';
 
 const scope = { userId: 'u1', proyectoId: '11111111-1111-4111-8111-111111111111' };
+const permiso = { modulo: 'manage', ...scope } as const;
 const { rpc, drafts } = vi.hoisted(() => ({
   rpc: vi.fn(),
   drafts: new Map<
@@ -46,6 +51,7 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
   beforeEach(async () => {
     drafts.clear();
     rpc.mockReset();
+    setWorkspaceWriteAccess(permiso, 'allowed');
     rpc.mockResolvedValueOnce({
       data: {
         proyectos: [{ id: scope.proyectoId, updated_at: '2026-01-02T10:00:00Z' }],
@@ -102,6 +108,35 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
     confirm({ data: null, error: null });
     await saving;
     expect(drafts.get(key(scope))).toMatchObject({ state: newer, pending: true });
+  });
+
+  it('si pierde acceso durante un guardado, el siguiente queda en IndexedDB hasta recuperar el permiso', async () => {
+    let confirmar!: (respuesta: { data: null; error: null }) => void;
+    rpc.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          confirmar = resolve;
+        }),
+    );
+    const primero = civilManagerSave(defaultState(), scope);
+    await vi.waitFor(() => expect(confirmar).toBeTypeOf('function'));
+    const nuevo = defaultState();
+    nuevo.config.salario_base += 750;
+    await saveCmDraft(scope, nuevo);
+    const segundo = civilManagerSave(nuevo, scope);
+    setWorkspaceWriteAccess(permiso, 'denied');
+    confirmar({ data: null, error: null });
+    await Promise.all([primero, segundo]);
+
+    expect(rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state')).toHaveLength(1);
+    expect(drafts.get(key(scope))).toMatchObject({ state: nuevo, pending: true });
+    expect(getWorkspaceSaveStatus(permiso)).toBe('draft');
+
+    setWorkspaceWriteAccess(permiso, 'allowed');
+    rpc.mockResolvedValue({ data: null, error: null });
+    await civilManagerSave(nuevo, scope);
+    expect(drafts.get(key(scope))?.pending).toBe(false);
+    expect(getWorkspaceSaveStatus(permiso)).toBe('saved');
   });
 
   // ── G1 (plan 2026-11-27): alcance del borrador recuperado ──

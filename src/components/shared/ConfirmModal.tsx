@@ -29,7 +29,12 @@ export function ConfirmModal({
       <h3 className={`dialog-title${compactMessage ? ' dialog-title-compact' : ''}`}>{title}</h3>
       <p className={`dialog-lead${compactMessage ? ' dialog-lead-compact' : ''}`}>{message}</p>
       <div className={`dialog-actions${compactMessage ? ' dialog-actions-compact' : ''}`}>
-        <button type="button" onClick={onClose} className="dialog-btn dialog-btn-ghost">
+        <button
+          type="button"
+          data-lectura="true"
+          onClick={onClose}
+          className="dialog-btn dialog-btn-ghost"
+        >
           {cancelLabel}
         </button>
         <button type="button" onClick={onConfirm} className="dialog-btn dialog-btn-danger">

@@ -10,6 +10,35 @@ export function codigoProyecto(prefix: 'CF' | 'CM'): string {
   return `${prefix}-${loc.slice(0, 10).replaceAll('-', '')}-${loc.slice(11, 16).replaceAll(':', '')}`;
 }
 
+/** Avisa cuando aún no se pudo comprobar la suscripción. Ej: ofrece reintentar después de una caída de red. */
+export function VerificacionSuscripcionModal({
+  pendiente,
+  onClose,
+  reintentar,
+}: {
+  pendiente: boolean;
+  onClose: () => void;
+  reintentar: () => void;
+}) {
+  return (
+    <ModalShell ariaLabel="Comprobar suscripción" onClose={onClose}>
+      <p role={pendiente ? 'status' : 'alert'}>
+        {pendiente ? 'Verificando suscripción…' : 'No pudimos comprobar tu suscripción.'}
+      </p>
+      <div className="mt-4 flex justify-end gap-3">
+        <button type="button" onClick={onClose}>
+          Cerrar
+        </button>
+        {!pendiente && (
+          <button type="button" onClick={reintentar}>
+            Reintentar
+          </button>
+        )}
+      </div>
+    </ModalShell>
+  );
+}
+
 /** Modal de bloqueo por suscripción vencida al crear proyecto: overlay + card con
  *  mensaje del módulo, botón Cerrar y link a Precios. Único en ambos módulos. */
 export default function SuscripcionInactivaModal({

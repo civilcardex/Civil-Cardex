@@ -42,6 +42,7 @@ import {
   VIEWER_JSONLD,
 } from './viewerStyles.ts';
 import { ViewerPlanSteps } from '../components/pdfViewer/ViewerDrawingActions.tsx';
+import { usePuedeEditar } from '../../../components/shared/WriteGuard.tsx';
 
 const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -69,6 +70,8 @@ const pdfReadyStore = {
 export default function ViewerPage() {
   const { plans, addPlans, restoreDone, cloudRestoreDone } = usePlans();
   const { pisos } = useProject();
+  // H-03: agregar planos (escritura en el proyecto) exige permiso de edición.
+  const puedeEditar = usePuedeEditar();
   const [rawActiveIndex, setActiveIndex] = useState(() => {
     try {
       const savedId = localStorage.getItem(VISOR_ACTIVE_PLAN_ID_KEY);
@@ -472,7 +475,17 @@ export default function ViewerPage() {
                     gap: 8,
                   }}
                 >
-                  <button type="button" onClick={handleAddPlan} style={ViewerPage_S5}>
+                  <button
+                    type="button"
+                    onClick={handleAddPlan}
+                    disabled={!puedeEditar}
+                    title={
+                      puedeEditar
+                        ? undefined
+                        : 'Solo lectura: tu cuenta no tiene permiso de edición.'
+                    }
+                    style={ViewerPage_S5}
+                  >
                     + Agregar
                   </button>
                   <button

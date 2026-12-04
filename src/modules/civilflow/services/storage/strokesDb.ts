@@ -4,6 +4,13 @@ import { devError } from '../../../../utils/devError.ts';
 import { emitErrorGuardado } from '../../../../utils/saveEvents.ts';
 import { supabase } from '../../../../lib/supabase';
 import {
+  getWorkspaceWriteAccess,
+  hasConfirmedProjectWriteAccess,
+  notifyWorkspaceWriteRejected,
+  reportWorkspaceSave,
+  type WorkspaceWriteScope,
+} from '../../../../lib/subscriptions/writeAccess.ts';
+import {
   TRAZOS_PREFIX,
   APARATOS_BY_TRAMO_KEY,
   HYDRO_DATA_STORAGE_KEY,
@@ -16,6 +23,7 @@ import {
   getActiveProyectoId,
   loadFromStorage,
   localGanaABdPorTs,
+  removeFromStorage,
   saveToStorage,
   type PlanTrazos,
 } from './localStorage.ts';
@@ -144,7 +152,32 @@ export function arbitrarCarga(
 // llamadores fire-and-forget (autosave, escritores cross-floor, copiar plano). Dos pushes
 // en vuelo para el mismo plano podían aterrizar en orden arbitrario y dejar el doc viejo
 // último en BD. Los pushes de planos DISTINTOS siguen en paralelo.
-const trazosSaveQueue = new Map<string, Promise<void>>();
+const trazosSaveQueue = new Map<string, Promise<boolean>>();
+
+function claveBorrador(scope: WorkspaceWriteScope, planoId: string): string {
+  return `plano_borrador_rescate_${scope.userId}:${scope.proyectoId}:${planoId}`;
+}
+
+function conservarBorrador(scope: WorkspaceWriteScope, planoId: string, datos: unknown): void {
+  const clave = claveBorrador(scope, planoId);
+  const doc = typeof datos === 'string' ? (JSON.parse(datos) as PlanTrazos) : datos;
+  const previo = loadFromStorage<PlanTrazos | null>(clave, null);
+  const ts = (doc as PlanTrazos | null)?.ts;
+  const ok = localGanaABdPorTs(previo?.ts, ts) || saveToStorage(clave, doc);
+  reportWorkspaceSave(scope, planoId, ok ? 'draft' : 'draft-failed');
+}
+
+/** Recupera el respaldo de un plano de esta cuenta al volver a editar. Ej: el plano 501 conserva el borrador tras renovar. */
+export async function loadPausedFlowDraft(
+  proyectoId: string,
+  planoId: string,
+): Promise<PlanTrazos | null> {
+  const user = await cachedSupabaseUser();
+  if (!user || proyectoId !== getActiveProyectoId()) return null;
+  const scope: WorkspaceWriteScope = { modulo: 'flow', proyectoId, userId: user.id };
+  if (!hasConfirmedProjectWriteAccess(scope)) return null;
+  return loadFromStorage(claveBorrador(scope, planoId), null);
+}
 
 /**
  * Encola y sube los trazos de un plano a Supabase vía RPC (llamada a procedimiento remoto de Supabase) `save_plano_data`,
@@ -152,7 +185,7 @@ const trazosSaveQueue = new Map<string, Promise<void>>();
  * Aplica tumba anti-vacío (aborta si `data` viene vacío pero la caché local tiene datos), crea `plano_borrador_rescate_<uid>:<planoId>` si cambió de proyecto y nunca rechaza la promesa para no tumbar la cola de autosave: el consumidor escucha `emitErrorGuardado` y `civilflow_bd_save_ok`, y el borrador local queda intacto.
  * Ej: `saveTrazosToDB('501', { ramales: [...], ts: Date.now() })`.
  */
-export function saveTrazosToDB(planoId: string, data: unknown): Promise<void> {
+export function saveTrazosToDB(planoId: string, data: unknown): Promise<boolean> {
   const key = String(planoId);
   const proyectoId = getActiveProyectoId();
   const generacion = generacionAuth;
@@ -172,9 +205,9 @@ async function doSaveTrazosToDB(
   data: unknown,
   proyectoId: string | null,
   generacion: number,
-): Promise<void> {
+): Promise<boolean> {
   try {
-    if (generacion !== generacionAuth) return;
+    if (generacion !== generacionAuth) return false;
     // Caja negra (solo DEV): toda intención de push queda anotada con conteos + quién llamó.
     journalTrazos('db', planoId, data);
     // Los ids de plano son numéricos (Date.now*1000+rand). Un uuid aquí es un plano fantasma
@@ -182,7 +215,7 @@ async function doSaveTrazosToDB(
     if (!/^\d+$/.test(planoId)) {
       devError('storageService saveTrazosToDB: planoId no numérico descartado', planoId);
       journalTrazos('db-block', planoId, data, 'planoId-no-numerico');
-      return;
+      return false;
     }
     // Tumba anti-vacío (antes del check de sesión: abort barato): el RPC borra y re-inserta
     // TODAS las colecciones del piso. Un payload sin contenido (engine a medio hidratar,
@@ -203,16 +236,16 @@ async function doSaveTrazosToDB(
           'Guardado a BD abortado: el trabajo está vacío pero el plano tiene datos guardados.',
         );
         journalTrazos('db-block', planoId, data, 'vacio-con-cache-llena');
-        return;
+        return false;
       }
     }
 
     const user = await cachedSupabaseUser();
-    if (generacion !== generacionAuth) return;
+    if (generacion !== generacionAuth) return false;
     if (!user) {
       emitErrorGuardado('sin-sesion', 'No hay sesión activa en Supabase.');
       journalTrazos('db-block', planoId, data, 'sin-sesion');
-      return;
+      return false;
     }
 
     if (!proyectoId) {
@@ -221,17 +254,22 @@ async function doSaveTrazosToDB(
         'No hay proyecto activo seleccionado (clave ' + 'de proyecto ausente).',
       );
       journalTrazos('db-block', planoId, data, 'sin-proyecto');
-      return;
+      return false;
+    }
+    const scope: WorkspaceWriteScope = { modulo: 'flow', proyectoId, userId: user.id };
+    if (getWorkspaceWriteAccess(scope) !== 'allowed') {
+      conservarBorrador(scope, planoId, data);
+      return false;
     }
     if (getActiveProyectoId() !== proyectoId) {
       saveToStorage(`plano_borrador_rescate_${user.id}:${planoId}`, data);
-      return;
+      return false;
     }
 
     const id = Number(planoId);
     if (!Number.isFinite(id)) {
       emitErrorGuardado('plano-invalido', `Id de plano no numérico: ${planoId}`);
-      return;
+      return false;
     }
 
     const d = (data ?? {}) as Partial<PlanoWorkData>;
@@ -372,14 +410,22 @@ async function doSaveTrazosToDB(
       p_plano_id: id,
       p_data: payload,
     });
-    if (generacion !== generacionAuth) return;
+    if (generacion !== generacionAuth) return false;
     if (error) {
+      if (notifyWorkspaceWriteRejected(scope, error)) conservarBorrador(scope, planoId, data);
       devError('storageService saveTrazosToDB rpc:', error.message);
       journalTrazos('db-block', planoId, data, `rpc: ${error.message}`);
       emitErrorGuardado('rpc', error.message);
-    } else {
-      emitBdSaveOk();
+      return false;
     }
+    const clave = claveBorrador(scope, planoId);
+    const borrador = loadFromStorage<PlanTrazos | null>(clave, null);
+    if (!localGanaABdPorTs(borrador?.ts, d.ts)) {
+      if (borrador) removeFromStorage(clave);
+      reportWorkspaceSave(scope, planoId, 'saved');
+    }
+    emitBdSaveOk();
+    return true;
   } catch (e) {
     devError('storageService saveTrazosToDB exception:', e);
     emitErrorGuardado('excepcion', e instanceof Error ? e.message : String(e));
@@ -389,6 +435,7 @@ async function doSaveTrazosToDB(
       data,
       `excepcion: ${e instanceof Error ? e.message : String(e)}`,
     );
+    return false;
   }
 }
 

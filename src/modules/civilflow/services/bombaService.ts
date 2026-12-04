@@ -4,6 +4,10 @@
  * Ej: `loadBombaDatos('uuid-p1')` → `{ salSim, hz, ... }` o `null`.
  */
 import { supabase } from '../../../lib/supabase';
+import {
+  getWorkspaceWriteAccess,
+  notifyWorkspaceWriteRejected,
+} from '../../../lib/subscriptions/writeAccess.ts';
 import { devError } from '../../../utils/devError.ts';
 import { emitErrorGuardado } from '../../../utils/saveEvents.ts';
 import { CF_TABLES } from '../constants/tableNames.ts';
@@ -113,11 +117,14 @@ export async function saveBombaDatos(proyectoId: string, b: BombaData): Promise<
       emitErrorGuardado('sin-sesion', 'bombaService: sin sesión, respaldo no guardado.');
       return false;
     }
+    const scope = { modulo: 'flow', proyectoId, userId: session.user?.id } as const;
+    if (getWorkspaceWriteAccess(scope) !== 'allowed') return false;
     const { error } = await supabase.rpc('save_bomba_datos', {
       p_proyecto_id: proyectoId,
       p_datos: Object.fromEntries(CAMPOS_BOMBA.map(([col, clave]) => [col, b[clave]])),
     });
     if (error) {
+      notifyWorkspaceWriteRejected(scope, error);
       emitErrorGuardado('save-bomba', error.message);
       return false;
     }

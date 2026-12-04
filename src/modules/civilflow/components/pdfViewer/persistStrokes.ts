@@ -27,7 +27,7 @@ export interface TrazosSnapshot {
 export function persistTrazosSnapshot(
   eng: { saveWork(): TrazosSnapshot },
   id: string | number,
-): void {
+): boolean | Promise<boolean> {
   const work = eng.saveWork();
   // BLINDAJE anti-borrado (dump [CF-SAVE] pasos 1→2, 2026-10-28: cubierta guardó 1 ramal
   // (16:42:41) y al REABRIR la pestaña quedó 0/0 con ts fresco — la apertura limpia la caché
@@ -42,7 +42,7 @@ export function persistTrazosSnapshot(
       `[CF-PERSIST] piso ${id}: snapshot VACÍO bloqueado (contenido nunca cargó esta sesión; engine piso=${String(engId)})`,
     );
     journalTrazos('persist-block', id, work, `vacio-sin-carga engine=${String(engId)}`);
-    return;
+    return false;
   }
   if (!trazosDocHasContent(work)) {
     const engId = (eng as { _loadedPlanId?: unknown })._loadedPlanId;
@@ -53,7 +53,7 @@ export function persistTrazosSnapshot(
         `[CF-PERSIST] piso ${id}: snapshot VACÍO bloqueado (engine en otro piso: ${String(engId)})`,
       );
       journalTrazos('persist-block', id, work, `vacio-otro-piso engine=${String(engId)}`);
-      return;
+      return false;
     }
   }
   // El panel del visor cambia el diámetro con updateSelected (solo r.diametro + bump de
@@ -114,14 +114,12 @@ export function persistTrazosSnapshot(
   if (!w.assocLayout && (prevDoc as { assocLayout?: number } | null)?.assocLayout) {
     w.assocLayout = (prevDoc as { assocLayout?: number }).assocLayout;
   }
-  saveTrazosLocales(id, work as Record<string, unknown>);
+  const local = saveTrazosLocales(id, work as Record<string, unknown>);
   markPlanTrazosFresh(id);
   // Identidad del dibujo guardado: el consumidor RCI relee SOLO este plano. `id` puede ser
   // 'work' (sin plano): ahí se emite sin detalle y el consumidor invalida amplio.
   emitTrazosSaved(trazosDe(getActiveProyectoId(), id));
-  if (id !== 'work') {
-    saveTrazosToDB(String(id), work);
-  }
+  return id === 'work' ? local : saveTrazosToDB(String(id), work);
 }
 
 /** Guardado de DESMONTE del visor (el último escritor de la pestaña): persiste el engine bajo el

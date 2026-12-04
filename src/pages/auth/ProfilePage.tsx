@@ -24,17 +24,15 @@ import ProjectCreateDialog from '../../modules/civilflow/components/shared/Proje
 import ProjectCreateDialogCM from '../../modules/civilmanager/components/shared/ProjectCreateDialogCM.tsx';
 import ModuleSelectDialog from '../../components/subscriptions/ModuleSelectDialog.tsx';
 import BillingPortalButton from '../../components/subscriptions/BillingPortalButton.tsx';
+import PaymentHistory from '../../components/subscriptions/PaymentHistory.tsx';
+import { leerDetalleAcceso } from '../../lib/subscriptions/accessState.ts';
 import { ConfirmModal } from '../../components/shared/ConfirmModal.tsx';
 import { ProjectsSection } from './ProjectsSection.tsx';
 import { abrirProyectoCf } from './workspaceHandoff.ts';
 import { SUSCRIPCIONES_ACTIVAS, type ModuloId } from '../../lib/subscriptions/catalog.ts';
 import { useSuscripciones } from '../../hooks/useSubscriptions.ts';
 import SiteFooter from '../../components/landing/SiteFooter.tsx';
-import {
-  estaActiva,
-  verificarAccesoModulo,
-  vigenciaDe,
-} from '../../lib/subscriptions/subscriptionsService.ts';
+import { estaActiva, vigenciaDe } from '../../lib/subscriptions/subscriptionsService.ts';
 import { fetchPerfil as traerPerfil, savePerfil } from '../../lib/profile/profileService.ts';
 import { clearLocalWorkspace } from '../../modules/civilflow/services/workspaceReset.ts';
 
@@ -90,7 +88,7 @@ function ProfilePage() {
   const [showModSel, setShowModSel] = useState(false);
   const {
     bloqueando: subsBloqueando,
-    decidido: subsDecididas,
+    estadoAcceso: estadoSuscripciones,
     rows: subsRows,
   } = useSuscripciones();
   const [moduloElegido, setModuloElegido] = useState<ModuloId | null>(null);
@@ -106,17 +104,17 @@ function ProfilePage() {
   const projectCtx = useContext(ProjectContext);
   const plansCtx = useContext(PlansContext);
 
-  async function comprobarApertura(modulo: ModuloId): Promise<boolean> {
+  async function comprobarApertura(modulo: ModuloId, proyectoId: string): Promise<boolean> {
     setErrorApertura(null);
-    if (subsDecididas && !subsBloqueando) return true;
-    const acceso = subsDecididas ? await verificarAccesoModulo(modulo) : null;
-    if (acceso === false) navigate(`/pricing?modulo=${modulo}`);
-    if (acceso === null) {
-      setErrorApertura(
-        'No pudimos comprobar el acceso al módulo. Intenta abrir el proyecto de nuevo.',
-      );
+    if (!SUSCRIPCIONES_ACTIVAS) return true;
+    const acceso = await leerDetalleAcceso({ modulo, proyectoId }, user?.id);
+    if (!acceso) {
+      setErrorApertura('No pudimos comprobar el acceso. Intenta abrir el proyecto de nuevo.');
+      return false;
     }
-    return acceso === true;
+    if (acceso.proyecto?.puede_leer) return true;
+    setErrorApertura('El proyecto ya no está disponible para tu cuenta.');
+    return false;
   }
 
   async function openProyecto(proy: ProyectoRow) {
@@ -127,7 +125,7 @@ function ProfilePage() {
     // La secuencia de traspaso (pausar cloud-sync → cargar → reset → hand-off → navegar)
     // vive en workspaceHandoff.ts; el resume va en su finally.
     try {
-      if (!(await comprobarApertura('flow'))) return;
+      if (!(await comprobarApertura('flow', proy.id))) return;
       await abrirProyectoCf({
         proy,
         projectCtx,
@@ -333,7 +331,7 @@ function ProfilePage() {
     if (cmOpeningId != null || openingId != null) return;
     setCmOpeningId(proy.id);
     try {
-      if (!(await comprobarApertura('manage'))) return;
+      if (!(await comprobarApertura('manage', proy.id))) return;
       localStorage.setItem('cm_proyecto_activo_id', proy.id);
       localStorage.setItem('cm_proyecto_activo_nombre', proy.nombre);
       navigate('/civilmanagerareatrabajo');
@@ -347,12 +345,21 @@ function ProfilePage() {
   // Chip de vencimiento (solo en esta tarjeta): sin polling a propósito — se re-evalúa en
   // cada render igual que RequireModule; la verdad de vencimiento es server-side
   // (acceso_modulo). Solo con sesión y filas reales (rows[] vacío a anónimos mostraría
-  // "VENCIDA" falso).
-  let chipVencimiento: { tipo: 'rojo' | 'ambar'; texto: string } | null = null;
-  if (subsBloqueando && user && subsRows.length > 0) {
+  // "VENCIDA" falso). Guarda el MÓDULO de la fila relevante: al pulsarlo, /pricing recibe
+  // ?modulo=X&tipo=renovacion y siembra la renovación de ESE módulo con su período vigente.
+  let chipVencimiento: { tipo: 'rojo' | 'ambar'; texto: string; modulo: ModuloId } | null = null;
+  if (subsBloqueando && estadoSuscripciones === 'verificado' && user && subsRows.length > 0) {
     const activas = subsRows.filter((r) => estaActiva(r));
     if (activas.length === 0) {
-      chipVencimiento = { tipo: 'rojo', texto: 'SUSCRIPCIÓN VENCIDA' };
+      // Todas vencidas: manda la más RECIENTEMENTE vencida (la que el usuario acababa de usar).
+      const [últimaVencida] = [...subsRows].sort(
+        (a, b) => new Date(b.fecha_fin).getTime() - new Date(a.fecha_fin).getTime(),
+      );
+      chipVencimiento = {
+        tipo: 'rojo',
+        texto: 'SUSCRIPCIÓN VENCIDA',
+        modulo: últimaVencida.modulo,
+      };
     } else {
       // Texto relativo COMPARTIDO con el detalle de suscripciones (H-03): vigenciaDe de la
       // suscripción que antes vence; el chip pinta solo la parte relativa (sin la fecha).
@@ -361,7 +368,11 @@ function ProfilePage() {
       );
       const { tono, texto } = vigenciaDe(másPróxima);
       if (tono === 'ambar') {
-        chipVencimiento = { tipo: 'ambar', texto: texto.split(' · ')[0] };
+        chipVencimiento = {
+          tipo: 'ambar',
+          texto: texto.split(' · ')[0],
+          modulo: másPróxima.modulo,
+        };
       }
     }
   }
@@ -457,11 +468,13 @@ function ProfilePage() {
             {chipVencimiento && (
               <button
                 type="button"
-                onClick={() => navigate('/pricing')}
+                onClick={() =>
+                  navigate(`/pricing?modulo=${chipVencimiento.modulo}&tipo=renovacion`)
+                }
                 aria-label={
                   chipVencimiento.tipo === 'rojo'
-                    ? 'Suscripción vencida: ver planes'
-                    : `${chipVencimiento.texto}: ver planes`
+                    ? 'Suscripción vencida: renovar en planes'
+                    : `${chipVencimiento.texto}: renovar en planes`
                 }
                 className="shrink-0 px-2.5 py-1 rounded-md uppercase text-[10px] tracking-[0.08em] font-bold cursor-pointer transition-all hover:brightness-110"
                 style={{
@@ -627,6 +640,10 @@ function ProfilePage() {
             onDeleteCm={setCmDeleteConfirm}
           />
         </div>
+
+        {/* «Mis pagos»: órdenes del usuario (fecha, módulos, importe y estado legible);
+            las pendientes enlazan a /pricing?ref=… para seguir la verificación. */}
+        {SUSCRIPCIONES_ACTIVAS && <PaymentHistory />}
 
         <div className="flex justify-end">
           <button

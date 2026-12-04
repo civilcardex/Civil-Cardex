@@ -65,7 +65,7 @@ export default function PdfViewerNetworkBar({
   onClose,
 }: PdfViewerNetworkBarProps) {
   return (
-    <div data-tour="redes" style={PdfViewerNetworkBar_S1}>
+    <div data-tour="redes" data-lectura="true" style={PdfViewerNetworkBar_S1}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <div
           style={{

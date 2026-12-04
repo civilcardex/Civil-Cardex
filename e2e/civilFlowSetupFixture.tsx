@@ -62,6 +62,23 @@ export async function stubCivilFlowSetup() {
   });
   Object.defineProperty(supabase, 'rpc', {
     value: async (name: RpcNombre, args: RpcArgs<RpcNombre>) => {
+      // ponytail: 'mis_accesos_detalle' aún no está en database.types (migración Equipo sin
+      // regenerar). Acceso activo en ambos módulos: sin esto, el candado de verificación de
+      // ProjectCreateDialog reemplaza el diálogo «Nuevo proyecto» con «Comprobar suscripción».
+      if ((name as string) === 'mis_accesos_detalle') {
+        return {
+          data: {
+            sistema_activo: true,
+            ahora: new Date().toISOString(),
+            modulos: {
+              flow: { acceso: true, motivo: 'activo', proximo_cambio: null },
+              manage: { acceso: true, motivo: 'activo', proximo_cambio: null },
+            },
+            proyecto: null,
+          },
+          error: null,
+        };
+      }
       if (name === 'save_proyecto') {
         // Cast puntual por rama: TS no correlaciona args con name dentro de la unión.
         const { p_nombre: nombre, p_pais: pais, p_uso: uso } = args as RpcArgs<'save_proyecto'>;

@@ -1,4 +1,5 @@
 import { supabase } from '../../../lib/supabase';
+import { assertWorkspaceWriteAccess } from '../../../lib/subscriptions/writeAccess.ts';
 import { captureCmScope, type CmStorageScope, cmScopeKey } from './session.ts';
 import { configForCountry, limpiarFilas, migrateState } from './serialize.ts';
 import { readCmSnapshot } from '../dto.ts';
@@ -264,6 +265,8 @@ export async function saveToSupabase(
 ): Promise<string[]> {
   const { userId, proyectoId: proyectoUid } = scope;
   await verificarScopeActual(scope);
+  const permiso = { modulo: 'manage', ...scope } as const;
+  assertWorkspaceWriteAccess(permiso);
   const key = cmScopeKey(scope);
   const base = key ? (basesConfirmadas.get(key) ?? null) : null;
   const completo = payloadCmDeEstado(state, userId, proyectoUid);
@@ -305,6 +308,7 @@ export async function saveToSupabase(
     }
   }
   if (!patch) {
+    assertWorkspaceWriteAccess(permiso);
     const { error } = await supabase.rpc('cm_save_project_state', {
       p_proyecto_id: proyectoUid,
       p_state,

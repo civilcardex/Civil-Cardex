@@ -17,6 +17,7 @@ import { esCodigoPais } from '../../constants/jurisdiction.ts';
 import { USOS } from '../../constants/uiConfig.ts';
 import SuscripcionInactivaModal, {
   codigoProyecto,
+  VerificacionSuscripcionModal,
 } from '../../../../components/shared/SubscriptionInactiveModal';
 
 interface Props {
@@ -38,7 +39,7 @@ export default function ProjectCreateDialog({ open, onClose }: Props) {
   const plansCtx = useContext(PlansContext);
   const projectCtx = useContext(ProjectContext);
   const navigate = useNavigate();
-  const { activos, loading: subsLoading, bloqueando: subsBloqueando } = useSuscripciones();
+  const { activos, bloqueando: subsBloqueando, estadoAcceso, reintentar } = useSuscripciones();
 
   function closeDialog() {
     if (creating) return;
@@ -154,7 +155,16 @@ export default function ProjectCreateDialog({ open, onClose }: Props) {
   // Candado de UX; el real es el check de suscripción dentro de save_proyecto.
   // Bloquea solo si VITE y el flag de BD están encendidos; mientras cargan se
   // deja pasar (la BD decide al final).
-  if (subsBloqueando && !subsLoading && !activos.has('flow')) {
+  if (subsBloqueando && (estadoAcceso === 'comprobando' || estadoAcceso === 'no_disponible')) {
+    return (
+      <VerificacionSuscripcionModal
+        pendiente={estadoAcceso === 'comprobando'}
+        onClose={closeDialog}
+        reintentar={reintentar}
+      />
+    );
+  }
+  if (subsBloqueando && !activos.has('flow')) {
     return <SuscripcionInactivaModal modulo="CivilFlow" onClose={onClose} />;
   }
 

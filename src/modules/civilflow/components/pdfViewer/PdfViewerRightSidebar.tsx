@@ -14,6 +14,7 @@ import TramoEditor from './tramoEditor';
 import BajanteAsociacion from './BajanteAssociation';
 import AparatosPanel from '../FixturesPanel.tsx';
 import PdfViewerDrawnElements from './PdfViewerDrawnElements.tsx';
+import { usePuedeEditar } from '../../../../components/shared/WriteGuard.tsx';
 
 interface PdfViewerRightSidebarProps {
   collapsed: boolean;
@@ -99,6 +100,9 @@ export function PdfViewerRightSidebar({
   drawnElements,
   onEditElement,
 }: PdfViewerRightSidebarProps) {
+  // H-03: en solo lectura los paneles de EDICIÓN quedan inert (el selector de nivel y la
+  // lectura del plano siguen vivos); la BD sigue siendo el candado real.
+  const puedeEditar = usePuedeEditar();
   return (
     <div
       className="visor-sidebar-right"
@@ -152,17 +156,19 @@ export function PdfViewerRightSidebar({
         {planoAsocInfo}
       </div>
 
-      <CopyFromPlanPanel
-        engineRef={engineRef}
-        currentId={currentId}
-        currentIdRef={currentIdRef}
-        planosCtx={planosCtx}
-        pisos={pisos}
-        visibleNets={finalVisibleNets as never}
-      />
+      <div className="contents" inert={!puedeEditar}>
+        <CopyFromPlanPanel
+          engineRef={engineRef}
+          currentId={currentId}
+          currentIdRef={currentIdRef}
+          planosCtx={planosCtx}
+          pisos={pisos}
+          visibleNets={finalVisibleNets as never}
+        />
+      </div>
 
       {tool !== 'guide' && (
-        <div data-tour="visor-edicion" style={rightSidebarOpacity}>
+        <div data-tour="visor-edicion" style={rightSidebarOpacity} inert={!puedeEditar}>
           {!esCotaSel && (
             <TramoEditor
               selElement={selElement as PlanoElement | null}

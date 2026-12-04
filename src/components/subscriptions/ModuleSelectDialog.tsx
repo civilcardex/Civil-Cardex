@@ -13,16 +13,14 @@ interface Props {
 
 /** Diálogo "¿en qué módulo desea crear el proyecto?". Con el candado de suscripciones activo lista SOLO los módulos vigentes del usuario ("Activo hasta X") y con ninguno ofrece /pricing; sin candado lista todo el catálogo. Con UN solo módulo disponible va preseleccionado. */
 export default function ModuleSelectDialog({ open, onClose, onPick }: Props) {
-  const { rows, activos, bloqueando, decidido } = useSuscripciones();
+  const { rows, activos, bloqueando, decidido, estadoAcceso, reintentar } = useSuscripciones();
   const [elegido, setElegido] = useState<ModuloId | null>(null);
 
   // Con candado: solo los módulos que tiene vigentes. Asientos de empresa incluidos:
   // `activos` (RPC mis_accesos) trae módulos por asiento sin fila propia visible para
   // el miembro. Sin candado (sistema apagado) puede crear en cualquier módulo.
   const disponibles: ModuloVenta[] = bloqueando
-    ? CATALOGO.filter(
-        (m) => activos.has(m.id) || rows.some((r) => r.modulo === m.id && estaActiva(r)),
-      )
+    ? CATALOGO.filter((m) => activos.has(m.id))
     : CATALOGO;
 
   // Reset de la elección al (re)abrir o al cambiar los módulos disponibles — patrón de
@@ -70,6 +68,18 @@ export default function ModuleSelectDialog({ open, onClose, onPick }: Props) {
             </button>
           </div>
         </>
+      ) : estadoAcceso === 'no_disponible' ? (
+        <div className="flex flex-col gap-3">
+          <p role="alert">No pudimos comprobar tu suscripción.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} style={BTN_SECUNDARIO}>
+              Cerrar
+            </button>
+            <button type="button" onClick={reintentar} style={BTN_SECUNDARIO}>
+              Reintentar
+            </button>
+          </div>
+        </div>
       ) : disponibles.length === 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <p style={{ fontSize: 13, color: 'var(--on-surface-variant, #9ba8aa)' }}>

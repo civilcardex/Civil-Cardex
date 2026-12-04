@@ -1,4 +1,8 @@
 import { supabase } from '../../../lib/supabase';
+import {
+  assertWorkspaceWriteAccess,
+  rejectWorkspaceWrite,
+} from '../../../lib/subscriptions/writeAccess.ts';
 import { devError } from '../../../utils/devError.ts';
 import { CF_TABLES } from '../constants/tableNames.ts';
 import type { BajanteLL, CanalLL } from './rainwaterTypes.ts';
@@ -163,12 +167,14 @@ export async function saveRainwaterOverrides(
         h: c.h ?? 0,
       }));
 
+    const scope = { modulo: 'flow', proyectoId, userId: session.user?.id } as const;
+    assertWorkspaceWriteAccess(scope);
     const { error } = await supabase.rpc('save_rainwater_overrides', {
       p_proyecto_id: proyectoId,
       p_bajantes: bajanteRows,
       p_canales: canalRows,
     });
-    if (error) throw new Error(error.message);
+    if (error) rejectWorkspaceWrite(scope, error);
   } catch (e) {
     devError('rainwaterOverridesService save exception:', e);
     throw e instanceof Error ? e : new Error(String(e));

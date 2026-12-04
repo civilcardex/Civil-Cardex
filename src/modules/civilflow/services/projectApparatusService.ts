@@ -5,6 +5,10 @@
  * Ej: proyecto CO nuevo → lavadero con `ucaf: 0.75`, `ucac: 0.75`, `ud: 2` y `procedencia: 'norma'`.
  */
 import { supabase } from '../../../lib/supabase.ts';
+import {
+  assertWorkspaceWriteAccess,
+  rejectWorkspaceWrite,
+} from '../../../lib/subscriptions/writeAccess.ts';
 import { CF_TABLES } from '../constants/tableNames.ts';
 import type { ApsItem } from '../context/ApparatusContext.tsx';
 import { devError } from '../../../utils/devError.ts';
@@ -80,6 +84,8 @@ export async function saveAparatosProyecto(
   aps: ApsProyectoRow[],
   revision: string | null,
 ): Promise<string | null> {
+  const scope = { modulo: 'flow', proyectoId } as const;
+  assertWorkspaceWriteAccess(scope);
   const { data, error } = await supabase.rpc('save_aparatos_proyecto', {
     p_proyecto_id: proyectoId,
     p_aps: aps.map((a) => ({
@@ -99,6 +105,6 @@ export async function saveAparatosProyecto(
     })),
     p_revision: revision,
   });
-  if (error) throw new Error(error.message);
+  if (error) rejectWorkspaceWrite(scope, error);
   return (data as string) ?? null;
 }

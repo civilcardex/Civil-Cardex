@@ -1,4 +1,9 @@
 import { supabase } from '../../../lib/supabase';
+import {
+  assertWorkspaceWriteAccess,
+  rejectWorkspaceWrite,
+  WorkspaceWritePausedError,
+} from '../../../lib/subscriptions/writeAccess.ts';
 import { devError } from '../../../utils/devError.ts';
 import { CF_TABLES } from '../constants/tableNames.ts';
 
@@ -50,14 +55,15 @@ export async function uploadPlanPDF(proyectoId: string, planId: number, file: Fi
       data: { session },
     } = await supabase.auth.getSession();
     if (!session) throw new Error('sin-sesion');
+    const scope = { modulo: 'flow', proyectoId, userId: session.user.id } as const;
+    const ruta = objectPath(await ownerDe(proyectoId, session.user.id), proyectoId, planId);
+    assertWorkspaceWriteAccess(scope);
 
-    const { error } = await supabase.storage
-      .from(BUCKET)
-      .upload(objectPath(await ownerDe(proyectoId, session.user.id), proyectoId, planId), file, {
-        upsert: true,
-        contentType: 'application/pdf',
-      });
-    if (error) throw new Error(error.message);
+    const { error } = await supabase.storage.from(BUCKET).upload(ruta, file, {
+      upsert: true,
+      contentType: 'application/pdf',
+    });
+    if (error) rejectWorkspaceWrite(scope, error);
   } catch (e) {
     devError('pdfStorageService upload exception:', e);
     throw e instanceof Error ? e : new Error(String(e));
@@ -102,6 +108,7 @@ async function conReintentos(op: () => Promise<string | null>): Promise<boolean>
     try {
       err = await op();
     } catch (e) {
+      if (e instanceof WorkspaceWritePausedError) return false;
       err = e instanceof Error ? e.message : String(e);
     }
     if (!err) return true;
@@ -115,11 +122,14 @@ async function conReintentos(op: () => Promise<string | null>): Promise<boolean>
  * Borra la fila de metadatos del plano en `cf_planos` vía RPC (llamada a procedimiento remoto de Supabase) `delete_plano_meta` con 3 reintentos internos.
  * No lanza: devuelve `false` al agotar intentos (el consumidor debe avisar; el autosave con lista vacía nunca borra metadatos). Ej: `await deletePlanMeta(501)` → `true`.
  */
-export async function deletePlanMeta(planId: number): Promise<boolean> {
+export async function deletePlanMeta(planId: number, proyectoId?: string | null): Promise<boolean> {
   try {
+    const scope = { modulo: 'flow', proyectoId } as const;
     return await conReintentos(async () => {
+      assertWorkspaceWriteAccess(scope);
       const { error } = await supabase.rpc('delete_plano_meta', { p_plano_id: planId });
-      return error ? error.message : null;
+      if (error) rejectWorkspaceWrite(scope, error);
+      return null;
     });
   } catch (e) {
     devError('pdfStorageService deletePlanMeta exception:', e);
@@ -137,10 +147,13 @@ export async function deletePlanPDF(proyectoId: string, planId: number): Promise
       data: { session },
     } = await supabase.auth.getSession();
     if (!session) return false;
+    const scope = { modulo: 'flow', proyectoId, userId: session.user.id } as const;
     const ruta = objectPath(await ownerDe(proyectoId, session.user.id), proyectoId, planId);
     return await conReintentos(async () => {
+      assertWorkspaceWriteAccess(scope);
       const { error } = await supabase.storage.from(BUCKET).remove([ruta]);
-      return error ? error.message : null;
+      if (error) rejectWorkspaceWrite(scope, error);
+      return null;
     });
   } catch (e) {
     devError('pdfStorageService delete exception:', e);

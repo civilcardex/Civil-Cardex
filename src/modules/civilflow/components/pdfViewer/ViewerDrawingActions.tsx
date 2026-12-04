@@ -107,7 +107,12 @@ export function ViewerPlanSteps({
   onSelect: (index: number) => void;
 }) {
   return (
-    <div className="viewer-plan-steps" role="group" aria-label="Cambiar de plano">
+    <div
+      className="viewer-plan-steps"
+      role="group"
+      aria-label="Cambiar de plano"
+      data-lectura="true"
+    >
       <button
         type="button"
         className="viewer-plan-control"

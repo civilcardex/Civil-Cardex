@@ -7,6 +7,7 @@ import { useState, useEffect, useRef } from 'react';
 import { loadFromStorage, saveToStorage, getActiveProyectoId } from '../services/storageService.ts';
 import { loadBombaDatos, saveBombaDatos } from '../services/bombaService.ts';
 import { guardaConReintento } from '../../../utils/saveToCloud.ts';
+import { assertWorkspaceWriteAccess } from '../../../lib/subscriptions/writeAccess.ts';
 import { equiposBombaDesdeTrazos } from '../utils/pumpAssociation';
 import PageNav from './PageNav.tsx';
 import { SI } from '../styles/sharedTableStyles.ts';
@@ -199,6 +200,7 @@ function BombaARDesign() {
       bombaSaveTimerRef.current = null;
       const f = first;
       void guardaConReintento('bomba', async () => {
+        assertWorkspaceWriteAccess({ modulo: 'flow', proyectoId });
         // saveBombaDatos devuelve false ante fallo (convención del service): convertir a
         // throw para que guardaConReintento reintente y avise como antes.
         const ok = await saveBombaDatos(proyectoId, {

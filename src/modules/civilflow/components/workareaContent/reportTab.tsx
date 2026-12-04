@@ -173,6 +173,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
   const acTable = tables.acTable;
   const gasTable = tables.gasTable;
   const rciTable = tables.rciTable;
+  const rciZonasTable = tables.rciZonasTable;
   const hasCheckedNet = tables.hasCheckedNet;
   const allOk = tables.allOk;
   const items = tables.items;
@@ -213,7 +214,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
         ...tag([gasTable], 'gas'),
         ...tag(buildBombaTables(), 'bom'),
         ...tag(buildEpTables(), 'ep'),
-        ...tag([rciTable], 'rci'),
+        ...tag([rciTable, rciZonasTable], 'rci'),
         normativa,
         // "Redes a descargar" filtra TAMBIÉN las memorias (orig. usuario): el mismo selector
         // gobierna planos de red y memorias finales — y las redes NO activas tampoco entran
@@ -446,6 +447,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
               >
                 <select
                   aria-label="Formato de descarga"
+                  data-lectura="true"
                   disabled={!allOk || memoriaBusy}
                   value={memoriaFmt}
                   onChange={(e) => setMemoriaFmt(e.target.value as 'xlsx' | 'docx' | 'pdf')}
@@ -466,6 +468,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
                 </select>
                 <button
                   type="button"
+                  data-lectura="true"
                   disabled={!allOk || memoriaBusy}
                   onClick={handleDescargarMemoria}
                   style={{
@@ -483,6 +486,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
                 {memoriaBusy && (
                   <button
                     type="button"
+                    data-lectura="true"
                     onClick={() => {
                       cancelMemoriaRef.current = true;
                     }}
@@ -506,6 +510,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
               <span style={DL_LABEL_STYLE}>Anexo — Detalle aparatos</span>
               <button
                 type="button"
+                data-lectura="true"
                 disabled={anexoBusy}
                 onClick={handleDescargarAnexo}
                 style={DL_BTN_STYLE}
@@ -515,6 +520,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
               {anexoBusy && (
                 <button
                   type="button"
+                  data-lectura="true"
                   onClick={() => cancelAnexoRef.current?.abort()}
                   style={{ ...DL_BTN_STYLE, color: '#E7786B', borderColor: '#E7786B' }}
                 >
@@ -535,6 +541,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
               <span style={DL_LABEL_STYLE}>Planos de red</span>
               <button
                 type="button"
+                data-lectura="true"
                 disabled={planosBusy || confirmedPlanos.length === 0}
                 onClick={handleDescargarPlanos}
                 style={{ ...DL_BTN_STYLE, opacity: confirmedPlanos.length === 0 ? 0.5 : 1 }}
@@ -544,6 +551,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
               {planosBusy && (
                 <button
                   type="button"
+                  data-lectura="true"
                   onClick={() => {
                     cancelPlanosRef.current = true;
                   }}

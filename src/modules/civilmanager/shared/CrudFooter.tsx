@@ -44,13 +44,19 @@ export function CrudFooter({
         </button>
       )}
       {excel && (
-        <button type="button" className="cm-btn cm-btn-warn" onClick={excel.exportExcel}>
+        <button
+          type="button"
+          data-lectura="true"
+          className="cm-btn cm-btn-warn"
+          onClick={excel.exportExcel}
+        >
           <ActionIcon name="download" label="" /> {exportLabel ?? 'Exportar'}
         </button>
       )}
       {search && (
         <input
           className="cm-ni cm-search"
+          data-lectura="true"
           placeholder={search.placeholder}
           aria-label={search.placeholder}
           value={search.value}

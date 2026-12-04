@@ -35,6 +35,8 @@ export function useEngineBridge(args: {
   materialProyecto?: string;
   selectedNivel: number | null;
   pisos: Piso[];
+  /** Acceso de edición de la cuenta (WriteGuard). false = el motor solo permite mirar. */
+  puedeEditar: boolean;
 }) {
   const {
     engineRef,
@@ -51,6 +53,7 @@ export function useEngineBridge(args: {
     materialProyecto,
     selectedNivel,
     pisos,
+    puedeEditar,
   } = args;
 
   const onDeleteHandler = useCallback(
@@ -89,7 +92,9 @@ export function useEngineBridge(args: {
   const syncEngine = useCallback(() => {
     const eng = engineRef.current;
     if (!eng) return;
-    eng.setTool(tool as ToolType);
+    // H-03: sin permiso de edición el motor queda en modo consulta (paneo), aunque la
+    // herramienta recordada en la sesión sea de dibujo.
+    eng.setTool((puedeEditar ? tool : 'pan') as ToolType);
     eng.setActiveNet(activeNet);
     eng.setTipoTramo(tipoTramo as TramoType);
     eng.setSnap(snapOn);
@@ -121,6 +126,7 @@ export function useEngineBridge(args: {
     pisos,
     materialProyecto,
     engineRef,
+    puedeEditar,
   ]);
 
   return { onDeleteHandler, noopStatus, onSelectHandler, onAlertHandler, syncEngine };

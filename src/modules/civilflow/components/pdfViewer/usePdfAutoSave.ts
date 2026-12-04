@@ -8,6 +8,13 @@ import {
 } from '../../utils/drawingSync.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
 import { persistTrazosSnapshot } from './persistStrokes.ts';
+import { getActiveProyectoId } from '../../services/storageService.ts';
+import {
+  getWorkspaceSaveStatus,
+  getWorkspaceWriteAccess,
+  WORKSPACE_WRITE_ACCESS_CHANGED,
+  type WorkspaceWriteChange,
+} from '../../../../lib/subscriptions/writeAccess.ts';
 
 export function usePdfAutoSave(
   engineRef: React.MutableRefObject<PlanoEngine | null>,
@@ -18,12 +25,13 @@ export function usePdfAutoSave(
   const [saveStatus, setSaveStatus] = useState('saved');
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const performSave = useCallback((eng: PlanoEngine, id: string | number) => {
+  const guardadoEnCurso = useRef(0);
+  const performSave = useCallback(async (eng: PlanoEngine, id: string | number) => {
     try {
       // Misma secuencia que el onDirty del engine — núcleo compartido en persistTrazos.
-      persistTrazosSnapshot(eng, id);
+      return await persistTrazosSnapshot(eng, id);
     } catch {
-      // ignore
+      return false;
     }
   }, []);
 
@@ -37,7 +45,7 @@ export function usePdfAutoSave(
     // que corre después en el desmonte) ve sucio y reescribe el mismo doc dos veces.
     eng._dirty = false;
     const id = eng._loadedPlanId || currentIdRef.current || 'work';
-    performSave(eng, id);
+    void performSave(eng, id);
   }, [currentIdRef, engineRef, performSave]);
 
   const doSave = useCallback(() => {
@@ -48,7 +56,14 @@ export function usePdfAutoSave(
     // el _dirty solo se enciende con ediciones reales sobre el contenido ya cargado.
     const id = eng._loadedPlanId || currentIdRef.current || 'work';
     eng._dirty = false;
-    performSave(eng, id);
+    const intento = ++guardadoEnCurso.current;
+    setSaveStatus('saving');
+    void performSave(eng, id).then((ok) => {
+      const actual = eng._loadedPlanId || currentIdRef.current || 'work';
+      if (intento === guardadoEnCurso.current && String(actual) === String(id) && !eng._dirty) {
+        setSaveStatus(ok ? 'saved' : 'error');
+      }
+    });
     // Guard del GC (mismo motivo que syncDrawings en PdfViewer): el autosave también
     // dispara write*DrawingSync.
     if (eng._loadedPlanId) {
@@ -68,8 +83,27 @@ export function usePdfAutoSave(
     } catch {
       /* ignore */
     }
-    setSaveStatus('saved');
   }, [currentIdRef, engineRef, plans, performSave]);
+
+  useEffect(() => {
+    function revalidado(evento: Event) {
+      const alcance = (evento as CustomEvent<WorkspaceWriteChange>).detail;
+      if (alcance?.modulo !== 'flow' || !alcance.restaurado) return;
+      const proyectoId = getActiveProyectoId();
+      if (!proyectoId || (alcance.proyectoId && alcance.proyectoId !== proyectoId)) return;
+      const id = engineRef.current?._loadedPlanId;
+      const scope = { modulo: 'flow', proyectoId, userId: alcance.userId } as const;
+      if (
+        id &&
+        getWorkspaceWriteAccess(scope) === 'allowed' &&
+        getWorkspaceSaveStatus(scope, String(id)) === 'draft'
+      ) {
+        doSave();
+      }
+    }
+    window.addEventListener(WORKSPACE_WRITE_ACCESS_CHANGED, revalidado);
+    return () => window.removeEventListener(WORKSPACE_WRITE_ACCESS_CHANGED, revalidado);
+  }, [doSave, engineRef]);
 
   // Guardar de forma robusta al cerrar pestaña, ocultar ventana o recargar
   useEffect(() => {
@@ -102,7 +136,7 @@ export function usePdfAutoSave(
   }, [saveTrazosToStorage]);
 
   const markDirty = useCallback(() => {
-    if (saveStatus === 'saved') setSaveStatus('unsaved');
+    if (saveStatus !== 'unsaved') setSaveStatus('unsaved');
   }, [saveStatus]);
 
   // Auto-save con debounce de 1500 ms tras detectar estado 'unsaved'

@@ -102,6 +102,7 @@ export default function IsometriaToolbar({
   return (
     <div
       data-tour="iso-toolbar"
+      data-lectura="true"
       style={{
         display: 'flex',
         alignItems: 'center',
