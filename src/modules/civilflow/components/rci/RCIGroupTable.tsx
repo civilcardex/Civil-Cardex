@@ -354,9 +354,12 @@ export function GrupoTabla({
           ) : null}
           {titulo}
           {depNota ? (
-            <span title={depNota} aria-label="Dependencia de esta tabla" style={{ cursor: 'help' }}>
+            /* La dependencia de la tabla se explica en el globo nativo (antes: title del
+               navegador). El icono ⓘ es decorativo: el nombre accesible va en sr-only. */
+            <InfoPopover texto={depNota}>
               <IconoDep />
-            </span>
+              <span className="sr-only">Dependencia de esta tabla</span>
+            </InfoPopover>
           ) : null}
         </h3>
         <div className="rci-input-actions">
