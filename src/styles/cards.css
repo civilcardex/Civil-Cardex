@@ -46,6 +46,9 @@
   font-family: var(--body);
   font-size: 15px;
   font-weight: 600;
+  /* Títulos de tarjeta en mayúsculas (pedido 2026-12-04): cubre los títulos de
+     tarjetas/tablas de Civil Flow; los th de columna ya lo llevan por su clase. */
+  text-transform: uppercase;
   display: flex;
   align-items: center;
   gap: 7px;
