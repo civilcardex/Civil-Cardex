@@ -44,7 +44,22 @@ export function reverseRamalEndpoints(ramal: PlanoRamal): void {
   const tmpIniFin = ramal.ini;
   ramal.ini = ramal.fin;
   ramal.fin = tmpIniFin;
+  permutarEtiquetasExtremos(ramal);
   ramal.pts.reverse();
+}
+
+/** Permuta las posiciones arrastradas de las etiquetas Inicio/Fin (coordenadas de plano) para
+ *  que sigan al extremo físico cuando el ramal se invierte.
+ *  Ej: { fin: [10,20] } → { ini: [10,20] }. */
+export function permutarEtiquetasExtremos(ramal: PlanoRamal): void {
+  const ext = ramal.extremosEtiquetas;
+  if (!ext) return;
+  const tmp = ext.ini;
+  ext.ini = ext.fin;
+  ext.fin = tmp;
+  // No dejar claves con undefined: el objeto se serializa tal cual al guardar el plano.
+  if (ext.ini === undefined) delete ext.ini;
+  if (ext.fin === undefined) delete ext.fin;
 }
 
 /** El punto que queda a la mitad del RECORRIDO de la tubería (no el vértice del medio de la

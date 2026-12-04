@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { autoDetectRamalConnections, podarReferenciasStaleDeBajantes } from '../PlanoEngineNetwork.ts';
+import {
+  autoDetectRamalConnections,
+  podarReferenciasStaleDeBajantes,
+} from '../PlanoEngineNetwork.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
 
 // Regresión (orig. usuario 2026-09-18): borrar/recortar un trazo dejaba a la caja o
@@ -135,5 +138,55 @@ describe('podarReferenciasStaleDeBajantes', () => {
     const engine = makeEngine([], [canal]);
     podarReferenciasStaleDeBajantes(engine);
     expect(canal.recibeDeIds).toEqual(['RS_MUERTO']);
+  });
+
+  it('texto DIGITADO por el usuario: auto-detect no lo pisa (ni lo borra)', () => {
+    // El extremo no toca nada: antes newIni/newFin = '' borraba lo escrito.
+    const r = makeRamal(
+      'RS1',
+      [
+        [0, 0],
+        [100, 0],
+      ],
+      'MI-ETIQUETA',
+      'A',
+    );
+    const engine = makeEngine([r], []);
+    autoDetectRamalConnections(engine);
+    autoDetectRamalConnections(engine);
+    expect(r.ini).toBe('A');
+    expect(r.fin).toBe('MI-ETIQUETA');
+  });
+
+  it('valor AUTO sí se limpia cuando el extremo deja de tocar la caja', () => {
+    const r = makeRamal('RS1', [
+      [100, 0],
+      [0, 0],
+    ]);
+    const caja = makeBajante('CAN1', 0, 0, { recibeDeIds: ['RS1'] });
+    const engine = makeEngine([r], [caja]);
+    autoDetectRamalConnections(engine);
+    expect(r.fin).toBe('CAN1');
+    r.pts = [
+      [100, 0],
+      [80, 0],
+    ];
+    autoDetectRamalConnections(engine);
+    expect(r.fin).toBe('');
+  });
+
+  it('el código AUTO de un accesorio se puede EDITAR (la detección no lo restaura)', () => {
+    const r = makeRamal('RS1', [
+      [0, 0],
+      [100, 0],
+    ]);
+    r.accesorioFin = 'codo90rc';
+    const engine = makeEngine([r], []);
+    autoDetectRamalConnections(engine);
+    expect(r.fin).toBe('C90C'); // lo escribe la detección
+    r.fin = 'B'; // el usuario lo edita en Datos del tramo
+    autoDetectRamalConnections(engine);
+    autoDetectRamalConnections(engine);
+    expect(r.fin).toBe('B');
   });
 });

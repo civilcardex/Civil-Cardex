@@ -54,7 +54,10 @@ export interface CopyElement {
   labelY?: number;
   copiaPiso?: boolean;
   bloqueado?: boolean;
+  extremosEtiquetas?: unknown;
   _labelBox?: unknown;
+  _etiquetaBoxIni?: unknown;
+  _etiquetaBoxFin?: unknown;
   _circ?: unknown;
   _ghost?: unknown;
   _ghostLabelBox?: unknown;

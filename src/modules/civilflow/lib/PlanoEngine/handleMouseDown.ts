@@ -54,6 +54,36 @@ export function handleSelectDown(
     engine.render();
     return;
   }
+
+  // Texto de Inicio/Final dibujado en la punta del ramal rci (Red Contra Incendio, ped. usuario:
+  // arrastrable):
+  // caja propia e independiente de la etiqueta principal y del cuerpo del trazo. Se prueba
+  // ANTES de esos blancos para que el texto suelte al ramal, no al revés.
+  for (const r of engine.ramales) {
+    if (r.net !== 'rci' || engine._hiddenNets.has(r.net)) continue;
+    const slots = [
+      { slot: 'ini' as const, box: r._etiquetaBoxIni },
+      { slot: 'fin' as const, box: r._etiquetaBoxFin },
+    ];
+    for (const { slot, box } of slots) {
+      if (!box) continue;
+      // La PUNTA manda: un clic sobre el extremo mismo nunca arrastra el texto (a zoom bajo la
+      // caja del texto se extiende sobre la punta). Fuera de esos 4 px el texto sigue agarrable.
+      const punta = r.pts[slot === 'ini' ? 0 : r.pts.length - 1];
+      const cPunta = engine.toCvs(punta[0], punta[1]);
+      if (Math.hypot(x - cPunta.x, y - cPunta.y) < 4) continue;
+      // Radio de respaldo ESCALADO con el zoom: el anclaje automático del texto está a
+      // 13·zoom px de la punta y un radio fijo de 8 px se lo comía con zoom ≤ 0,6.
+      const cercaDelCentro = Math.hypot(x - box.cx, y - box.cy) < 8 * engine.zoom;
+      if (!pointInLabelBox(x, y, box) && !cercaDelCentro) continue;
+      if (ensureActiveNet(engine, r.net)) return;
+      engine.selId = r.id;
+      engine.lblDrag = { id: r.id, offX: x - box.cx, offY: y - box.cy, slot, extremo: true };
+      engine._emitSelect(r);
+      engine.render();
+      return;
+    }
+  }
   const sel = getSelected(engine);
 
   if (engine.tool === 'sel' && !isMultiSelectModifier) {

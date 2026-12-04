@@ -122,4 +122,22 @@ describe('dragLabel · primer agarre de etiqueta des-tapada', () => {
     expect(r.sifonLabelIni).toEqual([140, 10]);
     expect(r.labelMoved).toBe(false); // el slot no enciende labelMoved (sigue en false del fixture)
   });
+
+  /** Etiqueta de extremo (Inicio/Final) del rci (Red Contra Incendio): arrastrar el texto no
+   *  debe mover el ancla de la etiqueta principal ni la geometría del ramal. */
+  it('etiqueta de extremo: escribe extremosEtiquetas, no labelX ni los puntos', () => {
+    const r = ramalConCajaDesplazada();
+    const eng = motor(r, 55, -65);
+    eng.lblDrag!.slot = 'fin';
+    eng.lblDrag!.extremo = true;
+    dragLabel(eng, 195, -55);
+    expect(r.extremosEtiquetas).toEqual({ fin: [140, 10] });
+    expect(r.labelX).toBe(100);
+    expect(r.labelY).toBe(0);
+    expect(r.pts).toEqual([
+      [0, 0],
+      [200, 0],
+    ]);
+    expect(r.sifonLabelFin).toBeUndefined();
+  });
 });

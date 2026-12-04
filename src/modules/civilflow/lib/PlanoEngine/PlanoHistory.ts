@@ -12,6 +12,7 @@ import type {
   CrossFloorGhost,
 } from './PlanoState.ts';
 import { cancelRamal, cancelArea } from './PlanoEngineDrawing.ts';
+import { autoDetectRamalConnections } from './PlanoEngineNetwork.ts';
 import { invalidarIndiceGeometria } from './renderers/frameIndex.ts';
 import {
   APARATOS_BY_TRAMO_KEY,
@@ -174,6 +175,11 @@ function restoreSnapshot(e: IPlanoEngineCore, snap: HistorySnapshot): void {
   }
   writeCounts(snap.counts || {});
   e._netCounts = structuredClone(snap._netCounts);
+  // Las marcas de "esto lo escribió la detección" viven por identidad de objeto y los clones
+  // restaurados las pierden: sin re-detectar, un ini/fin automático quedaba congelado como si
+  // lo hubiera digitado el usuario y sobrevivía a mover la punta (se guardaba la conexión falsa).
+  // Se corre aquí, sin pasar por markDirty: deshacer no es una edición nueva.
+  autoDetectRamalConnections(e);
 }
 
 /** El "deshacer" del visor (Ctrl+Z / Ctrl+Y). Toma una foto del dibujo antes de cada cambio y

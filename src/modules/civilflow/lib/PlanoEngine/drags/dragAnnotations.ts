@@ -87,7 +87,13 @@ export function dragLabel(engine: IPlanoEngineCore, x: number, y: number): void 
     // ellos) y escribía en una propiedad ghostData inexistente, así que la etiqueta nunca se
     // movía de verdad.
     const isParentDrag = !!engine._lblDragIsParent;
-    if (engine.lblDrag!.slot && !isBajante(el)) {
+    if (engine.lblDrag!.slot && engine.lblDrag!.extremo) {
+      // Etiqueta de extremo (Inicio/Final) del rci (Red Contra Incendio): mueve SOLO el texto,
+      // nunca la geometría del ramal.
+      const ramal = el as PlanoRamal;
+      if (!ramal.extremosEtiquetas) ramal.extremosEtiquetas = {};
+      ramal.extremosEtiquetas[engine.lblDrag!.slot === 'ini' ? 'ini' : 'fin'] = [p.x, p.y];
+    } else if (engine.lblDrag!.slot && !isBajante(el)) {
       const ramal = el as PlanoRamal;
       if (engine.lblDrag!.slot === 'ini') ramal.sifonLabelIni = [p.x, p.y];
       else ramal.sifonLabelFin = [p.x, p.y];

@@ -337,6 +337,9 @@ export function autoSplitJunctionAndSumFlow(
       const farDiametro = existing.diametroFin;
       const farAparato = existing.aparatoFin;
       const farSifonLabel = existing.sifonLabelFin;
+      // Igual que el sifón: la etiqueta Inicio/Final arrastrada por el usuario pertenece al
+      // extremo lejano, así que viaja con el tramo aguas abajo al partir la unión.
+      const farEtiquetaFin = existing.extremosEtiquetas?.fin;
       const farFin = existing.fin;
       const keyUnion = `accMed${vertice}`;
       existing.accesorioFin = vertice === null ? '' : accUp[keyUnion] || '';
@@ -345,6 +348,9 @@ export function autoSplitJunctionAndSumFlow(
       existing.diametroFin = '';
       existing.aparatoFin = '';
       existing.sifonLabelFin = undefined;
+      existing.extremosEtiquetas = existing.extremosEtiquetas?.ini
+        ? { ini: existing.extremosEtiquetas.ini }
+        : undefined;
 
       const netDef = NETS.find((n) => n.id === existing.net);
       const pfx = netDef ? netDef.lbl : 'R';
@@ -396,6 +402,7 @@ export function autoSplitJunctionAndSumFlow(
         aparatoInicio: '',
         aparatoFin: farAparato || '',
         sifonLabelFin: farSifonLabel,
+        extremosEtiquetas: farEtiquetaFin ? { fin: farEtiquetaFin } : undefined,
         // El tramo resultante de un split debe ser EDITABLE (mover, etiqueta, etc.) — si hereda
         // `bloqueado:true` (caso tributario, que se crea bloqueado), el usuario no puede mover su
         // etiqueta ni arrastrarlo, solo seleccionarlo. Ítem usuario.

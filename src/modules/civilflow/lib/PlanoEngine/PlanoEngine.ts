@@ -211,7 +211,13 @@ export default class PlanoEngine implements IPlanoEngineCore {
     origPts: [number, number][];
     endIdx?: number;
   } | null;
-  lblDrag!: { id: string; offX: number; offY: number; slot?: 'ini' | 'fin' } | null;
+  lblDrag!: {
+    id: string;
+    offX: number;
+    offY: number;
+    slot?: 'ini' | 'fin';
+    extremo?: boolean;
+  } | null;
   txtDrag!: { id: string; startX: number; startY: number; origX: number; origY: number } | null;
   dimLblDrag!: { id: string; offX: number; offY: number } | null;
   txtResize!: {

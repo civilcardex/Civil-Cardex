@@ -51,6 +51,8 @@ export function remapearReferencias(
 export function limpiarCachesRender(srcAll: CopyElement[]): void {
   for (const el of srcAll) {
     delete el._labelBox;
+    delete el._etiquetaBoxIni;
+    delete el._etiquetaBoxFin;
     delete el._circ;
     delete el._ghost;
     delete el._ghostLabelBox;

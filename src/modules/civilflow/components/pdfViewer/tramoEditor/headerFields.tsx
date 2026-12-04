@@ -17,13 +17,16 @@ function vistaExtremo(valor: string | undefined, accesorio: string | undefined):
   return numeroRociador(accesorio) || String(valor || '').trim();
 }
 
-/** Convierte lo que el usuario escribe sobre un ROC-N mostrado en texto puramente digitado. */
+/** Convierte lo que el usuario escribe sobre un ROC-N mostrado en texto puramente digitado.
+ *  El texto se guarda SIEMPRE en mayúsculas (ped. usuario 2026-12-04): Inicio/Final son
+ *  códigos (A, B, BAN1) y la comparación con el ROC-N no distingue caja. */
 function textoUsuario(raw: string, derivada: string | null): string {
-  const v = String(raw || '');
+  const v = String(raw || '').toUpperCase();
   if (!derivada) return v;
-  if (v === derivada) return ''; // no cambió el valor autogenerado
-  if (derivada.startsWith(v)) return ''; // lo está borrando
-  if (v.startsWith(derivada)) return v.slice(derivada.length); // escribió a continuación
+  const der = derivada.toUpperCase();
+  if (v === der) return ''; // no cambió el valor autogenerado
+  if (der.startsWith(v)) return ''; // lo está borrando
+  if (v.startsWith(der)) return v.slice(der.length); // escribió a continuación
   return v;
 }
 
@@ -473,7 +476,7 @@ export function RamalHeaderFields() {
                 setSelElement({ ...selElement, ini: v });
               }
             }}
-            style={INPUT_STYLE}
+            style={{ ...INPUT_STYLE, textTransform: 'uppercase' }}
           />
         </div>
         <div>
@@ -507,7 +510,7 @@ export function RamalHeaderFields() {
                 setSelElement({ ...selElement, fin: v });
               }
             }}
-            style={INPUT_STYLE}
+            style={{ ...INPUT_STYLE, textTransform: 'uppercase' }}
           />
         </div>
       </div>

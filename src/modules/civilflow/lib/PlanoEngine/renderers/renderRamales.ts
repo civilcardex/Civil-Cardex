@@ -1,4 +1,5 @@
 ﻿import { NETS } from '../PlanoState.ts';
+import { rotatedRectCorners } from '../HitTester.ts';
 import { snapTributaryToPadre45Deg } from '../PlanoEngineDrawing.ts';
 import { segmentAtPosition } from '../drawingAngles.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
@@ -15,6 +16,7 @@ import { pintaAccesoriosExtremos } from './ramalJunctions.ts';
 import { flujoRciDelPlano, sentidoRciDesdeFin } from './rciFlow.ts';
 import { esEtiquetaRociador } from '../RCIAutoDraw.ts';
 import { drawDetectorFlujoProv, drawMariposaSwitchProv } from './accDerivacion.ts';
+import { ACC_ABBR } from '../../../utils/accessoryAbbreviations.ts';
 
 export { pickTeeBranchDir };
 
@@ -27,20 +29,34 @@ const NET_POR_ID = new Map(NETS.map((n) => [n.id, n]));
  *  dibuja el texto del usuario, nunca el sugerido (placeholder). SIN rótulo grande de
  *  rociador (ped. usuario 2026-12-03): en un extremo que lleva rociador no se pinta nada —su
  *  identificador es el ROC-N del glifo— y un texto que sea solo una etiqueta de rociador
- *  («Rociador #1») tampoco. */
+ *  («Rociador #1») tampoco. Tampoco se pintan los códigos AUTO de la detección de conexiones:
+ *  la abreviatura de un accesorio (C90C…) o el nombre de otro ramal (RRCI1) ya se leen en su
+ *  propio glifo o etiqueta (ped. usuario 2026-12-04). */
 function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
   ctx.save();
-  ctx.font = `bold ${Math.max(11, 12 * engine.zoom)}px ${'sans-serif'}`;
+  // Etiqueta de extremo discreta (ped. usuario 2026-12-04): antes 12·zoom bold con halo
+  // grueso tapaba el plano; segunda reducción tras la primera pasada.
+  const fs = Math.max(7, 7 * engine.zoom);
+  ctx.font = `bold ${fs}px ${'sans-serif'}`;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#000000';
   ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 2.5 * engine.zoom;
+  ctx.lineWidth = 1.2 * engine.zoom;
+  const abrevsAcc = new Set(Object.values(ACC_ABBR).map((a) => a.toUpperCase()));
+  const idsRamal = new Set(engine.ramales.map((r) => String(r.label || r.id).toUpperCase()));
   for (const r of engine.ramales) {
+    // Cajas del frame anterior: si el texto ya no se pinta, el golpe de mouse no debe seguir
+    // activo sobre un sitio vacío (ped. usuario: arrastrar Inicio/Final).
+    r._etiquetaBoxIni = undefined;
+    r._etiquetaBoxFin = undefined;
     if (r.net !== 'rci' || engine._hiddenNets.has(r.net) || r.pts.length < 2) continue;
     for (const idx of [0, r.pts.length - 1]) {
+      const slot = idx === 0 ? 'ini' : 'fin';
       const crudo = String(idx === 0 ? r.ini || '' : r.fin || '');
       const txt = crudo.trim().toUpperCase();
       if (!txt || esEtiquetaRociador(crudo)) continue;
+      // Ruido automático: abreviatura de accesorio o nombre de otro ramal.
+      if (abrevsAcc.has(txt) || idsRamal.has(txt)) continue;
       if (rociadorEnExtremo(r, idx === 0)) continue;
       const pt = r.pts[idx];
       const vecino = r.pts[idx === 0 ? 1 : idx - 1];
@@ -48,11 +64,22 @@ function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEng
       const nx = (pt[0] - vecino[0]) / len;
       const ny = (pt[1] - vecino[1]) / len;
       const c = engine.toCvs(pt[0], pt[1]);
-      const x = c.x + nx * 13 * engine.zoom;
-      const y = c.y + ny * 13 * engine.zoom;
-      ctx.textAlign = nx > 0.2 ? 'left' : nx < -0.2 ? 'right' : 'center';
+      // Posición guardada por el arrastre (coords de plano) o la automática junto al extremo.
+      const guardada = r.extremosEtiquetas?.[slot];
+      const anchor = guardada ? engine.toCvs(guardada[0], guardada[1]) : null;
+      const x = anchor ? anchor.x : c.x + nx * 13 * engine.zoom;
+      const y = anchor ? anchor.y : c.y + ny * 13 * engine.zoom;
+      ctx.textAlign = x - c.x > 2 ? 'left' : x - c.x < -2 ? 'right' : 'center';
       ctx.strokeText(txt, x, y);
       ctx.fillText(txt, x, y);
+      // Caja de golpe para arrastrar el texto sin mover el ramal (misma mecánica del sifón).
+      const tw = ctx.measureText(txt).width;
+      const boxW = tw + 4 * engine.zoom;
+      const boxH = fs + 4 * engine.zoom;
+      const { corners, minX, minY, maxX, maxY } = rotatedRectCorners(x, y, boxW, boxH, 0, 2);
+      const box = { cx: x, cy: y, w: boxW, h: boxH, angle: 0, minX, minY, maxX, maxY, corners };
+      if (slot === 'ini') r._etiquetaBoxIni = box;
+      else r._etiquetaBoxFin = box;
     }
   }
   ctx.restore();

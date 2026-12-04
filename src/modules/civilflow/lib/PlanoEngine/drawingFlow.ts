@@ -2,7 +2,7 @@ import type { PlanoRamal } from './PlanoState.ts';
 import { pointToSegmentDist } from './HitTester.ts';
 import { distToPolyline } from '../shared/geometry';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
-import { ramalContinuesPast } from './drawingUtils.ts';
+import { permutarEtiquetasExtremos, ramalContinuesPast } from './drawingUtils.ts';
 import { sanFeederMinMsg } from '../../utils/sanitaryDiamCompat.ts';
 import { FUENTE_TIPOS, REDES_PRESION } from './nodos';
 
@@ -180,6 +180,9 @@ export function flipRamalFlow(ram: PlanoRamal): void {
   const tmpIniFin = ram.ini;
   ram.ini = ram.fin;
   ram.fin = tmpIniFin;
+  // Las posiciones arrastradas de las etiquetas son simétricas: sin permutarlas el texto cambia
+  // de extremo pero se sigue pintando en el sitio viejo.
+  permutarEtiquetasExtremos(ram);
   // Las claves accMed se desplazan porque los vértices interiores se reindexan con el nuevo
   // orden.
   if (ram.accMed) {

@@ -218,11 +218,20 @@ export function serializeWork(engine: {
       if (!el || typeof el !== 'object') return el;
       // _canalBox: caché de broadphase del canal — su JSDoc promete caché de render; sin
       // tirarlo viajaba stale al JSON/BD (ronda 9 F10).
-      if (!('_labelBox' in el) && !('_circ' in el) && !('_canalBox' in el)) return el;
+      if (
+        !('_labelBox' in el) &&
+        !('_circ' in el) &&
+        !('_canalBox' in el) &&
+        !('_etiquetaBoxIni' in el) &&
+        !('_etiquetaBoxFin' in el)
+      )
+        return el;
       const cp = { ...(el as Record<string, unknown>) };
       delete cp._labelBox;
       delete cp._circ;
       delete cp._canalBox;
+      delete cp._etiquetaBoxIni;
+      delete cp._etiquetaBoxFin;
       return cp;
     });
   return {

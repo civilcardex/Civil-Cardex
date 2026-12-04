@@ -66,6 +66,13 @@ export function transformarGeometria(
     if (r.pts) r.pts = r.pts.map((pt) => escalaPt(pt));
     if (r.labelX != null) r.labelX = +(r.labelX * calibFactor + offX).toFixed(3);
     if (r.labelY != null) r.labelY = +(r.labelY * calibFactor + offY).toFixed(3);
+    // Las etiquetas de extremo Inicio/Fin también son coordenadas de plano: sin esto una copia
+    // con otra calibración u origen las dejaba corridas.
+    const ext = r.extremosEtiquetas as Partial<Record<'ini' | 'fin', number[]>> | undefined;
+    if (ext) {
+      if (ext.ini) ext.ini = escalaPt(ext.ini);
+      if (ext.fin) ext.fin = escalaPt(ext.fin);
+    }
   }
   for (const b of srcBajantes as unknown as Array<{
     x?: number;

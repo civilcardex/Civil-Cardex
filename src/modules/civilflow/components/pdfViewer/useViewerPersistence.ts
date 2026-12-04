@@ -62,10 +62,16 @@ export function useViewerPersistence(args: {
       if (eng.selId) {
         const sel = eng.getSelected();
         if (sel) {
-          const { _circ, _ghost, _box, _polyBox, _labelBox, ...rest } = sel as unknown as Record<
-            string,
-            unknown
-          >;
+          const {
+            _circ,
+            _ghost,
+            _box,
+            _polyBox,
+            _labelBox,
+            _etiquetaBoxIni,
+            _etiquetaBoxFin,
+            ...rest
+          } = sel as unknown as Record<string, unknown>;
           setSelElement(rest as unknown as ProbedElement);
           // ponytail: single source of truth — sync diamSel immediately so panel & menu dropdowns reflect new diametro without reselection
           const d = (rest as unknown as { diametro?: string }).diametro;

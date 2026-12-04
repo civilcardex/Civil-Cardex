@@ -149,6 +149,11 @@ export function mergeCollinearPairs(engine: IPlanoEngineCore): void {
         if (secondary.diametroFin) primary.diametroFin = secondary.diametroFin;
         if (secondary.aparatoFin) primary.aparatoFin = secondary.aparatoFin;
         if (secondary.sifonLabelFin) primary.sifonLabelFin = secondary.sifonLabelFin;
+        if (secondary.extremosEtiquetas?.fin)
+          primary.extremosEtiquetas = {
+            ...(primary.extremosEtiquetas || {}),
+            fin: secondary.extremosEtiquetas.fin,
+          };
         // Fusionar aparatos/fixtures del ramal fusionado (orig. #8) — igual que remergeSplitRamales.
         if (secondary.fixtures) {
           const merged = { ...(primary.fixtures || {}) };

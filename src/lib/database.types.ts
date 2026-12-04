@@ -1613,6 +1613,8 @@ export interface Database {
           sin_acc_med_interior: boolean | null;
           es_canal_id: string | null;
           ramal_final_derivacion: boolean;
+          // ponytail: quitar al regenerar (migración 20261204000004 sin Docker).
+          extremos_etiquetas: unknown;
         };
         Insert: {
           id?: number | null;
@@ -1666,6 +1668,8 @@ export interface Database {
           sin_acc_med_interior?: boolean | null;
           es_canal_id?: string | null;
           ramal_final_derivacion?: boolean | null;
+          // ponytail: quitar al regenerar (migración 20261204000004 sin Docker).
+          extremos_etiquetas?: unknown;
         };
         Update: {
           id?: number | null;
@@ -1719,6 +1723,8 @@ export interface Database {
           sin_acc_med_interior?: boolean | null;
           es_canal_id?: string | null;
           ramal_final_derivacion?: boolean | null;
+          // ponytail: quitar al regenerar (migración 20261204000004 sin Docker).
+          extremos_etiquetas?: unknown;
         };
         Relationships: [];
       };

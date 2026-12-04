@@ -90,6 +90,8 @@ export function remergeSplitRamales(
     if (d.diametroFin) a.diametroFin = d.diametroFin;
     if (d.aparatoFin) a.aparatoFin = d.aparatoFin;
     if (d.sifonLabelFin) a.sifonLabelFin = d.sifonLabelFin;
+    if (d.extremosEtiquetas?.fin)
+      a.extremosEtiquetas = { ...(a.extremosEtiquetas || {}), fin: d.extremosEtiquetas.fin };
     // Los aparatos/fixtures del downstream fusionado se suman a A — sin esto, al borrar el
     // divisor de una T/Y los aparatos del tramo aguas abajo se perdían (orig. #8: "al renumerar
     // se resetea los aparatos"). Se suman cantidad por cantidad, no se sobreescriben.
@@ -224,6 +226,11 @@ export function mergeTouchingRemnant(engine: IPlanoEngineCore, deletedPts: numbe
         if (B.diametroFin) primary.diametroFin = B.diametroFin;
         if (B.aparatoFin) primary.aparatoFin = B.aparatoFin;
         if (B.sifonLabelFin) primary.sifonLabelFin = B.sifonLabelFin;
+        if (B.extremosEtiquetas?.fin)
+          primary.extremosEtiquetas = {
+            ...(primary.extremosEtiquetas || {}),
+            fin: B.extremosEtiquetas.fin,
+          };
         if (B.fixtures) {
           const merged = { ...(primary.fixtures || {}) };
           for (const [k, v] of Object.entries(B.fixtures)) merged[k] = (merged[k] || 0) + (v || 0);

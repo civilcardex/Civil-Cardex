@@ -3,8 +3,15 @@
  *  vuelta — antes se perdían (sin columna ni campo en el mapper) y al recargar con caché
  *  fría los muros volvían grises. Ej: guideLineToRow→rowToGuideLine conserva esMuro. */
 import { describe, it, expect } from 'vitest';
-import { guideLineToRow, rowToGuideLine, areaToRow, rowToArea } from '../storage/planRowMappers.ts';
-import type { PlanoGuideLine, PlanoArea } from '../../lib/PlanoEngine/PlanoState.ts';
+import {
+  guideLineToRow,
+  rowToGuideLine,
+  areaToRow,
+  rowToArea,
+  ramalToRow,
+  rowToRamal,
+} from '../storage/planRowMappers.ts';
+import type { PlanoGuideLine, PlanoArea, PlanoRamal } from '../../lib/PlanoEngine/PlanoState.ts';
 
 const UID = 'user-1';
 const PLANO = 12;
@@ -88,5 +95,24 @@ describe('round-trip BD de los flags RCI', () => {
     };
     const deNuevo = rowToArea(areaToRow(PLANO, UID, area) as unknown as Record<string, unknown>);
     expect(deNuevo.esRectFuego).toBe(false);
+  });
+
+  /** La posición arrastrada de las etiquetas Inicio/Final debe sobrevivir el viaje a la base
+   *  de datos; sin columna en el mapper el texto volvía al sitio automático al recargar. */
+  it('extremosEtiquetas del ramal sobrevive ida y vuelta', () => {
+    const ramal = {
+      id: 'RRCI1',
+      net: 'rci',
+      tipo: 'ramal',
+      pts: [
+        [0, 0],
+        [200, 0],
+      ],
+      extremosEtiquetas: { ini: [5, 15], fin: [210, -8] },
+    } as unknown as PlanoRamal;
+    const fila = ramalToRow(PLANO, UID, ramal);
+    expect(fila.extremos_etiquetas).toEqual({ ini: [5, 15], fin: [210, -8] });
+    const deNuevo = rowToRamal(fila as unknown as Record<string, unknown>);
+    expect(deNuevo.extremosEtiquetas).toEqual({ ini: [5, 15], fin: [210, -8] });
   });
 });

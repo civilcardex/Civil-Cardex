@@ -85,6 +85,9 @@ export function ramalToRow(planoId: number, userId: string, r: PlanoRamal) {
     // Ramal FINAL DE DERIVACIÓN (rci): su fila R sale siempre en la extracción; sin la
     // columna la marca moría en el viaje BD y los glifos provisionales desaparecían.
     ramal_final_derivacion: r.ramalFinalDerivacion ?? false,
+    // Posición arrastrada de las etiquetas de extremo (Inicio/Fin): sin esto el arrastre se
+    // perdía al recargar desde la nube.
+    extremos_etiquetas: r.extremosEtiquetas ?? {},
   };
 }
 
@@ -139,6 +142,7 @@ export function rowToRamal(row: SupabaseRow): PlanoRamal {
     _sinAccMedInterior: g(row, 'sin_acc_med_interior', undefined),
     esCanalId: g(row, 'es_canal_id', undefined),
     ramalFinalDerivacion: g(row, 'ramal_final_derivacion', undefined),
+    extremosEtiquetas: g<PlanoRamal['extremosEtiquetas']>(row, 'extremos_etiquetas', undefined),
   };
 }
 

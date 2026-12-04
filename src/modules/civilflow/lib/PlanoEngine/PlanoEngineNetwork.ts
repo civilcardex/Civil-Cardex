@@ -306,6 +306,11 @@ export function podarReferenciasStaleDeBajantes(engine: IPlanoEngineCore): void 
   }
 }
 
+/** Último valor que la DETECCIÓN escribió en ini/fin de cada ramal (en memoria, fuera de la
+ *  serialización). Permite reemplazar solo lo automático y nunca pisar lo digitado por el
+ *  usuario (ped. usuario 2026-12-04: «uno digita y se borran»). */
+const autoAsignado = new WeakMap<object, { ini?: string; fin?: string }>();
+
 /** Reconecta las tuberías a los bajantes por geometría: si la punta de RAF1 cae donde está BAN1,
  *  quedan unidos. Corre en cada cambio del dibujo y descarta lo que ya no se toca.
  *  Ej: tras arrastrar una tubería hasta un bajante, ambos quedan unidos sin marcarlo a mano. */
@@ -427,10 +432,24 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
       else newFin = '';
     }
 
-    if (r.ini !== newIni || r.fin !== newFin) {
-      r.ini = newIni;
-      r.fin = newFin;
+    // Lo DIGITADO manda: solo se reemplaza un valor vacío o el que puso esta misma
+    // detección (marcador en memoria). Un texto del usuario sobrevive cambios y recargas.
+    const auto = autoAsignado.get(r) ?? {};
+    const resolver = (actual: string | undefined, previo: string | undefined, nuevo: string) => {
+      const valor = actual || '';
+      return valor && valor !== previo ? valor : nuevo;
+    };
+    const ini = resolver(r.ini, auto.ini, newIni);
+    const fin = resolver(r.fin, auto.fin, newFin);
+    if (r.ini !== ini || r.fin !== fin) {
+      r.ini = ini;
+      r.fin = fin;
     }
+    // Se recuerda SOLO lo que coincide con lo calculado (lo demás es del usuario).
+    autoAsignado.set(r, {
+      ini: r.ini === newIni ? newIni : undefined,
+      fin: r.fin === newFin ? newFin : undefined,
+    });
   }
 }
 

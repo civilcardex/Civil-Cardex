@@ -105,6 +105,12 @@ export interface PlanoRamal {
   // su fila SIEMPRE, fluya o no, garantizando 1 codo 90° y 1 tee; el renderer pinta sus dos
   // glifos provisionales (detector de flujo + válvula mariposa) a 1/3 y 2/3 del trazo.
   ramalFinalDerivacion?: boolean;
+  // Posición ARRASTRADA de las etiquetas de extremo (Inicio/Fin) del ramal rci (Red Contra
+  // Incendio), en coordenadas del PLANO (igual que sifonLabelIni/Fin). Ausente = desplazamiento
+  // automático junto al extremo.
+  extremosEtiquetas?: Partial<Record<'ini' | 'fin', [number, number]>>;
+  _etiquetaBoxIni?: LabelBoxCorners;
+  _etiquetaBoxFin?: LabelBoxCorners;
   // Solo para el viaje de ida/vuelta a la base de datos: aparato-id -> cantidad, el mismo dato
   // que FixturesPanel.tsx guarda en APARATOS_BY_TRAMO_KEY (localStorage) para este ramal. El
   // motor NO lo lee — se adjunta aquí solo para que storageService.ts lo lleve hacia/desde la
@@ -511,7 +517,14 @@ export interface IPlanoEngineCore {
   ): { x: number; y: number } | null;
   nptLevels: PlanoLevel[];
   ghostDrag: { id: string; startX: number; startY: number; baseDx: number; baseDy: number } | null;
-  lblDrag: { id: string; offX: number; offY: number; slot?: 'ini' | 'fin' } | null;
+  lblDrag: {
+    id: string;
+    offX: number;
+    offY: number;
+    slot?: 'ini' | 'fin';
+    /** true = etiqueta de EXTREMO (Inicio/Fin dibujada en la punta del ramal), no sifón. */
+    extremo?: boolean;
+  } | null;
   txtDrag: { id: string; startX: number; startY: number; origX: number; origY: number } | null;
   dimLblDrag: { id: string; offX: number; offY: number } | null;
   txtResize: {

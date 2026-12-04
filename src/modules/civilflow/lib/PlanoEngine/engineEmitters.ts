@@ -53,6 +53,8 @@ export function emitSelect(
   delete rest._box;
   delete rest._polyBox;
   delete rest._labelBox;
+  delete rest._etiquetaBoxIni;
+  delete rest._etiquetaBoxFin;
   eng._onSelectCb(rest);
 }
 
