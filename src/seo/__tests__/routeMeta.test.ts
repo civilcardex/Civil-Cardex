@@ -26,7 +26,8 @@ describe('ROUTE_META', () => {
   });
 
   it('las categorías públicas de documentación tienen ruta y metadatos únicos', () => {
-    expect(ROUTE_META).toHaveLength(14 + DOC_CATEGORIES.length);
+    // 15 rutas propias (…, /privacidad, /reembolsos, /cookies) + una por categoría de docs.
+    expect(ROUTE_META).toHaveLength(15 + DOC_CATEGORIES.length);
     expect(SITE_URL).toBe('https://www.civilcardex.com');
     expect(DOC_CATEGORIES.map(({ id }) => id).sort()).toEqual(Object.keys(docData).sort());
     const redirects = new Map(
