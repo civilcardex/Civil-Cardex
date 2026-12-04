@@ -41,7 +41,7 @@ src/
 │  │                                  #   isometry, networks, reports, manager, crop, flow, project)
 │  ├─ tour/            3              #   TourOverlay (excepción G9/G10), tourSteps, useTour
 │  ├─ subscriptions/   3              #   CheckoutModal, ModuleSelectDialog, RequireModule
-│  ├─ shared/          4              #   ModalShell (dialog nativo, doctrina G9/G10), ConfirmModal
+│  ├─ shared/          5              #   ModalShell (dialog nativo, doctrina G9/G10), ConfirmModal, WriteGuard
 │  ├─ landing/         8              #   hero/efectos de la landing pública
 │  └─ modulePage/      1              #   ManageHero
 ├─ context/            1              # AuthContext (único context global fuera de los módulos)
@@ -128,7 +128,7 @@ civilmanager/
 | Carpeta | Contenido |
 |---|---|
 | `scripts/` | prerender.mjs (SSR post-build), bundleBudget.mjs (presupuesto de bundle), sizeReport.mjs |
-| `e2e/` | 4 specs Playwright: public, auth, checkout-mock, csp |
-| `docs/` | sesiones/historial.md (archivado de sesiones) · `normative/` inventario de fuentes verificadas por fecha |
+| `e2e/` | specs Playwright de recorridos críticos: públicas, auth, checkout, compra, solo lectura, empresa, visor/tablet, RCI, isometría y CSP (con sus fixtures `.html`/`.tsx`) |
+| `docs/` | sesiones/historial.md (archivado de sesiones) · subscription-pilot.md (guía y plantilla del piloto) · `normative/` inventario de fuentes verificadas por fecha |
 | `graphify-out/` | grafo de conocimiento: consultar con `graphify query/explain/path` (ver regla graphify en AGENTS.md); GRAPH_REPORT.md solo para review de arquitectura |
 | `.agents/skills/` | skills de dominio (ing. civil, seo, supabase…) — conocimiento del agente, no código de la app |

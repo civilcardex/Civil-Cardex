@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { clasificar, llamarRpc, listarVersionesRepo, versionRepoMax } from './schemaGate.mjs';
 
 test('versionRepoMax toma el mayor prefijo de 14 dígitos e ignora subcarpetas como _retired', () => {
@@ -34,6 +35,40 @@ test('versionRepoMax falla con error claro si no hay migraciones válidas', () =
     assert.throws(() => versionRepoMax(dir), /No se encontraron migraciones SQL/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// H-07: el repo real debe cumplir el invariante que la guía del piloto da por hecho.
+test('la migración más nueva redefine deployment_schema_version() con su propio prefijo', () => {
+  const dir = fileURLToPath(new URL('../supabase/migrations', import.meta.url));
+  const max = versionRepoMax(dir);
+  const archivo = readdirSync(dir).find((n) => n.startsWith(max) && n.endsWith('.sql'));
+  assert.ok(archivo, `falta el archivo de la versión ${max}`);
+  const sql = readFileSync(join(dir, archivo), 'utf8');
+  assert.match(sql, /create or replace function public\.deployment_schema_version\(\)/);
+  assert.match(sql, new RegExp(`select\\s+${max}::bigint`));
+});
+
+test('la guía del piloto deriva la versión del gate (sin número fijo) y trae la plantilla de resultados', () => {
+  const doc = readFileSync(
+    fileURLToPath(new URL('../docs/subscription-pilot.md', import.meta.url)),
+    'utf8',
+  );
+  assert.match(doc, /node scripts\/schemaGate\.mjs/);
+  assert.match(doc, /--remote/);
+  assert.doesNotMatch(
+    doc,
+    /deployment_schema_version\(\);\s*--\s*\d{14}/,
+    'la guía no debe fijar la versión a mano: se deriva de schemaGate',
+  );
+  assert.match(doc, /## Resultado del piloto/);
+  for (const campo of [
+    'Versión de esquema esperada',
+    'Versión remota de pruebas',
+    'Entorno de pagos',
+    'Flags',
+  ]) {
+    assert.ok(doc.includes(campo), `la plantilla debe incluir «${campo}»`);
   }
 });
 
