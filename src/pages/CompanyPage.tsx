@@ -1,15 +1,18 @@
-/** /empresa — administración de puestos de los planes empresariales del usuario: por cada suscripción propia con puestos > 1: miembros (email, puede-editar,
- * quitar), asignación por correo (solo usuarios registrados) y CTA para ampliar puestos. */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { usePageMeta } from '../hooks/usePageMeta.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { CATALOGO, SUSCRIPCIONES_ACTIVAS } from '../lib/subscriptions/catalog.ts';
 import {
-  asignarPuesto,
+  asignarPuestoEquipo,
+  leerEquipo,
+  type CambioEquipo,
+  type EquipoSuscripcion,
+  type MiembroEquipo,
+} from '../lib/subscriptions/companyService.ts';
+import {
   cambiarPermisoMiembro,
-  estaActiva,
-  fetchMiembros,
+  EV_SUSCRIPCIONES,
   fechaVencimiento,
   quitarPuesto,
   type SuscripcionRow,
@@ -17,168 +20,339 @@ import {
 import { useSuscripciones } from '../hooks/useSubscriptions.ts';
 import { devError } from '../utils/devError.ts';
 
-interface Miembro {
-  user_id: string;
-  email: string;
-  puede_editar: boolean;
-  asignado_en: string;
-}
-
-/** Mensajes claros para los errores del RPC (el mensaje del server es un código). */
 const MSG_ERROR: Record<string, string> = {
   usuario_no_encontrado:
     'No existe una cuenta con ese correo. El usuario debe registrarse primero.',
-  sin_puestos_disponibles: 'No hay puestos libres. Amplía tu plan en Precios.',
+  sin_puestos_disponibles: 'No hay puestos libres. Puedes ampliar el cupo de este módulo.',
   ya_es_miembro: 'Ese correo ya es miembro del equipo.',
-  no_puedes_asignarte: 'No puedes asignarte un puesto a ti mismo.',
-  suscripcion_vencida: 'Tu suscripción está vencida; renuévala para gestionar puestos.',
+  no_puedes_asignarte: 'Ya tienes el puesto del titular.',
+  suscripcion_vencida: 'Tu suscripción está vencida. Renuévala para asignar puestos.',
   no_autenticado: 'Tu sesión expiró. Vuelve a entrar e intenta de nuevo.',
-  miembro_no_encontrado: 'Ese miembro ya no está en la lista; recarga la página.',
+  miembro_no_encontrado: 'Ese miembro ya no está en el equipo. Actualiza la lista.',
   email_invalido: 'Correo inválido.',
-  no_autorizado: 'No autorizado.',
+  permiso_requerido: 'Elige un rol para el miembro del equipo.',
+  no_autorizado: 'Solo el titular puede administrar este equipo.',
 };
 
-function mensajeDeError(error: { message: string }): string {
-  return MSG_ERROR[error.message] ?? 'No se pudo completar la operación. Intenta de nuevo.';
+const nombreRol = (edita: boolean | null) => (edita ? 'Editor' : 'Solo lectura');
+const formatoHistorial = new Intl.DateTimeFormat('es-CO', {
+  timeZone: 'America/Bogota',
+  dateStyle: 'short',
+  timeStyle: 'short',
+});
+
+function HistorialEquipo({ equipo, titular }: { equipo: EquipoSuscripcion; titular?: string }) {
+  if (!equipo.historial?.length) return null;
+  const emails = new Map(equipo.miembros.map((m) => [m.user_id, m.email]));
+  const acciones: Record<CambioEquipo['evento'], string> = {
+    asignacion: 'Puesto asignado',
+    retiro: 'Puesto retirado',
+    cambio_rol: 'Rol actualizado',
+  };
+  return (
+    <details className="mt-4">
+      <summary className="cursor-pointer">Historial de cambios</summary>
+      <ol className="mt-2 space-y-2">
+        {equipo.historial.map((cambio) => (
+          <li key={cambio.id}>
+            {acciones[cambio.evento]} ·{' '}
+            {cambio.miembro_email ?? emails.get(cambio.miembro_id) ?? 'Miembro retirado'}
+            {cambio.evento !== 'asignacion' && ` · ${nombreRol(cambio.rol_anterior)}`}
+            {cambio.evento === 'cambio_rol' && ' → '}
+            {cambio.evento === 'asignacion' && ' · '}
+            {cambio.evento !== 'retiro' && nombreRol(cambio.rol_nuevo)}
+            <br />
+            <span className="company-muted">
+              {titular ?? 'Titular'} ·{' '}
+              <time dateTime={cambio.creado_en}>
+                {formatoHistorial.format(new Date(cambio.creado_en))}
+              </time>{' '}
+              (hora de Bogotá)
+            </span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
 }
 
-/** Para el modo EJEMPLO de esta misma página: mientras el sistema de suscripciones
- * está apagado, CompanyPage pasa mock (miembros falsos, sin RPCs) + soloLectura para NO
- * disparar RPCs reales (asignar_puesto tocaría datos de verdad). */
 function PanelSuscripcion({
   sus,
-  soloLectura = false,
-  mock,
+  titular,
+  ejemplo,
 }: {
   sus: SuscripcionRow;
-  soloLectura?: boolean;
-  mock?: { miembros: Miembro[] };
+  titular?: string;
+  ejemplo?: EquipoSuscripcion;
 }) {
-  const [miembros, setMiembros] = useState<Miembro[] | null>(mock?.miembros ?? null);
+  const [equipo, setEquipo] = useState<EquipoSuscripcion | null>(ejemplo ?? null);
+  const [errorCarga, setErrorCarga] = useState(false);
   const [email, setEmail] = useState('');
-  const [aviso, setAviso] = useState('');
-  const [avisoOk, setAvisoOk] = useState(false);
-  const [ocupado, setOcupado] = useState(false);
+  const [permiso, setPermiso] = useState<'lectura' | 'edicion'>('lectura');
+  const [aviso, setAviso] = useState<{ texto: string; ok: boolean } | null>(null);
+  const [operacion, setOperacion] = useState<string | null>(null);
+  const carga = useRef(0);
+  const ocupada = useRef(false);
+  const alcanceId = useId();
+  const correoId = useId();
 
-  const refetch = useCallback(async () => {
-    // Mock: sin RPCs — el estado ya nace con los miembros falsos (useState) y el
-    // effect de carga ni siquiera dispara (guard de abajo).
-    if (mock) return;
-    const { data, error } = await fetchMiembros(sus.id);
-    if (error) {
-      devError('mis_miembros:', error.message);
-      setMiembros([]);
-      return;
+  const recargar = useCallback(async () => {
+    if (ejemplo) return;
+    const intento = ++carga.current;
+    try {
+      const { data, error } = await leerEquipo(sus.id);
+      if (intento !== carga.current) return;
+      if (!data || error) throw new Error(error?.message ?? 'equipo_sin_datos');
+      setEquipo(data);
+      setErrorCarga(false);
+    } catch (error) {
+      if (intento !== carga.current) return;
+      devError('equipo_suscripcion:', error);
+      setErrorCarga(true);
     }
-    setMiembros(((data as Miembro[]) ?? []) as Miembro[]);
-  }, [sus.id, mock]);
+  }, [ejemplo, sus.id]);
 
-  // Carga inicial vía refetch (mismo RPC, mismo estado) — el effect solo lo dispara.
   useEffect(() => {
-    if (mock) return; // el estado ya nace con los miembros falsos (ver useState de abajo)
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- refetch es async RPC: sin mock no hay setState síncrono
-    void refetch();
-  }, [refetch, mock]);
+    if (ejemplo) return;
+    let vigente = true;
+    queueMicrotask(() => {
+      if (vigente) void recargar();
+    });
+    window.addEventListener('focus', recargar);
+    window.addEventListener(EV_SUSCRIPCIONES, recargar);
+    return () => {
+      vigente = false;
+      carga.current += 1;
+      window.removeEventListener('focus', recargar);
+      window.removeEventListener(EV_SUSCRIPCIONES, recargar);
+    };
+  }, [ejemplo, recargar, sus.fecha_fin, sus.puestos, sus.estado]);
 
-  async function asignar() {
+  const proximoCambio = equipo?.proximo_cambio ?? equipo?.fecha_fin;
+  useEffect(() => {
+    if (ejemplo || !proximoCambio) return;
+    const fecha = Date.parse(proximoCambio);
+    let timer: number;
+    function programar() {
+      const espera = fecha - Date.now();
+      if (espera <= 0) {
+        void recargar();
+        return;
+      }
+      timer = window.setTimeout(programar, Math.min(espera, 2_147_483_647));
+    }
+    if (fecha > Date.now()) programar();
+    return () => window.clearTimeout(timer);
+  }, [ejemplo, proximoCambio, recargar]);
+
+  const nombre = CATALOGO.find((m) => m.id === sus.modulo)?.nombre ?? sus.modulo;
+  const miembros = equipo?.miembros ?? [];
+  const cupo = equipo?.cupo ?? 0;
+  const activos = miembros.filter((m) => m.tiene_asiento).length;
+  const excedentes = miembros.length - activos;
+  const enUso = Number(cupo > 0) + activos;
+  const libres = Math.max(0, cupo - enUso);
+  const proximosExcedentes = Math.max(
+    0,
+    activos - Math.max(0, (equipo?.cupo_siguiente ?? cupo) - 1),
+  );
+  const miembrosSinPuesto =
+    proximosExcedentes === 1
+      ? 'El miembro asignado más recientemente perderá el puesto.'
+      : `Los ${proximosExcedentes} miembros asignados más recientemente perderán el puesto.`;
+  const bloqueado = Boolean(ejemplo) || operacion !== null || errorCarga;
+
+  async function modificar(
+    clave: string,
+    solicitud: () => Promise<{ error: { message: string } | null }>,
+    exito: string,
+    alConfirmar?: () => void,
+  ) {
+    if (bloqueado || ocupada.current) return;
+    ocupada.current = true;
+    setOperacion(clave);
+    setAviso(null);
+    try {
+      const { error } = await solicitud();
+      if (error) {
+        setAviso({
+          texto: MSG_ERROR[error.message] ?? 'No se pudo completar la operación. Intenta de nuevo.',
+          ok: false,
+        });
+        return;
+      }
+      alConfirmar?.();
+      setAviso({ texto: exito, ok: true });
+      await recargar();
+    } catch (error) {
+      devError('equipo: cambio de puesto:', error);
+      setAviso({
+        texto: 'No se pudo confirmar la operación. Actualiza el equipo y vuelve a intentarlo.',
+        ok: false,
+      });
+      await recargar();
+    } finally {
+      ocupada.current = false;
+      setOperacion(null);
+    }
+  }
+
+  function asignar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
     const correo = email.trim();
-    // soloLectura: el preview mockea mis_miembros pero NO asignar_puesto — sin este
-    // guard el Enter del input dispararía el RPC real aunque el botón esté disabled.
-    if (!correo || ocupado || soloLectura) return;
-    setOcupado(true);
-    setAviso('');
-    const { error } = await asignarPuesto(sus.id, correo);
-    setOcupado(false);
-    if (error) {
-      setAvisoOk(false);
-      setAviso(mensajeDeError(error));
-      return;
-    }
-    setEmail('');
-    setAvisoOk(true);
-    setAviso('Puesto asignado.');
-    void refetch();
+    if (!correo || libres === 0) return;
+    const edita = permiso === 'edicion';
+    void modificar(
+      'asignar',
+      () => asignarPuestoEquipo(sus.id, correo, edita),
+      `Puesto asignado con rol ${nombreRol(edita).toLowerCase()}.`,
+      () => {
+        setEmail('');
+        setPermiso('lectura');
+      },
+    );
   }
 
-  async function quitar(userId: string) {
-    if (mock) return; // preview: sin RPC real
-    const { error } = await quitarPuesto(sus.id, userId);
-    if (error) {
-      setAvisoOk(false);
-      setAviso(mensajeDeError(error));
-      return;
-    }
-    void refetch();
+  function cambiarRol(miembro: MiembroEquipo) {
+    const edita = !miembro.puede_editar;
+    void modificar(
+      `rol:${miembro.user_id}`,
+      () => cambiarPermisoMiembro(sus.id, miembro.user_id, edita),
+      `Rol de ${miembro.email} actualizado a ${nombreRol(edita).toLowerCase()}.`,
+    );
   }
-
-  async function toggleEditar(m: Miembro) {
-    if (mock) return; // preview: sin RPC real
-    const { error } = await cambiarPermisoMiembro(sus.id, m.user_id, !m.puede_editar);
-    if (error) {
-      devError('cambiar_permiso_miembro:', error.message);
-      return;
-    }
-    void refetch();
-  }
-
-  const nombre = CATALOGO.find((c) => c.id === sus.modulo)?.nombre ?? sus.modulo;
-  const total = sus.puestos ?? 1;
-  const usados = miembros?.length ?? 0;
-  const libres = Math.max(0, total - usados);
 
   return (
     <section className="company-panel">
       <header className="flex items-center justify-between flex-wrap gap-2 mb-4">
         <div>
           <h2 className="company-panel-title">{nombre}</h2>
-          <p className="company-panel-meta">
-            {usados} de {total} puestos en uso · {libres} libres · Activo hasta{' '}
-            {fechaVencimiento(sus.fecha_fin)}
-          </p>
+          {equipo && (
+            <p className="company-panel-meta">
+              {cupo > 0
+                ? `${enUso} de ${cupo} puestos en uso · ${libres} libres · El titular ocupa 1`
+                : 'Suscripción sin vigencia'}
+              {equipo.fecha_fin &&
+                ` · ${cupo > 0 ? 'Activo hasta' : 'Fecha de vencimiento'} ${fechaVencimiento(equipo.fecha_fin)}`}
+            </p>
+          )}
         </div>
-        <Link to="/pricing" className="company-btn company-btn-ghost company-btn-small">
-          Ampliar puestos
-        </Link>
+        {!ejemplo && equipo && !errorCarga && (
+          <Link
+            to={`/pricing?modulo=${sus.modulo}&tipo=${cupo > 0 ? 'ampliacion' : 'renovacion'}`}
+            className="company-btn company-btn-ghost company-btn-small"
+          >
+            {cupo > 0 ? 'Ampliar puestos' : 'Renovar suscripción'}
+          </Link>
+        )}
       </header>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') void asignar();
-          }}
-          placeholder="correo del miembro (cuenta registrada)"
-          aria-label="Correo del miembro a asignar"
-          className="company-input"
-        />
-        <button
-          type="button"
-          onClick={() => void asignar()}
-          disabled={ocupado || !email.trim() || soloLectura}
-          title={soloLectura ? 'Solo lectura — preview' : undefined}
-          className="company-btn"
-        >
-          {ocupado ? 'Asignando…' : 'Asignar puesto'}
-        </button>
-      </div>
+      {equipo && (
+        <>
+          {excedentes > 0 && (
+            <p role="status" className="company-aviso-box">
+              {excedentes === 1
+                ? '1 miembro quedó sin acceso'
+                : `${excedentes} miembros quedaron sin acceso`}
+              {cupo > 0 ? ' por cupo' : ''}
+              {equipo.excedentes_desde
+                ? ` desde el ${fechaVencimiento(equipo.excedentes_desde)}`
+                : ''}
+              .
+            </p>
+          )}
+          {proximosExcedentes > 0 && equipo.proximo_cambio && (
+            <p role="status" className="company-aviso-box">
+              {equipo.cupo_siguiente === 0
+                ? `El acceso del equipo vence el ${fechaVencimiento(equipo.proximo_cambio)}.`
+                : `El cupo baja a ${equipo.cupo_siguiente} el ${fechaVencimiento(equipo.proximo_cambio)}. ${miembrosSinPuesto}`}
+            </p>
+          )}
+          <form method="post" onSubmit={asignar} aria-describedby={alcanceId}>
+            <p id={alcanceId} className="company-muted mb-2">
+              El puesto da acceso a todos tus proyectos de {nombre}, incluidos los nuevos.
+            </p>
+            <fieldset className="company-form" disabled={bloqueado || libres === 0}>
+              <legend className="sr-only">Asignar puesto en {nombre}</legend>
+              <div className="company-email">
+                <label htmlFor={correoId}>Correo del miembro</label>
+                <input
+                  id={correoId}
+                  name="correo"
+                  type="email"
+                  autoComplete="off"
+                  required
+                  maxLength={200}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="company-input"
+                />
+              </div>
+              <fieldset className="company-role-options">
+                <legend>Rol del miembro</legend>
+                <label>
+                  <input
+                    name="rol"
+                    type="radio"
+                    value="lectura"
+                    checked={permiso === 'lectura'}
+                    onChange={() => setPermiso('lectura')}
+                  />
+                  Solo lectura
+                </label>
+                <label>
+                  <input
+                    name="rol"
+                    type="radio"
+                    value="edicion"
+                    checked={permiso === 'edicion'}
+                    onChange={() => setPermiso('edicion')}
+                  />
+                  Editor
+                </label>
+              </fieldset>
+              <button type="submit" className="company-btn">
+                {operacion === 'asignar' ? 'Asignando…' : 'Asignar puesto'}
+              </button>
+            </fieldset>
+          </form>
+        </>
+      )}
       {aviso && (
-        <p role="status" data-ok={avisoOk ? 'true' : 'false'} className="company-aviso">
-          {aviso}
+        <p role={aviso.ok ? 'status' : 'alert'} data-ok={aviso.ok} className="company-aviso">
+          {aviso.texto}
         </p>
       )}
+      {errorCarga && (
+        <div className="mt-3">
+          <p role="alert" className="company-aviso" data-ok="false">
+            No pudimos cargar el equipo.
+          </p>
+          <button
+            type="button"
+            onClick={() => void recargar()}
+            disabled={operacion !== null}
+            className="company-btn company-btn-ghost mt-2"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
 
-      {miembros === null ? (
-        <p className="company-muted mt-3">Cargando miembros…</p>
-      ) : miembros.length === 0 ? (
+      {!equipo && !errorCarga && (
+        <p role="status" className="company-muted mt-3">
+          Cargando miembros…
+        </p>
+      )}
+      {equipo && !errorCarga && miembros.length === 0 && (
         <p className="company-muted mt-3">Aún no hay miembros asignados.</p>
-      ) : (
+      )}
+      {miembros.length > 0 && (
         <table className="company-table">
           <thead>
             <tr>
               <th scope="col">Miembro</th>
-              <th scope="col">Puede editar</th>
+              <th scope="col">Permiso</th>
               <th scope="col">
                 <span className="sr-only">Acciones</span>
               </th>
@@ -187,28 +361,41 @@ function PanelSuscripcion({
           <tbody>
             {miembros.map((m) => (
               <tr key={m.user_id}>
-                <td>{m.email}</td>
+                <td>
+                  {m.email}
+                  {!m.tiene_asiento && (
+                    <span className="company-seat-lost">
+                      {cupo > 0 ? 'Sin acceso por cupo' : 'Sin suscripción vigente'}
+                    </span>
+                  )}
+                </td>
                 <td>
                   <label className="company-check-label inline-flex items-center gap-2">
                     <input
                       type="checkbox"
                       checked={m.puede_editar}
-                      onChange={() => void toggleEditar(m)}
-                      disabled={soloLectura}
+                      onChange={() => cambiarRol(m)}
+                      disabled={bloqueado}
                       aria-label={`Puede editar — ${m.email}`}
                     />
-                    {m.puede_editar ? 'Editor' : 'Solo lectura'}
+                    {operacion === `rol:${m.user_id}` ? 'Actualizando…' : nombreRol(m.puede_editar)}
                   </label>
                 </td>
                 <td className="company-td-right">
                   <button
                     type="button"
-                    onClick={() => void quitar(m.user_id)}
-                    disabled={soloLectura}
-                    title={soloLectura ? 'Solo lectura — preview' : undefined}
+                    onClick={() =>
+                      void modificar(
+                        `retiro:${m.user_id}`,
+                        () => quitarPuesto(sus.id, m.user_id),
+                        `Puesto de ${m.email} retirado.`,
+                      )
+                    }
+                    disabled={bloqueado}
+                    aria-label={`Quitar puesto de ${m.email}`}
                     className="company-btn company-btn-ghost company-btn-small"
                   >
-                    Quitar
+                    {operacion === `retiro:${m.user_id}` ? 'Retirando…' : 'Quitar'}
                   </button>
                 </td>
               </tr>
@@ -216,28 +403,28 @@ function PanelSuscripcion({
           </tbody>
         </table>
       )}
+      {equipo && <HistorialEquipo equipo={equipo} titular={titular} />}
     </section>
   );
 }
 
-// Datos de EJEMPLO (antes vivían en /empresa-preview, borrada): se muestran mientras el
-// sistema de suscripciones esté apagado; con el flag activo la página usa datos reales.
-const EJEMPLO: { sus: SuscripcionRow; miembros: Miembro[] }[] = [
+function miembroEjemplo(user_id: string, email: string, puede_editar: boolean): MiembroEquipo {
+  return { user_id, email, puede_editar, asignado_en: '', tiene_asiento: true };
+}
+
+const fechaEjemplo = new Date(Date.now() + 86_400_000 * 300).toISOString();
+const EJEMPLOS: { sus: SuscripcionRow; equipo: EquipoSuscripcion }[] = [
   {
-    sus: {
-      id: -1,
-      modulo: 'flow',
-      periodo: 'anual',
-      estado: 'activa',
-      fecha_fin: new Date(Date.now() + 86400000 * 300).toISOString(),
-      puestos: 5,
-      user_id: '',
+    sus: { id: -1, modulo: 'flow', periodo: 'anual', estado: 'activa', fecha_fin: fechaEjemplo },
+    equipo: {
+      cupo: 5,
+      fecha_fin: fechaEjemplo,
+      fin_ampliacion: null,
+      miembros: [
+        miembroEjemplo('u1', 'ana@constructora.com', true),
+        miembroEjemplo('u2', 'luis@constructora.com', false),
+      ],
     },
-    miembros: [
-      { user_id: 'u1', email: 'ana@constructora.com', puede_editar: true, asignado_en: '' },
-      { user_id: 'u2', email: 'luis@constructora.com', puede_editar: false, asignado_en: '' },
-      { user_id: 'u3', email: 'maria@constructora.com', puede_editar: true, asignado_en: '' },
-    ],
   },
   {
     sus: {
@@ -245,75 +432,72 @@ const EJEMPLO: { sus: SuscripcionRow; miembros: Miembro[] }[] = [
       modulo: 'manage',
       periodo: 'semestral',
       estado: 'activa',
-      fecha_fin: new Date(Date.now() + 86400000 * 150).toISOString(),
-      puestos: 2,
-      user_id: '',
+      fecha_fin: fechaEjemplo,
     },
-    miembros: [{ user_id: 'u4', email: 'jefe@obra.com', puede_editar: true, asignado_en: '' }],
+    equipo: {
+      cupo: 2,
+      fecha_fin: fechaEjemplo,
+      fin_ampliacion: null,
+      miembros: [miembroEjemplo('u3', 'maria@constructora.com', true)],
+    },
   },
 ];
 
-/** Página /empresa: gestionar los puestos (miembros del equipo) de las suscripciones empresariales — asignar por email, cambiar permiso de edición, quitar. En modo EJEMPLO muestra datos mock sin tocar BD. */
+/** Gestiona los puestos por módulo. Ej: un titular asigna un puesto de Civil Flow en solo lectura. */
 export default function CompanyPage() {
   usePageMeta(
     'Equipo',
     'Administra los puestos y permisos de tus planes empresariales CivilCardex.',
   );
   const { user } = useAuth();
-  const { rows, loading } = useSuscripciones();
-  const empresa = user
-    ? rows.filter((r) => r.user_id === user.id && (r.puestos ?? 1) > 1 && estaActiva(r))
-    : [];
-
-  // ponytail: mientras el sistema de suscripciones NO está activo, la página muestra los
-  // DATOS DE EJEMPLO en solo lectura (cero RPCs — PanelSuscripcion corta con mock+soloLectura).
-  // Cuando se active el flag, este bloque desaparece solo y quedan los planes reales.
-  if (!SUSCRIPCIONES_ACTIVAS) {
-    return (
-      <div className="container mx-auto px-6 py-10 company-wrap">
-        {/* h2: la rama real de esta misma ruta ya usa el único h1 de la vista. */}
-        <h2 className="company-title">Equipo</h2>
-        <p className="company-lead">
-          Asigna puestos de tus planes empresariales por correo (el miembro debe tener cuenta
-          registrada) y define quién puede editar los proyectos de la empresa.
-        </p>
-        <div role="status" className="company-aviso-box">
-          Vista de ejemplo — el sistema de suscripciones todavía no está activo. Cuando lo esté,
-          aquí verás tus planes y puestos reales.
-        </div>
-        <div className="company-grid">
-          {EJEMPLO.map(({ sus, miembros }) => (
-            <PanelSuscripcion key={sus.id} sus={sus} soloLectura mock={{ miembros }} />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const { rows, loading, errorFilas, reintentar } = useSuscripciones();
+  const planes = user ? rows.filter((r) => r.user_id === user.id) : [];
 
   return (
     <div className="container mx-auto px-6 py-10 company-wrap">
       <h1 className="company-title">Equipo</h1>
       <p className="company-lead company-lead-real">
-        Asigna puestos de tus planes empresariales por correo (el miembro debe tener cuenta
-        registrada) y define quién puede editar los proyectos de la empresa.
+        Asigna puestos por correo a personas con cuenta registrada y elige quién puede editar.
       </p>
-
-      {loading ? (
-        <p className="company-muted">Cargando suscripciones…</p>
-      ) : empresa.length === 0 ? (
-        <div className="company-empty-box">
-          <p className="company-muted">
-            Aquí administrarás los puestos de tus planes empresariales. Aún no tienes una compra con
-            más de un puesto.
+      {!SUSCRIPCIONES_ACTIVAS ? (
+        <>
+          <p role="status" className="company-aviso-box">
+            Vista de ejemplo · Suscripciones desactivadas
           </p>
+          <div className="company-grid">
+            {EJEMPLOS.map(({ sus, equipo }) => (
+              <PanelSuscripcion key={sus.id} sus={sus} ejemplo={equipo} />
+            ))}
+          </div>
+        </>
+      ) : loading ? (
+        <p role="status" className="company-muted">
+          Cargando suscripciones…
+        </p>
+      ) : errorFilas ? (
+        <div className="company-empty-box">
+          <p role="alert" className="company-aviso" data-ok="false">
+            No pudimos cargar tus suscripciones.
+          </p>
+          <button type="button" onClick={reintentar} className="company-btn company-cta">
+            Reintentar
+          </button>
+        </div>
+      ) : planes.length === 0 ? (
+        <div className="company-empty-box">
+          <p className="company-muted">Tus suscripciones aparecerán aquí cuando compres un plan.</p>
           <Link to="/pricing" className="company-btn company-cta">
             Ver planes
           </Link>
         </div>
       ) : (
         <div className="company-grid">
-          {empresa.map((sus) => (
-            <PanelSuscripcion key={sus.id} sus={sus} />
+          {planes.map((sus) => (
+            <PanelSuscripcion
+              key={`${user?.id}:${sus.id}`}
+              sus={sus}
+              titular={user?.email ?? undefined}
+            />
           ))}
         </div>
       )}

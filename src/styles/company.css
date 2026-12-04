@@ -46,6 +46,7 @@
   border-radius: 10px;
   padding: 20px;
   max-width: 640px;
+  min-width: 0;
 }
 
 .company-panel-title {
@@ -90,15 +91,73 @@
 }
 
 .company-input {
-  flex: 1;
-  min-width: 220px;
+  width: 100%;
   padding: 8px 10px;
-  font-size: 13px;
+  font-size: max(1rem, 1em);
   background: var(--surface-container-low, #141418);
   border: 1px solid var(--outline-variant, #3a3a44);
   border-radius: 4px;
   color: var(--on-surface, #e2e2e8);
-  outline: none;
+}
+
+.company-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+.company-form legend,
+.company-email > label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+}
+
+.company-email {
+  flex: 1 1 185px;
+  min-width: 0;
+}
+
+.company-role-options {
+  border: 0;
+  padding: 0;
+}
+
+.company-role-options label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px;
+  font-size: 12px;
+}
+
+.company-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.company-panel a.company-btn {
+  display: inline-flex;
+  align-items: center;
+}
+
+.company-panel :focus-visible {
+  outline: 2px solid var(--primary, #4d8ff7);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .company-panel .company-btn,
+  .company-input,
+  .company-role-options label,
+  .company-check-label {
+    min-height: 48px;
+    align-content: center;
+  }
 }
 
 .company-aviso {
@@ -142,6 +201,7 @@
 
 .company-table td {
   padding: 8px;
+  overflow-wrap: anywhere;
 }
 
 .company-table td.company-td-right {
@@ -149,5 +209,11 @@
 }
 
 .company-check-label {
+  font-size: 12px;
+}
+
+.company-seat-lost {
+  display: block;
+  color: var(--on-surface-variant, #9ba8aa);
   font-size: 12px;
 }
