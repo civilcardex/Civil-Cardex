@@ -77,6 +77,8 @@ async function mensaje(correo: Correo, admin: ReturnType<typeof clienteAdmin>) {
 
 /** El estado LOCAL puede irse detrás del webhook: un pago rechazado y luego capturado
  *  seguiría 'pendiente' aquí. Antes de enviar el aviso se pregunta a Paddle por el txn_id.
+ *  transactions.get() devuelve la ENTIDAD: el status está en el nivel superior (el cast
+ *  antiguo a .data?.status leía siempre '' — el aviso de pago fallido nunca se enviaba).
  *  true = ya se cobró (no enviar); false = sigue fallido; null = no se pudo confirmar (reintentar). */
 async function pagoCapturado(
   correo: Correo,
@@ -91,13 +93,32 @@ async function pagoCapturado(
   if (error || !pago?.txn_id) return null;
   try {
     const txn = await paddle.transactions.get(pago.txn_id);
-    const estado = String((txn as { data?: { status?: string } }).data?.status ?? '').toLowerCase();
+    const estado = String(txn.status ?? '').toLowerCase();
     if (['paid', 'completed', 'billed', 'captured'].includes(estado)) return true;
     if (['failed', 'canceled'].includes(estado)) return false;
     return null;
   } catch {
     return null;
   }
+}
+
+/** Cierra un aviso de pago fallido SIN enviarlo y con el motivo en detalle: la fila deja
+ *  de reclamarse (enviado_en not null) y queda como rastro auditable. Ej: el webhook de
+ *  pago llegó tarde, la orden ya está aprobada → proveedor_id 'cobro_exitoso'. */
+async function cerrarAviso(
+  correo: Correo,
+  admin: ReturnType<typeof clienteAdmin>,
+  proveedorId: string,
+): Promise<void> {
+  await admin
+    .from('app_subscription_emails')
+    .update({
+      enviado_en: new Date().toISOString(),
+      proveedor_id: proveedorId,
+      detalle: { motivo: 'cobro_exitoso' },
+    })
+    .eq('clave', correo.clave)
+    .eq('intentos', correo.intentos);
 }
 
 Deno.serve(async (req) => {
@@ -111,6 +132,15 @@ Deno.serve(async (req) => {
     return json({ error: 'correo_no_configurado' }, 503, req);
   }
   const admin = clienteAdmin();
+  // Barrido previo: los avisos de pago fallido que salieron de su ventana de reintento
+  // (o cuyo pago ya no está pendiente) quedan CERRADOS con rastro (proveedor_id +
+  // detalle) en vez de expirar en silencio. No aborta el envío si falla.
+  const { error: errBarrido, data: cerrados } = await admin.rpc('cerrar_avisos_agotados');
+  if (errBarrido) {
+    console.error('subscription-emails: barrido de avisos agotados falló', errBarrido.code);
+  } else if (typeof cerrados === 'number' && cerrados > 0) {
+    console.warn('subscription-emails: avisos agotados cerrados:', cerrados);
+  }
   const { data, error } = await admin.rpc('reclamar_correos_suscripcion', {
     p_entorno: entorno,
     p_usuario_prueba: entorno === 'sandbox' ? usuarioPrueba : null,
@@ -133,18 +163,22 @@ Deno.serve(async (req) => {
           .eq('referencia', correo.referencia)
           .maybeSingle();
         if (error) throw new Error('lectura_pago');
-        if (pago?.estado !== 'pendiente') continue;
+        // El pago ya se capturó (el webhook llegó tarde): cerrar el aviso con el motivo
+        // en detalle para no volver a revisarlo cada 5 min — UN rechazo = a lo sumo UN
+        // correo, aunque el cobro entre después.
+        if (pago?.estado === 'aprobado') {
+          await cerrarAviso(correo, admin, 'cobro_exitoso');
+          continue;
+        }
+        if (pago?.estado !== 'pendiente') continue; // revision/anulada: el barrido lo cierra
         const capturado = await pagoCapturado(correo, admin);
         if (capturado === true) {
-          // El webhook llegó tarde: cerrar el aviso para no volver a revisarlo cada 5 min.
-          await admin
-            .from('app_subscription_emails')
-            .update({ enviado_en: new Date().toISOString(), proveedor_id: 'paddle_paid' })
-            .eq('clave', correo.clave)
-            .eq('intentos', correo.intentos);
+          // Flip tardío confirmado contra Paddle: cerrar el aviso igual que arriba.
+          await cerrarAviso(correo, admin, 'cobro_exitoso');
           continue;
         }
         if (capturado === null) continue; // consulta inconclusa: el reintento lo resuelve
+        // Rechazo confirmado (status failed/canceled + orden pendiente): enviar UN aviso.
       }
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',

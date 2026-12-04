@@ -1,0 +1,82 @@
+// Decisión pura de REUTILIZACIÓN de orden abierta (ronda pagos 2026-12-03).
+//
+// Problema: cada reintento de crear-checkout insertaba una fila 'pendiente' nueva (cap
+// 5/h de registrar_intencion_pago) aunque el intento fuera idéntico al de hace un
+// minuto — el usuario que choca con un fallo de pasarela agotaba el cap con órdenes
+// huérfanas. Solución: si existe una orden 'pendiente' SIN txn (la pasarela nunca la
+// vinculó) con EXACTAMENTE el mismo contenido y con menos de 2 h, se reutiliza su
+// referencia para la nueva transacción de Paddle en vez de insertar otra fila.
+//
+// La ventana de 2 h y el filtro (estado/txn_id) los aplica el SELECT en index.ts; esta
+// función es la comparación campo a campo, extraída pura para poder testearla sin Deno.
+// Ronda compra-tipos (2026-12-03): modo y tipo_compra entran a la comparación — la MISMA
+// selección con otro tipo (p. ej. 'ampliacion' vs 'renovacion' porque la proyección cambió)
+// es un intento DISTINTO y abre orden nueva (el total prorrateado ya difiere, pero el
+// tipo sellado también, y la orden se cobra/activa con el tipo que se mostró).
+
+/** Orden 'pendiente' sin txn_id candidata a reutilización (fila leída de app_pagos). */
+export interface OrdenPendiente {
+  referencia: string;
+  modulos: string[];
+  periodo: string;
+  puestos_por_modulo: Record<string, number> | null;
+  monto_centavos: number;
+  modo?: string | null;
+  tipo_compra?: string | null;
+}
+
+/** Intento de compra actual (payload ya saneado por el edge). */
+export interface IntentoCompra {
+  modulos: string[];
+  periodo: string;
+  puestosPorModulo: Record<string, number>;
+  montoCentavos: number;
+  /** Modalidad sellada del intento (null/ausente = compatibilidad con órdenes viejas sin modo). */
+  modo?: string | null;
+  /** Tipo sellado del intento (null/ausente = compatibilidad con órdenes viejas sin tipo). */
+  tipoCompra?: string | null;
+}
+
+/** Clave canónica de puestos: claves ordenadas + enteros — '{flow:1,manage:2}' y
+ *  '{manage:2,flow:1}' son el MISMO contenido (jsonb no distingue orden de claves). */
+function clavePuestos(puestos: Record<string, number> | null | undefined): string {
+  const p = puestos && typeof puestos === 'object' ? puestos : {};
+  return JSON.stringify(
+    Object.keys(p)
+      .sort()
+      .map((k) => [k, Math.floor(Number(p[k]) || 0)]),
+  );
+}
+
+/** Compara modo/tipo tratando null y ausente como equivalentes (órdenes viejas sin sellado). */
+function mismoOpcional(a: string | null | undefined, b: string | null | undefined): boolean {
+  return (a ?? null) === (b ?? null);
+}
+
+/** ¿La orden abierta coincide campo a campo con el intento actual?
+ *  Ej: {modulos:['flow'], periodo:'mensual', 2500} reutiliza otra igual de hace 10 min. */
+export function esMismaOrden(orden: OrdenPendiente, intento: IntentoCompra): boolean {
+  return (
+    Array.isArray(orden.modulos) &&
+    orden.modulos.length === intento.modulos.length &&
+    [...intento.modulos].sort().every((m, i) => [...orden.modulos].sort()[i] === m) &&
+    orden.periodo === intento.periodo &&
+    clavePuestos(orden.puestos_por_modulo) === clavePuestos(intento.puestosPorModulo) &&
+    Number(orden.monto_centavos) === intento.montoCentavos &&
+    mismoOpcional(orden.modo, intento.modo) &&
+    mismoOpcional(orden.tipo_compra, intento.tipoCompra)
+  );
+}
+
+/** Referencia de la orden abierta más reciente que coincida con el intento, o null si
+ *  ninguna sirve (→ el edge inserta una orden nueva). Ej: 3 candidatas con la misma
+ *  compra → devuelve la primera (la más reciente, orden del SELECT). */
+export function elegirOrdenAbierta(
+  candidatas: OrdenPendiente[],
+  intento: IntentoCompra,
+): string | null {
+  for (const orden of candidatas ?? []) {
+    if (orden?.referencia && esMismaOrden(orden, intento)) return orden.referencia;
+  }
+  return null;
+}

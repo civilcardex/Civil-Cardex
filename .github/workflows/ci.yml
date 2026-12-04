@@ -75,13 +75,18 @@ jobs:
         run: |
           npm install --prefix "${RUNNER_TEMP}/civilcardex-sql" --no-package-lock --ignore-scripts @electric-sql/pglite@0.6.0
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node supabase/tests/saveContracts.mjs
-          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs
-          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --experimental-strip-types --test supabase/tests/paymentContracts.test.mjs supabase/tests/subscriptionEmails.test.mjs
+          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs supabase/tests/vigenciaEscrituraContracts.test.mjs supabase/tests/vigenciaTramosContracts.test.mjs
+          # compraTipos/ajustesPagos/reservaCreacion importan fuentes .ts puras
+          # (pricing/purchaseType/ordenAbierta/creacionTransaccion/adjustmentEvent): strip-types
+          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --experimental-strip-types --test supabase/tests/paymentContracts.test.mjs supabase/tests/subscriptionEmails.test.mjs supabase/tests/compraTiposContracts.test.mjs supabase/tests/ajustesPagosContracts.test.mjs supabase/tests/reservaCreacionContracts.test.mjs
           # Gate de esquema (H-07): puro Node, sin red ni PGlite — versionRepoMax, clasificar
           # (incluida la sonda de contratos deployment_contratos_requeridos) y llamarRpc mockeado.
           node --test scripts/schemaGate.test.mjs
           # Las Edge Functions usan imports npm: propios. npm ci gestiona el frontend.
-          DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 check --no-lock --node-modules-dir=none supabase/functions/paddle-webhook/index.ts supabase/functions/crear-checkout/index.ts supabase/functions/verificar-pago/index.ts supabase/functions/subscription-emails/index.ts
+          DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 check --no-lock --node-modules-dir=none supabase/functions/paddle-webhook/index.ts supabase/functions/crear-checkout/index.ts supabase/functions/verificar-pago/index.ts supabase/functions/subscription-emails/index.ts supabase/functions/paddle-portal/index.ts
+          # Contratos reales del SDK Paddle (firma de webhook, enrutado del espejo y registro
+          # de eventos): --allow-env porque payment_utils lee Deno.env al importar.
+          DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 test --no-lock --node-modules-dir=none --allow-env supabase/tests/paddleSdk.test.ts
 
       - name: Build
         env:

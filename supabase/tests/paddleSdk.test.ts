@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { Environment, EventName, Paddle } from 'npm:@paddle/paddle-node-sdk@3.12.0';
-import { sincronizarEvento } from '../functions/paddle-webhook/syncEvent.ts';
+import { sincronizarEvento, sincroniza } from '../functions/paddle-webhook/syncEvent.ts';
+import { registrarEvento, etiquetaResultado } from '../functions/paddle-webhook/registrarEvento.ts';
 
 const sdk = new Paddle('pdl_sdbx_apikey_fixture', { environment: Environment.sandbox });
 const secreto = 'secreto-de-firma-de-prueba';
@@ -57,4 +58,88 @@ Deno.test('enruta clientes y suscripciones con la fecha emitida por Paddle', asy
   assert.equal(llamadas[1].args.p_estado, 'active');
   assert.equal(llamadas[1].args.p_cambio_programado, 'cancel');
   assert.equal(llamadas[1].args.p_cambio_en, fecha);
+});
+
+Deno.test(
+  'el registro de eventos lleva event_id, txn y referencia a la BD, y marca reenvíos',
+  async () => {
+    const raw = JSON.stringify({
+      event_id: 'evt_123',
+      event_type: 'transaction.paid',
+      occurred_at: fecha,
+      data: {
+        id: 'txn_01m87kb8may8jn1z4yvbh4gpps',
+        status: 'paid',
+        customer_id: 'ctm_01m87kb8may8jn1z4yvbh4gpps',
+        custom_data: { referencia: 'order-1', user_id: 'u1' },
+        // El constructor de TransactionNotification exige arrays y detalles presentes.
+        items: [],
+        payments: [],
+        details: {
+          tax_rates_used: [],
+          line_items: [],
+          totals: { grand_total: '2500', balance: '0', currency_code: 'USD' },
+        },
+      },
+    });
+    const event = await sdk.webhooks.unmarshal(raw, secreto, firmar(raw));
+    const llamadas: Record<string, unknown>[] = [];
+    const admin = {
+      rpc: async (_nombre: string, args: Record<string, unknown>) => {
+        llamadas.push(args);
+        return { data: true, error: null };
+      },
+    } as unknown as Parameters<typeof registrarEvento>[0];
+    assert.equal(await registrarEvento(admin, event, 'sandbox', 'activado'), true);
+    assert.deepEqual(llamadas[0], {
+      p_event_id: 'evt_123',
+      p_tipo_evento: 'transaction.paid',
+      p_resultado: 'activado',
+      p_referencia: 'order-1',
+      p_txn_id: 'txn_01m87kb8may8jn1z4yvbh4gpps',
+      p_occurred_at: fecha,
+      p_entorno: 'sandbox',
+    });
+    // El edge registra el resultado FINAL tras procesar; sin custom_data legible → null.
+    const eventoAjeno = await sdk.webhooks.unmarshal(
+      JSON.stringify({
+        event_id: 'evt_456',
+        event_type: 'paddle.future_event',
+        occurred_at: fecha,
+        data: { id: 42, custom_data: 'no-es-un-objeto' },
+      }),
+      secreto,
+      firmar(
+        JSON.stringify({
+          event_id: 'evt_456',
+          event_type: 'paddle.future_event',
+          occurred_at: fecha,
+          data: { id: 42, custom_data: 'no-es-un-objeto' },
+        }),
+      ),
+    );
+    llamadas.length = 0;
+    assert.equal(
+      await registrarEvento(admin, eventoAjeno, 'sandbox', 'ignorado:tipo_no_gestionado'),
+      true,
+    );
+    assert.equal(llamadas[0].p_referencia, null);
+    assert.equal(llamadas[0].p_txn_id, null); // id no-string no se manda como txn
+    assert.equal(llamadas[0].p_tipo_evento, 'paddle.future_event');
+  },
+);
+
+Deno.test('las etiquetas del registro traducen los resultados del procesador de pagos', () => {
+  assert.equal(etiquetaResultado('activated'), 'activado');
+  assert.equal(etiquetaResultado('review'), 'revision');
+  assert.equal(etiquetaResultado('unbound'), 'unbound');
+  assert.equal(etiquetaResultado('duplicado'), 'duplicado');
+  assert.equal(etiquetaResultado('entorno_distinto'), 'entorno_distinto');
+  assert.equal(etiquetaResultado('invalid:balance_pendiente'), 'invalid:balance_pendiente');
+  assert.equal(etiquetaResultado('ignored:titular_distinto'), 'ignored:titular_distinto');
+  // Enrutado del espejo: cliente/suscripción se sincronizan; lo demás se reconoce sin acción.
+  assert.equal(sincroniza('customer.updated'), true);
+  assert.equal(sincroniza('subscription.past_due'), true);
+  assert.equal(sincroniza('transaction.created'), false);
+  assert.equal(sincroniza('paddle.future_event'), false);
 });

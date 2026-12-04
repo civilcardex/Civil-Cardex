@@ -1,3 +1,21 @@
+// paddle-portal — edge function Paddle Billing (Supabase Edge).
+//
+// Abre la sesión del portal de facturación de Paddle para el TITULAR autenticado.
+// Contrato con el cliente (perfil → "Gestionar facturación"):
+//   200: { url }  ·  404: { error: 'sin_facturacion' }  ·  403: { error: 'correo_no_verificado' }
+//
+// Elección del cliente de facturación (ronda pagos 2026-12-03 — ANTES era por EMAIL,
+// lo que cruzaba titulares cuando dos cuentas compartían el correo de factura, y
+// tenía un fallback por último pago que no filtraba entorno):
+//   (a) clientes vinculados al titular: app_paddle_customers.user_id = user.id en el
+//       entorno de la pasarela. El vínculo lo establece confirmar_pago_paddle SOLO desde
+//       un pago aprobado (y el backfill de 20261203000003 para los históricos). Si hay
+//       varios → el del pago aprobado más reciente.
+//   (b) sin vínculo → 404 'sin_facturacion' (SIN fallback por correo).
+// La autoridad es el vínculo titular↔customer: el correo de factura puede diferir del
+// de login, así que solo se valida que el cliente exista en el entorno (paddle.customers
+// .get) y se conserva la validación de host/entorno de la URL del portal.
+
 import { clienteAdmin, clienteUsuario, json, preflight } from '../_shared/payment_utils.ts';
 import { ApiError, entornoPaddle, paddle } from '../_shared/paddleSdk.ts';
 
@@ -15,38 +33,44 @@ Deno.serve(async (req: Request) => {
 
   try {
     const admin = clienteAdmin();
-    const email = user.email.trim().toLowerCase();
-    const { data: espejo, error: errorCliente } = await admin
+    // (a) Clientes de facturación vinculados al titular EN ESTE entorno.
+    const { data: vinculados, error: errorVinculos } = await admin
       .from('app_paddle_customers')
-      .select('customer_id')
+      .select('customer_id, ultimo_evento_en')
+      .eq('user_id', user.id)
       .eq('entorno', entornoPaddle)
-      .eq('email', email)
+      .order('ultimo_evento_en', { ascending: false });
+    if (errorVinculos) throw errorVinculos;
+    const ids = (vinculados ?? [])
+      .map((v) => v.customer_id)
+      .filter((id): id is string => typeof id === 'string' && /^ctm_[a-z0-9]{26}$/.test(id));
+    // (b) Sin vínculo no hay portal: un correo coincidente NO autoriza (podría ser la
+    //     factura de otro titular).
+    if (ids.length === 0) return json({ error: 'sin_facturacion' }, 404, req);
+
+    // Varios clientes → gana el del pago aprobado más reciente (el más probable que el
+    // titular quiera gestionar). Sin pago aprobado → el vinculado más nuevo.
+    const { data: pago, error: errorPago } = await admin
+      .from('app_pagos')
+      .select('paddle_customer_id')
+      .eq('user_id', user.id)
+      .eq('estado', 'aprobado')
+      .in('paddle_customer_id', ids)
+      .order('aprobado_at', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: false })
+      .limit(1)
       .maybeSingle();
-    if (errorCliente) throw errorCliente;
+    if (errorPago) throw errorPago;
+    const customerId = ids.includes(pago?.paddle_customer_id ?? '')
+      ? (pago?.paddle_customer_id as string)
+      : ids[0];
 
-    const { data: pago, error } = espejo
-      ? { data: null, error: null }
-      : await admin
-          .from('app_pagos')
-          .select('paddle_customer_id')
-          .eq('user_id', user.id)
-          .eq('estado', 'aprobado')
-          .not('paddle_customer_id', 'is', null)
-          .order('aprobado_at', { ascending: false, nullsFirst: false })
-          .order('id', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-    if (error) throw error;
-    const customerId = espejo?.customer_id ?? pago?.paddle_customer_id;
-    if (typeof customerId !== 'string' || !/^ctm_[a-z0-9]{26}$/.test(customerId)) {
-      return json({ error: 'sin_facturacion' }, 404, req);
-    }
-
+    // Validación RELAJADA: el cliente debe existir en el entorno configurado, pero el
+    // correo de factura NO tiene que coincidir con el de login (la autoridad es el
+    // vínculo titular↔customer del espejo).
     const cliente = await paddle.customers.get(customerId);
-    // El checkout permite otro correo de facturación. Solo el correo confirmado
-    // del usuario autoriza abrir el historial que incluye compras anteriores.
-    if (cliente.id !== customerId || cliente.email.trim().toLowerCase() !== email) {
-      return json({ error: 'correo_facturacion_distinto' }, 403, req);
+    if (cliente.id !== customerId) {
+      return json({ error: 'sin_facturacion' }, 404, req);
     }
 
     const { data: suscripciones, error: errorSubs } = await admin

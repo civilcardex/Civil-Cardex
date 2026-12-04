@@ -2,28 +2,54 @@
 //
 // Contrato con el cliente (CheckoutModal.tsx):
 //   body:  { modulos: ('flow'|'manage')[], periodo: 'mensual'|'semestral'|'anual',
-//            puestosPorModulo?: Record<modulo, number> }
-//   200:   { transactionId, checkoutUrl, referencia }
+//            puestosPorModulo?: Record<modulo, number>,
+//            importeEsperadoCentavos?: number,                       ← lo que el cliente mostró en /pricing
+//            modo?: 'individual'|'empresarial', tipoCompra?: 'cambio_plan' }  ← opcionales (R3)
+//   200:   { transactionId, checkoutUrl, referencia, totalCentavos, moneda,
+//            tipoCompra, desglose }
+//   409:   { error: 'precio_cambiado', totalCentavos, moneda, desglose } — el importe esperado
+//          difiere del total REAL: NO se crea transacción NI fila de pago; el cliente
+//          re-confirma con el total nuevo (una sola vez).
 //   error: { error: 'suscripciones_deshabilitadas' | 'pasarela_no_configurada' |
 //                    'venta_manual' | 'demasiados_intentos' | 'parametros_invalidos' }
 //
 // Flujo: JWT del caller → autorización de compra → precio SIEMPRE server-side
 // (app_precios, la verdad en BD; _shared/pricing.ts como fallback — jamás del cliente) →
-// fila app_pagos 'pendiente' (service-role vía RPC atómica; la tabla rechaza INSERT de
-// clientes) → transacción Paddle con ÍTEM NO-CATÁLOGO (precio inline: la venta es
-// multi-módulo con descuentos compuestos — no hay producto por combinación) y
-// custom_data = { referencia, user_id } (el webhook lo recibe de vuelta). El checkout
-// se abre en Paddle.js con el ID de la transacción. Preflight CORS + cabeceras
-// en toda respuesta (functions.invoke manda Authorization/apikey).
+// CLASIFICACIÓN del tipo de compra por módulo (_shared/purchaseType.ts, la misma lógica que
+// /pricing): sin suscripción activa → compra; activa con puestos pedidos ≤ actuales →
+// renovación; activa con puestos > actuales → AMPLIACIÓN (solo los puestos adicionales, se
+// PRORRATEAN a los días restantes del tramo base); cambio de plan SOLO si el cliente lo pide
+// explícito y de verdad cruza individual↔empresarial → verificación del importe esperado
+// (409 si difiere, antes de escribir CUALQUIER cosa) → ORDEN REUTILIZABLE: si el MISMO
+// intento (módulos/periodo/puestos/monto/modo/tipo) ya tiene una orden 'pendiente' sin txn
+// de las últimas 2 h (ordenAbierta.ts), se reutiliza su referencia y NO se consume el cap
+// de intenciones; si no, fila app_pagos 'pendiente' (service-role vía RPC atómica, con el
+// entorno de pasarela sellado al insertar; la tabla rechaza INSERT de clientes) →
+// transacción Paddle con ÍTEM NO-CATÁLOGO (precio inline: la venta es multi-módulo con
+// descuentos compuestos — no hay producto por combinación) y custom_data = { referencia,
+// user_id } (el webhook lo recibe de vuelta). Si Paddle responde un rechazo DEFINITIVO la
+// fila queda 'anulada' (no cuenta para el cap); si la red murió sin respuesta, queda
+// 'pendiente' y el reintento la reutiliza. El checkout se abre en Paddle.js con el ID de la
+// transacción. Preflight CORS + cabeceras en toda respuesta (functions.invoke manda
+// Authorization/apikey).
 
 import {
-  calcularTotalCentavos,
+  calcularTotalOrdenConVerificacion,
   descuentoPorPuestos,
   puestosDe,
   type ModuloId,
   type Periodo,
   type PreciosBd,
 } from '../_shared/pricing.ts';
+import {
+  alcanceDe,
+  ampliacionesDe,
+  clasificarCompra,
+  esModoCompra,
+  esTipoCompra,
+  type ModoCompra,
+  type TipoCompra,
+} from '../_shared/purchaseType.ts';
 import {
   clienteAdmin,
   clienteUsuario,
@@ -34,6 +60,17 @@ import {
   PADDLE_API_KEY,
   preflight,
 } from '../_shared/payment_utils.ts';
+import { elegirOrdenAbierta } from './ordenAbierta.ts';
+import {
+  crearTransaccionDeOrden,
+  txnDeConciliacion,
+  type StoreCreacion,
+} from './creacionTransaccion.ts';
+
+/** Entorno de la pasarela como lo guarda app_pagos.paddle_entorno (se vende al MISMO
+ *  entorno cuya API key está configurada — paddleConfigurado() ya lo validó). */
+const entornoPaddle: 'sandbox' | 'production' =
+  PADDLE_API_BASE === 'https://sandbox-api.paddle.com' ? 'sandbox' : 'production';
 
 /** Rol del payload de un JWT de Supabase (los 3 segmentos son base64url: alfabeto '-'/'_' sin
  *  padding — atob() lanza con esos caracteres, hay que convertir a base64 estándar antes).
@@ -91,16 +128,26 @@ Deno.serve(async (req: Request) => {
   }
 
   // 4 · Payload saneado.
-  let body: { modulos?: unknown; periodo?: unknown; puestosPorModulo?: unknown };
+  let body: {
+    modulos?: unknown;
+    periodo?: unknown;
+    puestosPorModulo?: unknown;
+    importeEsperadoCentavos?: unknown;
+    modo?: unknown;
+    tipoCompra?: unknown;
+    ampliacionesEsperadas?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
     return json({ error: 'parametros_invalidos' }, 400, req);
   }
   const modulosRaw = Array.isArray(body.modulos) ? body.modulos : [];
-  const modulos = [...new Set(modulosRaw)].filter(
-    (m): m is ModuloId => m === 'flow' || m === 'manage',
-  );
+  // Orden canónico (alfabético): la comparación de órdenes reutilizables y la descripción
+  // del ítem de Paddle no dependen del orden en que el cliente mandó los módulos.
+  const modulos = [...new Set(modulosRaw)]
+    .filter((m): m is ModuloId => m === 'flow' || m === 'manage')
+    .sort();
   const periodo: Periodo =
     body.periodo === 'anual' || body.periodo === 'semestral' || body.periodo === 'mensual'
       ? body.periodo
@@ -111,6 +158,15 @@ Deno.serve(async (req: Request) => {
     body.puestosPorModulo && typeof body.puestosPorModulo === 'object'
       ? (body.puestosPorModulo as Record<string, number>)
       : undefined;
+  // modo/tipoCompra del cliente: opcionales (clientes viejos); se VALIDAN para no sellar
+  // basura — un valor inválido se ignora (queda null y el server clasifica solo).
+  const modoSolicitado: ModoCompra | null = esModoCompra(body.modo) ? body.modo : null;
+  const tipoSolicitado: TipoCompra | null =
+    body.tipoCompra === 'cambio_plan'
+      ? 'cambio_plan'
+      : esTipoCompra(body.tipoCompra)
+        ? body.tipoCompra
+        : null;
 
   // 5 · Precio SIEMPRE server-side, desde app_precios (la verdad en BD — cambiar precio
   //     = UPDATE en SQL Editor, sin deploy); pricing.ts queda como fallback si la fila del
@@ -135,100 +191,298 @@ Deno.serve(async (req: Request) => {
       preciosBd[modulo] = { mensual, semestral, anual };
     }
   }
-  const total = calcularTotalCentavos(modulos, periodo, puestos, preciosBd);
+
+  // 5a · Clasificación del tipo de compra: la MISMA lógica pura que usa /pricing
+  //      (purchaseType.ts) contra las suscripciones REALES del usuario (service client —
+  //      el cliente no puede mentir su cupo actual; el tipo 'cambio_plan' solo entra si el
+  //      cliente lo pidió explícito Y de verdad cruza individual↔empresarial).
+  const { data: subsRows, error: errSubs } = await admin.rpc('estado_cupo_compra', {
+    p_titular: user.id,
+  });
+  if (errSubs) {
+    console.error('crear-checkout: app_suscripciones ilegible:', errSubs.message);
+    return json({ error: 'error_interno' }, 500, req);
+  }
+  const clasificacion = clasificarCompra({
+    modulos,
+    modoSolicitado,
+    puestos,
+    suscripciones: (subsRows ?? []) as Parameters<typeof clasificarCompra>[0]['suscripciones'],
+    tipoSolicitado,
+  });
+  if (Array.isArray(body.ampliacionesEsperadas)) {
+    const actuales = clasificacion.detalles.filter((detalle) => detalle.tipo === 'ampliacion');
+    const coinciden =
+      actuales.length === body.ampliacionesEsperadas.length &&
+      actuales.every((actual, indice) => {
+        const esperado = (body.ampliacionesEsperadas as unknown[])[indice];
+        if (typeof esperado !== 'object' || !esperado) return false;
+        const { modulo, cupo, fin } = esperado as Record<string, unknown>;
+        return (
+          modulo === actual.modulo &&
+          cupo === actual.puestosActuales &&
+          typeof fin === 'string' &&
+          Date.parse(fin) === Date.parse(actual.fechaFinBase ?? '')
+        );
+      });
+    if (!coinciden) return json({ error: 'ampliacion_cambiada' }, 409, req);
+  }
+  if (clasificacion.cambioPlanInvalido) {
+    // El cliente pidió cambio de plan sin cruce real de modalidad: pedido inconsistente.
+    return json({ error: 'parametros_invalidos' }, 400, req);
+  }
+
+  const {
+    totalCentavos: total,
+    desglose,
+    importeConfirmado,
+  } = calcularTotalOrdenConVerificacion(
+    modulos,
+    periodo,
+    puestos,
+    preciosBd,
+    body.importeEsperadoCentavos,
+    ampliacionesDe(clasificacion),
+  );
+  // Alcance ACEPTADO (H-01): cupo/fecha/fin/importe por módulo, calculados AQUÍ. La BD lo
+  // aplica al activar o manda la orden a revisión si la vigencia cambió mientras pagaba.
+  const alcance = alcanceDe(clasificacion, desglose, entornoPaddle);
   const totalPuestos = modulos.reduce((s, m) => s + puestosDe(puestos, m), 0);
   if (descuentoPorPuestos(totalPuestos) === null) return json({ error: 'venta_manual' }, 400, req);
   if (!Number.isFinite(total) || total <= 0)
     return json({ error: 'parametros_invalidos' }, 400, req);
 
-  // 6+7 · Fila de pago pendiente vía RPC atómica: advisory lock por usuario + cap
-  //     de 5 intenciones/h + insert en UNA transacción (el check-then-insert en TS
-  //     tenía TOCTOI: N requests paralelas pasaban todas el cap). puestos por módulo
-  //     SOLO de los módulos pedidos, saneado ≥1.
-  const referencia = crypto.randomUUID();
+  // 5b · Confirmación del importe: si el cliente mandó lo que SU pantalla mostró y difiere del
+  //     total REAL (un UPDATE en app_precios entre render y pago), se aborta ANTES de crear
+  //     fila de pago o transacción — nadie paga a ciegas un precio que no vio.
+  if (importeConfirmado === false) {
+    console.warn('crear-checkout: importe esperado ≠ total server — respondiendo precio_cambiado');
+    return json(
+      { error: 'precio_cambiado', totalCentavos: total, moneda: 'USD', desglose },
+      409,
+      req,
+    );
+  }
+
+  // 6+7 · Orden reutilizable + fila de pago pendiente vía RPC atómica. El intento IDENTICO
+  //     (módulos/periodo/puestos/monto/modo/tipo) con una orden 'pendiente' sin txn de las
+  //     últimas 2 h reutiliza su referencia: no se inserta otra fila y NO se consume el cap
+  //     de 5 intenciones/h — los reintentos tras un fallo de red ya no queman el cupo con
+  //     órdenes huérfanas. Un intento distinto (u orden >2 h) inserta fila nueva: advisory
+  //     lock por usuario + cap en UNA transacción (el check-then-insert en TS tenía
+  //     TOCTOI: N requests paralelas pasaban todas el cap). puestos por módulo SOLO de
+  //     los módulos pedidos, saneado ≥1.
   const puestosPorModulo: Record<string, number> = {};
   for (const m of modulos) puestosPorModulo[m] = puestosDe(puestos, m);
-  const { data: agendado, error: errPago } = await admin.rpc('registrar_intencion_pago', {
-    p_uid: user.id,
-    p_referencia: referencia,
-    p_modulos: modulos,
-    p_periodo: periodo,
-    p_monto: total,
-    p_puestos: puestosPorModulo,
-  });
-  if (errPago) {
-    console.error('crear-checkout: registrar_intencion_pago:', errPago.message);
-    return json({ error: 'error_interno' }, 500, req);
-  }
-  if (agendado === false) return json({ error: 'demasiados_intentos' }, 429, req);
-
-  // 8 · Transacción Paddle con ítem NO-CATÁLOGO (precio inline: la venta es multi-módulo
-  //     con descuentos compuestos — no hay producto por combinación). tax_mode 'internal':
-  //     el impuesto va INCLUIDO en el precio anunciado (el usuario paga exactamente el
-  //     total de /pricing). unit_price.amount = STRING en centavos (formato Paddle).
-  const descripcion = `CivilCardex ${modulos.join(' + ')} (${periodo})`;
-  let checkoutUrl = '';
-  let transactionId = '';
-  try {
-    const resp = await fetch(`${PADDLE_API_BASE}/transactions`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${PADDLE_API_KEY}`,
-      },
-      body: JSON.stringify({
-        currency_code: 'USD',
-        items: [
-          {
-            quantity: 1,
-            price: {
-              description: `Suscripción ${descripcion}`,
-              name: descripcion,
-              unit_price: { amount: String(total), currency_code: 'USD' },
-              quantity: { minimum: 1, maximum: 1 },
-              tax_mode: 'internal',
-              product: {
-                name: 'CivilCardex',
-                tax_category: 'standard',
-                description: 'Suscripción por módulo al suite de ingeniería CivilCardex.',
-              },
-            },
-          },
-        ],
-        custom_data: { referencia, user_id: user.id },
-      }),
-    });
-    const data = await resp.json();
-    if (!resp.ok) {
-      console.error('crear-checkout: Paddle', resp.status, JSON.stringify(data).slice(0, 400));
-      return json({ error: 'pasarela_no_configurada' }, 502, req);
-    }
-    checkoutUrl = data?.data?.checkout?.url ?? '';
-    transactionId = data?.data?.id ?? '';
-  } catch (e) {
-    console.error('crear-checkout: fetch Paddle:', e instanceof Error ? e.message : e);
-    return json({ error: 'pasarela_no_configurada' }, 502, req);
-  }
-  if (!/^txn_[a-z0-9]{26}$/.test(transactionId)) {
-    return json({ error: 'pasarela_no_configurada' }, 502, req);
-  }
-
-  const { error: errVinculo } = await admin
+  const ventanaAbiertas = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+  const { data: abiertas, error: errAbiertas } = await admin
     .from('app_pagos')
-    .update({
-      txn_id: transactionId,
-      paddle_entorno:
-        PADDLE_API_BASE === 'https://sandbox-api.paddle.com' ? 'sandbox' : 'production',
-    })
-    .eq('referencia', referencia)
+    .select('referencia, modulos, periodo, puestos_por_modulo, monto_centavos, modo, tipo_compra')
+    .eq('user_id', user.id)
     .eq('estado', 'pendiente')
     .is('txn_id', null)
-    .select('id')
-    .single();
-  if (errVinculo) {
-    console.error('crear-checkout: no se pudo vincular la orden:', errVinculo.message);
+    .gt('created_at', ventanaAbiertas)
+    .order('created_at', { ascending: false })
+    .limit(10);
+  if (errAbiertas) {
+    console.error('crear-checkout: búsqueda de orden abierta:', errAbiertas.message);
     return json({ error: 'error_interno' }, 500, req);
   }
-  return json({ transactionId, checkoutUrl, referencia }, undefined, req);
+  let referencia = elegirOrdenAbierta(abiertas ?? [], {
+    modulos,
+    periodo,
+    puestosPorModulo,
+    montoCentavos: total,
+    modo: clasificacion.modo,
+    tipoCompra: clasificacion.tipoCompra,
+  });
+  if (referencia) {
+    console.warn('crear-checkout: reutilizando orden abierta', referencia);
+  } else {
+    referencia = crypto.randomUUID();
+    const { data: agendado, error: errPago } = await admin.rpc('registrar_intencion_pago', {
+      p_uid: user.id,
+      p_referencia: referencia,
+      p_modulos: modulos,
+      p_periodo: periodo,
+      p_monto: total,
+      p_puestos: puestosPorModulo,
+      p_entorno: entornoPaddle,
+      p_modo: clasificacion.modo,
+      p_tipo_compra: clasificacion.tipoCompra,
+      p_alcance: alcance,
+    });
+    if (errPago) {
+      console.error('crear-checkout: registrar_intencion_pago:', errPago.message);
+      return json({ error: 'error_interno' }, 500, req);
+    }
+    if (agendado === false) return json({ error: 'demasiados_intentos' }, 429, req);
+  }
+
+  // 8 · Transacción Paddle RESERVADA en la orden (H-02): dos requests paralelas del mismo
+  //     intento ya no crean dos transacciones cobrables. La primera reserva la fila
+  //     (reservar_creacion_transaccion) y crea; las demás reciben 409 creacion_en_curso y
+  //     el cliente reintenta solo. Si una respuesta se perdió, el siguiente intento
+  //     concilia por custom_data.referencia antes de crear otra. Ítem NO-CATÁLOGO (precio
+  //     inline: la venta es multi-módulo con descuentos compuestos), tax_mode 'internal'
+  //     (el impuesto va INCLUIDO en el precio anunciado) y unit_price.amount STRING.
+  const fetchPaddle = async (url: string, init: RequestInit): Promise<Response> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20_000);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const store: StoreCreacion = {
+    reservar: async (ref) => {
+      const { data, error } = await admin.rpc('reservar_creacion_transaccion', {
+        p_referencia: ref,
+      });
+      if (error) throw new Error(error.message);
+      let reserva: unknown = data;
+      if (typeof reserva === 'string') {
+        try {
+          reserva = JSON.parse(reserva);
+        } catch {
+          reserva = null;
+        }
+      }
+      if (!reserva || typeof reserva !== 'object' || !('estado' in reserva)) {
+        throw new Error('reserva_invalida');
+      }
+      return reserva as Awaited<ReturnType<StoreCreacion['reservar']>>;
+    },
+    buscarPorReferencia: async (ref) => {
+      const { data, error } = await admin
+        .from('app_pagos')
+        .select('creacion_en, txn_id')
+        .eq('referencia', ref)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return data ?? null;
+    },
+    conciliar: async (ref, desdeISO) => {
+      // La API de Paddle NO filtra por custom_data: se lista la ventana created_at y se
+      // filtra en el edge por referencia (txnDeConciliacion).
+      const url = new URL(`${PADDLE_API_BASE}/transactions`);
+      url.searchParams.set('created_at[GTE]', desdeISO);
+      url.searchParams.set('per_page', '200');
+      const resp = await fetchPaddle(url.toString(), {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${PADDLE_API_KEY}`,
+        },
+      });
+      if (!resp.ok) throw new Error(`paddle_conciliacion_${resp.status}`);
+      return txnDeConciliacion(await resp.json().catch(() => null), ref);
+    },
+    vincular: async (ref, txnId, detalle) => {
+      const { error } = await admin.rpc('vincular_creacion_orden', {
+        p_referencia: ref,
+        p_txn_id: txnId,
+        p_detalle: detalle ?? {},
+      });
+      if (error) throw new Error(error.message);
+    },
+    liberar: async (ref, estado, detalle) => {
+      const { error } = await admin.rpc('liberar_creacion_orden', {
+        p_referencia: ref,
+        p_estado: estado,
+        p_detalle: detalle ?? {},
+      });
+      if (error) throw new Error(error.message);
+    },
+    crearTransaccion: async (ref) => {
+      const descripcion = `CivilCardex ${modulos.join(' + ')} (${periodo})`;
+      try {
+        const resp = await fetchPaddle(`${PADDLE_API_BASE}/transactions`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${PADDLE_API_KEY}`,
+          },
+          body: JSON.stringify({
+            currency_code: 'USD',
+            items: [
+              {
+                quantity: 1,
+                price: {
+                  description: `Suscripción ${descripcion}`,
+                  name: descripcion,
+                  unit_price: { amount: String(total), currency_code: 'USD' },
+                  quantity: { minimum: 1, maximum: 1 },
+                  tax_mode: 'internal',
+                  product: {
+                    name: 'CivilCardex',
+                    tax_category: 'standard',
+                    description: 'Suscripción por módulo al suite de ingeniería CivilCardex.',
+                  },
+                },
+              },
+            ],
+            custom_data: { referencia: ref, user_id: user.id },
+          }),
+        });
+        const data: unknown = await resp.json().catch(() => null);
+        if (!resp.ok || !data || typeof data !== 'object') {
+          // Paddle CONTESTÓ (4xx/5xx o cuerpo ilegible): rechazo definitivo.
+          console.error('crear-checkout: Paddle', resp.status, JSON.stringify(data).slice(0, 400));
+          return { ok: false, definitivo: true };
+        }
+        const transactionId = (data as { data?: { id?: string } }).data?.id ?? '';
+        const checkoutUrl =
+          (data as { data?: { checkout?: { url?: string } } }).data?.checkout?.url ?? '';
+        if (!/^txn_[a-z0-9]{26}$/.test(transactionId)) {
+          console.error('crear-checkout: Paddle devolvió un id de transacción inválido');
+          return { ok: false, definitivo: true };
+        }
+        return { ok: true, transactionId, checkoutUrl };
+      } catch (e) {
+        // SIN respuesta definitiva (timeout/red): la reserva queda 'incierto' y el
+        // siguiente intento concilia la posible transacción huérfana.
+        console.error(
+          'crear-checkout: fetch Paddle sin respuesta:',
+          e instanceof Error ? e.message : e,
+        );
+        return { ok: false, definitivo: false };
+      }
+    },
+  };
+
+  let resultado;
+  try {
+    resultado = await crearTransaccionDeOrden(referencia, store);
+  } catch (e) {
+    console.error('crear-checkout: reserva/creación:', e instanceof Error ? e.message : e);
+    return json({ error: 'error_interno' }, 500, req);
+  }
+  if (!resultado.ok) {
+    if (resultado.senal === 'EN_CURSO') {
+      return json({ error: 'creacion_en_curso' }, 409, req);
+    }
+    if (resultado.senal === 'INCIERTO') {
+      return json({ error: 'creacion_pendiente' }, 503, req);
+    }
+    // Rechazo definitivo: la orden ya quedó anulada (no consume el cap) y el siguiente
+    // intento del usuario abre una orden nueva.
+    return json({ error: 'pasarela_no_configurada' }, 502, req);
+  }
+
+  return json(
+    {
+      transactionId: resultado.transactionId,
+      checkoutUrl: resultado.checkoutUrl,
+      referencia,
+      totalCentavos: total,
+      moneda: 'USD',
+      tipoCompra: clasificacion.tipoCompra,
+      desglose,
+    },
+    undefined,
+    req,
+  );
 });

@@ -1,7 +1,30 @@
 import type { clienteAdmin } from '../_shared/payment_utils.ts';
 import { entornoPaddle, EventName, type EventEntity } from '../_shared/paddleSdk.ts';
 
-/** Guarda el estado de facturación en orden de ocurrencia. Ej: un evento viejo de alta no revierte una baja. */
+/** ¿El tipo de evento actualiza el espejo de facturación (clientes/suscripciones)?
+ *  Ej: 'customer.updated' → true (el webhook lo etiqueta 'sincronizado' en el registro);
+ *  'transaction.created' o un evento futuro de Paddle → false ('ignorado:tipo_no_gestionado'). */
+export function sincroniza(tipoEvento: string): boolean {
+  switch (tipoEvento) {
+    case EventName.CustomerCreated:
+    case EventName.CustomerUpdated:
+    case EventName.SubscriptionCreated:
+    case EventName.SubscriptionUpdated:
+    case EventName.SubscriptionCanceled:
+    case EventName.SubscriptionActivated:
+    case EventName.SubscriptionPaused:
+    case EventName.SubscriptionPastDue:
+    case EventName.SubscriptionResumed:
+    case EventName.SubscriptionTrialing:
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** Guarda el estado de facturación en orden de ocurrencia. Ej: un evento viejo de alta no revierte una baja.
+ *  El vínculo titular↔cliente de facturación NO se toca aquí: los eventos de cliente no
+ *  traen user_id — se establece SOLO desde pagos confirmados (confirmar_pago_paddle). */
 export async function sincronizarEvento(
   event: EventEntity,
   admin: ReturnType<typeof clienteAdmin>,

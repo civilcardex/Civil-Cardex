@@ -2,14 +2,16 @@
 //
 // Contrato con el cliente (PricingPage.tsx, vuelta del checkout ?ref=X):
 //   body:  { referencia: string }
-//   200:   { aprobado: boolean }
+//   200:   { aprobado: boolean, estado: 'pendiente'|'aprobado'|'revision'|'anulada',
+//            entorno: 'sandbox'|'production'|null }
 //   error: { error: 'no_autenticado' | 'parametros_invalidos' } (401/400)
 //
 // La VERDAD de activación es paddle-webhook (transaction.paid → activar_suscripciones).
 // Esta función es la consulta idempotente del cliente: mira la fila app_pagos
-// PROPIA (referencia + user_id — defensa IDOR) y reporta su estado. Si el
-// webhook aún no llegó, responde { aprobado: false } y el cliente muestra
-// "verificación pendiente".
+// PROPIA (referencia + user_id — defensa IDOR) y reporta su estado + el entorno de
+// pasarela de la orden (ronda pagos 2026-12-03: sandbox vs production, null = histórica
+// de origen incierto). Si el webhook aún no llegó, responde { aprobado: false } y el
+// cliente muestra "verificación pendiente".
 
 import { clienteAdmin, clienteUsuario, json, preflight } from '../_shared/payment_utils.ts';
 
@@ -38,7 +40,7 @@ Deno.serve(async (req: Request) => {
   const admin = clienteAdmin();
   const { data: pago, error } = await admin
     .from('app_pagos')
-    .select('estado, user_id')
+    .select('estado, user_id, paddle_entorno')
     .eq('referencia', referencia)
     .single();
   if (error || !pago) return json({ aprobado: false }, undefined, req);
@@ -46,5 +48,13 @@ Deno.serve(async (req: Request) => {
   // Defensa IDOR: la referencia debe ser del caller.
   if (pago.user_id !== user.id) return json({ aprobado: false }, undefined, req);
 
-  return json({ aprobado: pago.estado === 'aprobado', estado: pago.estado }, undefined, req);
+  return json(
+    {
+      aprobado: pago.estado === 'aprobado',
+      estado: pago.estado,
+      entorno: pago.paddle_entorno ?? null,
+    },
+    undefined,
+    req,
+  );
 });
