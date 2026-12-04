@@ -5,8 +5,8 @@
  *  servidor (verificar-pago valida que la orden sea del usuario que pregunta), así que basta
  *  una clave simple sin userId. Ej: abrir el checkout guarda {referencia:'REF-42', modulos:
  *  ['flow'], periodo:'anual'}; al recargar /pricing el banner «Verificando tu pago» reaparece. */
-import { devError } from '../../utils/devError.ts';
 import { type ModuloId, type Periodo } from './catalog.ts';
+import { crearBorradorStore } from './draftStore.ts';
 
 /** Clave en localStorage (mismo prefijo civilflow_ del resto del estado de app). */
 export const CLAVE_PAGO_PENDIENTE = 'civilflow_pago_pendiente';
@@ -40,74 +40,34 @@ function esPeriodoValido(v: unknown): v is Periodo {
   return v === 'mensual' || v === 'semestral' || v === 'anual';
 }
 
+const borrador = crearBorradorStore<PagoGuardado>({
+  clave: CLAVE_PAGO_PENDIENTE,
+  vidaMs: VIDA_PAGO_MS,
+  etiqueta: 'guardarPagoPendiente',
+  interpretar: (p) => {
+    const referencia = typeof p.referencia === 'string' ? p.referencia.trim() : '';
+    const modulos = Array.isArray(p.modulos) ? [...new Set(p.modulos.filter(esModuloValido))] : [];
+    const guardadoEn =
+      typeof p.guardadoEn === 'number' && Number.isFinite(p.guardadoEn) ? p.guardadoEn : NaN;
+    const valido = referencia.length > 0 && referencia.length <= 100 && esPeriodoValido(p.periodo);
+    if (!valido || !Number.isFinite(guardadoEn)) return null;
+    return { referencia, modulos, periodo: p.periodo as Periodo, guardadoEn };
+  },
+});
+
 /** Guarda (o pisa) la orden viva de este navegador. Devuelve false si localStorage está
  *  bloqueado: la compra sigue, solo se pierde el banner tras recargar.
  *  Ej: guardarPagoPendiente({referencia:'REF-42', modulos:['flow'], periodo:'anual'}). */
-export function guardarPagoPendiente(pago: Omit<PagoGuardado, 'guardadoEn'>): boolean {
-  try {
-    const cuerpo: PagoGuardado = { ...pago, guardadoEn: Date.now() };
-    localStorage.setItem(CLAVE_PAGO_PENDIENTE, JSON.stringify(cuerpo));
-    return true;
-  } catch (e) {
-    devError('guardarPagoPendiente:', e);
-    return false;
-  }
-}
+export const guardarPagoPendiente = borrador.guardar;
 
 /** Lee la orden vigente (≤7 días) y la valida campo por campo; expirada o corrupta se borra y
  *  devuelve null. Ej: leerPagoPendiente() → {referencia:'REF-42', modulos:['flow'], …}. */
-export function leerPagoPendiente(ahora: number = Date.now()): PagoGuardado | null {
-  let crudo: string | null = null;
-  try {
-    crudo = localStorage.getItem(CLAVE_PAGO_PENDIENTE);
-  } catch {
-    return null; // storage bloqueado: como si no hubiera orden
-  }
-  if (!crudo) return null;
-  const borrar = () => {
-    try {
-      localStorage.removeItem(CLAVE_PAGO_PENDIENTE);
-    } catch {
-      /* nada que hacer sin storage */
-    }
-  };
-  let dato: unknown;
-  try {
-    dato = JSON.parse(crudo);
-  } catch {
-    borrar();
-    return null;
-  }
-  if (!dato || typeof dato !== 'object' || Array.isArray(dato)) {
-    borrar();
-    return null;
-  }
-  const p = dato as Record<string, unknown>;
-  const referencia = typeof p.referencia === 'string' ? p.referencia.trim() : '';
-  const modulos = Array.isArray(p.modulos) ? [...new Set(p.modulos.filter(esModuloValido))] : [];
-  const guardadoEn =
-    typeof p.guardadoEn === 'number' && Number.isFinite(p.guardadoEn) ? p.guardadoEn : NaN;
-  const valido = referencia.length > 0 && referencia.length <= 100 && esPeriodoValido(p.periodo);
-  if (!valido || !Number.isFinite(guardadoEn)) {
-    borrar();
-    return null;
-  }
-  if (ahora - guardadoEn > VIDA_PAGO_MS) {
-    borrar(); // vencida localmente: la verdad sigue en app_pagos (y en «Mis pagos»)
-    return null;
-  }
-  return { referencia, modulos, periodo: p.periodo as Periodo, guardadoEn };
-}
+export const leerPagoPendiente = (ahora: number = Date.now()): PagoGuardado | null =>
+  borrador.leer(ahora);
 
 /** Borra la orden local: al RESOLVER (aprobado/revisión/anulada) o cuando el usuario la
  *  descarta desde el banner. Ej: onResuelta('aprobado') → limpiarPagoPendiente(). */
-export function limpiarPagoPendiente(): void {
-  try {
-    localStorage.removeItem(CLAVE_PAGO_PENDIENTE);
-  } catch {
-    /* storage bloqueado: nada que borrar */
-  }
-}
+export const limpiarPagoPendiente = borrador.borrar;
 
 /** ¿Ya puede el usuario descartar el banner? Solo si lleva ≥24 h sin resolver: antes vale la
  *  pena seguir consultando (el webhook puede tardar). Ej: orden de hace 25 h → true. */

@@ -3,7 +3,6 @@
  *  selección). Vence a 24 h y se valida estricto al leer: un borrador corrupto nunca siembra un
  *  precio o módulo inventado. Ej: pagar() sin sesión guarda {modulos:['flow'],periodo:'anual'}
  *  y tras iniciar sesión /pricing restaura la selección y avisa «Recuperamos tu pedido». */
-import { devError } from '../../utils/devError.ts';
 import {
   PUESTOS_TOPE_AUTOMATICO,
   type ModuloId,
@@ -11,6 +10,7 @@ import {
   type PuestosPorModulo,
 } from './catalog.ts';
 import { esTipoCompra } from '../../../supabase/functions/_shared/purchaseType.ts';
+import { crearBorradorStore } from './draftStore.ts';
 
 /** Clave en localStorage (mismo prefijo civilflow_ del resto del estado de app). */
 export const CLAVE_PEDIDO_PENDIENTE = 'civilflow_pedido_pendiente';
@@ -61,85 +61,51 @@ function sanearPuestos(v: unknown): PuestosPorModulo | undefined {
   return Object.keys(salida).length > 0 ? salida : undefined;
 }
 
+const borrador = crearBorradorStore<PedidoPendiente>({
+  clave: CLAVE_PEDIDO_PENDIENTE,
+  vidaMs: VIDA_PEDIDO_MS,
+  etiqueta: 'guardarPedidoPendiente',
+  interpretar: (p) => {
+    const modulos = Array.isArray(p.modulos) ? [...new Set(p.modulos.filter(esModuloValido))] : [];
+    const guardadoEn =
+      typeof p.guardadoEn === 'number' && Number.isFinite(p.guardadoEn) ? p.guardadoEn : NaN;
+    const valido =
+      modulos.length > 0 &&
+      esPeriodoValido(p.periodo) &&
+      (p.modo === 'individual' || p.modo === 'empresarial') &&
+      (p.tipo === 'nueva' || p.tipo === 'renovacion') &&
+      Number.isFinite(guardadoEn);
+    if (!valido) return null;
+    const puestos = sanearPuestos(p.puestos);
+    // tipoCompra/fechaEfectoAviso: campos NUEVOS (ronda compra-tipos) — si el borrador viejo no
+    // los trae, quedan ausentes y el server reclasifica; un valor inválido se descarta, no invalida.
+    const tipoCompra = esTipoCompra(p.tipoCompra) ? p.tipoCompra : undefined;
+    const fechaEfectoAviso =
+      typeof p.fechaEfectoAviso === 'string' && Number.isFinite(Date.parse(p.fechaEfectoAviso))
+        ? p.fechaEfectoAviso
+        : undefined;
+    return {
+      modulos,
+      periodo: p.periodo as Periodo,
+      modo: p.modo as 'individual' | 'empresarial',
+      ...(puestos ? { puestos } : {}),
+      tipo: p.tipo as 'nueva' | 'renovacion',
+      ...(tipoCompra ? { tipoCompra } : {}),
+      ...(fechaEfectoAviso ? { fechaEfectoAviso } : {}),
+      guardadoEn,
+    };
+  },
+});
+
 /** Guarda el borrador de la compra actual. Devuelve false si localStorage está bloqueado
  *  (navegador en modo privado estricto): la compra sigue posible, solo se pierde la restauración.
  *  Ej: guardarPedidoPendiente({modulos:['flow'], periodo:'anual', modo:'individual', tipo:'nueva'}). */
-export function guardarPedidoPendiente(pedido: Omit<PedidoPendiente, 'guardadoEn'>): boolean {
-  try {
-    const cuerpo: PedidoPendiente = { ...pedido, guardadoEn: Date.now() };
-    localStorage.setItem(CLAVE_PEDIDO_PENDIENTE, JSON.stringify(cuerpo));
-    return true;
-  } catch (e) {
-    devError('guardarPedidoPendiente:', e);
-    return false;
-  }
-}
+export const guardarPedidoPendiente = borrador.guardar;
 
 /** Lee el borrador vigente (≤24 h) y lo valida campo por campo; expirado o corrupto se borra y
  *  devuelve null. Ej: leerPedidoPendiente() → {modulos:['flow','manage'], periodo:'semestral',…}. */
-export function leerPedidoPendiente(ahora: number = Date.now()): PedidoPendiente | null {
-  let crudo: string | null = null;
-  try {
-    crudo = localStorage.getItem(CLAVE_PEDIDO_PENDIENTE);
-  } catch {
-    return null; // storage bloqueado: como si no hubiera borrador
-  }
-  if (!crudo) return null;
-  const borrar = () => {
-    try {
-      localStorage.removeItem(CLAVE_PEDIDO_PENDIENTE);
-    } catch {
-      /* nada que hacer sin storage */
-    }
-  };
-  let dato: unknown;
-  try {
-    dato = JSON.parse(crudo);
-  } catch {
-    borrar();
-    return null;
-  }
-  if (!dato || typeof dato !== 'object' || Array.isArray(dato)) {
-    borrar();
-    return null;
-  }
-  const p = dato as Record<string, unknown>;
-  const modulos = Array.isArray(p.modulos) ? [...new Set(p.modulos.filter(esModuloValido))] : [];
-  const guardadoEn =
-    typeof p.guardadoEn === 'number' && Number.isFinite(p.guardadoEn) ? p.guardadoEn : NaN;
-  const valido =
-    modulos.length > 0 &&
-    esPeriodoValido(p.periodo) &&
-    (p.modo === 'individual' || p.modo === 'empresarial') &&
-    (p.tipo === 'nueva' || p.tipo === 'renovacion') &&
-    Number.isFinite(guardadoEn);
-  if (!valido) {
-    borrar();
-    return null;
-  }
-  if (ahora - guardadoEn > VIDA_PEDIDO_MS) {
-    borrar(); // vencido: el precio puede haber cambiado, no se restaura
-    return null;
-  }
-  const puestos = sanearPuestos(p.puestos);
-  // tipoCompra/fechaEfectoAviso: campos NUEVOS (ronda compra-tipos) — si el borrador viejo no
-  // los trae, quedan ausentes y el server reclasifica; un valor inválido se descarta, no invalida.
-  const tipoCompra = esTipoCompra(p.tipoCompra) ? p.tipoCompra : undefined;
-  const fechaEfectoAviso =
-    typeof p.fechaEfectoAviso === 'string' && Number.isFinite(Date.parse(p.fechaEfectoAviso))
-      ? p.fechaEfectoAviso
-      : undefined;
-  return {
-    modulos,
-    periodo: p.periodo as Periodo,
-    modo: p.modo as 'individual' | 'empresarial',
-    ...(puestos ? { puestos } : {}),
-    tipo: p.tipo as 'nueva' | 'renovacion',
-    ...(tipoCompra ? { tipoCompra } : {}),
-    ...(fechaEfectoAviso ? { fechaEfectoAviso } : {}),
-    guardadoEn,
-  };
-}
+export const leerPedidoPendiente = (ahora: number = Date.now()): PedidoPendiente | null =>
+  borrador.leer(ahora);
 
 /** ¿Hay un borrador vigente? Login/Registro lo usan para decidir volver a /pricing en vez de
  *  /perfil. Ej: el usuario eligió plan sin sesión → tras crear cuenta aterriza de vuelta. */
@@ -150,10 +116,4 @@ export function hayPedidoPendiente(): boolean {
 /** Borra el borrador. SOLO se llama cuando el checkout abrió con éxito (la orden ya vive en
  *  Paddle); antes no — un fallo de pasarela no debe hacer perder la selección.
  *  Ej: CheckoutModal onExitoso → limpiarPedidoPendiente(). */
-export function limpiarPedidoPendiente(): void {
-  try {
-    localStorage.removeItem(CLAVE_PEDIDO_PENDIENTE);
-  } catch {
-    /* storage bloqueado: nada que borrar */
-  }
-}
+export const limpiarPedidoPendiente = borrador.borrar;
