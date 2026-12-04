@@ -16,6 +16,7 @@ import { entradaPor } from '../utils/diamLookup';
 import { repartirOtrasCanal } from '../utils/rainwaterRows.ts';
 import type { DrawingData } from '../utils/drawingSync.ts';
 import { EV_SAN_SYNC, EV_HIDRO_SYNC, EV_STORAGE } from '../utils/fixtureEvents.ts';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 
 // Encabezados compactos (orig. usuario: sin scroll horizontal): wrap a 2-3 líneas.
 // (.tbl th.rain-th10/.rain-thg10 del tables.css llevan white-space: normal).
@@ -185,268 +186,184 @@ export default function ChequeoCanalesLluvias() {
               </colgroup>
               <thead>
                 <tr>
-                  <th
-                    title="Canal recolector de cubierta (CNL) según el dibujo."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                    rowSpan={2}
-                  >
-                    Canal
+                  <th scope="col" className="col-h ll rain-th10" rowSpan={2}>
+                    <InfoPopover texto="Canal recolector de cubierta (CNL) según el dibujo.">
+                      Canal
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Bajantes que descargan al canal: definen el N° de bocas y el reparto del caudal."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                    rowSpan={2}
-                  >
-                    Bajantes
-                    <br />
-                    asociados
+                  <th scope="col" className="col-h ll rain-th10" rowSpan={2}>
+                    <InfoPopover texto="Bajantes que descargan al canal: definen el N° de bocas y el reparto del caudal.">
+                      Bajantes
+                      <br />
+                      asociados
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Áreas que drenan al canal (m²)."
-                    scope="col"
-                    className="col-h ll rain-thg10"
-                    colSpan={5}
-                  >
-                    ÁREA (m²)
+                  <th scope="col" className="col-h ll rain-thg10" colSpan={5}>
+                    <InfoPopover texto="Áreas que drenan al canal (m²).">ÁREA (m²)</InfoPopover>
                   </th>
-                  <th
-                    title="Método racional aplicado al área efectiva."
-                    scope="col"
-                    className="col-h ll rain-thg10"
-                    colSpan={4}
-                  >
-                    CAUDAL DE DISEÑO
+                  <th scope="col" className="col-h ll rain-thg10" colSpan={4}>
+                    <InfoPopover texto="Método racional aplicado al área efectiva.">
+                      CAUDAL DE DISEÑO
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Material, rugosidad y pendiente del canal."
-                    scope="col"
-                    className="col-h ll rain-thg10"
-                    colSpan={3}
-                  >
-                    CANAL
+                  <th scope="col" className="col-h ll rain-thg10" colSpan={3}>
+                    <InfoPopover texto="Material, rugosidad y pendiente del canal.">
+                      CANAL
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Dimensiones de la sección del canal (cm) — manda el dibujo."
-                    scope="col"
-                    className="col-h ok rain-thg10"
-                    colSpan={4}
-                  >
-                    SECCIÓN PROPUESTA
+                  <th scope="col" className="col-h ok rain-thg10" colSpan={4}>
+                    <InfoPopover texto="Dimensiones de la sección del canal (cm) — manda el dibujo.">
+                      SECCIÓN PROPUESTA
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Capacidad de la sección y uso del canal."
-                    scope="col"
-                    className="col-h ll rain-thg10"
-                    colSpan={2}
-                  >
-                    CAPACIDAD (Manning)
+                  <th scope="col" className="col-h ll rain-thg10" colSpan={2}>
+                    <InfoPopover texto="Capacidad de la sección y uso del canal.">
+                      CAPACIDAD (Manning)
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Tirante normal y velocidad del agua en el canal."
-                    scope="col"
-                    className="col-h ll rain-thg10"
-                    colSpan={2}
-                  >
-                    FLUJO REAL
+                  <th scope="col" className="col-h ll rain-thg10" colSpan={2}>
+                    <InfoPopover texto="Tirante normal y velocidad del agua en el canal.">
+                      FLUJO REAL
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Entrega del canal al bajante: embocadura y su altura de agua."
-                    scope="col"
-                    className="col-h ll rain-thg10"
-                    colSpan={2}
-                  >
-                    DESCARGA AL BAJANTE
+                  <th scope="col" className="col-h ll rain-thg10" colSpan={2}>
+                    <InfoPopover texto="Entrega del canal al bajante: embocadura y su altura de agua.">
+                      DESCARGA AL BAJANTE
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Chequeos de capacidad del canal y de la embocadura."
-                    scope="col"
-                    className="col-h ll rain-thg10"
-                    colSpan={2}
-                  >
-                    CHEQUEOS
+                  <th scope="col" className="col-h ll rain-thg10" colSpan={2}>
+                    <InfoPopover texto="Chequeos de capacidad del canal y de la embocadura.">
+                      CHEQUEOS
+                    </InfoPopover>
                   </th>
                 </tr>
                 <tr>
-                  <th
-                    title="Área de los bajantes que descargan al canal (m²)."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Parcial
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Área de los bajantes que descargan al canal (m²).">
+                      Parcial
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Área adicional no dibujada, editable (m²)."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Otras
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Área adicional no dibujada, editable (m²).">
+                      Otras
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Área total = Parcial + Otras (m²)."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Total
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Área total = Parcial + Otras (m²).">Total</InfoPopover>
                   </th>
-                  <th
-                    title="Área de muros que descargan sobre el canal (m²)."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Muro
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Área de muros que descargan sobre el canal (m²).">
+                      Muro
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Área efectiva = Total más la mitad del muro vertical."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Efectiva
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Área efectiva = Total más la mitad del muro vertical.">
+                      Efectiva
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Material de la cubierta: define el coeficiente de escorrentía C. Visite el catálogo maestro para más información."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Material
-                    <br />
-                    cubierta
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Material de la cubierta: define el coeficiente de escorrentía C. Visite el catálogo maestro para más información.">
+                      Material
+                      <br />
+                      cubierta
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Coeficiente de escorrentía del material; sin material elegido el cálculo no se realiza (Q = 0)."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Coef.
-                    <br />
-                    escorr.
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Coeficiente de escorrentía del material; sin material elegido el cálculo no se realiza (Q = 0).">
+                      Coef.
+                      <br />
+                      escorr.
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Intensidad de lluvia de diseño (mm/h). Unidad: mm/h."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Intensidad
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Intensidad de lluvia de diseño (mm/h). Unidad: mm/h.">
+                      Intensidad
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Caudal real que llega al canal (L/s). Unidad: L/s."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Q real
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Caudal real que llega al canal (L/s). Unidad: L/s.">
+                      Q real
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Material del canal: define la rugosidad n. Visite el catálogo maestro para más información."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Material
-                    <br />
-                    canal
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Material del canal: define la rugosidad n. Visite el catálogo maestro para más información.">
+                      Material
+                      <br />
+                      canal
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Rugosidad del material del canal."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Manning
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Rugosidad del material del canal.">Manning</InfoPopover>
                   </th>
-                  <th
-                    title="Pendiente longitudinal del canal (%) — manda el dibujo. Unidad: porcentaje (%)."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Pend.
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Pendiente longitudinal del canal (%) — manda el dibujo. Unidad: porcentaje (%).">
+                      Pend.
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Ancho de la base del canal (cm) — editable, escribe al dibujo. Unidad: cm."
-                    scope="col"
-                    className="col-h ok rain-th10"
-                  >
-                    Base
+                  <th scope="col" className="col-h ok rain-th10">
+                    <InfoPopover texto="Ancho de la base del canal (cm) — editable, escribe al dibujo. Unidad: cm.">
+                      Base
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Altura útil del canal (cm) — editable, escribe al dibujo. Unidad: cm."
-                    scope="col"
-                    className="col-h ok rain-th10"
-                  >
-                    Altura
+                  <th scope="col" className="col-h ok rain-th10">
+                    <InfoPopover texto="Altura útil del canal (cm) — editable, escribe al dibujo. Unidad: cm.">
+                      Altura
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Borde libre sobre el tirante (cm) — editable, default 10. Unidad: cm."
-                    scope="col"
-                    className="col-h ok rain-th10"
-                  >
-                    Borde
+                  <th scope="col" className="col-h ok rain-th10">
+                    <InfoPopover texto="Borde libre sobre el tirante (cm) — editable, default 10. Unidad: cm.">
+                      Borde
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Sección total = base más altura más borde libre. Unidad: cm."
-                    scope="col"
-                    className="col-h ok rain-th10"
-                  >
-                    Total
+                  <th scope="col" className="col-h ok rain-th10">
+                    <InfoPopover texto="Sección total = base más altura más borde libre. Unidad: cm.">
+                      Total
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Capacidad máxima de la sección (L/s). Unidad: L/s."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Q máx
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Capacidad máxima de la sección (L/s). Unidad: L/s.">
+                      Q máx
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Uso de la capacidad del canal: debe ser ≤ 100%."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Q real/
-                    <br />Q máx
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Uso de la capacidad del canal: debe ser ≤ 100%.">
+                      Q real/
+                      <br />Q máx
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Profundidad del agua en el canal (m). Unidad: m."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Tirante
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Profundidad del agua en el canal (m). Unidad: m.">
+                      Tirante
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Velocidad del agua en el canal (m/s). Unidad: m/s."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Vel.
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Velocidad del agua en el canal (m/s). Unidad: m/s.">
+                      Vel.
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Menor diámetro propuesto de los bajantes asociados (pulg). Unidad: pulg."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Diámetro
-                    <br />
-                    baj.
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Menor diámetro propuesto de los bajantes asociados (pulg). Unidad: pulg.">
+                      Diámetro
+                      <br />
+                      baj.
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Altura de lámina de agua requerida en la embocadura (m). Unidad: m."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Lámina
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="Altura de lámina de agua requerida en la embocadura (m). Unidad: m.">
+                      Lámina
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="O.K. si el canal tiene capacidad para el caudal real."
-                    scope="col"
-                    className="col-h ll rain-th10"
-                  >
-                    Qreal ≤<br />
-                    Qmáx
+                  <th scope="col" className="col-h ll rain-th10">
+                    <InfoPopover texto="O.K. si el canal tiene capacidad para el caudal real.">
+                      Qreal ≤<br />
+                      Qmáx
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="O.K. si la lámina requerida cabe en la altura útil; sin bajantes: Revisar."
-                    scope="col"
-                    className="col-h ok rain-th10"
-                  >
-                    H ≤ h<br />
-                    útil
+                  <th scope="col" className="col-h ok rain-th10">
+                    <InfoPopover texto="O.K. si la lámina requerida cabe en la altura útil; sin bajantes: Revisar.">
+                      H ≤ h<br />
+                      útil
+                    </InfoPopover>
                   </th>
                 </tr>
               </thead>

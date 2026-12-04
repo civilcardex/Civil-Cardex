@@ -3,6 +3,7 @@
  *  Ej: subir la presión mínima de rci (Red Contra Incendio) endurece el chequeo de todos sus tramos. */
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import { useProject } from '../context/ProjectContext.tsx';
 import { useApparatus, type ApsItem } from '../context/ApparatusContext.tsx';
 import { NORM_COL, REDES_MAT, CAT_APS, APARATOS_DEF } from '../constants';
@@ -231,31 +232,23 @@ export default function BaseDatos({ redes }: { redes: Set<string> }) {
               <caption className="sr-only">Materiales y profundidad de instalación por red</caption>
               <thead>
                 <tr>
-                  <th title="Consecutivo de la red." scope="col" className="dp-sel-28">
-                    #
+                  <th scope="col" className="dp-sel-28">
+                    <InfoPopover texto="Consecutivo de la red.">#</InfoPopover>
                   </th>
-                  <th
-                    title="Red a la que aplica la configuración."
-                    scope="col"
-                    className="dp-pad-8"
-                  >
-                    Red
+                  <th scope="col" className="dp-pad-8">
+                    <InfoPopover texto="Red a la que aplica la configuración.">Red</InfoPopover>
                   </th>
-                  <th
-                    title="Material de tubería por defecto de la red."
-                    scope="col"
-                    className="dp-w-90"
-                  >
-                    Tubería
+                  <th scope="col" className="dp-w-90">
+                    <InfoPopover texto="Material de tubería por defecto de la red.">
+                      Tubería
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Profundidad de instalación respecto al nivel de piso terminado (m)."
-                    scope="col"
-                    className="c dp-w-130"
-                  >
-                    Profundidad de instalación
-                    <br />
-                    con respecto a NPT (m)
+                  <th scope="col" className="c dp-w-130">
+                    <InfoPopover texto="Profundidad de instalación respecto al nivel de piso terminado (m).">
+                      Profundidad de instalación
+                      <br />
+                      con respecto a NPT (m)
+                    </InfoPopover>
                   </th>
                 </tr>
               </thead>
@@ -301,7 +294,7 @@ export default function BaseDatos({ redes }: { redes: Set<string> }) {
                               Selecciona un material
                             </option>
                             {r.opts?.map((o) => (
-                              <option key={o} value={o} className="dp-light">
+                              <option key={o} value={o}>
                                 {o}
                               </option>
                             ))}
@@ -381,43 +374,29 @@ export default function BaseDatos({ redes }: { redes: Set<string> }) {
             <table className="dp-fs12 tbl">
               <thead>
                 <tr>
-                  <th title="Aparato sanitario del proyecto." scope="col" className="dp-pad-8">
-                    Aparato
+                  <th scope="col" className="dp-pad-8">
+                    <InfoPopover texto="Aparato sanitario del proyecto.">Aparato</InfoPopover>
                   </th>
-                  <th
-                    title="Sigla con la que se identifica el aparato."
-                    scope="col"
-                    className="dp-w-60"
-                  >
-                    Sigla
+                  <th scope="col" className="dp-w-60">
+                    <InfoPopover texto="Sigla con la que se identifica el aparato.">
+                      Sigla
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Tipo de control del aparato (llave, fluxómetro)."
-                    scope="col"
-                    className="dp-w-80"
-                  >
-                    Tipo de Control
+                  <th scope="col" className="dp-w-80">
+                    <InfoPopover texto="Tipo de control del aparato (llave, fluxómetro).">
+                      Tipo de Control
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Unidades de consumo en agua fría."
-                    scope="col"
-                    className="c dp-input-blue"
-                  >
-                    UC AF
+                  <th scope="col" className="c dp-input-blue">
+                    <InfoPopover texto="Unidades de consumo en agua fría.">UC AF</InfoPopover>
                   </th>
-                  <th
-                    title="Unidades de consumo en agua caliente."
-                    scope="col"
-                    className="c dp-input-red"
-                  >
-                    UC AC
+                  <th scope="col" className="c dp-input-red">
+                    <InfoPopover texto="Unidades de consumo en agua caliente.">UC AC</InfoPopover>
                   </th>
-                  <th
-                    title="Unidades de descarga en la red sanitaria."
-                    scope="col"
-                    className="c dp-input-amber"
-                  >
-                    UD RS
+                  <th scope="col" className="c dp-input-amber">
+                    <InfoPopover texto="Unidades de descarga en la red sanitaria.">
+                      UD RS
+                    </InfoPopover>
                   </th>
                 </tr>
               </thead>

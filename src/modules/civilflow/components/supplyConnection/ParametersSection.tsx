@@ -12,6 +12,7 @@ import {
   TD_PARAM_UNIT,
 } from './styles.ts';
 import type { AcometidaProps } from './types.ts';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 
 /** SeccionResumenParametros: una sección de la tabla de acometida (props de la tabla). */
 export function SeccionResumenParametros(props: AcometidaProps) {
@@ -44,37 +45,17 @@ export function SeccionResumenParametros(props: AcometidaProps) {
         >
           <thead>
             <tr>
-              <th
-                title="Nombre del parámetro de la acometida."
-                scope="col"
-                className="col-h"
-                style={{ ...TH_CENTER, width: '45%' }}
-              >
-                Parámetro
+              <th scope="col" className="col-h" style={{ ...TH_CENTER, width: '45%' }}>
+                <InfoPopover texto="Nombre del parámetro de la acometida.">Parámetro</InfoPopover>
               </th>
-              <th
-                title="Valor para la acometida AC-01."
-                scope="col"
-                className="col-h"
-                style={{ ...TH_CENTER, width: '20%' }}
-              >
-                AC-01
+              <th scope="col" className="col-h" style={{ ...TH_CENTER, width: '20%' }}>
+                <InfoPopover texto="Valor para la acometida AC-01.">AC-01</InfoPopover>
               </th>
-              <th
-                title="Valor para la acometida AC-02."
-                scope="col"
-                className="col-h"
-                style={{ ...TH_CENTER, width: '20%' }}
-              >
-                AC-02
+              <th scope="col" className="col-h" style={{ ...TH_CENTER, width: '20%' }}>
+                <InfoPopover texto="Valor para la acometida AC-02.">AC-02</InfoPopover>
               </th>
-              <th
-                title="Unidad del parámetro."
-                scope="col"
-                className="col-h"
-                style={{ ...TH_CENTER, width: '15%' }}
-              >
-                Unidad
+              <th scope="col" className="col-h" style={{ ...TH_CENTER, width: '15%' }}>
+                <InfoPopover texto="Unidad del parámetro.">Unidad</InfoPopover>
               </th>
             </tr>
           </thead>

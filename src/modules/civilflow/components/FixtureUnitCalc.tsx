@@ -2,6 +2,7 @@
  *  cada fila es un ramal con su conteo de aparatos, UD parciales y el total que baja al
  *  dimensionamiento Hunter (método de probabilidad de uso simultáneo). Ej: RS1 con 1 inodoro -> 6 UD. */
 import React, { useMemo } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import TableScroll from './shared/TableScroll.tsx';
 import { useStickyThead2Offset } from './shared/useStickyThead2Offset';
 import EmptyRow from './shared/EmptyRow.tsx';
@@ -157,45 +158,50 @@ function CalculoUD() {
                     className="col-h"
                     rowSpan={2}
                     style={{ width: 90, textAlign: 'center' }}
-                    title="Identificador del tramo con su nivel (ej. RAC1-P1 · S1 = sótano · C = cubierta)"
                   >
-                    Ramal/Bajante
+                    <InfoPopover texto="Identificador del tramo con su nivel (ej. RAC1-P1 · S1 = sótano · C = cubierta)">
+                      Ramal/Bajante
+                    </InfoPopover>
                   </th>
                   <th
                     scope="col"
                     className="col-h"
                     rowSpan={2}
                     style={{ width: 60, textAlign: 'center' }}
-                    title="Punto de inicio del tramo (nodo o bajante de origen)."
                   >
-                    Inicio
+                    <InfoPopover texto="Punto de inicio del tramo (nodo o bajante de origen).">
+                      Inicio
+                    </InfoPopover>
                   </th>
                   <th
                     scope="col"
                     className="col-h"
                     rowSpan={2}
                     style={{ width: 60, textAlign: 'center' }}
-                    title="Punto donde termina el tramo (nodo o bajante de destino)."
                   >
-                    Fin
+                    <InfoPopover texto="Punto donde termina el tramo (nodo o bajante de destino).">
+                      Fin
+                    </InfoPopover>
                   </th>
                   <th
                     scope="col"
                     className="col-h san"
                     colSpan={mergedBase.length}
                     style={{ textAlign: 'center', borderBottom: '2px solid var(--line)' }}
-                    title="Conteo de aparatos por tipo del tramo y sus tributarios (UD por aparato debajo)."
                   >
-                    Aparatos
+                    <InfoPopover texto="Conteo de aparatos por tipo del tramo y sus tributarios (UD por aparato debajo).">
+                      Aparatos
+                    </InfoPopover>
                   </th>
                   <th
                     scope="col"
                     className="col-h ok"
                     rowSpan={2}
                     style={{ width: 90, textAlign: 'center' }}
-                    title="Suma de unidades de descarga del tramo: aparatos × UD, acumulando sus tributarios."
                   >
-                    Unidades de descarga totales
+                    <InfoPopover texto="Suma de unidades de descarga del tramo: aparatos × UD, acumulando sus tributarios.">
+                      Unidades de descarga totales
+                    </InfoPopover>
                   </th>
                 </tr>
                 <tr>
@@ -204,12 +210,13 @@ function CalculoUD() {
                       scope="col"
                       key={d.id}
                       className="col-h san"
-                      title={`${d.nombre}: ${d.ud} UD por aparato (NTC 1500).`}
                       style={{ width: 52, fontSize: 12, textAlign: 'center' }}
                     >
-                      {d.nombre}
-                      <br />
-                      <span style={{ fontSize: 12, fontWeight: 400 }}>{d.ud} UD</span>
+                      <InfoPopover texto={`${d.nombre}: ${d.ud} UD por aparato (NTC 1500).`}>
+                        {d.nombre}
+                        <br />
+                        <span style={{ fontSize: 12, fontWeight: 400 }}>{d.ud} UD</span>
+                      </InfoPopover>
                     </th>
                   ))}
                 </tr>

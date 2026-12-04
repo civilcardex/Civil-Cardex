@@ -1,5 +1,6 @@
 /** Selección de calentadores para ac (Agua Caliente): elige modelo del catálogo, lo estampa en el dibujo y recalcula el total de la red. Ej: 2 duchas + 1 lavadero -> el Q (Caudal) ac define el calentador de paso necesario. */
 import { useMemo } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import TableScroll from './shared/TableScroll.tsx';
 import { useTramos } from '../context/TramosContext.tsx';
 import { CAT_GAS } from '../constants/engineeringDataGas.ts';
@@ -101,17 +102,23 @@ export default function HeaterSelection() {
           <table className="tbl">
             <thead>
               <tr>
-                <th scope="col" title="Aparato conectado a la red de agua caliente.">
-                  Aparato
+                <th scope="col">
+                  <InfoPopover texto="Aparato conectado a la red de agua caliente.">
+                    Aparato
+                  </InfoPopover>
                 </th>
-                <th scope="col" title="Cantidad de ese aparato en el proyecto." className="c">
-                  Cantidad
+                <th scope="col" className="c">
+                  <InfoPopover texto="Cantidad de ese aparato en el proyecto.">
+                    Cantidad
+                  </InfoPopover>
                 </th>
-                <th scope="col" title="Unidades de consumo por aparato." className="c">
-                  UC
+                <th scope="col" className="c">
+                  <InfoPopover texto="Unidades de consumo por aparato.">UC</InfoPopover>
                 </th>
-                <th scope="col" title="Unidades de consumo totales del aparato." className="c">
-                  Total UC
+                <th scope="col" className="c">
+                  <InfoPopover texto="Unidades de consumo totales del aparato.">
+                    Total UC
+                  </InfoPopover>
                 </th>
               </tr>
             </thead>

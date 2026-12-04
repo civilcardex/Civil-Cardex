@@ -3,6 +3,7 @@
 // cuerpo del map de filas lo saca del re-render de cada sector.
 import React from 'react';
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 
 /** Props del encabezado: lo mínimo que tocan sus 3 celdas interactivas. */
 interface Props {
@@ -86,128 +87,100 @@ export function TablaTipologiasHeader({ filas, edit, borrandoSub, onAdd, onToggl
         </th>
       </tr>
       <tr>
-        <th scope="col" className="rt-ths" title="Nombre del sector (etiqueta del área dibujada)">
-          Sector
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Nombre del sector (etiqueta del área dibujada)">Sector</InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Área en planta del sector (m²) — del polígono dibujado"
-        >
-          Área
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Área en planta del sector (m²) — del polígono dibujado">
+            Área
+          </InfoPopover>
         </th>
-        <th scope="col" className="rt-ths rt-w-74" title="Altura libre del sector (m)">
-          Alto
+        <th scope="col" className="rt-ths rt-w-74">
+          <InfoPopover texto="Altura libre del sector (m)">Alto</InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Mono espacio: una sola planta, sin muros internos; ambientes divididos solo por muebles (Anexo B)"
-        >
-          Mono Espacio
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Mono espacio: una sola planta, sin muros internos; ambientes divididos solo por muebles (Anexo B)">
+            Mono Espacio
+          </InfoPopover>
         </th>
-        <th scope="col" className="rt-ths" title="Volumen del recinto, en m³ = Área × Alto">
-          Volumen del recinto
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Volumen del recinto, en m³ = Área × Alto">
+            Volumen del recinto
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths rt-min-120"
-          title="Gasodomésticos asignados al sector — el ＋ añade otra subfila"
-        >
-          Aparato
+        <th scope="col" className="rt-ths rt-min-120">
+          <InfoPopover texto="Gasodomésticos asignados al sector — el ＋ añade otra subfila">
+            Aparato
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Cantidad de unidades de este aparato en el sector"
-        >
-          UN
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Cantidad de unidades de este aparato en el sector">UN</InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Potencia nominal, en kW — la fija el catálogo NTC 3728 según el tipo de gas"
-        >
-          P
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Potencia nominal, en kW — la fija el catálogo NTC 3728 según el tipo de gas">
+            P
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Tipo de recinto A/B/C (NTC 3631): define el coeficiente cm²/kW de las aberturas"
-        >
-          Tipo
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Tipo de recinto A/B/C (NTC 3631): define el coeficiente cm²/kW de las aberturas">
+            Tipo
+          </InfoPopover>
         </th>
-        <th scope="col" className="rt-ths" title="Suma de UN × P sin artefactos Tipo C, en kW">
-          Total P
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Suma de UN × P sin artefactos Tipo C, en kW">Total P</InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Volumen requerido (m³) = 3,4 m³ por kW, sin Tipo C (num. 4.1.1)"
-        >
-          Volumen Requerido
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Volumen requerido (m³) = 3,4 m³ por kW, sin Tipo C (num. 4.1.1)">
+            Volumen Requerido
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Clasificación del recinto según su volumen (num. 4.1)"
-        >
-          Chequeo Volumen / Clasificación del Recinto
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Clasificación del recinto según su volumen (num. 4.1)">
+            Chequeo Volumen / Clasificación del Recinto
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Estrategia de ventilación del sector (num. 4.1.2, 4.2, 4.3)"
-        >
-          Tipo de Ventilación
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Estrategia de ventilación del sector (num. 4.1.2, 4.2, 4.3)">
+            Tipo de Ventilación
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Volumen Recinto Adjunto (m³): espacio comunicado por aberturas interiores (solo Interior/Combinación)"
-        >
-          VRA
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Volumen Recinto Adjunto (m³): espacio comunicado por aberturas interiores (solo Interior/Combinación)">
+            VRA
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Potencia Recinto Adjunto (kW): gasodomésticos del espacio adjunto (sin Tipo C)"
-        >
-          PRA
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Potencia Recinto Adjunto (kW): gasodomésticos del espacio adjunto (sin Tipo C)">
+            PRA
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Área Conectores de Evacuación (cm²): suma de secciones π·D²/4 (solo Método 2)"
-        >
-          ACE
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Área Conectores de Evacuación (cm²): suma de secciones π·D²/4 (solo Método 2)">
+            ACE
+          </InfoPopover>
         </th>
-        <th scope="col" className="rt-ths" title="Solución que resulta del cálculo">
-          Solución aplicada
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Solución que resulta del cálculo">Solución aplicada</InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Área libre mínima por abertura en cm² (redondeo por arriba)"
-        >
-          Área Libre Requerida por Abertura
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Área libre mínima por abertura en cm² (redondeo por arriba)">
+            Área Libre Requerida por Abertura
+          </InfoPopover>
         </th>
-        <th scope="col" className="rt-ths" title="Coeficiente en cm²/kW según la solución aplicada">
-          Coeficiente de Área
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Coeficiente en cm²/kW según la solución aplicada">
+            Coeficiente de Área
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Rejillas del catálogo sugeridas por área efectiva del fabricante: superior/única (método 1 o 2) e inferior (método 1)"
-        >
-          Rejillas Sugeridas
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Rejillas del catálogo sugeridas por área efectiva del fabricante: superior/única (método 1 o 2) e inferior (método 1)">
+            Rejillas Sugeridas
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="rt-ths"
-          title="Área efectiva instalada en cm²: la menor entre las aberturas"
-        >
-          Área Efectiva Instalada
+        <th scope="col" className="rt-ths">
+          <InfoPopover texto="Área efectiva instalada en cm²: la menor entre las aberturas">
+            Área Efectiva Instalada
+          </InfoPopover>
         </th>
       </tr>
     </thead>

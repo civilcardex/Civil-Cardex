@@ -5,6 +5,7 @@ import { FilaComparativaInline } from './InlineComparisonRow.tsx';
 import { diamFractionValue } from '../../utils/diamFractionValue.ts';
 import { SECTION_COL, SECTION_HDR, SECTION_H4, TH_CENTER } from './styles.ts';
 import type { AcometidaProps } from './types.ts';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 
 /** SeccionVerificacion: una sección de la tabla de acometida (props de la tabla). */
 export function SeccionVerificacion(props: AcometidaProps) {
@@ -43,21 +44,11 @@ export function SeccionVerificacion(props: AcometidaProps) {
         >
           <thead>
             <tr>
-              <th
-                title="Parámetro verificado de la acometida."
-                scope="col"
-                className="col-h"
-                style={{ ...TH_CENTER, width: '55%' }}
-              >
-                Parámetro
+              <th scope="col" className="col-h" style={{ ...TH_CENTER, width: '55%' }}>
+                <InfoPopover texto="Parámetro verificado de la acometida.">Parámetro</InfoPopover>
               </th>
-              <th
-                title="Valor o estado del chequeo."
-                scope="col"
-                className="col-h"
-                style={{ ...TH_CENTER, width: '45%' }}
-              >
-                Valor / Estado
+              <th scope="col" className="col-h" style={{ ...TH_CENTER, width: '45%' }}>
+                <InfoPopover texto="Valor o estado del chequeo.">Valor / Estado</InfoPopover>
               </th>
             </tr>
           </thead>

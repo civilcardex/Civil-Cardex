@@ -3,6 +3,7 @@
  *  piso, cuántos entraron al cálculo y el pedido de gabinetes. Ej: «Rociador más remoto
  *  25.97 gpm @ 20.20 psi · El área exige 7 rociadores (3 + 3 + 1) …». */
 import type { RciResult, RciState, TipCalc } from '../../lib/rci/types.ts';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { numMontantesDibujados } from '../../lib/rci/building.ts';
 import { fmt } from '../../utils/rci/RCIRowsModel2.ts';
 
@@ -29,21 +30,23 @@ const ITEM_PRIMERO: React.CSSProperties = { ...ITEM, paddingLeft: 0 };
 const DIV: React.CSSProperties = { borderLeft: '2px solid var(--steel)' };
 const B: React.CSSProperties = { fontSize: 15.5, color: 'var(--txt)', fontWeight: 600 };
 
-/** Un indicador del strip: etiqueta chica + valor grande. `div` pinta el divisor izquierdo. */
+/** Un indicador del strip: etiqueta chica (disparador del globo con la ayuda) + valor grande.
+ *  `div` pinta el divisor izquierdo. */
 function Kpi({
   lbl,
   children,
   primero,
-  title,
+  ayuda,
 }: {
   lbl: string;
   children: React.ReactNode;
   primero?: boolean;
-  title?: string;
+  /** Ayuda del indicador: la etiqueta la muestra en globo popover (InfoPopover). */
+  ayuda?: string;
 }) {
   return (
-    <div style={{ ...(primero ? ITEM_PRIMERO : ITEM), ...(primero ? null : DIV) }} title={title}>
-      <span>{lbl}</span>
+    <div style={{ ...(primero ? ITEM_PRIMERO : ITEM), ...(primero ? null : DIV) }}>
+      {ayuda ? <InfoPopover texto={ayuda}>{lbl}</InfoPopover> : <span>{lbl}</span>}
       <b style={B}>{children}</b>
     </div>
   );
@@ -80,36 +83,36 @@ export function HidSummary({
       <Kpi
         lbl="Rociador más remoto"
         primero
-        title="Q = densidad × S × L; P = máx(P mínima, (Q/K)²)"
+        ayuda="Q = densidad × S × L; P = máx(P mínima, (Q/K)²)"
       >
         {fmt(o.Q1)} gpm @ {fmt(o.Prem)} psi
       </Kpi>
-      <Kpi lbl="El área exige" title="Reparto por ramal del área de diseño">
+      <Kpi lbl="El área exige" ayuda="Reparto por ramal del área de diseño">
         {o.Nreq} rociadores{o.Nramales > 0 ? ` (${partes.join(' + ')})` : ''}
       </Kpi>
       <Kpi
         lbl={`Derivación del piso${tip ? ` (${tip.g.tipo || tip.g.id})` : ''}`}
-        title="Presión y caudal en la derivación del montante (nudo raíz de la red)"
+        ayuda="Presión y caudal en la derivación del montante (nudo raíz de la red)"
       >
         {rd && rd.rt && rd.rt.solved
           ? `${fmt(rd.rt.Q, 1)} gpm @ ${fmt(rd.rt.P, 1)} psi`
           : 'Incompleta'}
       </Kpi>
-      <Kpi lbl="En el cálculo" title="Rociadores que entraron al balance de la red">
+      <Kpi lbl="En el cálculo" ayuda="Rociadores que entraron al balance de la red">
         <span style={{ color: okN ? 'var(--succ, #5DBB83)' : 'var(--err, #F04545)' }}>
           {rd ? rd.Nop : 0} rociadores {okN ? '✓' : rd ? `– faltan ${o.Nreq - rd.flTot}` : ''}
         </span>
       </Kpi>
       <Kpi
         lbl={`Brida de descarga${R.edif.gov ? ` (gobierna ${R.edif.gov.f.nombre})` : ''}`}
-        title="Demanda que gobierna en la brida de descarga de la bomba (edificio completo)"
+        ayuda="Demanda que gobierna en la brida de descarga de la bomba (edificio completo)"
       >
         {fmt(R.alim.Qend, 1)} gpm @ {fmt(R.alim.Pend, 1)} psi
       </Kpi>
       {exigeSP ? (
         <Kpi
           lbl={`Gabinetes · ${clase}`}
-          title={`NFPA 14: ${clase} pide ${qGab} gpm a ${pGab} psi en la salida más remota${nMont > 1 ? ` (${nMont} montantes)` : ''}`}
+          ayuda={`NFPA 14: ${clase} pide ${qGab} gpm a ${pGab} psi en la salida más remota${nMont > 1 ? ` (${nMont} montantes)` : ''}`}
         >
           {qGab} gpm @ {pGab} psi
         </Kpi>

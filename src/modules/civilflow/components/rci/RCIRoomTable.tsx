@@ -4,6 +4,7 @@
  *  y editar llegan por props.
  *  Ej: L = 2,80 m con 2 codos calcula sus pérdidas en la pestaña Bomba y tanque. */
 import { useState } from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { EditTablaBtn, useEditarTabla } from './RCIUI.tsx';
 import { celdaEditable } from './RCIEditableCell.tsx';
 import { BTN, IN, NOTA, TDC12, type EditarRci } from './RCIInputTableStyles.ts';
@@ -142,12 +143,10 @@ function TablaCuarto({ estado, editar }: { estado: RciState; editar: EditarRci }
                     {t}
                   </th>
                 ))}
-                <th
-                  scope="col"
-                  style={TH10}
-                  title="Códigos del catálogo de accesorios especiales (Tubería y mangueras), p. ej. VA+DF"
-                >
-                  Especiales
+                <th scope="col" style={TH10}>
+                  <InfoPopover texto="Códigos del catálogo de accesorios especiales (Tubería y mangueras), p. ej. VA+DF">
+                    Especiales
+                  </InfoPopover>
                 </th>
                 <th scope="col" style={TH10}>
                   Leq otros (m)

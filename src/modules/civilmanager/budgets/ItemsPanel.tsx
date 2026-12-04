@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import { useCivilManager } from '../context.tsx';
 import { calcItemValue, calcMapParaPres, esCapituloFinal, fmtMoneda } from '../calc.ts';
 import { NumInput } from '../shared/NumInput.tsx';
@@ -84,32 +85,38 @@ export function ItemsPanel({ pres, onUpdate }: Props) {
               <thead>
                 <tr>
                   <th scope="col">#</th>
-                  <th scope="col" title="Número o código del ítem dentro del presupuesto.">
-                    Ítem
+                  <th scope="col">
+                    <InfoPopover texto="Número o código del ítem dentro del presupuesto.">
+                      Ítem
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Descripción de la actividad o material presupuestado.">
-                    Descripción
+                  <th scope="col">
+                    <InfoPopover texto="Descripción de la actividad o material presupuestado.">
+                      Descripción
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Unidad de medida de la obra (m2, m3, und…).">
-                    Unidad
+                  <th scope="col">
+                    <InfoPopover texto="Unidad de medida de la obra (m2, m3, und…).">
+                      Unidad
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    title="Cantidad de obra a ejecutar; multiplica el valor unitario."
-                  >
-                    Cantidad
+                  <th scope="col">
+                    <InfoPopover texto="Cantidad de obra a ejecutar; multiplica el valor unitario.">
+                      Cantidad
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    title="Análisis de precios unitarios que le pone precio al ítem; rojo si falta asignarlo."
-                  >
-                    APU
+                  <th scope="col">
+                    <InfoPopover texto="Análisis de precios unitarios que le pone precio al ítem; rojo si falta asignarlo.">
+                      APU
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Precio unitario resultante del APU (con AIU si aplica).">
-                    Vr. Unitario
+                  <th scope="col">
+                    <InfoPopover texto="Precio unitario resultante del APU (con AIU si aplica).">
+                      Vr. Unitario
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Cantidad × valor unitario.">
-                    Vr. Total
+                  <th scope="col">
+                    <InfoPopover texto="Cantidad × valor unitario.">Vr. Total</InfoPopover>
                   </th>
                   <th scope="col" aria-label="Acciones" />
                 </tr>

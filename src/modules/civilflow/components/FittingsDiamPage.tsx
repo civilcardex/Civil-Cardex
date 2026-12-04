@@ -1,5 +1,6 @@
 /** Página de accesorios (codos, tees, válvulas) y diámetros por tramo de san (Sanitaria) y gas: sin ellos las pérdidas por Lh (longitud equivalente) salen en cero. Ej: 4 codos 90° en RG1 -> la pérdida Renouard (fórmula de pérdida en gas) del ramal sube. */
 import { memo, useEffect, useMemo, useState } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import TableScroll from './shared/TableScroll.tsx';
 import { useTramos } from '../context/TramosContext.tsx';
 import { usePlans } from '../context/PlansContext.tsx';
@@ -160,24 +161,16 @@ const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
             >
               <thead>
                 <tr>
-                  <th
-                    title="Diámetro del accesorio."
-                    scope="col"
-                    className="col-h"
-                    style={{ ...TH, width: 90 }}
-                  >
-                    Diámetro
+                  <th scope="col" className="col-h" style={{ ...TH, width: 90 }}>
+                    <InfoPopover texto="Diámetro del accesorio.">Diámetro</InfoPopover>
                   </th>
-                  <th title="Tipo de accesorio instalado." scope="col" className="col-h" style={TH}>
-                    Accesorio
+                  <th scope="col" className="col-h" style={TH}>
+                    <InfoPopover texto="Tipo de accesorio instalado.">Accesorio</InfoPopover>
                   </th>
-                  <th
-                    title="Cantidad de accesorios de ese diámetro en la red."
-                    scope="col"
-                    className="col-h"
-                    style={{ ...TH, width: 70 }}
-                  >
-                    Cantidad
+                  <th scope="col" className="col-h" style={{ ...TH, width: 70 }}>
+                    <InfoPopover texto="Cantidad de accesorios de ese diámetro en la red.">
+                      Cantidad
+                    </InfoPopover>
                   </th>
                 </tr>
               </thead>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import { useCivilManager } from '../context.tsx';
 import { calcCuadrillaCost, fmtMoneda } from '../calc.ts';
 import { genCodeFor } from '../codeGen.ts';
@@ -103,17 +104,18 @@ function CuadrillasCuerpo() {
               <thead>
                 <tr>
                   <th scope="col">#</th>
-                  <th
-                    scope="col"
-                    title="Código único de la cuadrilla (CU-xxx), generado automáticamente."
-                  >
-                    Código
+                  <th scope="col">
+                    <InfoPopover texto="Código único de la cuadrilla (CU-xxx), generado automáticamente.">
+                      Código
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Nombre de la cuadrilla.">
-                    Descripción
+                  <th scope="col">
+                    <InfoPopover texto="Nombre de la cuadrilla.">Descripción</InfoPopover>
                   </th>
-                  <th scope="col" title="Cuántos cargos componen la cuadrilla.">
-                    Integrantes
+                  <th scope="col">
+                    <InfoPopover texto="Cuántos cargos componen la cuadrilla.">
+                      Integrantes
+                    </InfoPopover>
                   </th>
                   <th scope="col" aria-label="Acciones" />
                 </tr>
@@ -193,14 +195,15 @@ function CuadrillasCuerpo() {
                   <thead>
                     <tr>
                       <th scope="col">#</th>
-                      <th
-                        scope="col"
-                        title="Rol del integrante; su costo/hora viene del catálogo de colaboradores."
-                      >
-                        Cargo
+                      <th scope="col">
+                        <InfoPopover texto="Rol del integrante; su costo/hora viene del catálogo de colaboradores.">
+                          Cargo
+                        </InfoPopover>
                       </th>
-                      <th scope="col" title="Número de personas de ese cargo en la cuadrilla.">
-                        Cantidad
+                      <th scope="col">
+                        <InfoPopover texto="Número de personas de ese cargo en la cuadrilla.">
+                          Cantidad
+                        </InfoPopover>
                       </th>
                       <th scope="col" aria-label="Acciones" />
                     </tr>

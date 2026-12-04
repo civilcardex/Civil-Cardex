@@ -1,3 +1,4 @@
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { CAT_GAS } from '../../constants';
 
 /** Formato de la tabla: 2 decimales, '—' si el catálogo no trae el valor. */
@@ -36,64 +37,62 @@ export function GasCatalogCard() {
         >
           <thead>
             <tr>
-              <th title="Aparato de gas del proyecto." scope="col" style={{ padding: '4px 8px' }}>
-                Aparato
+              <th scope="col" style={{ padding: '4px 8px' }}>
+                <InfoPopover texto="Aparato de gas del proyecto.">Aparato</InfoPopover>
+              </th>
+              <th scope="col" style={{ width: 58, padding: '4px 6px' }}>
+                <InfoPopover texto="Sigla con la que se identifica el aparato.">Sigla</InfoPopover>
               </th>
               <th
-                title="Sigla con la que se identifica el aparato."
-                scope="col"
-                style={{ width: 58, padding: '4px 6px' }}
-              >
-                Sigla
-              </th>
-              <th
-                title="Consumo de referencia de gas natural por hora (m³/h)."
                 scope="col"
                 className="c"
                 style={{ width: 106, padding: '4px 6px', whiteSpace: 'normal' }}
               >
-                Consumo gas
-                <br />
-                natural (m³/h)
+                <InfoPopover texto="Consumo de referencia de gas natural por hora (m³/h).">
+                  Consumo gas
+                  <br />
+                  natural (m³/h)
+                </InfoPopover>
               </th>
               <th
-                title="Potencia térmica de entrada de referencia en gas natural (kW)."
                 scope="col"
                 className="c"
                 style={{ width: 94, padding: '4px 6px', whiteSpace: 'normal' }}
               >
-                Potencia gas
-                <br />
-                natural (kW)
+                <InfoPopover texto="Potencia térmica de entrada de referencia en gas natural (kW).">
+                  Potencia gas
+                  <br />
+                  natural (kW)
+                </InfoPopover>
               </th>
               <th
-                title="Consumo estimado de GLP en fase vapor (m³/h). Verifique el equipo y las condiciones del suministro."
                 scope="col"
                 className="c"
                 style={{ width: 76, padding: '4px 6px', whiteSpace: 'normal' }}
               >
-                Consumo
-                <br />
-                GLP (m³/h)
+                <InfoPopover texto="Consumo estimado de GLP en fase vapor (m³/h). Verifique el equipo y las condiciones del suministro.">
+                  Consumo
+                  <br />
+                  GLP (m³/h)
+                </InfoPopover>
               </th>
               <th
-                title="Potencia térmica de entrada equivalente para el equipo genérico (kW); use la ficha técnica para un equipo real."
                 scope="col"
                 className="c"
                 style={{ width: 76, padding: '4px 6px', whiteSpace: 'normal' }}
               >
-                Potencia
-                <br />
-                GLP (kW)
+                <InfoPopover texto="Potencia térmica de entrada equivalente para el equipo genérico (kW); use la ficha técnica para un equipo real.">
+                  Potencia
+                  <br />
+                  GLP (kW)
+                </InfoPopover>
               </th>
-              <th
-                title="Tipo de control del aparato; — indica que no está verificado."
-                scope="col"
-                style={{ width: 68, padding: '4px 6px', whiteSpace: 'normal' }}
-              >
-                Tipo de
-                <br />
-                control
+              <th scope="col" style={{ width: 68, padding: '4px 6px', whiteSpace: 'normal' }}>
+                <InfoPopover texto="Tipo de control del aparato; — indica que no está verificado.">
+                  Tipo de
+                  <br />
+                  control
+                </InfoPopover>
               </th>
             </tr>
           </thead>

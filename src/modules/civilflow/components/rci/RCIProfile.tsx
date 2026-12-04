@@ -5,6 +5,7 @@
  *  sugerida en cada piso). Ej: en el ejemplo P3 gobierna la bomba y P1 pide válvulas por su
  *  estática de 170.62 psi cerca de los 175 psi de los componentes. */
 import { SecRci, SubTabsRci, type RciCtx, type SubItemRci, useNavRci } from './RCIUI.tsx';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';
 import TableScroll from '../shared/TableScroll.tsx';
 import { SUBS_POR_TAB } from '../../utils/rci/RCIRowsModelExtras.ts';
@@ -195,94 +196,74 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                 </caption>
                 <thead>
                   <tr>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Nombre del piso (del PLANO). Fondo verde: el piso que gobierna la bomba"
-                    >
-                      Piso
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Nombre del piso (del PLANO). Fondo verde: el piso que gobierna la bomba">
+                        Piso
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Nivel de Piso Terminado del piso (Tipologías)"
-                    >
-                      NPT (m)
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Nivel de Piso Terminado del piso (Tipologías)">
+                        NPT (m)
+                      </InfoPopover>
                     </th>
-                    <th scope="col" style={TH10} title="Tipología (red) que sirve este piso">
-                      Tipología
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Tipología (red) que sirve este piso">
+                        Tipología
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Cota de la derivación del montante en este piso"
-                    >
-                      Cota deriv. (m)
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Cota de la derivación del montante en este piso">
+                        Cota deriv. (m)
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Caudal total que exige el piso: su red de rociadores más mangueras"
-                    >
-                      Q piso (gpm)
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Caudal total que exige el piso: su red de rociadores más mangueras">
+                        Q piso (gpm)
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Presión que exige la red del piso en su derivación"
-                    >
-                      P requerida deriv. (psi)
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Presión que exige la red del piso en su derivación">
+                        P requerida deriv. (psi)
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Presión que entrega la bomba en esa derivación (menos pérdidas del montante y del cuarto, y desnivel)"
-                    >
-                      P disponible (psi)
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Presión que entrega la bomba en esa derivación (menos pérdidas del montante y del cuarto, y desnivel)">
+                        P disponible (psi)
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Disponible − requerida. Verde: sobra presión; rojo: falta"
-                    >
-                      Holgura (psi)
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Disponible − requerida. Verde: sobra presión; rojo: falta">
+                        Holgura (psi)
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Contra la presión de trabajo de los componentes (Pc)"
-                    >
-                      Estática deriv. (psi)
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Contra la presión de trabajo de los componentes (Pc)">
+                        Estática deriv. (psi)
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Salida de manguera del montante en el piso (NFPA 14)"
-                    >
-                      Salida
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Salida de manguera del montante en el piso (NFPA 14)">
+                        Salida
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Presión estática en la salida de manguera del piso (por desnivel)"
-                    >
-                      Estática salida (psi)
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Presión estática en la salida de manguera del piso (por desnivel)">
+                        Estática salida (psi)
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title={
-                        'Presión residual en la salida de 1½": sobre 100 psi pide válvula reguladora'
-                      }
-                    >
-                      Residual 1½" (psi)
+                    <th scope="col" style={TH10}>
+                      <InfoPopover
+                        texto={
+                          'Presión residual en la salida de 1½": sobre 100 psi pide válvula reguladora'
+                        }
+                      >
+                        {'Residual 1½" (psi)'}
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Acción sugerida: OK, válvulas reguladoras/VRP, revisar o dividir en zonas"
-                    >
-                      Acción
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Acción sugerida: OK, válvulas reguladoras/VRP, revisar o dividir en zonas">
+                        Acción
+                      </InfoPopover>
                     </th>
                   </tr>
                 </thead>

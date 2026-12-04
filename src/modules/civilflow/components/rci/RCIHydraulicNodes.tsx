@@ -4,6 +4,7 @@
  *  nudo a nudo con presiones, caudales y pérdidas. Ej: en el ejemplo el nudo A gobierna R1
  *  (20.29 psi) y R2 se equilibra a 56.51 gpm. */
 import type { CSSProperties } from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { SecRci } from './RCIUI.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';
@@ -61,54 +62,40 @@ export function PanelNudosRci({ rd }: { rd: RedResult }) {
               </caption>
               <thead>
                 <tr>
-                  <th
-                    scope="col"
-                    style={TH10}
-                    title="Letra del nudo en el plano: uniones de ramales/tramos y cambios de Ø o cota"
-                  >
-                    Nudo
+                  <th scope="col" style={TH10}>
+                    <InfoPopover texto="Letra del nudo en el plano: uniones de ramales/tramos y cambios de Ø o cota">
+                      Nudo
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    style={TH10}
-                    title="Ramales y tramos que este nudo alimenta, con su caudal y presión requeridos y el caudal ya equilibrado (→)"
-                  >
-                    Alimenta a
+                  <th scope="col" style={TH10}>
+                    <InfoPopover texto="Ramales y tramos que este nudo alimenta, con su caudal y presión requeridos y el caudal ya equilibrado (→)">
+                      Alimenta a
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    style={TH10}
-                    title="Aporte con la mayor presión requerida: es el que fija la presión del nudo"
-                  >
-                    Gobierna
+                  <th scope="col" style={TH10}>
+                    <InfoPopover texto="Aporte con la mayor presión requerida: es el que fija la presión del nudo">
+                      Gobierna
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    style={TH10}
-                    title="La mayor presión requerida entre los aportes del nudo"
-                  >
-                    P requerida (psi)
+                  <th scope="col" style={TH10}>
+                    <InfoPopover texto="La mayor presión requerida entre los aportes del nudo">
+                      P requerida (psi)
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    style={TH10}
-                    title="Suma de los caudales equilibrados que salen del nudo"
-                  >
-                    Q total (gpm)
+                  <th scope="col" style={TH10}>
+                    <InfoPopover texto="Suma de los caudales equilibrados que salen del nudo">
+                      Q total (gpm)
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    style={TH10}
-                    title="Presión con la que se equilibran los demás aportes (Q = K·√P)"
-                  >
-                    P equilibrada (psi)
+                  <th scope="col" style={TH10}>
+                    <InfoPopover texto="Presión con la que se equilibran los demás aportes (Q = K·√P)">
+                      P equilibrada (psi)
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    style={TH10}
-                    title="Nudo desde el que se alimenta este nudo (hacia la derivación)"
-                  >
-                    Se alimenta de
+                  <th scope="col" style={TH10}>
+                    <InfoPopover texto="Nudo desde el que se alimenta este nudo (hacia la derivación)">
+                      Se alimenta de
+                    </InfoPopover>
                   </th>
                 </tr>
               </thead>
@@ -202,58 +189,52 @@ export function PanelDetalleRci({ rd }: { rd: RedResult }) {
                   </caption>
                   <thead>
                     <tr>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Nudo de inicio del tramo (letras del plano)"
-                      >
-                        Nudo ini
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Nudo de inicio del tramo (letras del plano)">
+                          Nudo ini
+                        </InfoPopover>
                       </th>
-                      <th scope="col" style={TH10} title="Nudo de fin del tramo (letras del plano)">
-                        Nudo fin
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Nudo de fin del tramo (letras del plano)">
+                          Nudo fin
+                        </InfoPopover>
                       </th>
-                      <th scope="col" style={TH10} title="Presión al inicio del tramo">
-                        P ini (psi)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Presión al inicio del tramo">P ini (psi)</InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Caudal del rociador en el nudo inicial (q = K·√P)"
-                      >
-                        q rociador (gpm)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Caudal del rociador en el nudo inicial (q = K·√P)">
+                          q rociador (gpm)
+                        </InfoPopover>
                       </th>
-                      <th scope="col" style={TH10} title="Caudal acumulado que transporta el tramo">
-                        Q (gpm)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Caudal acumulado que transporta el tramo">
+                          Q (gpm)
+                        </InfoPopover>
                       </th>
-                      <th scope="col" style={TH10} title="Longitud real del tramo">
-                        L (m)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Longitud real del tramo">L (m)</InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Longitud equivalente: L más los accesorios (tees, codos)"
-                      >
-                        Leq (m)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Longitud equivalente: L más los accesorios (tees, codos)">
+                          Leq (m)
+                        </InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Pérdida por fricción del tramo (Hazen-Williams)"
-                      >
-                        Pf (psi)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Pérdida por fricción del tramo (Hazen-Williams)">
+                          Pf (psi)
+                        </InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Pérdida (o ganancia) por elevación: la diferencia de cota entre los dos nudos del tramo"
-                      >
-                        Pe (psi)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Pérdida (o ganancia) por elevación: la diferencia de cota entre los dos nudos del tramo">
+                          Pe (psi)
+                        </InfoPopover>
                       </th>
-                      <th scope="col" style={TH10} title="Presión al final del tramo">
-                        P fin (psi)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Presión al final del tramo">P fin (psi)</InfoPopover>
                       </th>
-                      <th scope="col" style={TH10} title="Velocidad del agua en el tramo">
-                        V (m/s)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Velocidad del agua en el tramo">V (m/s)</InfoPopover>
                       </th>
                     </tr>
                   </thead>

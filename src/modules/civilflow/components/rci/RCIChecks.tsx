@@ -14,6 +14,7 @@ import {
   type SubItemRci,
   type TabRci,
 } from './RCIUI.tsx';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';
 import { filasVerificaciones, GRUPOS_CHECK, grupoDeCheck } from '../../utils/rci/RCIRowsModel.ts';
 import TableScroll from '../shared/TableScroll.tsx';
@@ -54,39 +55,27 @@ function TablaChecks({ filas }: { filas: { v: Verificacion; i: number }[] }) {
       <table className="tbl" style={{ fontSize: 11, borderCollapse: 'collapse', width: '100%' }}>
         <thead>
           <tr>
-            <th
-              scope="col"
-              style={{ ...TH10, width: 30 }}
-              title="Número de la verificación en la lista completa"
-            >
-              #
+            <th scope="col" style={{ ...TH10, width: 30 }}>
+              <InfoPopover texto="Número de la verificación en la lista completa">#</InfoPopover>
             </th>
-            <th
-              scope="col"
-              style={{ ...TH10, width: 84 }}
-              title="CUMPLE verde · REVISAR ámbar · NO CUMPLE rojo · PENDIENTE gris"
-            >
-              Estado
+            <th scope="col" style={{ ...TH10, width: 84 }}>
+              <InfoPopover texto="CUMPLE verde · REVISAR ámbar · NO CUMPLE rojo · PENDIENTE gris">
+                Estado
+              </InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Qué exige la norma">
-              Verificación
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Qué exige la norma">Verificación</InfoPopover>
             </th>
-            <th
-              scope="col"
-              style={{ ...TH10, width: 170 }}
-              title="Valor calculado del proyecto frente al límite"
-            >
-              Valor
+            <th scope="col" style={{ ...TH10, width: 170 }}>
+              <InfoPopover texto="Valor calculado del proyecto frente al límite">Valor</InfoPopover>
             </th>
-            <th
-              scope="col"
-              style={{ ...TH10, width: 150 }}
-              title="Capítulo o sección de la norma que aplica"
-            >
-              Norma
+            <th scope="col" style={{ ...TH10, width: 150 }}>
+              <InfoPopover texto="Capítulo o sección de la norma que aplica">Norma</InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Qué cambiar en el proyecto cuando no cumple">
-              Cómo resolverlo
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Qué cambiar en el proyecto cuando no cumple">
+                Cómo resolverlo
+              </InfoPopover>
             </th>
             <th scope="col" style={{ ...TH10, width: 74 }} aria-label="Ir al dato" />
           </tr>

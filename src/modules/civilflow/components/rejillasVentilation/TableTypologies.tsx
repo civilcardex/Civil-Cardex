@@ -214,7 +214,6 @@ export function TablaTipologias({
                       <select
                         onClick={tragaClick}
                         aria-label={`Tipo subfila ${ci + 1} sector ${i + 1}`}
-                        title="Tipo de recinto A/B/C (NTC 3631): define el coeficiente cm²/kW de las aberturas."
                         value={ap.tipo}
                         onChange={(e) =>
                           onOv(f.areaId, {
@@ -231,9 +230,7 @@ export function TablaTipologias({
                         <option value="C">C</option>
                       </select>
                     ) : (
-                      <span className="rt-txt" title="Tipo de recinto A/B/C (NTC 3631)">
-                        {ap && !ap.vacio && ap.id ? ap.tipo : '—'}
-                      </span>
+                      <span className="rt-txt">{ap && !ap.vacio && ap.id ? ap.tipo : '—'}</span>
                     )}
                   </td>
                 </>

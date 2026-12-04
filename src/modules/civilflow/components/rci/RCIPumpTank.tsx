@@ -42,7 +42,7 @@ const BTN_MIN: React.CSSProperties = {
 /** Bloque de solo lectura (SecRci): título en el header, nota opcional, tabla kv y (si trae
  *  `esquema`) el botón "Ver esquema" a la derecha del header — abre el modal con el esquema del
  *  cuarto de bombas resaltando esa sección. `icono` va a la IZQUIERDA del título (SecRci).
- *  `ayuda` es el title nativo del bloque (tooltip del encabezado, 1 línea).
+ *  `ayuda` sale en globo popover bajo el título del bloque (InfoPopover).
  *  Ej: <CardKv id="bomba" titulo="Demandas en la brida de descarga" filas={kvDemandas(R.bomba)} esquema="desc" … />. */
 function CardKv({
   id,
@@ -63,31 +63,30 @@ function CardKv({
   abrirEsquema?: (m: 'suc' | 'desc') => void;
   /** Ruta pública del icono decorativo (ej. '/iconos/seleccion_bomba.webp'). */
   icono?: string;
-  /** Tooltip corto del encabezado del bloque (title nativo). */
+  /** Ayuda corta del bloque: el título la muestra en globo popover. */
   ayuda?: string;
 }) {
   return (
-    <div title={ayuda}>
-      <SecRci
-        id={id}
-        titulo={titulo}
-        nota={nota}
-        icono={icono}
-        extra={
-          esquema && abrirEsquema ? (
-            <button
-              type="button"
-              onClick={() => abrirEsquema(esquema)}
-              style={{ ...BTN_MIN, whiteSpace: 'nowrap' }}
-            >
-              Ver esquema
-            </button>
-          ) : undefined
-        }
-      >
-        <KvTabla label={titulo} filas={filas} />
-      </SecRci>
-    </div>
+    <SecRci
+      id={id}
+      titulo={titulo}
+      nota={nota}
+      icono={icono}
+      ayuda={ayuda}
+      extra={
+        esquema && abrirEsquema ? (
+          <button
+            type="button"
+            onClick={() => abrirEsquema(esquema)}
+            style={{ ...BTN_MIN, whiteSpace: 'nowrap' }}
+          >
+            Ver esquema
+          </button>
+        ) : undefined
+      }
+    >
+      <KvTabla label={titulo} filas={filas} />
+    </SecRci>
   );
 }
 

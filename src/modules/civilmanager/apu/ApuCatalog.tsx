@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import { useCivilManager } from '../context.tsx';
 import { fechaCivil, fmtMoneda } from '../calc.ts';
 import { genCodeFor } from '../codeGen.ts';
@@ -93,23 +94,28 @@ export function ApuCatalog() {
               <thead>
                 <tr>
                   <th scope="col">#</th>
-                  <th scope="col" title="Código único del APU (APU-xxx), generado automáticamente.">
-                    Código
+                  <th scope="col">
+                    <InfoPopover texto="Código único del APU (APU-xxx), generado automáticamente.">
+                      Código
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Nombre de la actividad o partida del APU.">
-                    Nombre
+                  <th scope="col">
+                    <InfoPopover texto="Nombre de la actividad o partida del APU.">
+                      Nombre
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Categoría del APU (lista editable en Configuración).">
-                    Categoría
+                  <th scope="col">
+                    <InfoPopover texto="Categoría del APU (lista editable en Configuración).">
+                      Categoría
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Unidad de obra del APU (m2, m3, ml…).">
-                    Unidad
+                  <th scope="col">
+                    <InfoPopover texto="Unidad de obra del APU (m2, m3, ml…).">Unidad</InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    title="Costo directo calculado: mano de obra + equipo + insumos + transporte + herramienta menor (FP aparte si la config lo manda así)."
-                  >
-                    Costo Unitario
+                  <th scope="col">
+                    <InfoPopover texto="Costo directo calculado: mano de obra + equipo + insumos + transporte + herramienta menor (FP aparte si la config lo manda así).">
+                      Costo Unitario
+                    </InfoPopover>
                   </th>
                   <th scope="col" aria-label="Acciones" />
                 </tr>
@@ -163,6 +169,7 @@ export function ApuCatalog() {
             <div className="cm-export-row">
               <button
                 type="button"
+                data-lectura="true"
                 className="cm-btn cm-btn-warn"
                 onClick={() => exportApuExcel(sel, exportCtx())}
               >
@@ -170,6 +177,7 @@ export function ApuCatalog() {
               </button>
               <button
                 type="button"
+                data-lectura="true"
                 className="cm-btn cm-btn-warn"
                 onClick={() => exportApuPdf(sel, exportCtx())}
               >

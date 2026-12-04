@@ -1,18 +1,14 @@
 /** Bloque "Pisos del edificio" de la pestaña Tipologías RCI (extraído de RCITypologies por el
- *  guard de líneas): la tabla de pisos del PLANO con EDITAR en el header y los paneles «Ver
- *  ayuda» de sus columnas. El ALMACENAMIENTO es por piso (vacío/No/Sí) y su celda «Zonas»
- *  abre el modal de fichas al activar EDITAR. Ej: <TablaPisos ctx={ctx} filas={filas} ... />. */
+ *  guard de líneas): la tabla de pisos del PLANO con EDITAR en el header y las ayudas de
+ *  sus columnas en globo popover nativo desde el rótulo (sin modal). El ALMACENAMIENTO es por piso
+ *  (vacío/No/Sí) y su celda «Zonas» abre el modal de fichas al activar EDITAR. Ej:
+ *  <TablaPisos ctx={ctx} filas={filas} ... />. */
 import { useRef, useState, type ReactElement } from 'react';
 import { EditTablaBtn, SecRci, useEditarTabla } from './RCIUI.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { celdaEditable } from './RCIEditableCell.tsx';
 import type { FilaTipologia } from '../../utils/rci/RCIRowsModel.ts';
-import {
-  FLOOR_COLUMN_COUNT,
-  FLOOR_TYPE_COLUMN,
-  RciFloorColumnHelp,
-  RciFloorHeader,
-} from './RCIFloorHeader.tsx';
+import { FLOOR_COLUMN_COUNT, FLOOR_TYPE_COLUMN, RciFloorHeader } from './RCIFloorHeader.tsx';
 import {
   RciFloorAssignmentCell,
   RciFloorDesignCells,
@@ -50,8 +46,6 @@ function TablaPisos({
   ctx: RciCtx;
 }) {
   const [edit, toggleEdit] = useEditarTabla();
-  /* Panel «Ver ayuda» de las columnas (el phelp del HTML): una clave a la vez. */
-  const [ph, setPh] = useState<string | null>(null);
   /* Modal de zonas: índice del piso abierto (o reasignación de huérfanas). */
   const [zonasPiso, setZonasPiso] = useState<number | null>(null);
   const [reasignar, setReasignar] = useState(false);
@@ -181,7 +175,7 @@ function TablaPisos({
       <TableScroll label="Tabla de pisos del edificio" className="ds-scroll-x">
         <table className="ds-tbl-12 tbl">
           <caption className="sr-only">Pisos y tipologías</caption>
-          <RciFloorHeader ph={ph} setPh={setPh} />
+          <RciFloorHeader />
           <tbody>
             {filas.map((f) => (
               /* La fila es el ancla de «Ir al dato» del piso base (Criterios/Rectángulo):
@@ -391,8 +385,6 @@ function TablaPisos({
       {reasignar ? (
         <RCIStorageZonesModal ctx={ctx} piso={null} onClose={() => setReasignar(false)} />
       ) : null}
-      {/* Panel «Ver ayuda» (el phelp del HTML): tarjeta compartida con la ayuda de la columna. */}
-      <RciFloorColumnHelp ph={ph} onClose={() => setPh(null)} />
     </SecRci>
   );
 }

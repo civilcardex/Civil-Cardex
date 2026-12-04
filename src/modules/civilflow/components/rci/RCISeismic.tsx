@@ -6,6 +6,7 @@
  *  reqSismo o sin edificio la pestaña es un card simple con el aviso.
  *  Ej: con reqSismo "No" muestra el vacío con el botón que salta a Entradas → Normativa local. */
 import { SecRci, KvTabla, SubTabsRci, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';
 import TableScroll from '../shared/TableScroll.tsx';
 import { num } from '../../lib/rci/hydraulics.ts';
@@ -289,55 +290,47 @@ export function RciSismo({ ctx }: { ctx: RciCtx }) {
               >
                 <thead>
                   <tr>
-                    <th scope="col" style={TH10} title="T1, T2… una fila por red calculada">
-                      Tipología
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="T1, T2… una fila por red calculada">
+                        Tipología
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={TH10}
-                      title="Pisos que componen la tipología (rango por NPT)"
-                    >
-                      Pisos
+                    <th scope="col" style={TH10}>
+                      <InfoPopover texto="Pisos que componen la tipología (rango por NPT)">
+                        Pisos
+                      </InfoPopover>
                     </th>
-                    <th scope="col" style={{ ...TH10, width: 54 }} title="Pisos de la tipología">
-                      N.º
+                    <th scope="col" style={{ ...TH10, width: 54 }}>
+                      <InfoPopover texto="Pisos de la tipología">N.º</InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={{ ...TH10, width: 80 }}
-                      title="Metros de tramos troncales y secundarios por piso (de la red dibujada)"
-                    >
-                      L tramos (m)
+                    <th scope="col" style={{ ...TH10, width: 80 }}>
+                      <InfoPopover texto="Metros de tramos troncales y secundarios por piso (de la red dibujada)">
+                        L tramos (m)
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={{ ...TH10, width: 90 }}
-                      title="Riostras laterales en tramos por piso (cada ≤ 12,2 m o menos según Cp y Ø)"
-                    >
-                      Laterales tramos
+                    <th scope="col" style={{ ...TH10, width: 90 }}>
+                      <InfoPopover texto="Riostras laterales en tramos por piso (cada ≤ 12,2 m o menos según Cp y Ø)">
+                        Laterales tramos
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={{ ...TH10, width: 90 }}
-                      title="Riostras longitudinales en tramos por piso (cada ≤ 12,2 m)"
-                    >
-                      Longitudinales
+                    <th scope="col" style={{ ...TH10, width: 90 }}>
+                      <InfoPopover texto="Riostras longitudinales en tramos por piso (cada ≤ 12,2 m)">
+                        Longitudinales
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={{ ...TH10, width: 120 }}
-                      title={'Riostras laterales en ramales de 2½" o más, por piso'}
-                    >
-                      Laterales ramales ≥ 2½"
+                    <th scope="col" style={{ ...TH10, width: 120 }}>
+                      <InfoPopover texto={'Riostras laterales en ramales de 2½" o más, por piso'}>
+                        {'Laterales ramales ≥ 2½"'}
+                      </InfoPopover>
                     </th>
-                    <th
-                      scope="col"
-                      style={{ ...TH10, width: 90 }}
-                      title={
-                        'Restricciones longitudinales en ramales menores de 2½" (extremo e intervalos)'
-                      }
-                    >
-                      Restricciones
+                    <th scope="col" style={{ ...TH10, width: 90 }}>
+                      <InfoPopover
+                        texto={
+                          'Restricciones longitudinales en ramales menores de 2½" (extremo e intervalos)'
+                        }
+                      >
+                        Restricciones
+                      </InfoPopover>
                     </th>
                   </tr>
                 </thead>

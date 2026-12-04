@@ -15,7 +15,9 @@ it('muestra un solo diámetro en la ruta del montante sin desalinear los resulta
     const table = [...container.querySelectorAll('table')].find(
       (candidate) => candidate.caption?.textContent === 'Ruta del montante',
     )!;
-    const titles = [...table.tHead!.rows[0].cells].map((th) => th.textContent);
+    /* El rótulo vive en el disparador .tip-label del th (InfoPopover): es su primer nodo y la
+       ayuda abre el globo popover sin alterar la etiqueta de la columna. */
+    const titles = [...table.tHead!.rows[0].cells].map((th) => th.childNodes[0].textContent ?? '');
     expect(titles).toHaveLength(15);
     expect(titles.slice(2, 5)).toEqual(['q salida (gpm)', 'Diámetro', 'L (m)']);
     expect(titles).not.toContain('Ø usado');

@@ -1,4 +1,5 @@
 import type { KeyboardEvent, ReactNode } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import { CrudFooter } from './CrudFooter.tsx';
 import { DimEnLectura, TableHeader } from './EditLock.tsx';
 import { XlAct, XlRowNum, XlScroll, XlWrap } from './XlTable.tsx';
@@ -17,7 +18,7 @@ export interface CrudCellCtx<T extends { id: string }> {
 export interface CrudColumn<T extends { id: string }> {
   /** Texto del encabezado. */
   label: string;
-  /** Tooltip del encabezado (el mismo que hoy llevan los <th scope="col" title>). */
+  /** Ayuda del encabezado: la propia etiqueta se vuelve el disparador del globo Popover (capa superior). Ej: 'Código único del proveedor (PR-xxx), generado automáticamente.' */
   title?: string;
   width?: number | string;
   /** Alineación del encabezado y del td (los spans de EditableCell la heredan). */
@@ -105,11 +106,10 @@ export function CrudTable<T extends { id: string }>({
                   <th
                     key={c.label}
                     scope="col"
-                    title={c.title}
                     data-align={c.align}
                     style={c.width !== undefined ? { width: c.width } : undefined}
                   >
-                    {c.label}
+                    {c.title ? <InfoPopover texto={c.title}>{c.label}</InfoPopover> : c.label}
                   </th>
                 ))}
                 <th scope="col" aria-label="Acciones" />

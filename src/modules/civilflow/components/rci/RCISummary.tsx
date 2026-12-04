@@ -2,12 +2,13 @@
  *  etiqueta arriba / valor en negrita abajo, como el .summary del HTML de referencia.
  *  Ej: <ResumenRci items={[{ k: 'Bomba', v: '500 gpm @ 141 psi' }]} />. */
 import type { CSSProperties } from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 
 /** Una métrica del resumen: clave (qué es) y valor ya formateado. */
 export interface MetricaRci {
   k: string;
   v: string;
-  /** Title con la explicación larga (el title= del HTML). */
+  /** Explicación larga: la clave la muestra en globo popover (InfoPopover). */
   ayuda?: string;
   /** true pinta el valor en rojo (una estática fuera de límites, p. ej.). */
   peligro?: boolean;
@@ -32,13 +33,14 @@ export function ResumenRci({ items }: { items: readonly MetricaRci[] }) {
       {items.map((m, i) => (
         <div
           key={m.k}
-          title={m.ayuda}
           style={{
             ...CELDA,
             borderRight: i === items.length - 1 ? undefined : '1px solid var(--line)',
           }}
         >
-          <div style={{ fontSize: 10.5, color: 'var(--txt3)', marginBottom: 2 }}>{m.k}</div>
+          <div style={{ fontSize: 10.5, color: 'var(--txt3)', marginBottom: 2 }}>
+            {m.ayuda ? <InfoPopover texto={m.ayuda}>{m.k}</InfoPopover> : m.k}
+          </div>
           <b style={{ fontSize: 13, color: m.peligro ? 'var(--err, #F04545)' : 'var(--txt)' }}>
             {m.v}
           </b>

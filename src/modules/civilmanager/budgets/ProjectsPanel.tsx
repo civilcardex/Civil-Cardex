@@ -1,3 +1,4 @@
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import { useCivilManager } from '../context.tsx';
 import { fechaCivil, flattenPresupuestos, getTipoProyecto } from '../calc.ts';
 import { getPaisData } from '../seedData.ts';
@@ -126,23 +127,26 @@ export function ProyectosPanel({ selId, onSelect }: Props) {
               <thead>
                 <tr>
                   <th scope="col">#</th>
-                  <th scope="col" title="Código único del presupuesto, generado automáticamente.">
-                    Código
+                  <th scope="col">
+                    <InfoPopover texto="Código único del presupuesto, generado automáticamente.">
+                      Código
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Nombre del proyecto o presupuesto.">
-                    Nombre
+                  <th scope="col">
+                    <InfoPopover texto="Nombre del proyecto o presupuesto.">Nombre</InfoPopover>
                   </th>
-                  <th scope="col" title="Tipo de presupuesto (obra, estudio, etc.).">
-                    Tipo
+                  <th scope="col">
+                    <InfoPopover texto="Tipo de presupuesto (obra, estudio, etc.).">
+                      Tipo
+                    </InfoPopover>
                   </th>
-                  <th
-                    scope="col"
-                    title="Borrador, en cierre o cerrado; controla si se puede editar."
-                  >
-                    Estado
+                  <th scope="col">
+                    <InfoPopover texto="Borrador, en cierre o cerrado; controla si se puede editar.">
+                      Estado
+                    </InfoPopover>
                   </th>
-                  <th scope="col" title="Cantidad de ítems del presupuesto.">
-                    Ítems
+                  <th scope="col">
+                    <InfoPopover texto="Cantidad de ítems del presupuesto.">Ítems</InfoPopover>
                   </th>
                   <th scope="col" aria-label="Acciones" />
                 </tr>

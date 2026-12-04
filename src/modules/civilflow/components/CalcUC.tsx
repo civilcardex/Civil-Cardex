@@ -1,5 +1,6 @@
 /** Tabla de UC (Unidades de Consumo, o sea cuántos aparatos sirve) de af (Agua Fría) y ac (Agua Caliente): cada fila es un ramal con su conteo de aparatos y el total que baja al dimensionamiento. Ej: RAF1 con 2 lavamanos -> 4 UC. */
 import React, { useMemo } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import TableScroll from './shared/TableScroll.tsx';
 import { useStickyThead2Offset } from './shared/useStickyThead2Offset';
 import EmptyRow from './shared/EmptyRow.tsx';
@@ -151,27 +152,30 @@ function CalculoUC({ tipo }: CalculoUCProps) {
                     className="col-h"
                     rowSpan={2}
                     style={{ width: 84, textAlign: 'center' }}
-                    title="Identificador del tramo con su nivel (ej. RAC1-P1 · S1 = sótano · C = cubierta)"
                   >
-                    Ramal/Montante
+                    <InfoPopover texto="Identificador del tramo con su nivel (ej. RAC1-P1 · S1 = sótano · C = cubierta)">
+                      Ramal/Montante
+                    </InfoPopover>
                   </th>
                   <th
                     scope="col"
                     className="col-h"
                     rowSpan={2}
                     style={{ width: 44, textAlign: 'center', padding: '4px' }}
-                    title="Punto de inicio del tramo (nodo o bajante de origen)."
                   >
-                    Inicio
+                    <InfoPopover texto="Punto de inicio del tramo (nodo o bajante de origen).">
+                      Inicio
+                    </InfoPopover>
                   </th>
                   <th
                     scope="col"
                     className="col-h"
                     rowSpan={2}
                     style={{ width: 44, textAlign: 'center', padding: '4px' }}
-                    title="Punto donde termina el tramo (nodo o bajante de destino)."
                   >
-                    Fin
+                    <InfoPopover texto="Punto donde termina el tramo (nodo o bajante de destino).">
+                      Fin
+                    </InfoPopover>
                   </th>
                   <th
                     scope="col"
@@ -182,18 +186,20 @@ function CalculoUC({ tipo }: CalculoUCProps) {
                       padding: '4px',
                       borderBottom: '2px solid var(--line)',
                     }}
-                    title="Conteo de aparatos por tipo del tramo (unidades de consumo por aparato)."
                   >
-                    Aparatos
+                    <InfoPopover texto="Conteo de aparatos por tipo del tramo (unidades de consumo por aparato).">
+                      Aparatos
+                    </InfoPopover>
                   </th>
                   <th
                     scope="col"
                     className="col-h ok"
                     rowSpan={2}
                     style={{ width: 90, textAlign: 'center', padding: '4px' }}
-                    title="Suma de unidades de consumo del tramo: aparatos × UC (la carga ya incluye lo propagado)."
                   >
-                    Unidades de consumo totales
+                    <InfoPopover texto="Suma de unidades de consumo del tramo: aparatos × UC (la carga ya incluye lo propagado).">
+                      Unidades de consumo totales
+                    </InfoPopover>
                   </th>
                 </tr>
                 <tr>
@@ -202,7 +208,6 @@ function CalculoUC({ tipo }: CalculoUCProps) {
                       scope="col"
                       key={d.id}
                       className={`col-h ${clsHeader}`}
-                      title={`${d.nombre}: ${d[field]} UC por aparato.`}
                       style={{
                         width: 70,
                         fontSize: 12,
@@ -211,9 +216,11 @@ function CalculoUC({ tipo }: CalculoUCProps) {
                         padding: '4px 2px',
                       }}
                     >
-                      {d.nombre}
-                      <br />
-                      <span style={{ fontSize: 12, fontWeight: 400 }}>{d[field]} UC</span>
+                      <InfoPopover texto={`${d.nombre}: ${d[field]} UC por aparato.`}>
+                        {d.nombre}
+                        <br />
+                        <span style={{ fontSize: 12, fontWeight: 400 }}>{d[field]} UC</span>
+                      </InfoPopover>
                     </th>
                   ))}
                 </tr>

@@ -1,9 +1,10 @@
 /** Grupo de campos RCI (Red Contra Incendio) como tarjeta con tabla Dato/Valor/Unidad/Tipo/
  *  Observación: una fila por campo, EDITAR propio por tabla (sin EDITAR global), chip de
  *  naturaleza (TAGS_RCI: qué fija la norma y qué decide el diseñador) y la ayuda SIEMPRE
- *  visible en la columna Observación (además del title de la etiqueta). Ej:
+ *  visible en la columna Observación (la etiqueta la repite en globo popover). Ej:
  *  <GrupoTabla titulo="Normativa" campos={GRUPOS.normativa} estado={estado} R={R} editar={editar} grande />. */
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { EditTablaBtn, TagRci, useEditarTabla, type RciCtx } from './RCIUI.tsx';
 import { celdaEditable, IN_CELDA } from './RCIEditableCell.tsx';
 import { RciInputTableScroll } from './RCIInputTableScroll.tsx';
@@ -123,7 +124,7 @@ const TDC: CSSProperties = { ...TD, fontSize: 12, padding: '1px 4px' };
 
 type EditarRci = RciCtx['editar'];
 
-/** Celda de etiqueta: texto del campo con la ayuda al pasar el mouse. */
+/** Celda de etiqueta: el texto del campo es el disparador del globo con la ayuda. */
 const LBL_TD: CSSProperties = {
   ...TD,
   fontSize: 11,
@@ -420,9 +421,6 @@ export function GrupoTabla({
                 const claveModal = d.abreModal;
                 const abrirModal =
                   claveModal && onAbrirModal ? () => onAbrirModal(claveModal) : undefined;
-                /* Título del control: la ayuda + la forma compacta si el campo tiene fmtValor
-                 * (p. ej. mont.dn guarda '1 1/2"' y muestra '1-1/2"'). */
-                const titulo = d.fmtValor ? `${ayu} · formato: ${d.fmtValor(v)}` : ayu;
                 /* Ancho del control: se mide sobre la OPCIÓN más larga del desplegable (no solo
                  * el valor guardado — ped. usuario 2026-11-17: «Construcción del techo» debe
                  * verse completa). Techo 60ch; la celda cede si la tabla se aprieta. */
@@ -435,8 +433,8 @@ export function GrupoTabla({
                       className="focus-visible:outline focus-visible:outline-current"
                       style={off ? { opacity: 0.55 } : undefined}
                     >
-                      <td style={lblS} title={ayu}>
-                        {d.lbl}
+                      <td style={lblS}>
+                        {ayu ? <InfoPopover texto={ayu}>{d.lbl}</InfoPopover> : d.lbl}
                       </td>
                       <td style={tdS}>
                         {celdaEditable(
@@ -447,7 +445,6 @@ export function GrupoTabla({
                               aria-label={d.lbl}
                               value={v}
                               onChange={(e) => set?.(e.target.value)}
-                              title={titulo}
                               style={{ ...ctrlS, width: anchoCtl }}
                             >
                               {v && !pares.some(([value]) => value === v) ? (
@@ -474,7 +471,6 @@ export function GrupoTabla({
                               inputMode={d.rango ? 'decimal' : undefined}
                               step="any"
                               value={draft?.path === d.path ? draft.val : v}
-                              title={titulo}
                               onChange={(e) =>
                                 d.rango ? onChangeNum(d, e.target.value) : set?.(e.target.value)
                               }

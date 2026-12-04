@@ -5,6 +5,7 @@
  *  de sub-pestañas, patrón .entr del HTML) y el contexto de navegación que usan «Ir al dato»
  *  y los botones «Ir a» de la guía para saltar a (pestaña, sub-pestaña, campo). */
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { useMediaQuery } from '../../../../hooks/useMediaQuery.ts';
 import type { RciResult, RciState, Tips } from '../../lib/rci/types.ts';
 import type { KvRci } from '../../utils/rci/RCIRowsModel.ts';
@@ -404,6 +405,7 @@ export function SecRci({
   nota,
   extra,
   icono,
+  ayuda,
   children,
 }: {
   id: string;
@@ -412,6 +414,8 @@ export function SecRci({
   extra?: React.ReactNode;
   /** Ruta pública del icono decorativo (22×22, a la izquierda del título). */
   icono?: string;
+  /** Ayuda del bloque: el título la muestra en globo popover (InfoPopover). */
+  ayuda?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -429,7 +433,7 @@ export function SecRci({
               style={{ width: 22, height: 22, objectFit: 'contain' }}
             />
           ) : null}
-          {titulo}
+          {ayuda ? <InfoPopover texto={ayuda}>{titulo}</InfoPopover> : titulo}
         </h3>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
           {nota ? <span className="card-s">{nota}</span> : null}
@@ -506,7 +510,7 @@ export function KvTabla({
     u: labels?.u ?? 'Unidad',
     n: labels?.n ?? 'Detalle',
   };
-  const th = (t: string, title: string): React.ReactElement => (
+  const th = (t: string, ayuda: string): React.ReactElement => (
     <th
       scope="col"
       style={{
@@ -516,9 +520,8 @@ export function KvTabla({
         color: 'var(--txt3)',
         fontWeight: 600,
       }}
-      title={title}
     >
-      {t}
+      <InfoPopover texto={ayuda}>{t}</InfoPopover>
     </th>
   );
   return (
@@ -554,9 +557,8 @@ export function KvTabla({
                   fontSize,
                   whiteSpace: 'nowrap',
                 }}
-                title={k.nota || undefined}
               >
-                {k.l}
+                {k.nota ? <InfoPopover texto={k.nota}>{k.l}</InfoPopover> : k.l}
               </td>
               <td
                 style={{

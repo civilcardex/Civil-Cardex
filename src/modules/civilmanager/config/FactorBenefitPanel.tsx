@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import { useCivilManager } from '../context.tsx';
 import { genCodeFor } from '../codeGen.ts';
 import { askConfirm } from '../shared/ConfirmDialog.tsx';
@@ -70,17 +71,18 @@ function FactorTipoCuerpo({ tipo, grupo, subtotal, add, upd, del }: TipoProps) {
             <thead>
               <tr>
                 <th scope="col">#</th>
-                <th scope="col" title="Código del factor (FP-xxx).">
-                  Código
+                <th scope="col">
+                  <InfoPopover texto="Código del factor (FP-xxx).">Código</InfoPopover>
                 </th>
-                <th scope="col" title="Nombre del factor (cesantías, vacaciones, aportes…).">
-                  Nombre
+                <th scope="col">
+                  <InfoPopover texto="Nombre del factor (cesantías, vacaciones, aportes…).">
+                    Nombre
+                  </InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title="Porcentaje que se suma al jornal; el subtotal de cada tipo aparece al pie."
-                >
-                  Factor %
+                <th scope="col">
+                  <InfoPopover texto="Porcentaje que se suma al jornal; el subtotal de cada tipo aparece al pie.">
+                    Factor %
+                  </InfoPopover>
                 </th>
                 <th scope="col" aria-label="Acciones" />
               </tr>

@@ -5,6 +5,7 @@
  *  pestaña es un card simple con el salto a Entradas. Ej: Clase III pide 500 gpm @ 100 psi en
  *  la salida más remota y cierra con 127.36 psi en la brida de la bomba. */
 import type { CSSProperties } from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { SecRci, SubTabsRci, KvTabla, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';
@@ -200,94 +201,72 @@ export default function RciGabinetes({ ctx }: { ctx: RciCtx }) {
                   </caption>
                   <thead>
                     <tr>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Gab = gabinete del piso; Base = base del montante; CB = cuarto de bombas"
-                      >
-                        Gabinete
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Gab = gabinete del piso; Base = base del montante; CB = cuarto de bombas">
+                          Gabinete
+                        </InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Salida que descarga en el cálculo: las dos más remotas (Clase I y III) o la más remota (Clase II)"
-                      >
-                        Salida
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Salida que descarga en el cálculo: las dos más remotas (Clase I y III) o la más remota (Clase II)">
+                          Salida
+                        </InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Caudal que descarga la salida de manguera en ese piso (250 gpm por salida en Clase I y III)"
-                      >
-                        q salida (gpm)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Caudal que descarga la salida de manguera en ese piso (250 gpm por salida en Clase I y III)">
+                          q salida (gpm)
+                        </InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Diámetro con el que se calculó el tramo. Si no hay cálculo, muestra el diámetro definido en el plano."
-                      >
-                        Diámetro
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Diámetro con el que se calculó el tramo. Si no hay cálculo, muestra el diámetro definido en el plano.">
+                          Diámetro
+                        </InfoPopover>
                       </th>
-                      <th scope="col" style={TH10} title="Longitud del tramo en metros">
-                        L (m)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Longitud del tramo en metros">L (m)</InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="En la primera fila: presión mínima de NFPA 14 en la salida más remota"
-                      >
-                        P inicio (psi)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="En la primera fila: presión mínima de NFPA 14 en la salida más remota">
+                          P inicio (psi)
+                        </InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Caudal que descarga la salida del nudo inicial"
-                      >
-                        q entra (gpm)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Caudal que descarga la salida del nudo inicial">
+                          q entra (gpm)
+                        </InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Caudal acumulado que transporta el tramo hacia la bomba"
-                      >
-                        Q (gpm)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Caudal acumulado que transporta el tramo hacia la bomba">
+                          Q (gpm)
+                        </InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Coeficiente de Hazen-Williams del material del tramo"
-                      >
-                        C
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Coeficiente de Hazen-Williams del material del tramo">
+                          C
+                        </InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Longitud acumulada desde la salida más remota hasta el final de este tramo"
-                      >
-                        L total (m)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Longitud acumulada desde la salida más remota hasta el final de este tramo">
+                          L total (m)
+                        </InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="Pérdida por fricción del tramo (Hazen-Williams)"
-                      >
-                        Pf (psi)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Pérdida por fricción del tramo (Hazen-Williams)">
+                          Pf (psi)
+                        </InfoPopover>
                       </th>
-                      <th scope="col" style={TH10} title="Pérdida por accesorios del tramo">
-                        Pe (psi)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Pérdida por accesorios del tramo">Pe (psi)</InfoPopover>
                       </th>
-                      <th scope="col" style={TH10} title="Presión al final del tramo">
-                        P fin (psi)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Presión al final del tramo">P fin (psi)</InfoPopover>
                       </th>
-                      <th scope="col" style={TH10} title="Velocidad del agua en el tramo">
-                        V (m/s)
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="Velocidad del agua en el tramo">V (m/s)</InfoPopover>
                       </th>
-                      <th
-                        scope="col"
-                        style={TH10}
-                        title="OK verde; P baja / P alta / V alta rojo; válvula reguladora ámbar"
-                      >
-                        Estado
+                      <th scope="col" style={TH10}>
+                        <InfoPopover texto="OK verde; P baja / P alta / V alta rojo; válvula reguladora ámbar">
+                          Estado
+                        </InfoPopover>
                       </th>
                     </tr>
                   </thead>
@@ -389,38 +368,34 @@ export default function RciGabinetes({ ctx }: { ctx: RciCtx }) {
                     </caption>
                     <thead>
                       <tr>
-                        <th
-                          scope="col"
-                          style={TH10}
-                          title="Del nudo de la salida más remota a la siamesa (carro de bomberos)"
-                        >
-                          Tramo
+                        <th scope="col" style={TH10}>
+                          <InfoPopover texto="Del nudo de la salida más remota a la siamesa (carro de bomberos)">
+                            Tramo
+                          </InfoPopover>
                         </th>
-                        <th
-                          scope="col"
-                          style={TH10}
-                          title="Caudal del carro de bomberos que pasa por el tramo"
-                        >
-                          Q (gpm)
+                        <th scope="col" style={TH10}>
+                          <InfoPopover texto="Caudal del carro de bomberos que pasa por el tramo">
+                            Q (gpm)
+                          </InfoPopover>
                         </th>
-                        <th scope="col" style={TH10} title="Diámetro del tramo de la ruta">
-                          Ø
+                        <th scope="col" style={TH10}>
+                          <InfoPopover texto="Diámetro del tramo de la ruta">Ø</InfoPopover>
                         </th>
-                        <th scope="col" style={TH10} title="Longitud del tramo en metros">
-                          L (m)
+                        <th scope="col" style={TH10}>
+                          <InfoPopover texto="Longitud del tramo en metros">L (m)</InfoPopover>
                         </th>
-                        <th
-                          scope="col"
-                          style={TH10}
-                          title="Pérdida por fricción del tramo (Hazen-Williams)"
-                        >
-                          Pf (psi)
+                        <th scope="col" style={TH10}>
+                          <InfoPopover texto="Pérdida por fricción del tramo (Hazen-Williams)">
+                            Pf (psi)
+                          </InfoPopover>
                         </th>
-                        <th scope="col" style={TH10} title="Pérdida por accesorios del tramo">
-                          Pe (psi)
+                        <th scope="col" style={TH10}>
+                          <InfoPopover texto="Pérdida por accesorios del tramo">
+                            Pe (psi)
+                          </InfoPopover>
                         </th>
-                        <th scope="col" style={TH10} title="Presión al final del tramo">
-                          P fin (psi)
+                        <th scope="col" style={TH10}>
+                          <InfoPopover texto="Presión al final del tramo">P fin (psi)</InfoPopover>
                         </th>
                       </tr>
                     </thead>

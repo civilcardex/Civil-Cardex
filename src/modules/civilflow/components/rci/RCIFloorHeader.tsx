@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { AYUDA_SALIDA } from './RCIFloorCells.tsx';
-import { RciHelpModal } from './RCIHelpModal.tsx';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 
 /** Columnas de la tabla de pisos (tooltip = ayuda resumida del HTML de referencia). Las que
- *  traen `ph` llevan el botón «Ver ayuda» (el panel del HTML, PISOS_PHELP). */
+ *  traen `ph` abren el panel PISOS_PHELP como globo popover desde su propio rótulo. */
 const COLS: { l: string; tip?: string; ph?: string }[] = [
   { l: 'Piso', tip: 'Nombre y NPT: llegan del PLANO (gris 🔒).' },
   { l: 'NPT (m)', tip: 'Nivel de Piso Terminado. Necesario para el perfil de presiones.' },
@@ -26,6 +26,10 @@ const COLS: { l: string; tip?: string; ph?: string }[] = [
   },
   { l: 'Sistema', tip: 'Húmedo o seco. Seco: área +30 %, C del acero 100, sin reducción QR.' },
   {
+    l: 'H techo (m)',
+    tip: 'Altura de techo del piso (m). > 9,14 m: requisitos de techos altos (revisión técnica).',
+  },
+  {
     l: 'Techo',
     tip: 'Construcción del techo: define la cobertura máxima en riesgo leve (la misma opción de Entradas → Clasificación).',
     ph: 'constr',
@@ -44,7 +48,10 @@ const COLS: { l: string; tip?: string; ph?: string }[] = [
     l: 'QR',
     tip: 'Rociador de respuesta rápida en toda el área: puede reducir el área de diseño.',
   },
-  { l: 'K', tip: 'Factor K del rociador del piso (gpm/psi½). Vacío = la global del proyecto.' },
+  {
+    l: 'K',
+    tip: 'Factor K del rociador del piso (gpm/psi½). Nace en 5,6 (o la global del proyecto): valor inicial editable según el rociador listado.',
+  },
   {
     l: 'Pmin (psi)',
     tip: 'Presión mínima de operación del rociador del piso (psi). Nace en 7 psi (o la global del proyecto). No baje del valor del listado del rociador.',
@@ -75,7 +82,7 @@ const COLS: { l: string; tip?: string; ph?: string }[] = [
  *  COLS.length. Ej: 'Rociador' cubre QR y K. */
 const GRUPOS_PISOS: [string, number][] = [
   ['Identificación', 6], // Piso · NPT (m) · Uso · Piso tipo · Almacenamiento · Zonas
-  ['Clasificación NFPA 13', 5], // Riesgo · Sistema · Techo · Pend. · Ocultos (la altura libre vive en las ZONAS)
+  ['Clasificación NFPA 13', 6], // Riesgo · Sistema · H techo · Techo · Pend. · Ocultos
   ['Rociador', 3], // Resp. rápida (QR) · K · Pmin
   ['Separación (rociador/ramal)', 2], // S (m) · L (m)
   ['Montante', 3], // Salidas · V.reg · VRP
@@ -234,26 +241,29 @@ const PISOS_PHELP: Record<string, { t: string; h: ReactNode }> = {
 export const FLOOR_COLUMN_COUNT = COLS.length;
 export const FLOOR_TYPE_COLUMN = COLS[3].l;
 
-/** Mantiene el orden de las columnas y sus puntos de acceso a la ayuda. */
-export function RciFloorHeader({
-  ph,
-  setPh,
-}: {
-  ph: string | null;
-  setPh: (key: string | null) => void;
-}) {
-  const ayudaDe = (c: { l: string; ph?: string }): ReactNode =>
-    c.ph ? (
-      <button
-        type="button"
-        onClick={() => setPh(c.ph ?? null)}
-        aria-expanded={ph === c.ph}
-        title="Ver ayuda"
-        className="rci-help-btn"
+/** Mantiene el orden de las columnas y sus puntos de acceso a la ayuda. El rótulo de las
+ *  columnas con panel «Ver ayuda» del HTML (PISOS_PHELP) abre como globo popover ANCHO (ped.
+ *  2026-12-04: popover nativo, no modal). */
+export function RciFloorHeader() {
+  const celdaDe = (c: { l: string; ph?: string }): ReactNode => {
+    if (!c.ph) return c.l;
+    const p = PISOS_PHELP[c.ph];
+    return (
+      <InfoPopover
+        ancha
+        texto={
+          <>
+            <p>
+              <b>{p.t}</b>
+            </p>
+            {p.h}
+          </>
+        }
       >
-        Ver ayuda
-      </button>
-    ) : null;
+        {c.l}
+      </InfoPopover>
+    );
+  };
   return (
     <thead>
       <tr>
@@ -270,22 +280,27 @@ export function RciFloorHeader({
       </tr>
       <tr>
         {COLS.map((c) => (
-          <th key={c.l} scope="col" title={c.tip} className="ds-th">
-            {c.l}
-            {ayudaDe(c)}
+          <th
+            key={c.l}
+            scope="col"
+            title={c.tip}
+            className="ds-th"
+            data-col={
+              c.l === 'H techo (m)'
+                ? 'htecho'
+                : c.l === 'QR'
+                  ? 'qr'
+                  : c.l === 'S (m)'
+                    ? 's'
+                    : c.l === 'L (m)'
+                      ? 'l'
+                      : undefined
+            }
+          >
+            {celdaDe(c)}
           </th>
         ))}
       </tr>
     </thead>
-  );
-}
-
-/** Muestra la ayuda para la columna elegida. */
-export function RciFloorColumnHelp({ ph, onClose }: { ph: string | null; onClose: () => void }) {
-  if (!ph || !PISOS_PHELP[ph]) return null;
-  return (
-    <RciHelpModal titulo={PISOS_PHELP[ph].t} onClose={onClose}>
-      {PISOS_PHELP[ph].h}
-    </RciHelpModal>
   );
 }

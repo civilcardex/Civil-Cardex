@@ -1,3 +1,4 @@
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import EditButton from '../shared/EditButton.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { GAS_DN_LABELS } from '../../constants';
@@ -56,32 +57,20 @@ export function GasContadores(props: GasContadoresProps) {
         <table className="tbl gas-tbl-105">
           <thead>
             <tr>
-              <th
-                title="Identificador del equipo en el dibujo."
-                scope="col"
-                className="ds-th gas-th-105"
-              >
-                ID
+              <th scope="col" className="ds-th gas-th-105">
+                <InfoPopover texto="Identificador del equipo en el dibujo.">ID</InfoPopover>
               </th>
-              <th
-                title="Tipo de equipo: contador o calentador."
-                scope="col"
-                className="ds-th gas-th-105"
-              >
-                Tipo
+              <th scope="col" className="ds-th gas-th-105">
+                <InfoPopover texto="Tipo de equipo: contador o calentador.">Tipo</InfoPopover>
               </th>
-              <th
-                title="Diámetro de la conexión del equipo."
-                scope="col"
-                className="ds-th gas-th-105"
-              >
-                Diámetro
+              <th scope="col" className="ds-th gas-th-105">
+                <InfoPopover texto="Diámetro de la conexión del equipo.">Diámetro</InfoPopover>
               </th>
-              <th title="Tipo de conexión del equipo." scope="col" className="ds-th gas-th-105">
-                Conexión
+              <th scope="col" className="ds-th gas-th-105">
+                <InfoPopover texto="Tipo de conexión del equipo.">Conexión</InfoPopover>
               </th>
-              <th title="Capacidad del equipo." scope="col" className="ds-th gas-th-105">
-                Capacidad
+              <th scope="col" className="ds-th gas-th-105">
+                <InfoPopover texto="Capacidad del equipo.">Capacidad</InfoPopover>
               </th>
             </tr>
           </thead>

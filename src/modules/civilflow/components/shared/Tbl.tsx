@@ -1,8 +1,9 @@
 import React from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 
 interface TblProps {
   cols: string[];
-  /** Notas descriptivas por columna (tooltip en el th, mismo orden que cols). */
+  /** Ayuda por columna: el rótulo del th abre el globo (mismo orden que cols). */
   tips?: string[];
   rows: React.ReactNode[][];
   /** Clase extra para la tabla (p. ej. `tbl-calc-fixed` para table-layout: fixed). */
@@ -51,10 +52,9 @@ const Tbl = React.memo(function Tbl({
             <th
               scope="col"
               key={i}
-              title={tips?.[i]}
               className={[thClassName, colClasses?.[i]].filter(Boolean).join(' ') || undefined}
             >
-              {c}
+              {tips?.[i] ? <InfoPopover texto={tips[i]}>{c}</InfoPopover> : c}
             </th>
           ))}
         </tr>

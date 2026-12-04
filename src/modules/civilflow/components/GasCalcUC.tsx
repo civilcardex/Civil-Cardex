@@ -2,6 +2,7 @@
  *  simultaneidad, base del dimensionamiento por Renouard (fórmula de pérdida en gas).
  *  Ej: RG1 con 2 estufas + 1 calentador -> Q del ramal y su diámetro propuesto. */
 import React, { useMemo } from 'react';
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import TableScroll from './shared/TableScroll.tsx';
 import { usePlans } from '../context/PlansContext.tsx';
 import { loadFromStorage } from '../services/storageService.ts';
@@ -120,64 +121,41 @@ function GasCalcUC() {
     <thead>
       <tr>
         {/* Nivel integrado en la etiqueta del tramo (RG1-P1) — columna Nivel retirada. */}
-        <th
-          scope="col"
-          className="ds-th gas-th-min44"
-          rowSpan={2}
-          title="Identificador del tramo con su nivel (ej. RG1-P1 · S1 = sótano · C = cubierta)"
-        >
-          Ramal/Montante
+        <th scope="col" className="ds-th gas-th-min44" rowSpan={2}>
+          <InfoPopover texto="Identificador del tramo con su nivel (ej. RG1-P1 · S1 = sótano · C = cubierta)">
+            Ramal/Montante
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="ds-th gas-th-11"
-          rowSpan={2}
-          title="Punto de inicio del tramo (nodo o bajante de origen)."
-        >
-          Inicio
+        <th scope="col" className="ds-th gas-th-11" rowSpan={2}>
+          <InfoPopover texto="Punto de inicio del tramo (nodo o bajante de origen).">
+            Inicio
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="ds-th gas-th-11"
-          rowSpan={2}
-          title="Punto donde termina el tramo (nodo o bajante de destino)."
-        >
-          Fin
+        <th scope="col" className="ds-th gas-th-11" rowSpan={2}>
+          <InfoPopover texto="Punto donde termina el tramo (nodo o bajante de destino).">
+            Fin
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="ds-th gas-th-group"
-          colSpan={GAS_APPARATUS.length}
-          title="Conteo de aparatos por tipo en el tramo (con su factor qg de gas debajo)."
-        >
-          Aparatos
+        <th scope="col" className="ds-th gas-th-group" colSpan={GAS_APPARATUS.length}>
+          <InfoPopover texto="Conteo de aparatos por tipo en el tramo (con su factor qg de gas debajo).">
+            Aparatos
+          </InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="ds-th gas-th-min26"
-          rowSpan={2}
-          title="Número total de aparatos del tramo."
-        >
-          Total
+        <th scope="col" className="ds-th gas-th-min26" rowSpan={2}>
+          <InfoPopover texto="Número total de aparatos del tramo.">Total</InfoPopover>
         </th>
-        <th
-          scope="col"
-          className="ds-th gas-th-min40"
-          rowSpan={2}
-          title="Caudal de gas del tramo por Renouard (m³/h), con factores de corrección."
-        >
-          Q (m&sup3;/h)
+        <th scope="col" className="ds-th gas-th-min40" rowSpan={2}>
+          <InfoPopover texto="Caudal de gas del tramo por Renouard (m³/h), con factores de corrección.">
+            Q (m&sup3;/h)
+          </InfoPopover>
         </th>
       </tr>
       <tr>
         {GAS_APPARATUS.map((a) => (
-          <th
-            scope="col"
-            key={a.id}
-            title={`${a.nombre}: qg = ${a.qgas} m³/h por aparato.`}
-            className="ds-th gas-th-min30"
-          >
-            <div className="gas-bold">{(ABREV as Record<string, string>)[a.id]}</div>
+          <th scope="col" key={a.id} className="ds-th gas-th-min30">
+            <InfoPopover texto={`${a.nombre}: qg = ${a.qgas} m³/h por aparato.`}>
+              <span className="gas-bold">{(ABREV as Record<string, string>)[a.id]}</span>
+            </InfoPopover>
           </th>
         ))}
       </tr>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import EditButton from '../shared/EditButton.tsx';
 import EmptyRow from '../shared/EmptyRow.tsx';
@@ -113,127 +114,83 @@ export function GasTablaRed(props: GasTablaRedProps) {
             <thead>
               <tr>
                 {COLS.map((c, i) => (
-                  <th
-                    scope="col"
-                    key={i}
-                    title={GasDesign_TIPS[i]}
-                    className="ds-th gas-th-105 gas-th-preline"
-                    rowSpan={2}
-                  >
-                    {c}
+                  <th scope="col" key={i} className="ds-th gas-th-105 gas-th-preline" rowSpan={2}>
+                    <InfoPopover texto={GasDesign_TIPS[i]}>{c}</InfoPopover>
                   </th>
                 ))}
-                <th
-                  scope="col"
-                  title="Factores de corrección por condiciones de la ciudad y del gas (celdas AB/AC/AD del método Renouard)."
-                  className="ds-th gas-th-105 gas-th-group"
-                  colSpan={3}
-                >
-                  Correcciones por
+                <th scope="col" className="ds-th gas-th-105 gas-th-group" colSpan={3}>
+                  <InfoPopover texto="Factores de corrección por condiciones de la ciudad y del gas (celdas AB/AC/AD del método Renouard).">
+                    Correcciones por
+                  </InfoPopover>
                 </th>
                 <th scope="col" className="ds-th gas-th-105 gas-th-group" colSpan={2}>
                   Consumo
                 </th>
-                <th
-                  scope="col"
-                  title="Accesorios instalados en el tramo (cantidad por tipo)."
-                  className="ds-th gas-th-105 gas-th-group"
-                  colSpan={ACC_COLS.length}
-                >
-                  Accesorios
+                <th scope="col" className="ds-th gas-th-105 gas-th-group" colSpan={ACC_COLS.length}>
+                  <InfoPopover texto="Accesorios instalados en el tramo (cantidad por tipo).">
+                    Accesorios
+                  </InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title="Suma de longitudes equivalentes de los accesorios (m)."
-                  className="ds-th gas-th-105"
-                  rowSpan={2}
-                >
-                  Longitud
-                  <br />
-                  equivalente
+                <th scope="col" className="ds-th gas-th-105" rowSpan={2}>
+                  <InfoPopover texto="Suma de longitudes equivalentes de los accesorios (m).">
+                    Longitud
+                    <br />
+                    equivalente
+                  </InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title="Pérdida de presión del tramo (mbar)."
-                  className="ds-th gas-th-105"
-                  rowSpan={2}
-                >
-                  {'Δ'}P
+                <th scope="col" className="ds-th gas-th-105" rowSpan={2}>
+                  <InfoPopover texto="Pérdida de presión del tramo (mbar).">{'Δ'}P</InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title={`Pérdida de presión acumulada desde el inicio de la red, en mbar. Límite: ${gasTxt(pais)}.`}
-                  className="ds-th gas-th-105"
-                  rowSpan={2}
-                >
-                  {'Δ'}P
-                  <br />
-                  acum
+                <th scope="col" className="ds-th gas-th-105" rowSpan={2}>
+                  <InfoPopover
+                    texto={`Pérdida de presión acumulada desde el inicio de la red, en mbar. Límite: ${gasTxt(pais)}.`}
+                  >
+                    {'Δ'}P
+                    <br />
+                    acum
+                  </InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title="Velocidad del gas en el tramo (m/s)."
-                  className="ds-th gas-th-105"
-                  rowSpan={2}
-                >
-                  Velocidad
+                <th scope="col" className="ds-th gas-th-105" rowSpan={2}>
+                  <InfoPopover texto="Velocidad del gas en el tramo (m/s).">Velocidad</InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title="Presión disponible al inicio y al final del tramo (mbar)."
-                  className="ds-th gas-th-105 gas-th-group"
-                  colSpan={2}
-                >
-                  Presión
+                <th scope="col" className="ds-th gas-th-105 gas-th-group" colSpan={2}>
+                  <InfoPopover texto="Presión disponible al inicio y al final del tramo (mbar).">
+                    Presión
+                  </InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title={`O.K. según ${gasTxt(pais)}.`}
-                  className="ds-th gas-th-105"
-                  rowSpan={2}
-                >
-                  Chequeo
+                <th scope="col" className="ds-th gas-th-105" rowSpan={2}>
+                  <InfoPopover texto={`O.K. según ${gasTxt(pais)}.`}>Chequeo</InfoPopover>
                 </th>
               </tr>
               <tr>
-                <th
-                  scope="col"
-                  title="Factor por altitud: 101.325 / presión atmosférica."
-                  className="ds-th gas-th-105"
-                >
-                  Altitud
+                <th scope="col" className="ds-th gas-th-105">
+                  <InfoPopover texto="Factor por altitud: 101.325 / presión atmosférica.">
+                    Altitud
+                  </InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title="Factor por temperatura: √(288 / (273 + T °C))."
-                  className="ds-th gas-th-105"
-                >
-                  Temperatura
+                <th scope="col" className="ds-th gas-th-105">
+                  <InfoPopover texto="Factor por temperatura: √(288 / (273 + T °C)).">
+                    Temperatura
+                  </InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title="Factor por densidad relativa del gas: √(0.67 / DR)."
-                  className="ds-th gas-th-105"
-                >
-                  Densidad
-                  <br />
-                  relativa
+                <th scope="col" className="ds-th gas-th-105">
+                  <InfoPopover texto="Factor por densidad relativa del gas: √(0.67 / DR).">
+                    Densidad
+                    <br />
+                    relativa
+                  </InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title="Consumo total del tramo por criterio Renouard (m³/h)."
-                  className="ds-th gas-th-105"
-                >
-                  Total Q
-                  <br />
-                  consumo
+                <th scope="col" className="ds-th gas-th-105">
+                  <InfoPopover texto="Consumo total del tramo por criterio Renouard (m³/h).">
+                    Total Q
+                    <br />
+                    consumo
+                  </InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title="Q de diseño en m³/h: consumo corregido por los tres factores (m³/hr > 2.70 — el piso aplica a cualquier tramo)."
-                  className="ds-th gas-th-105"
-                >
-                  Q de diseño
+                <th scope="col" className="ds-th gas-th-105">
+                  <InfoPopover texto="Q de diseño en m³/h: consumo corregido por los tres factores (m³/hr > 2.70 — el piso aplica a cualquier tramo).">
+                    Q de diseño
+                  </InfoPopover>
                 </th>
                 {[
                   'Codos 90° std',
@@ -246,19 +203,11 @@ export function GasTablaRed(props: GasTablaRedProps) {
                     {lbl}
                   </th>
                 ))}
-                <th
-                  scope="col"
-                  title="Presión al inicio del tramo (mbar)."
-                  className="ds-th gas-th-105"
-                >
-                  Inicio
+                <th scope="col" className="ds-th gas-th-105">
+                  <InfoPopover texto="Presión al inicio del tramo (mbar).">Inicio</InfoPopover>
                 </th>
-                <th
-                  scope="col"
-                  title="Presión al final del tramo (mbar)."
-                  className="ds-th gas-th-105"
-                >
-                  Fin
+                <th scope="col" className="ds-th gas-th-105">
+                  <InfoPopover texto="Presión al final del tramo (mbar).">Fin</InfoPopover>
                 </th>
               </tr>
             </thead>

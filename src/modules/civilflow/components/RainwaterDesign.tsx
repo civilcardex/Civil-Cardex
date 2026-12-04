@@ -2,6 +2,7 @@
  * Diseño de la red de ll (Lluvias): tablas de bajantes y canales con diámetro/pendiente escritos al dibujo y chequeo hidráulico por fila (velocidad, régimen por Froude, fuerza tractiva).
  * Ej: bajar la pendiente de un canal puede marcar la fila en rojo si el régimen o la fuerza tractiva salen del rango permitido.
  */
+import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import { useMemo, useCallback, useEffect, useState } from 'react';
 import TableScroll from './shared/TableScroll.tsx';
 import EditButton from './shared/EditButton.tsx';
@@ -159,217 +160,143 @@ export default function DisenoLluvias() {
             <table ref={tablaRef} className="ll-fs tbl">
               <thead>
                 <tr>
-                  <th
-                    title="Tramo de la red de aguas lluvias según el dibujo."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Tramo
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Tramo de la red de aguas lluvias según el dibujo.">
+                      Tramo
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Punto de inicio del tramo."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Inicio
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Punto de inicio del tramo.">Inicio</InfoPopover>
                   </th>
-                  <th
-                    title="Punto donde termina el tramo."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Fin
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Punto donde termina el tramo.">Fin</InfoPopover>
                   </th>
-                  <th
-                    title="Bajantes que descargan en este tramo."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Bajantes
-                    <br />
-                    asociados
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Bajantes que descargan en este tramo.">
+                      Bajantes
+                      <br />
+                      asociados
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Caudal de diseño acumulado del tramo (L/s). Unidad: L/s."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Caudal
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Caudal de diseño acumulado del tramo (L/s). Unidad: L/s.">
+                      Caudal
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Rugosidad n del material de la tubería."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Manning
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Rugosidad n del material de la tubería.">
+                      Manning
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Pendiente del tramo (%) — manda el dibujo. Unidad: porcentaje (%)."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Pendiente
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Pendiente del tramo (%) — manda el dibujo. Unidad: porcentaje (%).">
+                      Pendiente
+                    </InfoPopover>
                   </th>
-                  <th
-                    title={
-                      'Diámetro del tramo: calculado, propuesto y su interior. Unidad: pulgadas (").'
-                    }
-                    scope="col"
-                    className="ll-th ll-th-group col-h ok"
-                    colSpan={4}
-                  >
-                    Diámetro
+                  <th scope="col" className="ll-th ll-th-group col-h ok" colSpan={4}>
+                    <InfoPopover
+                      texto={
+                        'Diámetro del tramo: calculado, propuesto y su interior. Unidad: pulgadas (").'
+                      }
+                    >
+                      Diámetro
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Capacidad máxima del diámetro propuesto (L/s). Unidad: L/s."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Q<sub>o</sub>
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Capacidad máxima del diámetro propuesto (L/s). Unidad: L/s.">
+                      Q<sub>o</sub>
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Velocidad de salida/capacidad asociada al diámetro (m/s). Unidad: m/s."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    V<sub>o</sub>
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Velocidad de salida/capacidad asociada al diámetro (m/s). Unidad: m/s.">
+                      V<sub>o</sub>
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Uso de la capacidad: debe ser ≤ 100%."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Q/Q<sub>o</sub>
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Uso de la capacidad: debe ser ≤ 100%.">
+                      Q/Q<sub>o</sub>
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Velocidad real del flujo con el diámetro propuesto (m/s). Unidad: m/s."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Velocidad
-                    <br />
-                    real
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Velocidad real del flujo con el diámetro propuesto (m/s). Unidad: m/s.">
+                      Velocidad
+                      <br />
+                      real
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="O.K. si la velocidad está dentro del rango permitido."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Chequeo
-                    <br />
-                    velocidad
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="O.K. si la velocidad está dentro del rango permitido.">
+                      Chequeo
+                      <br />
+                      velocidad
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Tirante crítico del flujo (mm). Unidad: mm."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Y<sub>c</sub>
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Tirante crítico del flujo (mm). Unidad: mm.">
+                      Y<sub>c</sub>
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Tirante normal del flujo (mm). Unidad: mm."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Y<sub>n</sub>
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Tirante normal del flujo (mm). Unidad: mm.">
+                      Y<sub>n</sub>
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Número de Froude del flujo (subcrítico si es menor a 1)."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Froude
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Número de Froude del flujo (subcrítico si es menor a 1).">
+                      Froude
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Régimen del flujo según el número de Froude."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Flujo
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Régimen del flujo según el número de Froude.">
+                      Flujo
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Altura máxima admisible del tirante (mm). Unidad: mm."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Y<sub>max</sub>
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Altura máxima admisible del tirante (mm). Unidad: mm.">
+                      Y<sub>max</sub>
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Comparación del tirante normal contra el crítico."
-                    scope="col"
-                    className="ll-th col-h ll"
-                    rowSpan={2}
-                  >
-                    Y<sub>n</sub> vs Y<sub>c</sub>
+                  <th scope="col" className="ll-th col-h ll" rowSpan={2}>
+                    <InfoPopover texto="Comparación del tirante normal contra el crítico.">
+                      Y<sub>n</sub> vs Y<sub>c</sub>
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Esfuerzo de arrastre sobre el tubo; debe superar el mínimo de autolimpieza."
-                    scope="col"
-                    className="ll-th ll-th-group col-h ven"
-                    colSpan={2}
-                  >
-                    Fuerza Tractiva
+                  <th scope="col" className="ll-th ll-th-group col-h ven" colSpan={2}>
+                    <InfoPopover texto="Esfuerzo de arrastre sobre el tubo; debe superar el mínimo de autolimpieza.">
+                      Fuerza Tractiva
+                    </InfoPopover>
                   </th>
                 </tr>
                 <tr>
-                  <th
-                    title='Diámetro calculado con el caudal y la pendiente (pulg). Unidad: pulgadas (").'
-                    scope="col"
-                    className="ll-th col-h ok"
-                  >
-                    Calculado
+                  <th scope="col" className="ll-th col-h ok">
+                    <InfoPopover texto='Diámetro calculado con el caudal y la pendiente (pulg). Unidad: pulgadas (").'>
+                      Calculado
+                    </InfoPopover>
                   </th>
-                  <th
-                    title='Diámetro comercial propuesto (pulg) — editable. Unidad: pulgadas (").'
-                    scope="col"
-                    className="ll-th col-h ok"
-                  >
-                    Diseño
+                  <th scope="col" className="ll-th col-h ok">
+                    <InfoPopover texto='Diámetro comercial propuesto (pulg) — editable. Unidad: pulgadas (").'>
+                      Diseño
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Diámetro interior del tubo propuesto (mm). Unidad: mm."
-                    scope="col"
-                    className="ll-th col-h ok"
-                  >
-                    Interior
+                  <th scope="col" className="ll-th col-h ok">
+                    <InfoPopover texto="Diámetro interior del tubo propuesto (mm). Unidad: mm.">
+                      Interior
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="O.K. si el diámetro propuesto cubre el calculado."
-                    scope="col"
-                    className="ll-th col-h ok"
-                  >
-                    Chequeo
+                  <th scope="col" className="ll-th col-h ok">
+                    <InfoPopover texto="O.K. si el diámetro propuesto cubre el calculado.">
+                      Chequeo
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="Fuerza tractiva real del flujo (kg/m²). Unidad: kg/m²."
-                    scope="col"
-                    className="ll-th col-h ven"
-                  >
-                    Real
+                  <th scope="col" className="ll-th col-h ven">
+                    <InfoPopover texto="Fuerza tractiva real del flujo (kg/m²). Unidad: kg/m².">
+                      Real
+                    </InfoPopover>
                   </th>
-                  <th
-                    title="La fuerza tractiva debe superar 0,15 kg/m² (autolimpieza)."
-                    scope="col"
-                    className="ll-th col-h ven"
-                  >
-                    &gt;0.15
+                  <th scope="col" className="ll-th col-h ven">
+                    <InfoPopover texto="La fuerza tractiva debe superar 0,15 kg/m² (autolimpieza).">
+                      &gt;0.15
+                    </InfoPopover>
                   </th>
                 </tr>
               </thead>

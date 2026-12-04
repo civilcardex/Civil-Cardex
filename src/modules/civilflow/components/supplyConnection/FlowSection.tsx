@@ -5,6 +5,7 @@ import { fmt } from '../../utils/formatUtils.ts';
 import { LazyNum } from './LazyNum.tsx';
 import { SECTION_COL, SECTION_HDR, SECTION_H4, TH_CENTER } from './styles.ts';
 import type { AcometidaProps } from './types.ts';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 
 /** LazyNum con estilo por estado (ped. usuario): apagado = texto plano mono, encendido = input. */
 function LazyNumE({
@@ -91,81 +92,56 @@ export function SeccionFlujoHidraulico(props: AcometidaProps) {
         >
           <thead>
             <tr>
-              <th
-                title="Tramo de la acometida."
-                scope="col"
-                className="col-h"
-                rowSpan={2}
-                style={{ ...TH_CENTER, width: '10%' }}
-              >
-                Tramo
+              <th scope="col" className="col-h" rowSpan={2} style={{ ...TH_CENTER, width: '10%' }}>
+                <InfoPopover texto="Tramo de la acometida.">Tramo</InfoPopover>
+              </th>
+              <th scope="col" className="col-h" rowSpan={2} style={{ ...TH_CENTER, width: '16%' }}>
+                <InfoPopover texto="Punto de toma del acueducto.">Desde</InfoPopover>
+              </th>
+              <th scope="col" className="col-h" rowSpan={2} style={{ ...TH_CENTER, width: '16%' }}>
+                <InfoPopover texto="Llegada al equipo de medición.">Hasta</InfoPopover>
               </th>
               <th
-                title="Punto de toma del acueducto."
-                scope="col"
-                className="col-h"
-                rowSpan={2}
-                style={{ ...TH_CENTER, width: '16%' }}
-              >
-                Desde
-              </th>
-              <th
-                title="Llegada al equipo de medición."
-                scope="col"
-                className="col-h"
-                rowSpan={2}
-                style={{ ...TH_CENTER, width: '16%' }}
-              >
-                Hasta
-              </th>
-              <th
-                title="Longitudes horizontal y equivalente de accesorios (m)."
                 scope="colgroup"
                 className="col-h"
                 colSpan={2}
                 style={{ ...TH_CENTER, fontSize: 10, width: '26%' }}
               >
-                Longitud (m)
+                <InfoPopover texto="Longitudes horizontal y equivalente de accesorios (m).">
+                  Longitud (m)
+                </InfoPopover>
               </th>
-              <th
-                title="Diámetro que sugiere el cálculo para la acometida."
-                scope="col"
-                className="col-h"
-                rowSpan={2}
-                style={{ ...TH_CENTER, width: '16%' }}
-              >
-                Diámetro
-                <br />
-                Estimado
+              <th scope="col" className="col-h" rowSpan={2} style={{ ...TH_CENTER, width: '16%' }}>
+                <InfoPopover texto="Diámetro que sugiere el cálculo para la acometida.">
+                  Diámetro
+                  <br />
+                  Estimado
+                </InfoPopover>
               </th>
-              <th
-                title="Diámetro comercial de la acometida."
-                scope="col"
-                className="col-h"
-                rowSpan={2}
-                style={{ ...TH_CENTER, width: '16%' }}
-              >
-                Diámetro
-                <br />
-                Propuesto
+              <th scope="col" className="col-h" rowSpan={2} style={{ ...TH_CENTER, width: '16%' }}>
+                <InfoPopover texto="Diámetro comercial de la acometida.">
+                  Diámetro
+                  <br />
+                  Propuesto
+                </InfoPopover>
               </th>
             </tr>
             <tr>
               <th
-                title="Longitud horizontal del tramo (m)."
                 scope="col"
                 className="col-h"
                 style={{ ...TH_CENTER, fontSize: 9, fontWeight: 405, width: '13%' }}
               >
-                Horizontal
+                <InfoPopover texto="Longitud horizontal del tramo (m).">Horizontal</InfoPopover>
               </th>
               <th
-                title="Longitud equivalente de accesorios (m)."
                 scope="col"
                 className="col-h"
                 style={{ ...TH_CENTER, fontSize: 9, fontWeight: 405, width: '13%' }}
               >
-                Eq. Accesorios
+                <InfoPopover texto="Longitud equivalente de accesorios (m).">
+                  Eq. Accesorios
+                </InfoPopover>
               </th>
             </tr>
           </thead>

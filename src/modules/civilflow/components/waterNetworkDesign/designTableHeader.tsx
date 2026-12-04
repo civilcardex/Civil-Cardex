@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { rangoAfTxt } from '../../constants/countryStandards';
 
 // ponytail: los 28 <th scope="col"> comparten 2 estilos base (fila 1 con padding 2px, fila 2 con padding 0)
@@ -7,7 +8,7 @@ const TH_FILA1: CSSProperties = { textAlign: 'center', padding: '2px 1px', fontS
 const TH_FILA2: CSSProperties = { textAlign: 'center', padding: '0 1px', fontSize: 10.5 };
 const BORDE_INF = { borderBottom: '2px solid var(--line)' };
 
-/** Columna del encabezado: tooltip, rótulo (con <br/> donde lo había) y clase extra sobre col-h. */
+/** Columna del encabezado: el rótulo (con <br/> donde lo había) abre su ayuda como globo popover; clase extra sobre col-h. */
 interface ColEnc {
   title: string;
   label: ReactNode;
@@ -24,14 +25,13 @@ function celdaTh(col: ColEnc, base: CSSProperties, cssClass: string, key: string
   return (
     <th
       key={key}
-      title={col.title}
       scope="col"
       className={cls}
       rowSpan={col.rowSpan}
       colSpan={col.colSpan}
       style={col.th ? { ...base, ...col.th } : base}
     >
-      {col.label}
+      <InfoPopover texto={col.title}>{col.label}</InfoPopover>
     </th>
   );
 }

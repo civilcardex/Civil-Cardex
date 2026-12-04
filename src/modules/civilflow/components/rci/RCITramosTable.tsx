@@ -4,6 +4,7 @@
  *  pérdidas, Pe, P inicio/fin, V, estado). Extraída de RCIHydraulics por el guard de líneas
  *  (F9, mismo criterio que RciRamalesTable). Ej: <RciTramosTable trams={trams} ... />. */
 import type { CSSProperties } from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { anchoValor, celdaEditable } from './RCIEditableCell.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { TH10 } from '../../styles/sharedTableStyles.ts';
@@ -84,88 +85,74 @@ export function RciTramosTable({
             <th scope="col" style={TH10}>
               Tramo
             </th>
-            <th
-              scope="col"
-              style={TH10}
-              title="Nudo donde empieza el tramo: donde llegan los ramales o el tramo anterior"
-            >
-              Inicio
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Nudo donde empieza el tramo: donde llegan los ramales o el tramo anterior">
+                Inicio
+              </InfoPopover>
             </th>
-            <th
-              scope="col"
-              style={TH10}
-              title="Nudo donde termina el tramo, hacia la derivación del montante"
-            >
-              Fin
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Nudo donde termina el tramo, hacia la derivación del montante">
+                Fin
+              </InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Material del tramo. Gris = lo trae el dibujo">
-              Material
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Material del tramo. Gris = lo trae el dibujo">
+                Material
+              </InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Diámetro. Auto: lo elige el motor por velocidad">
-              Ø
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Diámetro. Auto: lo elige el motor por velocidad">Ø</InfoPopover>
             </th>
-            <th
-              scope="col"
-              style={TH10}
-              title="Longitud total con desglose: planta + bajada a la derivación (del dibujo)"
-            >
-              L (m)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Longitud total con desglose: planta + bajada a la derivación (del dibujo)">
+                L (m)
+              </InfoPopover>
             </th>
-            <th
-              scope="col"
-              style={TH10}
-              title="Altura del nudo inicial sobre el NPT. Una cota por nudo: si el nudo aparece en otra fila, cambia en las dos. Vacío = la cota de los ramales"
-            >
-              Cota inicio (m)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Altura del nudo inicial sobre el NPT. Una cota por nudo: si el nudo aparece en otra fila, cambia en las dos. Vacío = la cota de los ramales">
+                Cota inicio (m)
+              </InfoPopover>
             </th>
-            <th
-              scope="col"
-              style={TH10}
-              title="Altura del nudo final sobre el NPT. En la derivación: altura de la derivación del montante"
-            >
-              Cota fin (m)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Altura del nudo final sobre el NPT. En la derivación: altura de la derivación del montante">
+                Cota fin (m)
+              </InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Diámetro con el que se calculó">
-              Ø usado
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Diámetro con el que se calculó">Ø usado</InfoPopover>
             </th>
-            <th
-              scope="col"
-              style={TH10}
-              title="Caudal de los ramales que este tramo alimenta en su nudo de inicio (equilibrado: Q = K·√P)"
-            >
-              Q propio (gpm)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Caudal de los ramales que este tramo alimenta en su nudo de inicio (equilibrado: Q = K·√P)">
+                Q propio (gpm)
+              </InfoPopover>
             </th>
-            <th
-              scope="col"
-              style={TH10}
-              title="Caudal de los tramos que este tramo alimenta (los anteriores en el orden del dibujo)"
-            >
-              Q de otros (gpm)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Caudal de los tramos que este tramo alimenta (los anteriores en el orden del dibujo)">
+                Q de otros (gpm)
+              </InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Q propio + Q de otros">
-              Q total (gpm)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Q propio + Q de otros">Q total (gpm)</InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Pérdida por fricción y accesorios">
-              Pérdidas (psi)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Pérdida por fricción y accesorios">Pérdidas (psi)</InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Presión por desnivel">
-              Pe (psi)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Presión por desnivel">Pe (psi)</InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Presión al inicio del tramo">
-              P inicio (psi)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Presión al inicio del tramo">P inicio (psi)</InfoPopover>
             </th>
-            <th
-              scope="col"
-              style={TH10}
-              title="Presión al final del tramo (P inicio + pérdidas + Pe)"
-            >
-              P fin (psi)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Presión al final del tramo (P inicio + pérdidas + Pe)">
+                P fin (psi)
+              </InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Velocidad del agua">
-              V (m/s)
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Velocidad del agua">V (m/s)</InfoPopover>
             </th>
-            <th scope="col" style={TH10} title="Cálculo completo y dentro de límites">
-              Estado
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Cálculo completo y dentro de límites">Estado</InfoPopover>
             </th>
           </tr>
         </thead>
