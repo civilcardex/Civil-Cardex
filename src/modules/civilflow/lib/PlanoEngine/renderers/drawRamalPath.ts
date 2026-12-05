@@ -14,13 +14,17 @@ const PLAN_CODO_TYPES = [
   'codos_45',
 ];
 
-/** Esquina en L con codo de plano en un EXTREMO compartido: las 2 direcciones de salida (hacia el cuerpo de cada tubería) si exactamente dos ramales terminan ahí en ángulo y alguno lleva codo de plano. Sirve para recortar los cuerpos hasta los puntos de tangencia del arco. */
+/** Esquina en L con codo de plano en un EXTREMO compartido: las 2 direcciones de salida (hacia el cuerpo de cada tubería) si exactamente dos ramales terminan ahí en ángulo y alguno lleva codo de plano. Sirve para recortar los cuerpos hasta los puntos de tangencia del arco.
+ *  `requiereCodo = false` devuelve la esquina aunque ningún ramal tenga el accesorio: el
+ *  dibujo del arco no depende de que el flag se haya estampado. */
 export function planCodoCornerAt(
   engine: IPlanoEngineCore,
   pt: number[],
+  requiereCodo = true,
 ): { arms: [{ x: number; y: number }, { x: number; y: number }]; actualRad: number } | null {
   const TOL = 0.5;
   const arms: { x: number; y: number }[] = [];
+  const dirs: Array<{ d: { x: number; y: number }; cvsLen: number }> = [];
   let hasPlanCodo = false;
   // Recolectar longitudes en cvs para actualRad
   const baseRad = engine.mm2cvs(1.5);
@@ -66,16 +70,19 @@ export function planCodoCornerAt(
       cvsLen = Math.hypot(cvs1.x - cvs0.x, cvs1.y - cvs0.y);
     }
     if (!d) continue;
-    if (!arms.some((a) => Math.abs(a.x * d!.x + a.y * d!.y) >= 0.98)) {
-      arms.push(d);
-      minLen = Math.min(minLen, cvsLen);
-    } else {
-      // Misma dirección ya existente, actualizar minLen con la más corta
-      minLen = Math.min(minLen, cvsLen);
-    }
+    dirs.push({ d, cvsLen });
+  }
+  // Dos direcciones opuestas son DOS brazos: el punto es una tee (o un paso recto), no una
+  // esquina. Tratar opuestos como uno solo hacía que una tee con codo persistido dibujara
+  // dos arcos de codo encima del símbolo de tee.
+  const mismoBrazo = (a: { x: number; y: number }, b: { x: number; y: number }): boolean =>
+    a.x * b.x + a.y * b.y >= 0.98;
+  for (const { d, cvsLen } of dirs) {
+    if (!arms.some((a) => mismoBrazo(a, d))) arms.push(d);
+    minLen = Math.min(minLen, cvsLen);
   }
   if (
-    !hasPlanCodo ||
+    (requiereCodo && !hasPlanCodo) ||
     arms.length !== 2 ||
     Math.abs(arms[0].x * arms[1].x + arms[0].y * arms[1].y) >= 0.98
   )
@@ -218,7 +225,9 @@ export function drawRamalPath(
   // arco (mismo actualRad que drawCornerCodoArc).
   if (r && pts.length >= 2) {
     const trim = (i: number, j: number) => {
-      const corner = planCodoCornerAt(engine, pts[i]);
+      // Mismo criterio que el auto-arco del extremo (ramalJunctions): si la geometría forma
+      // esquina de 2 brazos, el cuerpo se recorta aunque no haya codo estampado.
+      const corner = planCodoCornerAt(engine, pts[i], false);
       if (!corner) return;
       const actualRad = corner.actualRad;
       const a = cvsPts[i],
@@ -365,8 +374,6 @@ export function drawRamalPath(
             }
 
             ctx.save();
-            ctx.strokeStyle = '#000000';
-            ctx.lineWidth = 1.2 * engine.zoom * (engine.lineWidthScale || 1);
             ctx.lineJoin = 'round';
             ctx.lineCap = 'round';
             // Hay que reiniciar el dash explícitamente — ctx.save() conserva el dash que el
@@ -381,6 +388,13 @@ export function drawRamalPath(
             } else {
               ctx.arc(ccx, ccy, actualRad, angle_TA, angle_TC, counterclockwise);
             }
+            // Mismo color y grosor del cuerpo: el codo es la CONTINUACIÓN del ramal, no un
+            // glifo negro encima (el estilo lo dejó el llamador en ctx).
+            ctx.stroke();
+            // Encima, el SÍMBOLO del codo (negro): la continuación verde quita el ángulo
+            // recto de la tubería, no el glifo.
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 1.2 * engine.zoom * (engine.lineWidthScale || 1);
             ctx.stroke();
             ctx.restore();
 
@@ -408,10 +422,9 @@ export function drawRamalPath(
   if (elbows.length > 0) {
     ctx.save();
     ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 1.2 * engine.zoom * (engine.lineWidthScale || 1);
     ctx.setLineDash([]);
     const tickLen = engine.mm2cvs(1.2);
-    // N5: trazos transversales más gruesos, extremo cuadrado, llegan a extremos
+    // Trazos transversales del codo en los puntos de tangencia, extremo cuadrado.
     ctx.lineCap = 'square';
     ctx.lineWidth = 1 * engine.zoom * (engine.lineWidthScale || 1);
     elbows.forEach((elb) => {
@@ -425,7 +438,6 @@ export function drawRamalPath(
         elb.T_A.y + (elb.perp_u.y * tickLen) / 2,
       );
       ctx.stroke();
-
       ctx.beginPath();
       ctx.moveTo(
         elb.T_C.x - (elb.perp_v.x * tickLen) / 2,

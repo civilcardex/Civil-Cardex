@@ -100,12 +100,29 @@ export function completarConexionesRamal(
       const l = Math.hypot(dx, dy);
       return l > 0.1 ? { x: dx / l, y: dy / l } : null;
     };
+    /** N.º de brazos DISTINTOS que llegan a la punta (ramales rci con un extremo ahí). El codo
+     *  es de 2 brazos; con 3+ el símbolo correcto es la tee y no se estampa ningún codo.
+     *  Ej: montante partido en 2 + ramal horizontal → 3 → tee. */
+    const brazosEn = (pt: number[]): number => {
+      const brazos: Array<{ x: number; y: number }> = [];
+      for (const rm of engine.ramales) {
+        if (rm.net !== 'rci' || !rm.pts || rm.pts.length < 2) continue;
+        for (const k of [0, rm.pts.length - 1]) {
+          if (Math.hypot(rm.pts[k][0] - pt[0], rm.pts[k][1] - pt[1]) >= TOL_CODO) continue;
+          const d = dirDeVertice(rm, k);
+          // Misma dirección = mismo brazo; la OPUESTA es otro brazo (una tee tiene arriba y abajo).
+          if (d && !brazos.some((b) => b.x * d.x + b.y * d.y >= 0.98)) brazos.push(d);
+        }
+      }
+      return brazos.length;
+    };
     for (const idx of [0, r.pts.length - 1]) {
       const slot = idx === 0 ? 'accesorioInicio' : 'accesorioFin';
       if (r[slot]) continue; // el extremo ya lleva accesorio (rociador de cabeza, tee…): no se pisa
       const dPropia = dirDeVertice(r, idx);
       if (!dPropia) continue;
       const pt = r.pts[idx];
+      if (brazosEn(pt) !== 2) continue; // tee (3+ brazos) o punta suelta: no es codo
       for (const o of engine.ramales) {
         if (o.id === r.id || o.net !== 'rci' || !o.pts || o.pts.length < 2) continue;
         const li = o.pts.length - 1;

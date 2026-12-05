@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { drawRamalPath } from '../renderers/drawRamalPath.ts';
+import { drawRamalPath, planCodoCornerAt } from '../renderers/drawRamalPath.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
 
 // Regresión: asignar un codo 90° (glifo disco blanco relleno) en el extremo de un ramal AF/AC/gas
@@ -142,7 +142,7 @@ describe('bend arc survives endpoint codo glyph', () => {
   it('marksOnly redibuja el arco del quiebre sin trazar el cuerpo', () => {
     drawRamalPath(ctx, engine.ramales[0].pts, engine, '#000000', { marksOnly: true });
     expect(ctx.events.some((e) => e.startsWith('arc:38.5,1.5,1.5'))).toBe(true);
-    // El cuerpo no se traza: el único lineTo permitido es el de las marcas T_A/T_C (2 ticks).
+    // El cuerpo no se traza: los únicos lineTo son las marcas T_A/T_C (2 ticks del codo).
     expect(ctx.events.filter((e) => e === 'lineTo')).toHaveLength(2);
   });
 
@@ -158,5 +158,38 @@ describe('bend arc survives endpoint codo glyph', () => {
     drawRamalPath(ctx, flatEngine.ramales[0].pts, flatEngine, '#000000', { marksOnly: true });
     expect(ctx.events).not.toContain('stroke');
     expect(ctx.events.some((e) => e.startsWith('arc:'))).toBe(false);
+  });
+
+  it('180° (par opuesto) + perpendicular es una tee: sin esquina aunque haya codo persistido', () => {
+    // Dos ramales opuestos se ven igual que una tee: tratarlos como un brazo dibujaba dos
+    // arcos de codo encima del símbolo de tee (reporte del usuario 2026-12-05).
+    const ramal = (id: string, pts: number[][], acc: Partial<PlanoRamal> = {}): PlanoRamal =>
+      ({
+        ...twoSegBendRamal(),
+        id,
+        pts,
+        accesorioInicio: undefined,
+        accesorioFin: undefined,
+        ...acc,
+      }) as PlanoRamal;
+    const tresBrazos = makeEngine([
+      ramal(
+        'RAF1',
+        [
+          [100, 0],
+          [0, 0],
+        ],
+        { accesorioFin: 'codos_90_std' },
+      ),
+      ramal('RAF2', [
+        [0, 0],
+        [-100, 0],
+      ]),
+      ramal('RAF3', [
+        [0, 0],
+        [0, 100],
+      ]),
+    ]);
+    expect(planCodoCornerAt(tresBrazos, [0, 0], false)).toBeNull();
   });
 });

@@ -14,6 +14,7 @@ import {
   clasificarUnionesRci,
   recortarEnPrimerCruce,
 } from './intersectionTrim.ts';
+import { ajustarExtremosRci, deshacerAjustesRci } from './rciEndJunction.ts';
 
 /** Valida y aplica el recorte y la unión en el orden del editor. Un rechazo retira el ramal provisional. */
 export function validarYUnirRamal(
@@ -177,6 +178,13 @@ export function validarYUnirRamal(
      Todos los chequeos de muro y separación de RCI se hacen juntos al pulsar «Cerrar dibujo»
      (closeValidation.revisarRciCierre) y lo que no cumpla sale en el resumen de cierre. */
 
+  // AJUSTE DE PUNTAS rci (Red Contra Incendio) ANTES de clasificar las uniones: la punta del
+  // trazo a < TOL de una punta ajena se apoya EXACTA en ella (codo 90°), y una punta ajena que
+  // roza el cuerpo se apoya sobre el trazo, que gana el vértice (tee en el vértice). Sin esto el
+  // clic cerca de la punta se pegaba al cuerpo 2-3 px antes y la unión salía como tee con muñón.
+  // Si una validación posterior rechaza el trazo, los movimientos se DESHACEN abajo.
+  const ajustesPuntasRci = r.net === 'rci' ? ajustarExtremosRci(engine, r) : [];
+
   // Clasificación de la(s) unión(es) ANTES de avisar o recortar. En rci (Red Contra Incendio)
   // se agrupan los extremos coincidentes por punto y CADA unión se evalúa una sola vez al
   // terminar el trazo: las claras se forman solas y las ambiguas piden UNA decisión (diálogo),
@@ -213,6 +221,7 @@ export function validarYUnirRamal(
       dentroDeCaja: dentroDeCajaR,
     });
     if (recorte.invalido) {
+      deshacerAjustesRci(engine, r, ajustesPuntasRci);
       engine.triggerAlert(
         'Conexión no permitida',
         'El trazo se cruza con otro ramal demasiado cerca de su inicio: conéctalo en un extremo o a mitad del trazo, sin atravesarlo.',
@@ -235,6 +244,7 @@ export function validarYUnirRamal(
   // y NO queda dibujado (patrón pop de los checks de ángulo/cruce de abajo).
   const motivoPresion = validarTrazoPresion(r);
   if (motivoPresion) {
+    deshacerAjustesRci(engine, r, ajustesPuntasRci);
     engine.triggerAlert('Trazo no válido', motivoPresion);
     engine.ramales.pop();
     engine.activeRamal = null;
@@ -248,6 +258,7 @@ export function validarYUnirRamal(
   // Ramal de canal (orig. usuario): sale del canal desde cualquier punto/ángulo — sin
   // validación de ángulo.
   if (!canalOrigenId && !checkRamalAnglesExcludingConnections(engine, r)) {
+    deshacerAjustesRci(engine, r, ajustesPuntasRci);
     engine.triggerAlert(
       'Ángulo no recomendado',
       r.net === 'san' || r.net === 'll'

@@ -13,6 +13,7 @@ import { cancelRamal, finishArea, reverseRamalEndpoints } from './drawingUtils.t
 import { commitOpenGuide } from './guideLines.ts';
 import { isLdesvioRamalId } from '../../utils/crossFloorStorage.ts';
 import { clasificarTeeDibujo, clasificarUnionesRci } from './intersectionTrim.ts';
+import { cercaExtremoRci } from './rciEndJunction.ts';
 
 /** Las herramientas del visor: sel (seleccionar), line (tubería), dim (cota), text, baj (bajante), mon (montante), pan, area, erase, segdel/delm (borrar segmento/montante), red_pub, cont (contador), calent, canal, caja, gab (gabinete) y guide (línea guía). */
 export type ToolType =
@@ -607,6 +608,11 @@ export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number)
             )
               continue;
             if (hit && !puntoEnCaja(engine, hit, engine.activeRamal.net)) {
+              // rci (Red Contra Incendio): un cruce a menos de TOL_EXTREMO_RCI de una PUNTA del
+              // ramal golpeado NO es un cruce: el usuario está llegando/arrancando en la punta.
+              // El ajuste de cierre (ajustarExtremosRci) la apoya EXACTA y la unión sale como
+              // codo; sin esto saltaba «Cruce de líneas no permitido» a 2-5 px de la punta.
+              if (esRci && cercaExtremoRci(hit, r)) continue;
               // Un tributario que cruza cualquier ramal distinto a su padre es la violación de
               // padre, no un cruce genérico — este chequeo geométrico corrió ANTES de que el
               // chequeo de padre por snap-de-vértice de arriba tuviera oportunidad (ese solo

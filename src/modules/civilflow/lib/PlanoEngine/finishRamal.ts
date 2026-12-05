@@ -83,8 +83,11 @@ export function finishRamal(engine: IPlanoEngineCore): void {
   engine.selId = r.id;
   engine._emitSelect(r);
   engine._emitStatus(_statusMsg(engine));
-  engine.render();
+  // _markDirty ANTES del render: avanza _revFrame para que el índice del frame
+  // (planCodoCornerAt, uniones) vea la geometría recién creada. Al revés, el codo estampado
+  // justo ahora no se pintaba hasta el siguiente frame (el índice todavía no tenía el ramal).
   engine._markDirty();
+  engine.render();
 
   // AF/AC/gas: detectar codos/tees en cambios de ángulo, cruces perpendiculares y uniones
   // formadas con otro ramal dibujado por separado — compartido con handleDragUp para que un

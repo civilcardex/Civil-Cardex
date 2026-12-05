@@ -10,6 +10,9 @@ export function pintaAccesoriosExtremos(
   engine: IPlanoEngineCore,
   declutter: DeclutterFrame,
 ): void {
+  // Un solo arco por esquina y frame: los dos ramales que comparten el vértice trazan el mismo
+  // arco (doble coste y doble trazo).
+  const arcosDibujados = new Set<string>();
   engine.ramales.forEach((r) => {
     if (engine._hiddenNets.has(r.net)) return;
     if (!((r.tipo === 'tributario' || r.tipo === 'ramal') && r.pts.length >= 2)) return;
@@ -25,7 +28,26 @@ export function pintaAccesoriosExtremos(
       // El codo/sifón solo se dibuja por el accesorio PERSISTIDO (accesorioInicio/Fin) o por un
       // aparato AF/AC implícito — nunca auto-generado por la presencia de un bajante en el otro
       // extremo (orig. usuario #4: crear un bajante no debe crear un codo 90° sube).
-      if (!accType) return;
+      if (!accType) {
+        // rci (Red Contra Incendio): si la geometría forma una esquina de 2 brazos, el arco se
+        // dibuja aunque el accesorio codo90rc no se haya estampado (el símbolo es geométrico).
+        if (r.net === 'rci' && r.pts.length >= 2) {
+          const pt = r.pts[idx];
+          const claveArco = `${r.net}|${pt[0]}|${pt[1]}`;
+          if (!arcosDibujados.has(claveArco)) {
+            const prev = r.pts[idx === 0 ? 1 : idx - 1];
+            const ax = prev[0] - pt[0];
+            const ay = prev[1] - pt[1];
+            const l = Math.hypot(ax, ay);
+            if (
+              l > 0.1 &&
+              drawCornerCodoArc(ctx, engine, pt, { x: ax / l, y: ay / l }, false, r.net)
+            )
+              arcosDibujados.add(claveArco);
+          }
+        }
+        return;
+      }
 
       const pt = r.pts[idx];
       const c = engine.toCvs(pt[0], pt[1]);
@@ -83,7 +105,7 @@ export function pintaAccesoriosExtremos(
         const awayY = idx === 0 ? dy : -dy;
         // ponytail: un codo de plano sin esquina real (extremo muerto tras borrar el tributario
         // de una unión de guía) no dibuja nada — ni arco ni el disco de respaldo "C90".
-        drawCornerCodoArc(ctx, engine, pt, { x: awayX, y: awayY });
+        drawCornerCodoArc(ctx, engine, pt, { x: awayX, y: awayY }, true, r.net);
         return;
       }
 
