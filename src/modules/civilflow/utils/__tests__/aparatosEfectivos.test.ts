@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APARATOS_DEF, MATRIZ_APS, CAT_APS } from '../../constants/engineeringDataFixtures.ts';
+import { APARATOS_DEF, CAT_APS } from '../../constants/engineeringDataFixtures.ts';
 import { hayConsumoGlpFaltante, renouardByType } from '../gasUtils.ts';
 import { CAT_GAS } from '../../constants/engineeringDataGas.ts';
 
@@ -10,27 +10,16 @@ import { CAT_GAS } from '../../constants/engineeringDataGas.ts';
 describe('matriz única de aparatos (referencia NTC 1500 T1)', () => {
   it('lavadero 0,75/0,75 — Normativa y catálogo base ya no divergen', () => {
     const def = APARATOS_DEF.find((d) => d.id === 'lvro');
-    const matriz = MATRIZ_APS.find((d) => d.id === 'lvro');
     expect(def?.uc_af).toBe(0.75);
     expect(def?.uc_ac).toBe(0.75);
-    expect(matriz?.ucaf).toBe(0.75);
-    expect(matriz?.ucac).toBe(0.75);
-    expect(matriz?.fuente).toBe('norma');
     // El catálogo legado (CAT_APS) conserva su cifra histórica para proyectos viejos.
     expect(CAT_APS.find((a) => a.id === 'lvro')?.af).toBe(1);
   });
 
-  it('cada fila de la matriz declara su fuente y las cifras NTC coinciden con Normativa', () => {
-    for (const fila of MATRIZ_APS) {
-      expect(['norma', 'criterio']).toContain(fila.fuente);
-      expect(fila.ucaf).toBeGreaterThanOrEqual(0);
-      expect(fila.ucac).toBeGreaterThanOrEqual(0);
-      expect(fila.ud).toBeGreaterThanOrEqual(0);
-    }
-    // Inodoro de tanque ≠ fluxómetro: la matriz usa tanque (2,2 UC AF, sin AC).
-    const inodoro = MATRIZ_APS.find((m) => m.id === 'san')!;
-    expect(inodoro.ucaf).toBe(2.2);
-    expect(inodoro.ucac).toBe(0);
+  it('inodoro de tanque ≠ fluxómetro: 2,2 UC AF y sin AC', () => {
+    const inodoro = APARATOS_DEF.find((d) => d.id === 'san');
+    expect(inodoro?.uc_af).toBe(2.2);
+    expect(inodoro?.uc_ac).toBe(0);
   });
 });
 
