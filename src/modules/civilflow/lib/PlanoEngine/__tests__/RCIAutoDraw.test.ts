@@ -3,8 +3,7 @@ import {
   sembrarRociadores,
   crearRamalesParalelos,
   renumeraRociadores,
-  alternarCirculosS,
-  circulosSVisibles,
+  circulosVisiblesDe,
   ramalConRociadores,
   rociadorFluye,
   valorRociadorNuevo,
@@ -59,15 +58,26 @@ function ramalDe(id: string, pts: number[][]): PlanoRamal {
   } as PlanoRamal;
 }
 
-describe('círculos guía S', () => {
-  it('se pueden ocultar y volver a mostrar, repintando el visor', () => {
-    const eng = motorDe([]);
-    expect(circulosSVisibles(eng)).toBe(true);
-    expect(alternarCirculosS(eng)).toBe(false);
-    expect(circulosSVisibles(eng)).toBe(false);
-    expect(eng.render).toHaveBeenCalled();
-    expect(alternarCirculosS(eng)).toBe(true);
-    expect(circulosSVisibles(eng)).toBe(true);
+describe('círculos guía S por ramal', () => {
+  it('cada ramal decide con SU flag circulosOcultos (ya no hay estado global)', () => {
+    const visible = ramalDe('RRCI1', [
+      [0, 0],
+      [100, 0],
+    ]);
+    const oculto = ramalDe('RRCI2', [
+      [0, 50],
+      [100, 50],
+    ]);
+    oculto.circulosOcultos = true;
+    const eng = motorDe([visible, oculto]);
+    // Mismo motor, dos ramales: uno pinta sus círculos y el otro no.
+    expect(circulosVisiblesDe(eng.ramales[0])).toBe(true);
+    expect(circulosVisiblesDe(eng.ramales[1])).toBe(false);
+    // Sin ramal (o sin flag) el círculo se pinta por defecto.
+    expect(circulosVisiblesDe(undefined)).toBe(true);
+    expect(circulosVisiblesDe(null)).toBe(true);
+    visible.circulosOcultos = false;
+    expect(circulosVisiblesDe(visible)).toBe(true);
   });
 });
 
@@ -410,7 +420,7 @@ describe('crearRamalesParalelos', () => {
 import { chequeoMurosTrazo } from '../RCIAutoDraw.ts';
 
 describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
-  it('EXTREMOS vs muro perpendicular: se juzga dentro de la banda de 3·Dmuro', () => {
+  it('EXTREMOS vs muro perpendicular: se juzga el más cercano aunque esté lejos', () => {
     // Muro vertical a 200 px del extremo del trazo: 2,65 m > Dmuro (1,7) y < 5,1 (3·Dmuro) → bloquea.
     const cerca = motorDe(
       [],
@@ -436,8 +446,8 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
         1.7,
       ),
     ).toContain('2,65 m');
-    // El MISMO trazo con el muro a 10,58 m: fuera de la banda → otra zona/ramal, no bloquea
-    // (ped. usuario 2026-12-04: un muro lejano ya no presa el cierre).
+    // El MISMO trazo con el muro a 10,58 m: sin banda de distancia, el más cercano se juzga
+    // igual (ped. usuario 2026-12-05: «no importa si el más cercano está a 10 m»).
     const lejos = motorDe(
       [],
       [
@@ -461,7 +471,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
         ],
         1.7,
       ),
-    ).toBeNull();
+    ).toContain('10,58 m');
     // Simétrico: trazo vertical y muro horizontal a 200 px por debajo del extremo.
     const eng2 = motorDe(
       [],
@@ -489,10 +499,10 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     ).toContain('2,65 m');
   });
 
-  it('DMR por ROCIADOR: un muro al costado se mide desde el rociador, no solo desde los extremos', () => {
-    // Pipe de 0 a 1000 px con UN rociador en el extremo final [1000,0]; el muro vertical queda
-    // al costado (x=200, y 100..300). Los extremos del pipe darían 224 px (2,96 m ≤ DMR 4), pero
-    // el rociador más cercano está a 806 px (10,67 m) → la DMR se viola por el rociador.
+  it('DMR perpendicular: mide el extremo del tramo contra la RECTA del muro, sin diagonal', () => {
+    // Pipe de 0 a 1000 px y muro vertical al costado (x=200, y 100..300). El extremo [1000,0]
+    // está a 806 px EN DIAGONAL del extremo del muro, pero la distancia PERPENDICULAR a la
+    // recta del muro es 200 px (2,65 m): solo eso se mide.
     const pts = [
       [0, 0],
       [1000, 0],
@@ -513,7 +523,75 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
         },
       ],
     );
-    expect(chequeoMurosTrazo(eng, pts, 4)).toContain('10,67 m');
+    expect(chequeoMurosTrazo(eng, pts, 2)).toContain('2,65 m');
+    expect(chequeoMurosTrazo(eng, pts, 3)).toBeNull();
+  });
+
+  it('DMR multisegmento: en perpendicular solo cuentan los EXTREMOS de cada tramo', () => {
+    // El tramo vertical está a 300 px (3,97 m) del muro horizontal; el rociador de otro tramo
+    // (120 px) NO excusa el extremo del tramo vertical: la medida es perpendicular y por extremos.
+    const pts = [
+      [400, 300],
+      [400, 1200],
+      [1200, 120],
+    ];
+    const ramal = ramalDe('RRCI1', pts);
+    ramal.accesorioFin = 'rociador';
+    const eng = motorDe(
+      [ramal],
+      [
+        {
+          id: 'GL-H',
+          net: 'rci',
+          esMuro: true,
+          pts: [
+            [0, 0],
+            [2000, 0],
+          ],
+        },
+      ],
+    );
+    expect(chequeoMurosTrazo(eng, pts, 3)).toContain('3,97 m');
+  });
+
+  it('DMR: entre dos muros del medio se juzga el MÁS CERCANO, no el más lejano', () => {
+    // Ramal horizontal [0,0]→[1000,0]; dos muros verticales al costado (proyección ENMEDIO del
+    // recorrido). El de x=300 está a 300 px (3,97 m) y el de x=450 a 450 px (5,95 m) del extremo
+    // más cercano. Con DMR 2,3 m ambos violan, pero solo se reporta el inmediatamente más
+    // cercano: antes se juzgaban todos los muros del medio y ganaba el máximo (5,95).
+    const eng = motorDe(
+      [],
+      [
+        {
+          id: 'GL-V1',
+          net: 'rci',
+          esMuro: true,
+          pts: [
+            [300, 100],
+            [300, 300],
+          ],
+        },
+        {
+          id: 'GL-V2',
+          net: 'rci',
+          esMuro: true,
+          pts: [
+            [450, 100],
+            [450, 300],
+          ],
+        },
+      ],
+    );
+    const msg = chequeoMurosTrazo(
+      eng,
+      [
+        [0, 0],
+        [1000, 0],
+      ],
+      2.3,
+    );
+    expect(msg).toContain('3,97 m');
+    expect(msg).not.toContain('5,95 m');
   });
 
   it('TODAS LAS DIRECCIONES: muro VERTICAL se juzga aunque el trazo sea horizontal', () => {
@@ -557,10 +635,10 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     ).toBeNull();
   });
 
-  it('muro en L: un muro ya atendido por otro ramal (≤ Dmuro) NO bloquea al nuevo', () => {
-    // Cambio de decisión (ped. usuario 2026-12-04): la DMR se juzga sobre el ramal MÁS
-    // CERCANO a cada muro. Antes el muro vertical bloqueaba aunque RRCI1 estuviera a
-    // 0,93 m de él: el ramal de arriba quedaba preso de muros que otros ramales ya cubren.
+  it('muro en L: se juzga por su arista MÁS CERCANA, no por el extremo lejano', () => {
+    // El muro es UNA polilínea (0,0)→(620,0)→(620,500). El trazo dobla junto a la parte
+    // superior (80 px = 1,06 m ≤ DMR 1,7): el extremo derecho del MISMO muro (240 px = 3,17 m)
+    // no se reporta por separado. Antes cada arista competía sola y bloqueaba.
     const pts = [
       [50, 80],
       [380, 80],
@@ -587,7 +665,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
       ],
     );
     expect(chequeoMurosTrazo(eng, pts, 1.7)).toBeNull();
-    // Sin el ramal que atiende ese muro, el mismo trazo sí bloquea.
+    // Sin el ramal que atiende ese muro, el trazo sigue pasando: manda la arista superior.
     expect(
       chequeoMurosTrazo(
         motorDe(
@@ -608,7 +686,33 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
         pts,
         1.7,
       ),
-    ).toContain('3,17 m');
+    ).toBeNull();
+    // Trazo lejos de TODA la L: la arista más cercana (220 px = 2,91 m) sí bloquea.
+    expect(
+      chequeoMurosTrazo(
+        motorDe(
+          [],
+          [
+            {
+              id: 'GL-L',
+              net: 'rci',
+              esMuro: true,
+              pts: [
+                [0, 0],
+                [620, 0],
+                [620, 500],
+              ],
+            },
+          ],
+        ),
+        [
+          [50, 250],
+          [400, 250],
+          [400, 500],
+        ],
+        1.7,
+      ),
+    ).toContain('2,91 m');
     // Un trazo que SÍ llega (extremo a 1,19 m ≤ Dmuro del muro vertical) pasa.
     expect(
       chequeoMurosTrazo(
@@ -753,9 +857,9 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     ).toBeNull();
   });
 
-  it('BANDA: solo los muros a ≤ 2·Dmuro del trazo se juzgan (los lejanos esperan su ramal)', () => {
-    // Muro 1 a 2,65 m del trazo y muro 2 más lejos (10,58 m): el muro MÁS CERCANO manda —
-    // NO se exige cumplir con todos los muros (imposible en un piso real).
+  it('MURO MÁS CERCANO: manda el inmediato, no se exige cumplir con todos', () => {
+    // Muro 1 a 2,65 m del trazo y muro 2 más lejos (10,58 m): se juzga SOLO el más cercano.
+    // No hay banda de distancia: si el más cercano estuviera a 10 m, también se reportaría.
     const eng = motorDe(
       [],
       [
@@ -790,7 +894,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     expect(err).toBeTruthy(); // muro EN banda (2,65 ≤ 3,4) y descubierto → bloquea
     expect(err).toContain('2,65');
     // Y si el muro más cercano queda DENTRO de Dmuro, pasa aunque haya otro muro lejos:
-    // el lejano (6 m > banda 3,4 m) espera su propio ramal.
+    // solo se juzga el inmediatamente más cercano.
     const eng2 = motorDe(
       [],
       [
@@ -911,11 +1015,11 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     expect(err).toContain('4,10 m del muro más cercano');
   });
 
-  it('ramal multisegmento: el tramo VERTICAL lejos del muro vertical bloquea aunque el horizontal cumpla', () => {
+  it('ramal multisegmento: manda el muro MÁS CERCANO de cada tramo (sin banda de distancia)', () => {
     // Muro inferior y=0, muro vertical x=620. El tramo horizontal va a 100 px (1,32 m del
     // inferior → cumple) y llega hasta x=350; el tramo vertical queda a 270 px ≈ 3,57 m del
-    // muro vertical (dentro de la banda 3·Dmuro = 5,1 m) y sin ramal que lo cubra. Antes el
-    // ramal horizontal cercano al tramo lo excusaba y dejaba crear el trazo.
+    // muro vertical, pero el inferior sigue a 100 px de su extremo: el más cercano es el
+    // inferior y el vertical lejano no bloquea.
     const eng = motorDe(
       [
         ramalDe('RRCI1', [
@@ -953,8 +1057,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
       ],
       1.7,
     );
-    expect(err).toBeTruthy();
-    expect(err).toContain('3,57 m del muro más cercano');
+    expect(err).toBeNull();
   });
 
   it('MÍNIMO: trazo pegado a un muro (< 0,10 m) → alerta', () => {

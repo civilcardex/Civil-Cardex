@@ -9,8 +9,7 @@ import { cmToPlanePx } from './planoCoords.ts';
 import { calculateRamalLength } from './ramalMeasure.ts';
 import { nextFreeRamalId } from './planoNumbering.ts';
 import { _firstSegmentAngle } from './drawingAngles.ts';
-import { distSegSeg, distToSegment, MIN_MURO_M } from '../shared/geometry.ts';
-import { RCI_S_CIRCLES_KEY } from '../../constants/storage-keys.ts';
+import { distSegSeg, MIN_MURO_M } from '../shared/geometry.ts';
 import { autoSplitJunctionAndSumFlow } from './junctionAutoSplit.ts';
 
 /** Recorre la polilínea desde pts[0] y devuelve el punto (y el índice de inserción) que está a
@@ -208,20 +207,11 @@ export function fijarFluyeRociador(v: string, fluye: boolean): string {
   return `${tipo}${fluye ? '' : 'NF'}${num ? `#${num}` : ''}`;
 }
 
-/** ¿Están visibles los círculos guía de radio S en este motor? */
-export function circulosSVisibles(engine: IPlanoEngineCore): boolean {
-  return engine.sCirclesVisible !== false;
-}
-
-/** Enciende/apaga los círculos S desde el menú contextual o el panel del ramal. Se recuerda en
- *  sessionStorage para que el visor arranque igual. Devuelve el nuevo estado. */
-export function alternarCirculosS(engine: IPlanoEngineCore): boolean {
-  const visible = !circulosSVisibles(engine);
-  engine.sCirclesVisible = visible;
-  if (typeof sessionStorage !== 'undefined')
-    sessionStorage.setItem(RCI_S_CIRCLES_KEY, String(visible));
-  engine.render();
-  return visible;
+/** ¿Se pintan los círculos guía de radio S de ESTE ramal? El flag vive en el ramal
+ *  (`circulosOcultos`, persistido en cf_planos_ramales.circulos_ocultos); sin flag, visibles.
+ *  Ej: ramal con circulosOcultos → renderGuideLines salta sus círculos y los demás siguen. */
+export function circulosVisiblesDe(r: PlanoRamal | null | undefined): boolean {
+  return !r?.circulosOcultos;
 }
 
 /** Etiqueta ROC-N de un rociador de extremo (inicio/fin), sacada de su consecutivo `#`.
@@ -249,6 +239,41 @@ export function ramalConRociadores(r: PlanoRamal | undefined | null): boolean {
     esRoc(r.accesorioFin) ||
     Object.values(r.accMed || {}).some((v) => esRoc(String(v)))
   );
+}
+
+/** Centros (px del plano) de los rociadores de un ramal: extremos y accMed marcados rociador.
+ *  Misma detección que el renderer de círculos S. Ej: accMed1='rociadorNF#13' → pts[1]. */
+function centrosRociadorPx(r: PlanoRamal): number[][] {
+  const pts = r.pts || [];
+  const esRoc = (v: unknown): boolean => {
+    const base = String(v || '')
+      .split('#')[0]
+      .replace(/NF$/, '');
+    return base === 'rociador' || base === 'rociadorMontante';
+  };
+  const out: number[][] = [];
+  if (esRoc(r.accesorioInicio) && pts[0]) out.push(pts[0]);
+  if (esRoc(r.accesorioFin) && pts[pts.length - 1]) out.push(pts[pts.length - 1]);
+  for (const [k, v] of Object.entries(r.accMed || {})) {
+    const m = /^accMed(\d+)$/.exec(k);
+    if (m && esRoc(v) && pts[+m[1]]) out.push(pts[+m[1]]);
+  }
+  return out;
+}
+
+/** Ramales cuyos círculos S son el MISMO dibujo que los de `r`: él mismo, las copias con su id
+ *  (el motor puede arrastrar duplicados legacy) y los ramales con un rociador en la MISMA
+ *  posición (una conexión comparte el vértice). Alternar desde uno debe alcanzarlos a todos o
+ *  el círculo compartido sigue visible. Ej: RRCI3 y RRCI4 con ROC-13 en común → ambos. */
+export function ramalesDelMismoRociador(engine: IPlanoEngineCore, r: PlanoRamal): PlanoRamal[] {
+  const centros = centrosRociadorPx(r);
+  const comparte = (otros: number[][]): boolean =>
+    centros.some((p) => otros.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.5));
+  return engine.ramales.filter((o) => {
+    if (o.net !== 'rci') return false;
+    if (o.id === r.id) return true;
+    return comparte(centrosRociadorPx(o));
+  });
 }
 
 /** Valor guardado al CREAR un rociador: entra como «No fluye» hasta que el usuario lo active.
@@ -461,9 +486,24 @@ export function crearRamalesParalelos(
   return { ids, error: null };
 }
 
-/** Chequeo EN VIVO al terminar/mover un trazo rci (ped. usuario). Dos reglas:
+/** Resultado ESTRUCTURADO del chequeo de muros de un trazo: qué regla falló y DÓNDE.
+ *  tipo: 'ok' cumple · 'sin-dm' hay muros pero falta la DMR · 'minima' pegado/cruzando un muro ·
+ *  'dmr' alejado del muro más cercano. dPx = distancia culpable en px del plano; arista = tramo
+ *  de muro culpable ([a, b]) para ubicarlo en el resumen («a la derecha de ROC-2»).
+ *  Ej: { tipo: 'dmr', dPx: 2100, arista: [[100, 0], [100, 4000]] }. */
+export type AnalisisMurosTrazo = {
+  tipo: 'ok' | 'sin-dm' | 'minima' | 'dmr';
+  dPx: number;
+  arista?: number[][];
+  /** Extremo del tramo que produjo la medida en un muro PERPENDICULAR (para citarlo en el
+   *  detalle). Ausente en muros paralelos, donde la medida es del cuerpo del ramal. */
+  punto?: number[];
+};
+
+/** Chequeo EN VIVO al terminar/mover un trazo rci (ped. usuario), en forma ESTRUCTURADA (la
+ *  variante de texto es {@link chequeoMurosTrazo}). Dos reglas:
  *  MÍNIMO — el trazo no puede quedar pegado ni cruzar un muro: a < MIN_MURO_M (0,10 m,
- *  NFPA 13) de CUALQUIER muro → alerta (la violación clara, independiente del Dmuro).
+ *  NFPA 13) de CUALQUIER muro → 'minima' (la violación clara, independiente del Dmuro).
  *  MÁXIMO — DIRECCIONAL (ped. usuario 2026-11-27): trazo HORIZONTAL vs muro VERTICAL se mide
  *  con los ROCIADORES del trazo (el más cercano al muro; sin rociadores, con los EXTREMOS): el
  *  ramal debe LLEGAR a ≤ Dmuro del muro vertical más cercano a cada lado. Trazo VERTICAL vs
@@ -471,33 +511,44 @@ export function crearRamalesParalelos(
  *  cuerpo. Multisegmento: la regla aplica POR SEGMENTO según su propia dirección. La excusa
  *  («otro ramal ya cubre ese muro») se mide igual, con la misma regla direccional. El chequeo
  *  de DMR vive SOLO en el dibujo.
- *  Ej: muro en banda a 2,65 m del trazo con Dmuro 1,70 → mensaje y trazo no creado. */
-export function chequeoMurosTrazo(
+ *  Ej: muro en banda a 2,65 m del trazo con Dmuro 1,70 → { tipo: 'dmr', dPx: 200 }. */
+export function analizarMurosTrazo(
   engine: IPlanoEngineCore,
   ptsNuevos: number[][],
   dm: number | null | undefined,
-): string | null {
+): AnalisisMurosTrazo {
   const muros = engine.guideLines.filter((g) => g.esMuro && g.pts && g.pts.length >= 2);
-  if (!muros.length) return null;
-  if (dm == null) return AVISO_S_DMR;
+  if (!muros.length) return { tipo: 'ok', dPx: 0 };
+  if (dm == null) return { tipo: 'sin-dm', dPx: 0 };
   /* MÍNIMO contra TODOS los muros (pegarse/cruzar es violación independientemente del Dmuro). */
   const minPx = cmToPlanePx(engine.scaleM, MIN_MURO_M * 100);
+  /** Segmento del muro más cercano al trazo (para ubicar el muro culpable en el resumen). */
+  const segmentoCercano = (muroPts: number[][], trazo: number[][]): number[][] => {
+    let mejor: number[][] = [muroPts[0], muroPts[1]];
+    let mejorD = Infinity;
+    for (let i = 0; i < muroPts.length - 1; i++) {
+      const d = distPoli([muroPts[i], muroPts[i + 1]], trazo);
+      if (d < mejorD) {
+        mejorD = d;
+        mejor = [muroPts[i], muroPts[i + 1]];
+      }
+    }
+    return mejor;
+  };
   for (const muro of muros) {
     const d = distPoli(muro.pts, ptsNuevos);
-    if (d < minPx - 1e-9) {
-      const dM = engine.pxToM(d);
-      return `El trazo no se puede crear: queda a ${dM.toFixed(2).replace('.', ',')} m de un muro y la distancia mínima a muro es de 0,10 m (NFPA 13). Aleje el ramal del muro.`;
-    }
+    if (d < minPx - 1e-9)
+      return { tipo: 'minima', dPx: d, arista: segmentoCercano(muro.pts, ptsNuevos) };
   }
-  if (!(dm && dm > 0)) return null;
-  /* MÁXIMO POR SEGMENTO Y POR EJE (ped. usuario, ramal multisegmento): CADA tramo se comprueba
-   * contra los muros PARALELOS a él — horizontal contra horizontales, vertical contra
-   * verticales. Así un tramo horizontal puede cumplir y el vertical quedar lejos del muro
-   * vertical: eso bloquea, aunque el vertical esté pegado al ramal horizontal. Un muro se
-   * excusa solo si OTRO ramal está a ≤ Dmuro DE ESE MURO. Muros a más de 3·Dmuro esperan su
-   * propio ramal (salón grande). El MÍNIMO de 0,10 m sigue contra TODOS los muros. */
+  if (!(dm && dm > 0)) return { tipo: 'ok', dPx: 0 };
+  /* Distancia máxima: cada tramo elige la arista físicamente más cercana. Otro ramal solo
+   * lo exime si está a ≤ Dmuro de esa arista real, no de su prolongación. */
   const dmPx = cmToPlanePx(engine.scaleM, dm * 100);
   let peor = 0;
+  /** Tramo de muro que produjo `peor` (se guarda para el detalle del resumen de cierre). */
+  let peorArista: number[][] | undefined;
+  /** Extremo del tramo que produjo `peor` en un muro perpendicular. */
+  let peorPunto: number[] | undefined;
   const aristas = muros.flatMap(({ pts }) => pts.slice(1).map((b, i) => [pts[i], b]));
   /* El trazado evaluado SE EXCLUYE de la red existente: al mover (dragUp) el ramal ya vive en
    * engine.ramales y sin esto se cubriría a sí mismo a distancia 0. */
@@ -506,22 +557,11 @@ export function chequeoMurosTrazo(
     .map((r) => r.pts);
   const tramos = ptsNuevos.slice(1).map((b, i) => [ptsNuevos[i], b]);
   const otros = redPx.flatMap((pts) => pts.slice(1).map((b, i) => [pts[i], b]));
-  /* Rociadores del trazo que se está evaluando (si ya vive en el motor): los muros
-   * PERPENDICULARES se miden desde cada rociador, no solo desde los extremos del pipe. */
-  const esRoc = (v: string | undefined): boolean => !!v && /rociador/i.test(v);
-  const ramalNuevo = engine.ramales.find((r) => r.pts === ptsNuevos);
-  const rocPts: number[][] = [];
-  if (ramalNuevo) {
-    if (esRoc(ramalNuevo.accesorioInicio)) rocPts.push(ptsNuevos[0]);
-    for (const [k, v] of Object.entries(ramalNuevo.accMed || {})) {
-      const m = k.match(/^accMed(\d+)$/);
-      if (m && esRoc(v) && ptsNuevos[+m[1]]) rocPts.push(ptsNuevos[+m[1]]);
-    }
-    if (esRoc(ramalNuevo.accesorioFin)) rocPts.push(ptsNuevos[ptsNuevos.length - 1]);
-  }
   /* Distancia arista↔tramo SEGÚN LA DIRECCIÓN relativa (ped. usuario 2026-11-27):
    *  - paralelos: distancia perpendicular entre segmentos (cuerpo del ramal);
-   *  - perpendiculares: desde los EXTREMOS del tramo hasta el muro (el ramal debe LLEGAR);
+   *  - perpendiculares: SOLO los EXTREMOS del tramo y distancia PERPENDICULAR a la recta del
+   *    muro (nunca diagonal hacia la punta del muro): en un tramo recto el punto más cercano
+   *    al muro es uno de sus extremos, no un rociador interior;
    *  - diagonal: distancia real entre segmentos. Ej: trazo horizontal a 2 m de un muro
    *    vertical se juzga con dónde TERMINA el trazo, no con su cuerpo. */
   /* Coseno director entre dos segmentos (0 = perpendiculares, 1 = paralelos). */
@@ -534,125 +574,67 @@ export function chequeoMurosTrazo(
         (l1 * l2),
     );
   };
-  const dArista = (edge: number[][], t: number[][]): number => {
-    const cos = cosCon(edge, t);
-    if (cos >= 0.85) return distSegSeg(edge[0], edge[1], t[0], t[1]); // paralelos: perpendicular del cuerpo
-    if (cos <= 0.15) {
-      // perpendiculares: distancia de CADA ROCIADOR del tramo al muro (el trazo puede seguir
-      // de largo, pero el rociador más cercano es el que atiende ese muro). Sin rociadores en
-      // el tramo se conserva la medida por EXTREMOS del trazo.
-      const enTramo = rocPts.filter((p) => distToSegment(p, t[0], t[1]) <= 1e-6);
-      if (enTramo.length)
-        return Math.min(...enTramo.map((p) => distToSegment(p, edge[0], edge[1])));
-      return Math.min(distToSegment(t[0], edge[0], edge[1]), distToSegment(t[1], edge[0], edge[1]));
-    }
-    return distSegSeg(edge[0], edge[1], t[0], t[1]); // diagonal: distancia real
+  /** Distancia PERPENDICULAR de p a la RECTA del muro (sin desviar hacia sus extremos). */
+  const dPerpArista = (p: number[], edge: number[][]): number => {
+    const [a, b] = edge;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy);
+    if (l < 1e-9) return Math.hypot(p[0] - a[0], p[1] - a[1]);
+    return Math.abs(dx * (a[1] - p[1]) - dy * (a[0] - p[0])) / l;
   };
-  /* Perpendiculares: SOLO los muros INMEDIATAMENTE más cercanos (ped. usuario 2026-11-27).
-   * Por cada tramo y cada lado (delante/detrás a lo largo de SU dirección) se juzga la arista
-   * perpendicular más cercana; las lejanas del mismo lado esperan su propio ramal. Las aristas
-   * que quedan ENMEDIO del recorrido del tramo se juzgan siempre. */
-  const juzgar = new Set<number>();
-  const perpIdx: number[] = [];
-  for (let i = 0; i < aristas.length; i++)
-    if (tramos.some((t) => cosCon(aristas[i], t) <= 0.15)) perpIdx.push(i);
+  const distanciaReal = (edge: number[][], t: number[][]): number =>
+    distSegSeg(edge[0], edge[1], t[0], t[1]);
+  /* La proyección perpendicular se usa solo para medir el muro ELEGIDO; no para elegirlo
+   * ni para decidir si otro ramal lo atiende. Una guía remota no puede competir con su recta. */
   for (const t of tramos) {
-    const u = [t[1][0] - t[0][0], t[1][1] - t[0][1]];
-    const lu2 = u[0] * u[0] + u[1] * u[1] || 1;
-    const proy = (p: number[]): number => ((p[0] - t[0][0]) * u[0] + (p[1] - t[0][1]) * u[1]) / lu2;
-    const tMin = Math.min(proy(t[0]), proy(t[1]));
-    const tMax = Math.max(proy(t[0]), proy(t[1]));
-    const mejor: Record<'fin' | 'inicio', { i: number; d: number }> = {
-      fin: { i: -1, d: Infinity },
-      inicio: { i: -1, d: Infinity },
-    };
-    for (const i of perpIdx) {
-      const [a, b] = aristas[i];
-      const pa = proy(a);
-      const pb = proy(b);
-      const lado =
-        Math.max(pa, pb) <= tMin + 1e-9 ? 'inicio' : Math.min(pa, pb) >= tMax - 1e-9 ? 'fin' : null; // enmedio del recorrido: se juzga
-      if (lado === null) {
-        juzgar.add(i);
-        continue;
+    let arista: number[][] | undefined;
+    let cerca = Infinity;
+    for (const candidata of aristas) {
+      const d = distanciaReal(candidata, t);
+      if (d < cerca) {
+        cerca = d;
+        arista = candidata;
       }
-      const d = dArista(aristas[i], t);
-      if (d < mejor[lado].d) mejor[lado] = { i, d };
     }
-    for (const lado of ['fin', 'inicio'] as const)
-      if (mejor[lado].i >= 0) juzgar.add(mejor[lado].i);
+    if (!arista) continue;
+    const muro = arista;
+    const perpendicular = cosCon(muro, t) <= 0.15;
+    const punto = perpendicular
+      ? dPerpArista(t[0], muro) <= dPerpArista(t[1], muro)
+        ? t[0]
+        : t[1]
+      : undefined;
+    const medida = punto ? dPerpArista(punto, muro) : cerca;
+    if (medida <= dmPx + 1e-9 || medida <= peor) continue;
+    if (otros.some((tramo) => distanciaReal(muro, tramo) <= dmPx + 1e-9)) continue;
+    peor = medida;
+    peorArista = muro;
+    peorPunto = punto;
   }
-  /* POR TRAMO se juzga el MURO MÁS CERCANO, no todos los muros de la banda: si el ramal ya
-     queda a ≤ Dmuro de un muro, otro muro lejano de la misma dirección espera SU ramal. Antes
-     se tomaba el MÁXIMO de todas las distancias y un muro de otra zona (aunque estuviera dentro
-     de 3·Dmuro) bloqueaba un ramal que sí cumplía con el muro cercano. */
-  for (const t of tramos) {
-    const juzgarT = new Set<number>();
-    const u = [t[1][0] - t[0][0], t[1][1] - t[0][1]];
-    const lu2 = u[0] * u[0] + u[1] * u[1] || 1;
-    const proy = (p: number[]): number => ((p[0] - t[0][0]) * u[0] + (p[1] - t[0][1]) * u[1]) / lu2;
-    const tMin = Math.min(proy(t[0]), proy(t[1]));
-    const tMax = Math.max(proy(t[0]), proy(t[1]));
-    const mejor: Record<'fin' | 'inicio', { i: number; d: number }> = {
-      fin: { i: -1, d: Infinity },
-      inicio: { i: -1, d: Infinity },
-    };
-    for (let i = 0; i < aristas.length; i++) {
-      if (cosCon(aristas[i], t) > 0.15) continue;
-      const [a, b] = aristas[i];
-      const pa = proy(a);
-      const pb = proy(b);
-      const lado =
-        Math.max(pa, pb) <= tMin + 1e-9 ? 'inicio' : Math.min(pa, pb) >= tMax - 1e-9 ? 'fin' : null;
-      if (lado === null) {
-        juzgarT.add(i); // queda enmedio del recorrido: siempre se juzga
-        continue;
-      }
-      const d = dArista(aristas[i], t);
-      if (d < mejor[lado].d) mejor[lado] = { i, d };
-    }
-    for (const lado of ['fin', 'inicio'] as const)
-      if (mejor[lado].i >= 0) juzgarT.add(mejor[lado].i);
+  if (peor === 0) return { tipo: 'ok', dPx: 0 };
+  return { tipo: 'dmr', dPx: peor, arista: peorArista, punto: peorPunto };
+}
 
-    /* Nearest wall per DIRECTION: un muro paralelo cercano NO excusa un perpendicular lejano
-       (muro en L), y un muro paralelo de otra zona NO bloquea si el más cercano ya cumple. */
-    let dPar = Infinity,
-      iPar = -1;
-    for (let i = 0; i < aristas.length; i++) {
-      const esPerp = cosCon(aristas[i], t) <= 0.15;
-      if (esPerp && !juzgarT.has(i)) continue; // perpendicular lejano del mismo lado: espera su ramal
-      const d = dArista(aristas[i], t);
-      if (esPerp) {
-        /* Extremos INICIO y FIN se juzgan POR SEPARADO: tomar el mínimo de los dos ocultaba
-           un extremo a 3 m cuando el otro estaba a 1 m (H-06). */
-        const lado: 'inicio' | 'fin' | null =
-          mejor.inicio.i === i ? 'inicio' : mejor.fin.i === i ? 'fin' : null;
-        const distancia = lado ? mejor[lado].d : d;
-        if (distancia <= dmPx + 1e-9) continue;
-        /* Banda de 3·DMR también para perpendiculares (ped. usuario 2026-12-04, antes solo
-           paralelos): un muro a 16 m no pertenece a esta zona/ramal y su cobertura espera a
-           otro ramal. Sin esto, un muro lejano (o uno ya borrado del piso que sobrevivía en el
-           doc guardado) bloqueaba el cierre con distancias enormes. */
-        if (distancia > 3 * dmPx + 1e-9) continue;
-        /* Excusa: si OTRO ramal rci ya queda a ≤ DMR de ESTE muro, lo atiende el más cercano. */
-        const cubierto = otros.some((tramo) => dArista(aristas[i], tramo) <= dmPx + 1e-9);
-        if (!cubierto) peor = Math.max(peor, distancia);
-      } else {
-        if (d > 3 * dmPx + 1e-9) continue; // fuera de banda: espera su propio ramal
-        if (d < dPar) {
-          dPar = d;
-          iPar = i;
-        }
-      }
-    }
-    /* Paralelos: solo el MÁS CERCANO; otro ramal junto a ESE MISMO muro sí lo excusa. */
-    if (dPar < Infinity && dPar > dmPx + 1e-9) {
-      const cubierto =
-        iPar >= 0 && otros.some((tramo) => dArista(aristas[iPar], tramo) <= dmPx + 1e-9);
-      if (!cubierto) peor = Math.max(peor, dPar);
-    }
+/** Mensaje de alerta del chequeo de muros (MISMO texto de siempre) o null si el trazo cumple.
+ *  Envoltorio de {@link analizarMurosTrazo}: el resumen de cierre usa la forma estructurada
+ *  para citar el muro culpable. Sin llamadores de producción (solo la suite de tests cubre el
+ *  texto) — se conserva porque es la única cobertura del contrato de mensajes.
+ *  Ej: muro en banda a 2,65 m con Dmuro 1,70 → «El trazo no se puede crear: queda a …». */
+export function chequeoMurosTrazo(
+  engine: IPlanoEngineCore,
+  ptsNuevos: number[][],
+  dm: number | null | undefined,
+): string | null {
+  const a = analizarMurosTrazo(engine, ptsNuevos, dm);
+  if (a.tipo === 'sin-dm') return AVISO_S_DMR;
+  if (a.tipo === 'minima') {
+    const dM = engine.pxToM(a.dPx);
+    return `El trazo no se puede crear: queda a ${dM.toFixed(2).replace('.', ',')} m de un muro y la distancia mínima a muro es de 0,10 m (NFPA 13). Aleje el ramal del muro.`;
   }
-  if (peor === 0) return null;
-  const peorM = engine.pxToM(peor);
-  return `El trazo no se puede crear: queda a ${peorM.toFixed(2).replace('.', ',')} m del muro más cercano y la distancia máxima a muro (DMR) es de ${String(dm).replace('.', ',')} m. Traza el ramal a ≤ ${String(dm).replace('.', ',')} m de los muros.`;
+  if (a.tipo === 'dmr') {
+    const peorM = engine.pxToM(a.dPx);
+    return `El trazo no se puede crear: queda a ${peorM.toFixed(2).replace('.', ',')} m del muro más cercano y la distancia máxima a muro (DMR) es de ${String(dm).replace('.', ',')} m. Traza el ramal a ≤ ${String(dm).replace('.', ',')} m de los muros.`;
+  }
+  return null;
 }

@@ -115,4 +115,28 @@ describe('round-trip BD de los flags RCI', () => {
     const deNuevo = rowToRamal(fila as unknown as Record<string, unknown>);
     expect(deNuevo.extremosEtiquetas).toEqual({ ini: [5, 15], fin: [210, -8] });
   });
+
+  /** Círculos guía de radio S ocultos por ramal: viajan a la BD y vuelven; una fila vieja
+   *  (sin columna) deja undefined = visibles, sin romper la carga. */
+  it('circulosOcultos del ramal sobrevive ida y vuelta', () => {
+    const ramal = {
+      id: 'RRCI1',
+      net: 'rci',
+      tipo: 'ramal',
+      pts: [
+        [0, 0],
+        [200, 0],
+      ],
+      circulosOcultos: true,
+    } as unknown as PlanoRamal;
+    const fila = ramalToRow(PLANO, UID, ramal);
+    expect(fila.circulos_ocultos).toBe(true);
+    const deNuevo = rowToRamal(fila as unknown as Record<string, unknown>);
+    expect(deNuevo.circulosOcultos).toBe(true);
+  });
+
+  it('fila vieja sin circulos_ocultos → undefined (círculos visibles, no rompe)', () => {
+    const deNuevo = rowToRamal({ client_id: 'RRCI1', net: 'rci', tipo: 'ramal' });
+    expect(deNuevo.circulosOcultos).toBeUndefined();
+  });
 });

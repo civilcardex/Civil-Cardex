@@ -105,6 +105,9 @@ export interface PlanoRamal {
   // su fila SIEMPRE, fluya o no, garantizando 1 codo 90° y 1 tee; el renderer pinta sus dos
   // glifos provisionales (detector de flujo + válvula mariposa) a 1/3 y 2/3 del trazo.
   ramalFinalDerivacion?: boolean;
+  // Círculos guía de radio S OCULTOS en este ramal (rci): se alterna desde el menú contextual o
+  // el panel y viaja a la BD (cf_planos_ramales.circulos_ocultos). Ausente/false = se pintan.
+  circulosOcultos?: boolean;
   // Posición ARRASTRADA de las etiquetas de extremo (Inicio/Fin) del ramal rci (Red Contra
   // Incendio), en coordenadas del PLANO (igual que sifonLabelIni/Fin). Ausente = desplazamiento
   // automático junto al extremo.
@@ -453,8 +456,6 @@ export interface IPlanoEngineCore {
   /** Separación S (m) del piso activo: dibuja los círculos guía de radio S alrededor de cada
    *  rociador estándar. null = sin S (no se pintan y el aviso de muro queda pendiente). */
   sRci?: number | null;
-  /** Círculos guía de radio S visibles en el lienzo (se pueden ocultar desde el menú/panel). */
-  sCirclesVisible?: boolean;
   canv: HTMLCanvasElement;
   cw: HTMLElement;
   dpr: number;

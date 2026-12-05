@@ -19,9 +19,9 @@ import { convertirARamal, convertirATributario, tribCandidatesDe } from './ramal
 import { ramalHasInterconnections } from './ramalMenuHelpers.ts';
 import { MidRamalAccessorySelector } from './midRamalAccessorySelector.tsx';
 import {
-  alternarCirculosS,
-  circulosSVisibles,
+  circulosVisiblesDe,
   ramalConRociadores,
+  ramalesDelMismoRociador,
 } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
 import { motivoDerivFinal } from '../../../lib/PlanoEngine/ramalDerivacionFinal.ts';
 
@@ -45,16 +45,18 @@ type RamalMenuCtx = Pick<
  *  cambio de dirección (con posible traslado de UC (Unidades de Consumo)).
  *  Ej: «⇄ Invertir dirección del flujo» da vuelta el ramal en su sitio. */
 export function RamalDirectionSection({ ctx, ramal }: { ctx: RamalMenuCtx; ramal: PlanoRamal }) {
-  const [circulos, setCirculos] = useState(() =>
-    ctx.engineRef.current ? circulosSVisibles(ctx.engineRef.current) : true,
-  );
+  // El ramal vivo del motor manda (el del menú es la foto de la selección) y su flag
+  // circulosOcultos es el estado mostrado: no hay estado global de círculos.
+  const vivo = ctx.engineRef.current?.ramales.find((x) => x.id === ramal.id);
+  const [circulos, setCirculos] = useState(() => circulosVisiblesDe(vivo));
+  useEffect(() => {
+    setCirculos(circulosVisiblesDe(ctx.engineRef.current?.ramales.find((x) => x.id === ramal.id)));
+  }, [ctx.engineRef, ramal.id]);
   return (
     <div className="dcm-sep">
       {/* Solo si ESTE ramal tiene al menos un rociador (ped. usuario 2026-11-27): con el ramal
-       *  vacío los círculos no pintan nada aquí y el botón estorbaba. El ramal vivo del motor
-       *  manda (el del menú es la foto de la selección). */}
-      {ramal.net === 'rci' &&
-      ramalConRociadores(ctx.engineRef.current?.ramales.find((x) => x.id === ramal.id)) ? (
+       *  vacío los círculos no pintan nada aquí y el botón estorbaba. */}
+      {ramal.net === 'rci' && ramalConRociadores(vivo) ? (
         <button
           type="button"
           aria-pressed={circulos}
@@ -62,7 +64,16 @@ export function RamalDirectionSection({ ctx, ramal }: { ctx: RamalMenuCtx; ramal
           onClick={() => {
             const eng = ctx.engineRef.current;
             if (!eng) return;
-            setCirculos(alternarCirculosS(eng));
+            const r = eng.ramales.find((x) => x.id === ramal.id);
+            if (!r) return;
+            const proximo = !r.circulosOcultos;
+            // El círculo puede dibujarse desde otra copia del mismo ramal (duplicados legacy)
+            // o desde un ramal conectado que comparte el rociador: se alternan TODOS.
+            for (const o of ramalesDelMismoRociador(eng, r)) o.circulosOcultos = proximo;
+            // updateElementById = render + autoguardado + entrada en deshacer (igual que el
+            // flag gemelo ramalFinalDerivacion).
+            eng.updateElementById(r.id, { circulosOcultos: proximo });
+            setCirculos(!proximo);
           }}
         >
           {circulos ? 'Ocultar círculos guía de rociadores' : 'Mostrar círculos guía de rociadores'}

@@ -30,9 +30,9 @@ import { CaudalField } from './flowField.tsx';
 import { dec, sanitizarInputDecimal } from '../../../utils/parseDecimal.ts';
 import { useEffect, useState } from 'react';
 import {
-  alternarCirculosS,
-  circulosSVisibles,
+  circulosVisiblesDe,
   ramalConRociadores,
+  ramalesDelMismoRociador,
 } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
 import { motivoDerivFinal } from '../../../lib/PlanoEngine/ramalDerivacionFinal.ts';
 
@@ -73,11 +73,16 @@ export function RamalEditor({
 }) {
   const isGas = activeNet === 'gas';
   const isVen = activeNet === 'vent';
-  const [circulosS, setCirculosS] = useState(() =>
-    engineRef.current ? circulosSVisibles(engineRef.current) : true,
-  );
+  // Ramal VIVO del motor para el botón de círculos: su flag circulosOcultos es el estado
+  // mostrado (el snapshot selElement puede quedar rancio tras alternar).
+  const ramalVivo = selElement
+    ? engineRef.current?.ramales.find((x) => x.id === selElement.id)
+    : undefined;
+  const [circulosS, setCirculosS] = useState(() => circulosVisiblesDe(ramalVivo));
   useEffect(() => {
-    setCirculosS(engineRef.current ? circulosSVisibles(engineRef.current) : true);
+    setCirculosS(
+      circulosVisiblesDe(engineRef.current?.ramales.find((x) => x.id === selElement?.id) ?? null),
+    );
   }, [engineRef, selElement?.id]);
   // El ramal seleccionado puede pertenecer legítimamente a una red distinta de la activa en la barra
   // (p. ej. sigue seleccionado tras cambiar de pestaña de red) — su material debe tomarse siempre
@@ -134,17 +139,21 @@ export function RamalEditor({
       </div>
       {/* Solo si ESTE ramal tiene al menos un rociador (ped. usuario 2026-11-27); el vivo del
        *  motor manda por si el rociador se acaba de asignar. */}
-      {matNet === 'rci' &&
-      ramalConRociadores(
-        selElement ? engineRef.current?.ramales.find((x) => x.id === selElement.id) : null,
-      ) ? (
+      {matNet === 'rci' && ramalConRociadores(ramalVivo) ? (
         <button
           type="button"
           aria-pressed={circulosS}
           onClick={() => {
             const eng = engineRef.current;
-            if (!eng) return;
-            setCirculosS(alternarCirculosS(eng));
+            if (!eng || !ramalVivo) return;
+            const proximo = !ramalVivo.circulosOcultos;
+            // El círculo puede dibujarse desde otra copia del mismo ramal (duplicados legacy)
+            // o desde un ramal conectado que comparte el rociador: se alternan TODOS.
+            for (const o of ramalesDelMismoRociador(eng, ramalVivo)) o.circulosOcultos = proximo;
+            // updateElementById = render + autoguardado (NO apila entrada de deshacer: el
+            // toggle es un flag visual y los hermanos comparten el autosave global).
+            eng.updateElementById(ramalVivo.id, { circulosOcultos: proximo });
+            setCirculosS(!proximo);
           }}
           style={{
             width: '100%',

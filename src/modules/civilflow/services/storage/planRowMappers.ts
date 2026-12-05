@@ -88,6 +88,9 @@ export function ramalToRow(planoId: number, userId: string, r: PlanoRamal) {
     // Posición arrastrada de las etiquetas de extremo (Inicio/Fin): sin esto el arrastre se
     // perdía al recargar desde la nube.
     extremos_etiquetas: r.extremosEtiquetas ?? {},
+    // Círculos guía de radio S ocultos en ESTE ramal (rci): sin la columna el flag moría en el
+    // viaje a BD y al recargar con caché fría los círculos volvían a pintarse.
+    circulos_ocultos: r.circulosOcultos ?? false,
   };
 }
 
@@ -143,6 +146,8 @@ export function rowToRamal(row: SupabaseRow): PlanoRamal {
     esCanalId: g(row, 'es_canal_id', undefined),
     ramalFinalDerivacion: g(row, 'ramal_final_derivacion', undefined),
     extremosEtiquetas: g<PlanoRamal['extremosEtiquetas']>(row, 'extremos_etiquetas', undefined),
+    // Fila vieja sin la columna (o sin migración aplicada) → undefined = círculos visibles.
+    circulosOcultos: g(row, 'circulos_ocultos', undefined),
   };
 }
 

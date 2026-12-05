@@ -165,8 +165,6 @@ export default class PlanoEngine implements IPlanoEngineCore {
   dmuroRci: number | null = null;
   /** S (m) del piso activo para los círculos guía de rociadores. null = sin S. */
   sRci: number | null = null;
-  /** Círculos guía de radio S (defecto: visibles; se guarda en sessionStorage). */
-  sCirclesVisible = true;
   pageW!: number;
   pageH!: number;
 

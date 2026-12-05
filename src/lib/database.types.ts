@@ -1615,6 +1615,8 @@ export interface Database {
           ramal_final_derivacion: boolean;
           // ponytail: quitar al regenerar (migración 20261204000004 sin Docker).
           extremos_etiquetas: unknown;
+          // ponytail: quitar al regenerar (migración 20261205000000 sin Docker).
+          circulos_ocultos: boolean;
         };
         Insert: {
           id?: number | null;
@@ -1670,6 +1672,8 @@ export interface Database {
           ramal_final_derivacion?: boolean | null;
           // ponytail: quitar al regenerar (migración 20261204000004 sin Docker).
           extremos_etiquetas?: unknown;
+          // ponytail: quitar al regenerar (migración 20261205000000 sin Docker).
+          circulos_ocultos?: boolean;
         };
         Update: {
           id?: number | null;
@@ -1725,6 +1729,8 @@ export interface Database {
           ramal_final_derivacion?: boolean | null;
           // ponytail: quitar al regenerar (migración 20261204000004 sin Docker).
           extremos_etiquetas?: unknown;
+          // ponytail: quitar al regenerar (migración 20261205000000 sin Docker).
+          circulos_ocultos?: boolean;
         };
         Relationships: [];
       };

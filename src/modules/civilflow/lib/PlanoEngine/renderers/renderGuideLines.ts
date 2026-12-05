@@ -78,15 +78,10 @@ export function renderGuideLines(ctx: CanvasRenderingContext2D, engine: IPlanoEn
   /* CÍRCULOS GUÍA DE RADIO S (RCI, ped. usuario): con muro marcado se dibuja un círculo tenue
    * alrededor de cada rociador estándar (colgante/montante). Es una AYUDA VISUAL para sembrar el
    * siguiente rociador en el siguiente segmento y para leer la distancia al muro; la verificación
-   * real mide el centro, no el círculo (ver checks/drawingWalls.ts). */
+   * real mide el centro, no el círculo (ver checks/drawingWalls.ts). Cada ramal decide si los
+   * pinta con su flag circulosOcultos (persistido en BD). */
   const s = engine.sRci;
-  if (
-    s == null ||
-    !(s > 0) ||
-    engine.sCirclesVisible === false ||
-    !engine.guideLines.some((g) => g.esMuro)
-  )
-    return;
+  if (s == null || !(s > 0) || !engine.guideLines.some((g) => g.esMuro)) return;
   const r = cmToCanvasPx({ scaleM: engine.scaleM, zoom: engine.zoom }, s * 100);
   ctx.save();
   ctx.strokeStyle = 'rgba(34,211,238,0.55)';
@@ -94,7 +89,7 @@ export function renderGuideLines(ctx: CanvasRenderingContext2D, engine: IPlanoEn
   ctx.lineWidth = Math.max(1, engine.zoom * 0.8);
   ctx.setLineDash([5 * engine.zoom, 4 * engine.zoom]);
   for (const ramal of engine.ramales || []) {
-    if (ramal.net !== 'rci' || !ramal.pts) continue;
+    if (ramal.net !== 'rci' || !ramal.pts || ramal.circulosOcultos) continue;
     const centros: Array<[string | undefined, number[] | undefined]> = [
       [ramal.accesorioInicio, ramal.pts[0]],
       [ramal.accesorioFin, ramal.pts[ramal.pts.length - 1]],
