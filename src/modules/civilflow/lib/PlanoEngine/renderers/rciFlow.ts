@@ -43,3 +43,11 @@ const esRociador = (s: string | undefined): boolean => !!s && /rociador/i.test(s
 export function sentidoRciDesdeFin(r: PlanoRamal, sentidos: ReadonlyMap<string, boolean>): boolean {
   return sentidos.get(r.id) ?? (esRociador(r.accesorioInicio) && !esRociador(r.accesorioFin));
 }
+
+/** ¿La flecha de flujo rci apunta al INICIO del trazo (pts[0], el primer extremo dibujado)?
+ *  La siembra de rociadores arranca ahí, así que true = la flecha señala al 1.er rociador y
+ *  false = apunta al otro extremo (conviene invertir la dirección ANTES de sembrar).
+ *  Ej: ramal trazado del extremo remoto hacia el montante → true. */
+export function flechaAlInicio(engine: IPlanoEngineCore, r: PlanoRamal): boolean {
+  return sentidoRciDesdeFin(r, flujoRciDelPlano(engine));
+}

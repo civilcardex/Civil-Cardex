@@ -17,8 +17,10 @@ import { loadRciDatos } from '../../../services/projectDataService.ts';
 import { loadFromStorage, getActiveProyectoId } from '../../../services/storageService.ts';
 import { RCI_ESTADO_VIVO_KEY } from '../../../constants/storage-keys.ts';
 import type { NumIn } from '../../../lib/rci/types.ts';
+import { flechaAlInicio } from '../../../lib/PlanoEngine/renderers/rciFlow.ts';
 import { type ContextMenuState } from './context.ts';
 import { RciAutoDrawModal } from './RCIAutoDrawModal.tsx';
+import { RciSeedWarningModal } from '../RciSeedWarningModal.tsx';
 
 /** S y L del piso ACTIVO: manda su fila en Tipologías → Pisos del edificio; un valor vacío
  *  cae a la global del proyecto (roc.S/roc.L). null si ni la fila ni la global traen dato.
@@ -53,6 +55,9 @@ export function RciAutoDrawSection({
 }) {
   const [autoDraw, setAutoDraw] = useState(false);
   const [rciSL, setRciSL] = useState<{ s: string; l: string }>({ s: '', l: '' });
+  /** Aviso abierto de «Dibujar rociadores»: S ya validado y si la flecha apunta al inicio
+   *  (extremo del 1.er rociador) al momento de abrirlo. */
+  const [seedWarn, setSeedWarn] = useState<{ s: number; flechaInicio: boolean } | null>(null);
   useEffect(() => {
     setAutoDraw(false);
     /* S/L del PISO al ABRIR el menú: el espejo LOCAL manda (fresco, post-debounce de RCI); la
@@ -78,9 +83,9 @@ export function RciAutoDrawSection({
     });
   }, [contextMenuState, engineRef]);
   const numDe = (v: string): number => parseFloat(v.replace(',', '.'));
-  /** «Dibujar rociadores»: sin modal — siembra directo con el S de la tabla (éxito silencioso,
-   *  ped. usuario: sin cartel). */
-  const dibujarRociadores = (): void => {
+  /** «Dibujar rociadores»: valida S y abre el AVISO antes de sembrar (1.º en el primer extremo
+   *  dibujado, uno cada S; párrafo extra si la flecha apunta al otro extremo). */
+  const pedirRociadores = (): void => {
     const eng = engineRef.current;
     if (!eng) return;
     const s = numDe(rciSL.s);
@@ -94,10 +99,29 @@ export function RciAutoDrawSection({
       );
       return;
     }
-    if (sembrarRociadores(eng, ramal.id, s) === 0)
+    const vivo = eng.ramales.find((x) => x.id === ramal.id);
+    setSeedWarn({ s, flechaInicio: !!vivo && flechaAlInicio(eng, vivo) });
+  };
+  /** Confirma el aviso: siembra y, si la flecha no apunta al extremo del 1.er rociador, avisa
+   *  el remedio (informativo; la geometría ya sembrada no se toca). */
+  const confirmarRociadores = (): void => {
+    const eng = engineRef.current;
+    const aviso = seedWarn;
+    setSeedWarn(null);
+    if (!eng || !aviso) return;
+    if (sembrarRociadores(eng, ramal.id, aviso.s) === 0) {
       eng.triggerAlert(
         'Sin rociadores sembrados',
         'El ramal mide menos que S y su extremo inicial ya tiene accesorio. Aleje un rociador a mano o use un ramal más largo.',
+      );
+      setContextMenuState(null);
+      return;
+    }
+    const vivo = eng.ramales.find((x) => x.id === ramal.id);
+    if (vivo && !flechaAlInicio(eng, vivo))
+      eng.triggerAlert(
+        'Flecha en el otro extremo',
+        'Los rociadores se sembraron desde el primer extremo dibujado, pero la flecha de flujo apunta al otro extremo. Para sembrar desde el otro lado: deshaga la siembra, pulse «⇄ Invertir dirección del flujo» en el menú del ramal y repita. Invertir la dirección después de sembrar no cambia la flecha de un ramal ya conectado.',
       );
     setContextMenuState(null);
   };
@@ -135,7 +159,7 @@ export function RciAutoDrawSection({
           piso en Tipologías → Pisos del edificio. */}
       <div style={{ padding: '4px 8px', borderTop: '1px solid #3a494a', marginTop: 4 }}>
         <div className="dcm-section-label-row">Dibujo automático</div>
-        <button type="button" onClick={dibujarRociadores} className="dcm-action-btn">
+        <button type="button" onClick={pedirRociadores} className="dcm-action-btn">
           Dibujar rociadores (S = {rciSL.s || '—'} m)
         </button>
         <button
@@ -152,6 +176,14 @@ export function RciAutoDrawSection({
           horizontal={horizontal}
           onConfirm={confirmarParalelos}
           onClose={() => setAutoDraw(false)}
+        />
+      )}
+      {seedWarn && (
+        <RciSeedWarningModal
+          sTxt={String(seedWarn.s).replace('.', ',')}
+          flechaAlInicio={seedWarn.flechaInicio}
+          onConfirm={confirmarRociadores}
+          onClose={() => setSeedWarn(null)}
         />
       )}
     </>
