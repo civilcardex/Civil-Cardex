@@ -44,6 +44,9 @@ function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEng
   ctx.lineWidth = 1.2 * engine.zoom;
   const abrevsAcc = new Set(Object.values(ACC_ABBR).map((a) => a.toUpperCase()));
   const idsRamal = new Set(engine.ramales.map((r) => String(r.label || r.id).toUpperCase()));
+  // Códigos de bajante/montante (MRCI1…): el texto de extremo que repite un código vertical
+  // ya se lee en su propio glifo — mismo criterio con que se excluyen nombres de otros ramales.
+  const codigosBajante = new Set(engine.bajantes.map((b) => String(b.code || b.id).toUpperCase()));
   for (const r of engine.ramales) {
     // Cajas del frame anterior: si el texto ya no se pinta, el golpe de mouse no debe seguir
     // activo sobre un sitio vacío (ped. usuario: arrastrar Inicio/Final).
@@ -55,8 +58,9 @@ function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEng
       const crudo = String(idx === 0 ? r.ini || '' : r.fin || '');
       const txt = crudo.trim().toUpperCase();
       if (!txt || esEtiquetaRociador(crudo)) continue;
-      // Ruido automático: abreviatura de accesorio o nombre de otro ramal.
-      if (abrevsAcc.has(txt) || idsRamal.has(txt)) continue;
+      // Ruido automático: abreviatura de accesorio, nombre de otro ramal o código de
+      // bajante/montante (MRCI1) en el extremo.
+      if (abrevsAcc.has(txt) || idsRamal.has(txt) || codigosBajante.has(txt)) continue;
       if (rociadorEnExtremo(r, idx === 0)) continue;
       const pt = r.pts[idx];
       const vecino = r.pts[idx === 0 ? 1 : idx - 1];
