@@ -6,80 +6,92 @@
  */
 import { useEffect, type MutableRefObject } from 'react';
 import PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
-import { loadFromStorage } from '../../services/storageService.ts';
+import { getActiveProyectoId, loadFromStorage } from '../../services/storageService.ts';
+import { loadRciDatos } from '../../services/projectDataService.ts';
 import { RCI_ESTADO_VIVO_KEY, VISOR_ACTIVE_PLAN_ID_KEY } from '../../constants/storage-keys.ts';
 import { EV_STORAGE, EV_RCI_VIVO_SAVED, EV_PLAN_LOADED } from '../../utils/fixtureEvents.ts';
 import { distanciaMaximaMuroRci } from '../../lib/rci/tables.ts';
 import { renumeraRociadores } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
+
+/** Forma mínima del estado RCI que se lee: espejo local y, si falta, la copia persistida. */
+type EstadoRciFuente = {
+  clas?: { riesgo?: string };
+  pisos?: {
+    rows?: Array<{
+      planId?: string;
+      planta?: string;
+      riesgo?: string;
+      S?: number | string | null;
+      L?: number | string | null;
+      Dmuro?: number | string | null;
+      pisoTipo?: string;
+    }>;
+  };
+  roc?: {
+    S?: number | string | null;
+    L?: number | string | null;
+    Dmuro?: number | string | null;
+  };
+} | null;
+
+/** S, riesgo y Dmuro del piso ACTIVO. La fila se busca por `planId` o por `planta` (espejos
+ *  viejos traen solo una de las dos); los herederos del «Nivel tipo» toman el dato de la fila
+ *  BASE de su tipo y, si no, de la global del proyecto. Ej: fila heredera con S '' → S del ★. */
+function resolverDe(estado: EstadoRciFuente, currentId: number | string | null | undefined) {
+  const planId =
+    currentId != null ? String(currentId) : localStorage.getItem(VISOR_ACTIVE_PLAN_ID_KEY);
+  const fila = planId
+    ? estado?.pisos?.rows?.find(
+        (r) => String(r.planId || '') === planId || String(r.planta || '') === planId,
+      )
+    : null;
+  const celda = (campo: 'S' | 'L' | 'Dmuro'): string | number | null | undefined => {
+    const propio = fila?.[campo];
+    if (propio !== '' && propio != null) return propio;
+    const tipo = String(fila?.pisoTipo || '').trim();
+    const base = tipo
+      ? (estado?.pisos?.rows || []).find(
+          (r) => String(r.pisoTipo || '').trim() === tipo && r[campo] !== '' && r[campo] != null,
+        )
+      : undefined;
+    if (base) return base[campo];
+    return campo === 'S' ? estado?.roc?.S : campo === 'L' ? estado?.roc?.L : estado?.roc?.Dmuro;
+  };
+  const riesgo =
+    fila?.riesgo ||
+    (String(fila?.pisoTipo || '').trim()
+      ? (estado?.pisos?.rows || []).find(
+          (r) =>
+            String(r.pisoTipo || '').trim() === String(fila?.pisoTipo || '').trim() && r.riesgo,
+        )?.riesgo
+      : undefined) ||
+    estado?.clas?.riesgo ||
+    '';
+  const s = Number(String(celda('S') ?? '').replace(',', '.'));
+  return { s: Number.isFinite(s) && s > 0 ? s : null, riesgo, dmuro: celda('Dmuro') };
+}
 
 export function useDmuroRciInjection(
   engineRef: MutableRefObject<PlanoEngine | null>,
   currentId: number | string | null | undefined,
 ): void {
   useEffect(() => {
-    const inyectar = (): void => {
-      const vivo = loadFromStorage<{
-        clas?: { riesgo?: string };
-        pisos?: {
-          rows?: Array<{
-            planId?: string;
-            riesgo?: string;
-            S?: number | string | null;
-            L?: number | string | null;
-            Dmuro?: number | string | null;
-            pisoTipo?: string;
-          }>;
-        };
-        roc?: {
-          S?: number | string | null;
-          L?: number | string | null;
-          Dmuro?: number | string | null;
-        };
-      } | null>(RCI_ESTADO_VIVO_KEY, null);
-      const planId =
-        currentId != null ? String(currentId) : localStorage.getItem(VISOR_ACTIVE_PLAN_ID_KEY);
-      const fila = planId
-        ? vivo?.pisos?.rows?.find((r) => String(r.planId || '') === planId)
-        : null;
-      /* Herencia de «Nivel tipo» (ped. usuario 2026-12-04, igual que el cierre): los herederos
-       * NO repiten el dato — la celda vive en la fila BASE del tipo (el primero que lo definió).
-       * Fila propia → primera fila de su mismo pisoTipo con dato → global del proyecto. */
-      const celda = (campo: 'S' | 'L' | 'Dmuro'): string | number | null | undefined => {
-        const propio = fila?.[campo];
-        if (propio !== '' && propio != null) return propio;
-        const tipo = String(fila?.pisoTipo || '').trim();
-        const base = tipo
-          ? (vivo?.pisos?.rows || []).find(
-              (r) =>
-                String(r.pisoTipo || '').trim() === tipo && r[campo] !== '' && r[campo] != null,
-            )
-          : undefined;
-        if (base) return base[campo];
-        return campo === 'S' ? vivo?.roc?.S : campo === 'L' ? vivo?.roc?.L : vivo?.roc?.Dmuro;
-      };
-      const sDato = celda('S');
-      const dmuroDato = celda('Dmuro');
-      const riesgoDato =
-        fila?.riesgo ||
-        (String(fila?.pisoTipo || '').trim()
-          ? (vivo?.pisos?.rows || []).find(
-              (r) =>
-                String(r.pisoTipo || '').trim() === String(fila?.pisoTipo || '').trim() && r.riesgo,
-            )?.riesgo
-          : undefined) ||
-        vivo?.clas?.riesgo ||
-        '';
+    // Una petición a la BD por vez: si llega otra inyección (evento), la respuesta vieja se tira.
+    let secuencia = 0;
+
+    const aplicar = (d: {
+      s: number | null;
+      riesgo: string;
+      dmuro: string | number | null | undefined;
+    }): void => {
+      const eng = engineRef.current;
+      if (!eng) return;
+      eng.sRci = d.s;
+      eng.dmuroRci = distanciaMaximaMuroRci(d.riesgo, d.dmuro);
       /* Numeración ROC-N al cargar el piso (ped. usuario 2026-11-13): rociadores guardados
        * antes del consecutivo quedan con el valor pelado ('rociador') y el glifo mostraba
        * «ROC-rociador». Al cargar/inyectar se estampa el # global por piso. Idempotente. */
-      const eng = engineRef.current;
-      if (eng) {
-        const s = Number(String(sDato ?? '').replace(',', '.'));
-        eng.sRci = Number.isFinite(s) && s > 0 ? s : null;
-        eng.dmuroRci = distanciaMaximaMuroRci(riesgoDato, dmuroDato);
-      }
       if (
-        eng &&
         (
           eng as unknown as { ramales?: Array<{ net?: string; accMed?: Record<string, string> }> }
         ).ramales?.some(
@@ -91,6 +103,32 @@ export function useDmuroRciInjection(
         renumeraRociadores(eng as never);
         eng.render();
       }
+    };
+
+    const inyectar = (): void => {
+      const pedido = ++secuencia;
+      const resuelto = resolverDe(
+        loadFromStorage<EstadoRciFuente>(RCI_ESTADO_VIVO_KEY, null),
+        currentId,
+      );
+      aplicar(resuelto);
+      // Sin S en el espejo (proyecto recién abierto, espejo de otro proyecto…) se lee la copia
+      // persistida del proyecto activo: el visor no debe quedarse sin círculos si S existe.
+      if (resuelto.s != null) return;
+      const pid = String(getActiveProyectoId() ?? '');
+      if (!pid) return;
+      void loadRciDatos(pid)
+        .then((st) => {
+          if (pedido !== secuencia) return;
+          // La respuesta puede llegar DESPUÉS de cambiar de piso: el guard de secuencia es
+          // por instancia del effect y no cubre el remonte. Si el piso vivo ya no es el que
+          // pidió, se descarta (antes estampaba S/Dmuro del piso anterior).
+          const eng = engineRef.current;
+          const pisoVivo = (eng as unknown as { _loadedPlanId?: unknown } | null)?._loadedPlanId;
+          if (currentId != null && String(pisoVivo ?? '') !== String(currentId)) return;
+          aplicar(resolverDe(st as EstadoRciFuente, currentId));
+        })
+        .catch(() => {});
     };
     inyectar();
     window.addEventListener(EV_RCI_VIVO_SAVED, inyectar);

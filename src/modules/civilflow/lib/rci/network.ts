@@ -132,6 +132,7 @@ export function computeRed(
 ): RedResult {
   red = red || { ramales: [], tramos: [] };
   const errs: string[] = [];
+  const avisos: string[] = [];
   root = String(root || '').trim();
   /* Cotas por nudo (modelo actual): una cota por nudo y una cota común de los ramales; los proyectos antiguos traen cotas por fila */
   const porNudo = !!red.nodos,
@@ -187,7 +188,9 @@ export function computeRed(
     x.res = c.res;
     const con = String(x.r.con || '').trim();
     if (!con) {
-      errs.push(`${x.nombre}: falta el nudo de conexión.`);
+      // Fila exportada sin conexión resuelta: no puede calcularse, pero NO invalida el resto
+      // del piso. El aviso se muestra sin tumbar la tipología.
+      avisos.push(`${x.nombre}: falta el nudo de conexión.`);
       return;
     }
     if (x.brazo !== null && x.brazo < 0) {
@@ -316,6 +319,7 @@ export function computeRed(
     root,
     rt,
     errs,
+    avisos,
     Nop: conn.reduce((a, x) => a + x.fl, 0),
     dibTot: rams.reduce((a, x) => a + (x.dib || 0), 0),
     flTot: rams.reduce((a, x) => a + x.fl, 0),

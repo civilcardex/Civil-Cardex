@@ -324,8 +324,9 @@ export function extraerRedDePiso(
       progreso = true;
     }
   }
-  /* Huérfanos reales: trazos sin rociadores fuera del tronco y sin dos contactos de red.
-     El ramal final de derivación nunca es huérfano: su fila R sale siempre. */
+
+  /* Trazos sin rociadores fuera del tronco y sin dos contactos de red: se exportan igual como
+     fila R, pero no pueden calcularse. Aviso informativo, no bloqueo. */
   const huerfanosT = trazos.filter(
     (t) =>
       t.roci === 0 && !enTronco.has(t.orden) && !enConector.has(t.orden) && !esDerivFinal(t.el),
@@ -333,7 +334,7 @@ export function extraerRedDePiso(
   if (huerfanosT.length > 0) {
     avisos.push({
       piso: piso.label,
-      msg: `${huerfanosT.length} tramo(s) sin rociadores no conectan la red y no se exportaron: ${etiquetasDe(huerfanosT)}. Sus extremos deben tocar dos elementos de la red (montante, tronco, ramal o nudo).`,
+      msg: `${huerfanosT.length} tramo(s) sin rociadores no conectan la red: se exportan igual y quedan sin cálculo hidráulico: ${etiquetasDe(huerfanosT)}. Sus extremos deben tocar dos elementos de la red (montante, tronco, ramal o nudo) para calcularse.`,
     });
   }
 
@@ -437,9 +438,11 @@ export function extraerRedDePiso(
     esLlegada && altDeriv !== null ? Math.max(0, techo - altDeriv) : 0;
 
   /* Filas de ramales: orden remoto primero (posición del apeadero ASC, desempate orden de dibujo).
-     El marcado como RAMAL FINAL DE DERIVACIÓN entra SIEMPRE (fluya o no; conectado o suelto). */
+     Entra TODO trazo que no sea pieza de tronco ni conector (esos ya salen como T): también los
+     sin rociadores o sin conexión resuelta, que antes se descartaban en silencio. El marcado como
+     RAMAL FINAL DE DERIVACIÓN entra SIEMPRE (fluya o no; conectado o suelto). */
   const ordenados = trazos
-    .filter((t) => esDerivFinal(t.el) || (t.roci > 0 && conDe.has(t.orden)))
+    .filter((t) => !enTronco.has(t.orden) && !enConector.has(t.orden))
     .sort(
       (x, y) =>
         (conexiones.get(x.orden)?.pos ?? 0) - (conexiones.get(y.orden)?.pos ?? 0) ||
@@ -490,7 +493,9 @@ export function extraerRedDePiso(
     const dirSal = conecta ? dirSalidaTronco(troncoPos, conecta.pos) : null;
     const gira =
       !esLlegada && !!dirSal && anguloEntre(dirEnt.x, dirEnt.y, dirSal.x, dirSal.y) > UMBRAL_GIRO;
-    flujoDesdeFin.set(t.el.id, esB);
+    // Sin conexión resuelta no hay sentido de flujo que afirmar: el render cae a su fallback
+    // por el rociador del extremo. La fila se exporta igual.
+    if (conecta) flujoDesdeFin.set(t.el.id, esB);
     const delExtremo = (idx: number, texto?: string, accesorio?: string) => {
       const med = t.el.accMed?.[`accMed${idx}`];
       /* Un texto que solo repite una etiqueta de rociador («Rociador #1») no va a la tabla de

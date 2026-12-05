@@ -623,7 +623,7 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
 
   it('sin S la DMR del riesgo se verifica igual (ya no depende de S)', () => {
     // Riesgo sin declarar → leve, DMR 2,3 m. El ramal está a 1 890 px (2,50 m) del muro
-    // horizontal: viola la DMR aunque no haya S digitada. Antes se pedía «Define S…».
+    // horizontal (único muro): viola la DMR aunque no haya S digitada. Antes se pedía «Define S…».
     const eng = engRci(
       [
         RC({
@@ -634,7 +634,7 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
           accesorioInicio: 'rociador',
         }),
       ],
-      { sRci: null, guideLines: [muroH(0), muroV(300)] },
+      { sRci: null, guideLines: [muroH(0)] },
     );
     const inc = revisarRciCierre(eng, planos1, 1, onAlert);
     expect(inc).toHaveLength(1);
@@ -689,11 +689,11 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
           accesorioInicio: 'rociador',
         }),
       ],
-      { sRci: null, guideLines: [muroH(0), muroV(300)] },
+      { sRci: null, guideLines: [muroV(300)] },
     );
     const inc = revisarRciCierre(eng, planos1, 1, onAlert);
     // El riesgo heredado (leve → S máx 4,6 → DMR 2,3) también sale por tipología: el ramal
-    // queda a ~2,52 m del muro vertical → viola la DMR heredada de 2,3 m.
+    // queda a ~2,52 m del único muro vertical → viola la DMR heredada de 2,3 m.
     const dmr = inc.find((i) => i.regla === 'Distancia máxima a muro (DMR)');
     expect(dmr).toBeTruthy();
     expect(dmr?.limite).toBeCloseTo(2.3, 5);
@@ -712,7 +712,7 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
           ],
         }),
       ],
-      { sRci: 4, guideLines: [muroH(0), muroV(0)] },
+      { sRci: 4, guideLines: [muroV(0)] },
     );
     const inc = revisarRciCierre(eng, planos1, 1, onAlert);
     expect(inc).toHaveLength(1);
@@ -720,6 +720,87 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(inc[0].elemento).toBe('RRCI1');
     expect(inc[0].medida).toBeCloseTo(2.38, 5);
     expect(inc[0].limite).toBeCloseTo(2.3, 5);
+  });
+
+  it.each([
+    { distancia: 3, incumple: true },
+    { distancia: 2, incumple: false },
+  ])(
+    'elige el muro real más cercano a $distancia m, no la prolongación de otro',
+    ({ distancia, incumple }) => {
+      const eng = engRci(
+        [
+          RC({
+            pts: [
+              [0, PX(1)],
+              [PX(3), PX(1)],
+            ],
+          }),
+        ],
+        {
+          dmuroRci: 2.3,
+          guideLines: [
+            {
+              esMuro: true,
+              pts: [
+                [PX(3), PX(8)],
+                [PX(3), PX(10)],
+              ],
+            },
+            muroH(PX(1 + distancia)),
+          ],
+        },
+      );
+
+      const dmr = revisarRciCierre(eng, planos1, 1).filter(
+        (i) => i.regla === 'Distancia máxima a muro (DMR)',
+      );
+      expect(dmr).toEqual(
+        incumple ? [expect.objectContaining({ elemento: 'RRCI1', medida: 3, limite: 2.3 })] : [],
+      );
+    },
+  );
+
+  it('otro ramal pegado a la prolongación del muro no oculta un incumplimiento de DMR', () => {
+    const eng = engRci(
+      [
+        RC({
+          pts: [
+            [0, PX(1)],
+            [PX(3), PX(1)],
+          ],
+        }),
+        RC({
+          id: 'RRCI2',
+          label: 'RRCI2',
+          pts: [
+            [0, PX(8)],
+            [PX(6), PX(8)],
+          ],
+        }),
+      ],
+      {
+        dmuroRci: 2.3,
+        guideLines: [
+          {
+            esMuro: true,
+            pts: [
+              [PX(6), 0],
+              [PX(6), PX(2)],
+            ],
+          },
+        ],
+      },
+    );
+
+    expect(revisarRciCierre(eng, planos1, 1)).toContainEqual(
+      expect.objectContaining({
+        elemento: 'RRCI1',
+        regla: 'Distancia máxima a muro (DMR)',
+        medida: 3,
+        limite: 2.3,
+      }),
+    );
   });
 
   it('otro piso guardado con rociador a < 0,10 m: incidencia con el nombre de ESE piso', () => {
@@ -873,6 +954,37 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(inc[0].limite).toBeCloseTo(1.8, 5);
   });
 
+  it('rociador compartido entre ramal y tributario: no reporta S mínimo a 0,00 m', () => {
+    // El split en el vértice deja el MISMO rociador en el ramal y en su tributario: no es una
+    // pareja de separación mínima (antes salía «RRCI1 ROC ↔ T1RRCI1 ROC» a 0,00 m).
+    const eng = engRci(
+      [
+        RC({
+          id: 'RRCI1',
+          label: 'RRCI1',
+          pts: [
+            [400, 400],
+            [400 + PX(2), 400],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+        RC({
+          id: 'T1RRCI1',
+          label: 'T1RRCI1',
+          tipo: 'tributario',
+          padre: 'RRCI1',
+          pts: [
+            [400, 400],
+            [400, 400 + PX(2)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      {},
+    );
+    expect(revisarRciCierre(eng, planos1, 1, onAlert)).toHaveLength(0);
+  });
+
   it('L usa el peor hueco a lo largo del ramal, no la distancia mínima entre polilíneas', () => {
     // Ramales que convergen: al final quedan a 2 m (cumple L 3) pero al inicio a 4 m (no cumple).
     // La distancia mínima entre polilíneas sería 2 y dejaría pasar el hueco de 4.
@@ -970,5 +1082,150 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(inc).toHaveLength(1);
     expect(inc[0].regla).toBe('Separación entre ramales (L)');
     expect(inc[0].medida).toBeCloseTo(3.2, 5);
+  });
+
+  it('L igual al límite (3,53 medido vs 3,53) NO reporta: lo que se lee igual cumple', () => {
+    setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '1', L: 3.53 }] } });
+    const dosRamales = (sep: number): PlanoRamal[] => [
+      RC({
+        id: 'RRCI1',
+        label: 'RRCI1',
+        pts: [
+          [400, 400],
+          [400 + PX(10), 400],
+        ],
+        accesorioInicio: 'rociador',
+      }),
+      RC({
+        id: 'RRCI2',
+        label: 'RRCI2',
+        pts: [
+          [400, 400 + PX(sep)],
+          [400 + PX(10), 400 + PX(sep)],
+        ],
+        accesorioInicio: 'rociador',
+      }),
+    ];
+    expect(revisarRciCierre(engRci(dosRamales(3.53), {}), planos1, 1, onAlert)).toHaveLength(0);
+  });
+
+  it('L 3,54 sobre el límite 3,53 SÍ reporta con la medida real', () => {
+    setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '1', L: 3.53 }] } });
+    const eng = engRci(
+      [
+        RC({
+          id: 'RRCI1',
+          label: 'RRCI1',
+          pts: [
+            [400, 400],
+            [400 + PX(10), 400],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+        RC({
+          id: 'RRCI2',
+          label: 'RRCI2',
+          pts: [
+            [400, 400 + PX(3.54)],
+            [400 + PX(10), 400 + PX(3.54)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      {},
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc).toHaveLength(1);
+    expect(inc[0].regla).toBe('Separación entre ramales (L)');
+    expect(inc[0].medida).toBeCloseTo(3.54, 2);
+  });
+
+  it('detalle de muro en la DMR: muro vertical a la derecha de ROC-2', () => {
+    // Ramal horizontal con ROC-1 y ROC-2; muro vertical a 3 m del ROC-2 (DMR del riesgo 2,3).
+    const paredX = 400 + PX(5);
+    const eng = engRci(
+      [
+        RC({
+          pts: [
+            [400, 400],
+            [400 + PX(2), 400],
+          ],
+          accesorioInicio: 'rociador#1',
+          accMed: { accMed1: 'rociador#2' },
+        }),
+      ],
+      { sRci: null, guideLines: [muroV(paredX)] },
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc).toHaveLength(1);
+    expect(inc[0].regla).toBe('Distancia máxima a muro (DMR)');
+    expect(inc[0].medida).toBeCloseTo(3, 5);
+    expect(inc[0].detalle).toBe('muro vertical a la derecha de ROC-2');
+  });
+
+  it('detalle de muro en el mínimo: muro horizontal arriba de ROC-1', () => {
+    // Cabeza a 0,08 m del muro horizontal → mínimo; el detalle ubica el muro respecto del rociador.
+    const eng = engRci(
+      [
+        RC({
+          pts: [
+            [200, 60],
+            [2200, 60],
+          ],
+          accesorioInicio: 'rociador#1',
+        }),
+      ],
+      {
+        sRci: 4,
+        guideLines: [muroH(0)],
+      },
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    const min = inc.find((i) => i.regla === 'Distancia mínima a muro');
+    expect(min).toBeTruthy();
+    expect(min?.detalle).toBe('muro horizontal arriba de ROC-1');
+  });
+
+  it('sin fila del piso en el espejo, la DMR del MOTOR manda (no cae a riesgo leve)', () => {
+    // El espejo solo tiene otro piso: sin fila propia la DMR inyectada al motor (1,85 m de
+    // riesgo extra) debe usarse, no el fallback leve de 2,30 m. El ramal está a 2 m del muro.
+    setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '9', S: 4 }] } });
+    const eng = engRci(
+      [
+        RC({
+          pts: [
+            [600, PX(2)],
+            [1200, PX(2)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      { sRci: 4, dmuroRci: 1.85, guideLines: [muroH(0)] },
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc).toHaveLength(1);
+    expect(inc[0].regla).toBe('Distancia máxima a muro (DMR)');
+    expect(inc[0].medida).toBeCloseTo(2, 5);
+    expect(inc[0].limite).toBeCloseTo(1.85, 5);
+  });
+
+  it('ramal rci tipo tributario también entra al chequeo de muros', () => {
+    const eng = engRci(
+      [
+        RC({
+          tipo: 'tributario',
+          pts: [
+            [600, PX(3)],
+            [1200, PX(3)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      { sRci: null, dmuroRci: 2.3, guideLines: [muroH(0)] },
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc).toHaveLength(1);
+    expect(inc[0].regla).toBe('Distancia máxima a muro (DMR)');
+    expect(inc[0].medida).toBeCloseTo(3, 5);
   });
 });

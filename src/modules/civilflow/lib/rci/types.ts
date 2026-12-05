@@ -525,6 +525,8 @@ export interface RedResult {
   root: string;
   rt: NudoCalc | null;
   errs: string[];
+  /** Avisos que NO invalidan el piso (p. ej. un ramal exportado sin nudo de conexión). */
+  avisos: string[];
   Nop: number;
   dibTot: number;
   flTot: number;

@@ -7,7 +7,7 @@ import type {
   SetStateAction,
 } from 'react';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../../../../hooks/useMediaQuery.ts';
 import { hitDelSeleccionado } from './drawingElementContextMenu/menuHit.ts';
 import { rociadorFluye } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
@@ -16,10 +16,23 @@ import {
   EV_RCI_VIVO_SAVED,
   EV_STORAGE,
   EV_TRAZOS_SAVED,
+  emitRciVivoSaved,
   trazosSavedDe,
 } from '../../utils/fixtureEvents.ts';
-import { VISOR_ACTIVE_PLAN_ID_KEY } from '../../constants/storage-keys.ts';
-import { escribirSl, leerEstadoRci, type RciStripLectura } from './rciStripState.ts';
+import { RCI_ESTADO_VIVO_KEY, VISOR_ACTIVE_PLAN_ID_KEY } from '../../constants/storage-keys.ts';
+import {
+  getActiveProyectoId,
+  loadFromStorage,
+  saveToStorage,
+} from '../../services/storageService.ts';
+import { loadRciDatos } from '../../services/projectDataService.ts';
+import {
+  escribirSl,
+  fusionarEspejoRci,
+  leerEstadoRci,
+  type RciStripLectura,
+} from './rciStripState.ts';
+import type { RciState } from '../../lib/rci/types.ts';
 import { ViewerDrawingActions } from './ViewerDrawingActions.tsx';
 import type { ElementItem } from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoElement, PlanoNet } from '../../lib/PlanoEngine/PlanoState.ts';
@@ -303,6 +316,8 @@ export function ViewerStage(props: ViewerStageProps) {
    * también en cada autosave de trazos (sembrar/toggle NF pasan por ahí). ── */
   const [rciLectura, setRciLectura] = useState<RciStripLectura | null>(null);
   const [rocCuenta, setRocCuenta] = useState<RocCuenta>({ dibujados: 0, enFlujo: 0 });
+  /** Pisos cuyo espejo ya se intentó sembrar desde la copia persistida (una vez por piso). */
+  const rciSembrado = useRef(new Set<string>());
 
   const planIdActivo = useCallback((): string => {
     const eng = engineRef.current as { _loadedPlanId?: string | number | null } | null;
@@ -315,7 +330,38 @@ export function ViewerStage(props: ViewerStageProps) {
   const refrescarRci = useCallback(
     (pid?: string) => {
       const planId = pid ?? planIdActivo();
-      setRciLectura(leerEstadoRci(planId));
+      const lectura = leerEstadoRci(planId);
+      setRciLectura(lectura);
+      /* Sin fila en el espejo local (proyecto recién abierto, espejo de otro proyecto…) se trae
+       * UNA vez la copia persistida y se siembra el espejo: la franja S/L y su edición siguen
+       * disponibles. El evento rehace la lectura ya con el espejo escrito. */
+      if (!lectura && planId && !rciSembrado.current.has(planId)) {
+        const proyectoId = String(getActiveProyectoId() ?? '');
+        if (proyectoId) {
+          // Reserva mientras carga; si falla se libera para reintentar en el próximo refresco
+          // (antes quedaba marcado para siempre y la franja se quedaba sin datos).
+          rciSembrado.current.add(planId);
+          void loadRciDatos(proyectoId)
+            .then((st) => {
+              if (!st) {
+                rciSembrado.current.delete(planId);
+                return;
+              }
+              // FUSIÓN, no reemplazo: el espejo local puede tener S/L más frescos que la BD
+              // (su guardado falló en silencio); solo se añaden los pisos que falten.
+              const fusion = fusionarEspejoRci(
+                loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null),
+                st as RciState,
+                new Set(planos.map((pl) => String(pl.id))),
+              );
+              saveToStorage(RCI_ESTADO_VIVO_KEY, fusion, { sinDiario: true });
+              emitRciVivoSaved();
+            })
+            .catch(() => {
+              rciSembrado.current.delete(planId);
+            });
+        }
+      }
       /* Conteo vivo del piso: extremos (inicio/fin) + intermedios (accMed) que matcheen
        * «rociador»; «en flujo» excluye los marcados NF (no participan en el cálculo). */
       const ramales =
@@ -344,7 +390,7 @@ export function ViewerStage(props: ViewerStageProps) {
       }
       setRocCuenta({ dibujados, enFlujo });
     },
-    [engineRef, planIdActivo],
+    [engineRef, planIdActivo, planos],
   );
 
   useEffect(() => {

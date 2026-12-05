@@ -384,7 +384,9 @@ export function RciHidraulica({
   return (
     <>
       {/* Avisos de la red encima de los bloques (ramal flotante, nudo sin cerrar…). */}
-      {rd && rd.errs.length ? <AvisosRci avisos={rd.errs} /> : null}
+      {rd && (rd.errs.length || rd.avisos.length) ? (
+        <AvisosRci avisos={[...rd.errs, ...rd.avisos]} />
+      ) : null}
       {/* Strip resumen del HTML (#hidSummary): los KPIs del cálculo del piso. */}
       <HidSummary R={R} tip={tip} estado={estado} />
       <SubTabsRci

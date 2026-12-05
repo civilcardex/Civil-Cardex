@@ -113,8 +113,28 @@ export function leerEstadoRci(
   };
 }
 
-/** Rango válido de S/L por riesgo (NFPA 13, Tabla 19.2.3.1.1): S exige mínimo 1,8 m
- *  (separación mínima entre rociadores) y el máximo de la fila HZ del riesgo; L solo el
+/**
+ * Fusiona la copia de BD en el espejo vivo conservando las filas del proyecto abierto: las
+ * ediciones locales recientes mandan y solo se añaden los pisos que falten. Las filas de otro
+ * proyecto se descartan (el espejo es global en localStorage).
+ * Ej: espejo con {planId:'2', S:9} sin guardar + BD con {planId:'3'} → quedan ambos.
+ */
+export function fusionarEspejoRci(
+  actual: RciState | null,
+  bd: RciState,
+  planesDelProyecto: ReadonlySet<string>,
+): RciState {
+  const claveDe = (f: RciState['pisos']['rows'][number]): string => {
+    const r = f as typeof f & { planId?: unknown };
+    return String(r.planId ?? f.planta ?? '');
+  };
+  const vigentes = (actual?.pisos?.rows ?? []).filter((f) => planesDelProyecto.has(claveDe(f)));
+  const existentes = new Set(vigentes.map(claveDe));
+  const nuevas = (bd.pisos?.rows ?? []).filter((f) => !existentes.has(claveDe(f)));
+  return { ...bd, pisos: { ...bd.pisos, rows: [...vigentes, ...nuevas] } };
+}
+
+/** Rango válido de S/L por riesgo (NFPA 13, Tabla 19.2.3.1.1): S exige mínimo 1,8 m *  (separación mínima entre rociadores) y el máximo de la fila HZ del riesgo; L solo el
  *  máximo (el mínimo de 1,8 m se mide entre centros reales en el plano, no entre ramales).
  *  Igual que rangoDe() en RCIFloorsTable. Ej: riesgo leve → S máx 4,6 m. */
 export function rangoSl(campo: 'S' | 'L', riesgo: string): { min?: number; max: number } {

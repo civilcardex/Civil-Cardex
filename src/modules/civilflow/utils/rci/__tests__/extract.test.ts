@@ -199,8 +199,11 @@ describe('extraerGris — tramos entre nudos trazados a mano (conectores sin roc
     expect(solo.avisos.map((a) => a.msg).join('\n')).not.toContain('sin rociadores no conectan');
   });
 
-  it('el trazo suelto (sin dos contactos) SÍ avisa como huérfano', () => {
+  it('el trazo suelto se exporta como ramal R y deja su aviso', () => {
     expect(avisos.map((a) => a.msg).join('\n')).toContain('1 tramo(s) sin rociadores no conectan');
+    const suelto = red.ramales.find((r) => r.id === 'p1|h1');
+    expect(suelto).toBeTruthy();
+    expect(suelto!.con).toBe('');
   });
 
   it('conector a MITAD del tronco: crea nudo nuevo (letra tras la derivación) y corta las piezas', () => {

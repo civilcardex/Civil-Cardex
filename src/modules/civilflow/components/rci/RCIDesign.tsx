@@ -432,8 +432,12 @@ function RciDesign() {
    *  2026-11-27): sale de pisos.activa, no del piso del visor. Hidráulica calcula sobre el
    *  piso REPRESENTATIVO de esa tipología (su red es la que se pinta y edita). */
   const tipActivo: TipCalc | null = R ? (R.edif.active ?? null) : null;
-  const planCalculo = tipActivo ? tipActivo.g.planta : planIdActivo;
-  const idxCalculo = tipActivo ? tipActivo.g.rep : (idxActivo ?? null);
+  /* La red de la tipología manda si existe bajo su planta; si la clave no está en
+   * `redes` (estados viejos con planta 'A' o nombre de piso), se cae al piso ACTIVO del
+   * visor en vez de dejar las tablas de Hidráulica vacías. */
+  const usaTip = !!(tipActivo && estado?.redes[tipActivo.g.planta]);
+  const planCalculo = usaTip ? tipActivo!.g.planta : planIdActivo;
+  const idxCalculo = usaTip ? tipActivo!.g.rep : (idxActivo ?? null);
   const pisoSufijo = sufijoDePiso(
     idxCalculo != null ? String(estado?.pisos.rows[idxCalculo]?.nombre ?? '') : '',
   );

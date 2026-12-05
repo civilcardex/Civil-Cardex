@@ -86,6 +86,7 @@ export function RciCloseSummaryModal(props: {
                           : {fmtM(i.medida)} m (límite {fmtM(i.limite)} m)
                         </>
                       )}
+                      {i.detalle && <> · {i.detalle}</>}
                     </li>
                   ))}
                 </ul>

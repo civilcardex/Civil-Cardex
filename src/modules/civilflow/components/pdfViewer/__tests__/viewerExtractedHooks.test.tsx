@@ -1,17 +1,26 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useRef } from 'react';
 import { MemoryRouter } from 'react-router';
 import { ScaleText, PlanoAsocInfo } from '../viewerInfoPanels.tsx';
 import { useActiveNetState } from '../useActiveNetState.ts';
 import { useDmuroRciInjection } from '../useDmuroRciInjection.ts';
 import { useCloseViewer } from '../useCloseViewer.ts';
-import { renderYVer } from '../../../../../test/render.tsx';
-import { saveToStorage, loadFromStorage } from '../../../services/storageService.ts';
+import { renderYVer, renderEnJsdom } from '../../../../../test/render.tsx';
+import {
+  saveToStorage,
+  loadFromStorage,
+  setActiveProyectoId,
+} from '../../../services/storageService.ts';
 import { RCI_ESTADO_VIVO_KEY } from '../../../constants/storage-keys.ts';
 import { EV_RCI_VIVO_SAVED } from '../../../utils/fixtureEvents.ts';
 import PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanItem } from '../../../context/PlansContext.tsx';
+import { loadRciDatos } from '../../../services/projectDataService.ts';
+
+// La inyección de Dmuro lee la copia persistida cuando el espejo no trae S: se controla aquí
+// para poder resolverla DESPUÉS de que cambie el piso.
+vi.mock('../../../services/projectDataService.ts', () => ({ loadRciDatos: vi.fn() }));
 
 /**
  * Caracterización de los hooks/paneles extraídos de PdfViewer (extracción verbatim): la red
@@ -122,6 +131,61 @@ describe('useDmuroRciInjection', () => {
     }
     await renderYVer(<Probe />);
     expect(holder.engine?.dmuroRci).toBe(1.85);
+  });
+
+  it('encuentra la fila por planta cuando el espejo no trae planId', async () => {
+    saveToStorage(RCI_ESTADO_VIVO_KEY, {
+      pisos: { rows: [{ planta: '9', riesgo: 'Riesgo leve', S: 3 }] },
+    });
+    const holder: { engine: PlanoEngine | null } = { engine: null };
+    function Probe() {
+      const engineRef = useRef<PlanoEngine | null>(null);
+      engineRef.current = { sRci: null, dmuroRci: null } as unknown as PlanoEngine;
+      holder.engine = engineRef.current;
+      useDmuroRciInjection(engineRef, 9);
+      return null;
+    }
+    await renderYVer(<Probe />);
+    expect(holder.engine?.sRci).toBe(3);
+    expect(holder.engine?.dmuroRci).toBe(2.3);
+  });
+
+  it('descarta la respuesta del piso viejo si llega tras cambiar de piso', async () => {
+    // El espejo no trae S → el hook va a la copia persistida; esa promesa resuelve DESPUÉS
+    // de que el motor ya cargó otro piso y no debe estampar S/Dmuro del piso anterior.
+    const mockLoad = vi.mocked(loadRciDatos);
+    let resolver: (v: unknown) => void = () => {};
+    mockLoad.mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolver = r;
+        }) as never,
+    );
+    saveToStorage(RCI_ESTADO_VIVO_KEY, { pisos: { rows: [] } });
+    setActiveProyectoId('11111111-1111-1111-1111-111111111111');
+    const eng = {
+      _loadedPlanId: 9,
+      sRci: null as number | null,
+      dmuroRci: null as number | null,
+      ramales: [],
+      render: () => {},
+    };
+    function Probe() {
+      const engineRef = useRef<PlanoEngine | null>(null);
+      engineRef.current = eng as unknown as PlanoEngine;
+      useDmuroRciInjection(engineRef, 9);
+      return null;
+    }
+    const r = await renderEnJsdom(<Probe />);
+    const dmuroDelPisoNuevo = eng.dmuroRci;
+    // Cambio de piso mientras la petición del piso 9 sigue en vuelo.
+    eng._loadedPlanId = 8;
+    resolver({ pisos: { rows: [{ planId: '9', S: 5, riesgo: 'Riesgo leve' }] } });
+    await r.flush();
+    expect(eng.sRci).toBeNull();
+    expect(eng.dmuroRci).toBe(dmuroDelPisoNuevo);
+    await r.unmount();
+    setActiveProyectoId(null);
   });
 });
 

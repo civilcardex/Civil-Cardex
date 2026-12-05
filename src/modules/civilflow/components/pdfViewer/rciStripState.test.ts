@@ -7,7 +7,7 @@ import {
   setActiveProyectoId,
 } from '../../services/storageService.ts';
 import type { RciState } from '../../lib/rci/types.ts';
-import { escribirSl, leerEstadoRci, rangoSl } from './rciStripState.ts';
+import { escribirSl, fusionarEspejoRci, leerEstadoRci, rangoSl } from './rciStripState.ts';
 
 /* Mock del respaldo BD: la cadena projectDataService→supabase exige env al importar y aquí
  * solo interesa afirmar que el fire-and-forget salió (con qué proyecto y qué estado). */
@@ -161,3 +161,22 @@ describe('rciStripState', () => {
 function estIdxDe(lec: ReturnType<typeof leerEstadoRci>, nombre: string): number {
   return lec ? lec.est.pisos.rows.findIndex((r) => r.nombre === nombre) : -1;
 }
+
+describe('fusionarEspejoRci', () => {
+  it('conserva las filas del proyecto abierto y solo añade las que falten de BD', () => {
+    const base = ejemploVerificacion();
+    const fila = (planId: string, S: number) => ({
+      ...base.pisos.rows[0],
+      planId,
+      planta: planId,
+      S,
+    });
+    // El espejo tiene una edición local SIN guardar ('2', S 9) y basura de otro proyecto ('99').
+    const actual = { ...base, pisos: { ...base.pisos, rows: [fila('2', 9), fila('99', 1)] } };
+    const bd = { ...base, pisos: { ...base.pisos, rows: [fila('2', 4), fila('3', 5)] } };
+    const f = fusionarEspejoRci(actual, bd, new Set(['2', '3']));
+    expect(f.pisos.rows.map((r) => (r as { planId?: string }).planId)).toEqual(['2', '3']);
+    expect(f.pisos.rows[0].S).toBe(9); // la edición local manda
+    expect(f.pisos.rows[1].S).toBe(5); // el piso que faltaba entra de BD
+  });
+});
