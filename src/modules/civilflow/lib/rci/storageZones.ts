@@ -55,8 +55,7 @@ export function pisosFueraDeAlcance(
 /** Clave estable del piso para enlazar fichas de almacenamiento RCI (Red Contra Incendio): prioriza `planId` y cae a `planta` (o '' si ambos faltan). Ej: { planId: '12', planta: 'P1' } → '12'. */
 export const pisoDeZona = (piso: { planId?: string; planta: string }): string =>
   String(piso.planId || piso.planta || '');
-export const nuevoIdZona = (): string =>
-  [...crypto.getRandomValues(new Uint32Array(2))].map((x) => x.toString(36)).join('-');
+export const nuevoIdZona = (): string => crypto.randomUUID();
 export const llevaRepisas = (z: ZonaAlmacenamientoRci): boolean =>
   /^(Estantería|Rack)/.test(z.disposicion ?? '');
 export const esPlasticoA = (z: ZonaAlmacenamientoRci): boolean =>
