@@ -186,9 +186,9 @@ export function useExcelImportExport<T extends { codigo?: string }>(
       e.target.value = '';
       return;
     }
-    const reader = new FileReader();
-    reader.onload = async (ev) => {
+    void (async () => {
       try {
+        const buffer = await file.arrayBuffer();
         // Límite de tamaño ANTES de parsear: el archivo lo elige el usuario final
         // (presupuestos y APU que llegan de clientes) y el parser es la superficie
         // expuesta (CVE-2024-22363, ReDoS, ya parcheada en SheetJS 0.20.3, pero el
@@ -200,7 +200,7 @@ export function useExcelImportExport<T extends { codigo?: string }>(
           return;
         }
         const XLSX = await loadXlsx();
-        const data = new Uint8Array(ev.target?.result as ArrayBuffer);
+        const data = new Uint8Array(buffer);
         // sheetRows: acota cuántas filas se materializan (una hoja con 1 M de filas no
         // es un presupuesto: es un archivo hostil).
         const wb = XLSX.read(data, { type: 'array', sheetRows: FILAS_TOPE_XLSX + 1 });
@@ -276,12 +276,7 @@ export function useExcelImportExport<T extends { codigo?: string }>(
         setPreviewModal(null);
       }
       e.target.value = '';
-    };
-    reader.onerror = () => {
-      showToast('Error leyendo el archivo', { type: 'err' });
-      e.target.value = '';
-    };
-    reader.readAsArrayBuffer(file);
+    })();
   };
 
   const doImport = () => {
