@@ -4,7 +4,6 @@ import {
   saveTrazosToDB,
   saveToStorage,
   loadFromStorage,
-  saveTrazosLocales,
   trazosDocHasContent,
 } from '../../services/storageService.ts';
 import { markPlanTrazosFresh, planContentLoaded } from '../../utils/drawingSync.ts';
@@ -44,11 +43,19 @@ export function persistTrazosSnapshot(
     journalTrazos('persist-block', id, work, `vacio-sin-carga engine=${String(engId)}`);
     return false;
   }
+  // UNA sola lectura del doc previo por edición: la usan el guard de vacío, la fusión de
+  // asociación (LD_/anillos), assocLayout y la escritura local. Antes se leía de nuevo dentro
+  // de saveTrazosLocales solo para conservar assocLayout (que ya se copia más abajo).
+  const claveLocal = TRAZOS_PREFIX + String(id);
+  const prevDoc = loadFromStorage<{
+    ramales?: Array<Record<string, unknown>>;
+    bajantes?: Array<Record<string, unknown>>;
+    assocLayout?: number;
+  } | null>(claveLocal, null);
   if (!trazosDocHasContent(work)) {
     const engId = (eng as { _loadedPlanId?: unknown })._loadedPlanId;
     const mismoPiso = engId != null && String(engId) === String(id);
-    const prev = loadFromStorage<unknown>(TRAZOS_PREFIX + String(id), null);
-    if (trazosDocHasContent(prev) && !mismoPiso) {
+    if (trazosDocHasContent(prevDoc) && !mismoPiso) {
       devError(
         `[CF-PERSIST] piso ${id}: snapshot VACÍO bloqueado (engine en otro piso: ${String(engId)})`,
       );
@@ -74,10 +81,6 @@ export function persistTrazosSnapshot(
   // se FUSIONAN al work — ningún autosave puede borrar de la asociación por un engine a
   // medio hidratar. Seguro: la desasociación borra en storage TAMBIÉN (prev sin piezas →
   // no hay nada que fusionar). Trazas DEV para cazar quién producía el doc sin LD_.
-  const prevDoc = loadFromStorage<{
-    ramales?: Array<Record<string, unknown>>;
-    bajantes?: Array<Record<string, unknown>>;
-  } | null>(TRAZOS_PREFIX + String(id), null);
   if (prevDoc) {
     const wb = (wv.bajantes || []) as Array<Record<string, unknown>>;
     const prevLds = (prevDoc.ramales || []).filter((r) => String(r['id'] || '').startsWith('LD_'));
@@ -108,13 +111,15 @@ export function persistTrazosSnapshot(
     }
   }
   // serializeWork no lleva la marca assocLayout (el engine no la conoce): copiarla del doc
-  // previo (mismo prevDoc de arriba — un solo parse del doc por autosave) evita que cada
-  // guardado re-arme la migración de asociaciones (incidente 2026-09-25).
+  // previo evita que cada guardado re-arme la migración de asociaciones (incidente 2026-09-25).
   const w = work as TrazosSnapshot & { assocLayout?: number };
-  if (!w.assocLayout && (prevDoc as { assocLayout?: number } | null)?.assocLayout) {
-    w.assocLayout = (prevDoc as { assocLayout?: number }).assocLayout;
+  if (w.assocLayout == null && prevDoc?.assocLayout != null) {
+    w.assocLayout = prevDoc.assocLayout;
   }
-  const local = saveTrazosLocales(id, work as Record<string, unknown>);
+  // Escritura local directa (sin saveTrazosLocales): lo único que aportaba de más era releer
+  // el doc previo para conservar assocLayout, que ya se copió arriba.
+  const local = saveToStorage(claveLocal, work, { sinDiario: true });
+  journalTrazos('local', id, work, local ? undefined : 'cuota-llena');
   markPlanTrazosFresh(id);
   // Identidad del dibujo guardado: el consumidor RCI relee SOLO este plano. `id` puede ser
   // 'work' (sin plano): ahí se emite sin detalle y el consumidor invalida amplio.

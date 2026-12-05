@@ -1,4 +1,4 @@
-import { distToSegment } from '../shared/geometry.ts';
+import { distToSegment, puntoEnPoligono } from '../shared/geometry.ts';
 
 /** Primitivas de hit-test (¿bajo qué cayó el clic?): puntos en polígonos, cajas de etiqueta giradas, distancias a segmentos y vértices de accesorios. Son las reglas de "qué se puede agarrar" del plano. */
 
@@ -51,18 +51,11 @@ function tangentesCodo(
 /** ¿Cayó el clic dentro de este polígono? Traza una línea horizontal desde el clic y cuenta
  *  cuántas veces corta el contorno: un número impar de cortes significa "dentro".
  *  Ej: el rectángulo de un área dibujada devuelve true; un punto fuera, false. */
-export function pointInPoly(px: number, py: number, cvsPts: { x: number; y: number }[]) {
-  let inside = false;
-  for (let i = 0, j = cvsPts.length - 1; i < cvsPts.length; j = i++) {
-    const xi = cvsPts[i].x,
-      yi = cvsPts[i].y;
-    const xj = cvsPts[j].x,
-      yj = cvsPts[j].y;
-    if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) {
-      inside = !inside;
-    }
-  }
-  return inside;
+export function pointInPoly(px: number, py: number, cvsPts: { x: number; y: number }[]): boolean {
+  return puntoEnPoligono(
+    [px, py],
+    cvsPts.map((p) => [p.x, p.y]),
+  );
 }
 
 /** ¿Cayó el clic sobre esta etiqueta? Una tubería a 45° arrastra su texto y la caja queda girada,

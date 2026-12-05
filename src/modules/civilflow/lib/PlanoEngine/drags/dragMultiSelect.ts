@@ -2,22 +2,44 @@ import type { IPlanoEngineCore } from '../PlanoState.ts';
 import { calculateRamalLength } from '../PlanoEngineDrawing.ts';
 import { indicesDeMotor } from '../engineIndices.ts';
 
+/** Los 6 índices id→pieza que arma `indicesDeMotor` (ramales, bajantes, textos, guías, áreas, cotas). */
+type IndicesDelMotor = ReturnType<typeof indicesDeMotor>;
+
+/** Caché por OBJETO de gesto (`engine.multiDrag`): durante el arrastre solo cambian
+ *  coordenadas, nunca se reasignan las colecciones del motor, así que los índices valen
+ *  hasta soltar. Se invalida si `engine.ramales` dejó de ser la misma colección (deshacer/
+ *  rehacer la REPLACE por clones y los índices viejos apuntarían a objetos huérfanos).
+ *  WeakMap: el gesto terminado no queda retenido. Ej: grupo de 50 elementos = 1 índice por
+ *  gesto, no 50 por mousemove. */
+const indicesPorGesto = new WeakMap<
+  object,
+  { ramales: IPlanoEngineCore['ramales']; idx: IndicesDelMotor }
+>();
+
 /** Arrastre de SELECCIÓN MÚLTIPLE: traslada rígidamente todo el grupo (ramales, bajantes,
  *  textos, guías, áreas y cotas) desde sus posiciones originales + delta — cada tipo con su
- *  rama de `origData`. La etiqueta ABSOLUTA desde los originales (no +=) evita el disparo. */
+ *  rama de `origData`. La etiqueta ABSOLUTA desde los originales (no +=) evita el disparo.
+ *  Ej: mover 3 ramales y una cota 10 m: todos leen su original y suman el mismo delta. */
 export function dragMultiSelect(engine: IPlanoEngineCore, x: number, y: number): void {
+  const gesto = engine.multiDrag!;
   const tp = engine.toPlane(x, y);
-  const dx = tp.x - engine.multiDrag!.startX;
-  const dy = tp.y - engine.multiDrag!.startY;
-  const idx = indicesDeMotor(engine);
+  const dx = tp.x - gesto.startX;
+  const dy = tp.y - gesto.startY;
+  let idx: IndicesDelMotor | undefined;
+  const previo = indicesPorGesto.get(gesto);
+  if (previo && previo.ramales === engine.ramales) idx = previo.idx;
+  if (!idx) {
+    idx = indicesDeMotor(engine);
+    indicesPorGesto.set(gesto, { ramales: engine.ramales, idx });
+  }
   const ramalesById = idx.ramales;
   const bajantesById = idx.bajantes;
   const textAnnotsById = idx.textos;
   const guiasById = idx.guias;
   const areasById = idx.areas;
   const cotasById = idx.cotas;
-  for (const id of Object.keys(engine.multiDrag!.origData)) {
-    const orig = engine.multiDrag!.origData[id];
+  for (const id of Object.keys(gesto.origData)) {
+    const orig = gesto.origData[id];
     if (!orig) continue;
     if (orig.type === 'ramal') {
       const r = ramalesById.get(id);

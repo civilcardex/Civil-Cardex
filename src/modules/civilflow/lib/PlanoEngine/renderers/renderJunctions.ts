@@ -1,9 +1,50 @@
 import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { uniqDirs } from '../../shared/geometry.ts';
-import { indiceFrame } from './frameIndex.ts';
+import { crearIndicePuntos, indiceFrame } from './frameIndex.ts';
+import type { IndicePuntos } from './frameIndex.ts';
 
 /** Uniones geométricas del plano: los quiebres simples (tee recta = 3 segmentos en un vértice) se detectan y dibujan solos, sin depender de datos de accesorios que pueden quedar viejos. */
+
+/** Índice de bajantes por grupo de redes y revisión: `nearBajante` se consultaba por VÉRTICE
+ *  (O(V·B)); el mapa de celdas se arma una vez y se reutiliza mientras la geometría no cambie. */
+interface CacheBajantes {
+  rev: number;
+  porGrupo: Map<string, IndicePuntos>;
+}
+const cacheBajantes = new WeakMap<object, CacheBajantes>();
+
+/** Puntos de bajante visibles del grupo en el nivel actual, ya indexados por celdas. */
+function indiceBajantes(
+  engine: IPlanoEngineCore,
+  grupo: string[],
+  lvl: string,
+  fantasmaIds: Set<string>,
+): IndicePuntos {
+  const rev = (engine as IPlanoEngineCore & { _revFrame?: number })._revFrame ?? -1;
+  let cache = cacheBajantes.get(engine as object);
+  if (!cache || cache.rev !== rev) {
+    cache = { rev, porGrupo: new Map() };
+    cacheBajantes.set(engine as object, cache);
+  }
+  const clave = grupo.join('|') + '|' + lvl + '|' + fantasmaIds.size;
+  let idx = cache.porGrupo.get(clave);
+  if (idx) return idx;
+  const pts: [number, number][] = [];
+  const enGrupo = new Set(grupo);
+  engine.bajantes.forEach((b) => {
+    if (!enGrupo.has(b.net) || engine._hiddenNets.has(b.net)) return;
+    if (fantasmaIds.has(b.id)) {
+      const disp = b.desplazamientos?.[lvl];
+      pts.push([b.x + (disp?.dx || 0), b.y + (disp?.dy || 0)]);
+    } else if (b.pisoBase === lvl) {
+      pts.push([b.x, b.y]);
+    }
+  });
+  idx = crearIndicePuntos(pts);
+  cache.porGrupo.set(clave, idx);
+  return idx;
+}
 
 function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
   // Ventilación es parte de la red sanitaria: un tubo de ventilación que se conecta a una línea
@@ -146,22 +187,11 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
     // círculo del bajante, confundiendo la lectura del plano).
     const lvl = engine.nivelActual?.label ?? '';
     const fantasmaIds = fantasmaIdsGlobal;
-    const bajantePts: number[][] = [];
-    engine.bajantes.forEach((b) => {
-      if (!group.includes(b.net) || engine._hiddenNets.has(b.net)) return;
-      if (fantasmaIds.has(b.id)) {
-        const disp = b.desplazamientos?.[lvl];
-        bajantePts.push([b.x + (disp?.dx || 0), b.y + (disp?.dy || 0)]);
-      } else if (b.pisoBase === lvl) {
-        bajantePts.push([b.x, b.y]);
-      }
-    });
-    const nearBajante = (x: number, y: number) =>
-      bajantePts.some(([bx, by]) => Math.hypot(bx - x, by - y) < 0.5);
+    const bajantesCerca = indiceBajantes(engine, group, lvl, fantasmaIds);
 
     netRamales.forEach((r) => {
       r.pts.forEach((pt: number[]) => {
-        if (nearBajante(pt[0], pt[1])) return;
+        if (bajantesCerca.cerca(pt[0], pt[1])) return;
         vertexMap.set(getPointKey(pt[0], pt[1]), pt);
       });
     });

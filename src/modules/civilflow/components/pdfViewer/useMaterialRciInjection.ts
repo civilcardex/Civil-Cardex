@@ -26,10 +26,13 @@ export function useMaterialRciInjection(
       if (pid == null || pid === '' || pid === 'work') return;
       const doc = loadFromStorage<DrawingData | null>(TRAZOS_PREFIX + pid, null);
       if (!doc?.ramales) return;
+      // id→ramal de UNA pasada: antes cada trazo del doc hacía `eng.ramales.find` (O(D·R)).
+      const porId = new Map<string, (typeof eng.ramales)[number]>();
+      for (const r of eng.ramales) if (!porId.has(r.id)) porId.set(r.id, r);
       let cambio = false;
       for (const tr of doc.ramales || []) {
         if (tr.net !== 'rci' || tr.tipo !== 'ramal' || !tr.id) continue;
-        const r = eng.ramales.find((x) => x.id === tr.id);
+        const r = porId.get(tr.id);
         if (!r) continue;
         if (tr.material !== undefined && (r.material || '') !== tr.material) {
           r.material = tr.material;

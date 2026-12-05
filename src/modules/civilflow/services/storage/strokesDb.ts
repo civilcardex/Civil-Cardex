@@ -152,7 +152,19 @@ export function arbitrarCarga(
 // llamadores fire-and-forget (autosave, escritores cross-floor, copiar plano). Dos pushes
 // en vuelo para el mismo plano podían aterrizar en orden arbitrario y dejar el doc viejo
 // último en BD. Los pushes de planos DISTINTOS siguen en paralelo.
-const trazosSaveQueue = new Map<string, Promise<boolean>>();
+// Cola de 1: mientras un push está en vuelo solo se guarda el ÚLTIMO doc pedido (los
+// intermedios se pisan entre sí) — N ediciones rápidas producen 1–2 RPC y la BD recibe
+// el estado final, nunca uno intermedio viejo.
+interface TrazoPendiente {
+  data: unknown;
+  proyectoId: string | null;
+  generacion: number;
+  promesa: Promise<boolean>;
+  resolver: (ok: boolean) => void;
+}
+
+const trazosSaveQueue = new Map<string, Promise<void>>();
+const trazosPendientes = new Map<string, TrazoPendiente>();
 
 function claveBorrador(scope: WorkspaceWriteScope, planoId: string): string {
   return `plano_borrador_rescate_${scope.userId}:${scope.proyectoId}:${planoId}`;
@@ -189,15 +201,53 @@ export function saveTrazosToDB(planoId: string, data: unknown): Promise<boolean>
   const key = String(planoId);
   const proyectoId = getActiveProyectoId();
   const generacion = generacionAuth;
-  const prev = trazosSaveQueue.get(key) ?? Promise.resolve();
-  const job = prev
-    .catch(() => {})
-    .then(() => doSaveTrazosToDB(planoId, data, proyectoId, generacion));
-  const queued = job.finally(() => {
-    if (trazosSaveQueue.get(key) === queued) trazosSaveQueue.delete(key);
+
+  // Ya hay un doc esperando turno: se reemplaza por el más nuevo (cola de 1). Todos los
+  // llamadores comparten la promesa del pendiente vivo, que resuelve con el resultado del
+  // ÚLTIMO estado enviado.
+  const pendiente = trazosPendientes.get(key);
+  if (pendiente) {
+    pendiente.data = data;
+    pendiente.proyectoId = proyectoId;
+    pendiente.generacion = generacion;
+    return pendiente.promesa;
+  }
+
+  let resolver!: (ok: boolean) => void;
+  const promesa = new Promise<boolean>((res) => {
+    resolver = res;
   });
-  trazosSaveQueue.set(key, queued);
-  return queued;
+  trazosPendientes.set(key, { data, proyectoId, generacion, promesa, resolver });
+
+  // Un solo drenaje por plano: toma el pendiente, lo vacía y lo envía; si llegaron más
+  // ediciones mientras el RPC estaba en vuelo, el bucle repite con la última.
+  if (!trazosSaveQueue.has(key)) {
+    // Caja con la promesa del drenaje: el finally la consulta por identidad después del
+    // primer await (ya asignada) sin pelear con la inicialización de un `const`.
+    const drenaje: { promesa: Promise<void> } = { promesa: Promise.resolve() };
+    drenaje.promesa = (async () => {
+      try {
+        for (;;) {
+          const siguiente = trazosPendientes.get(key);
+          if (!siguiente) break;
+          trazosPendientes.delete(key);
+          siguiente.resolver(
+            await doSaveTrazosToDB(
+              planoId,
+              siguiente.data,
+              siguiente.proyectoId,
+              siguiente.generacion,
+            ),
+          );
+        }
+      } finally {
+        // Solo borra SU entrada: un reset de test pudo dejar paso a un drenaje nuevo.
+        if (trazosSaveQueue.get(key) === drenaje.promesa) trazosSaveQueue.delete(key);
+      }
+    })();
+    trazosSaveQueue.set(key, drenaje.promesa);
+  }
+  return promesa;
 }
 
 async function doSaveTrazosToDB(
@@ -465,6 +515,9 @@ supabase.auth.onAuthStateChange?.((event) => {
 
 /** Limpia la cola en memoria `trazosSaveQueue` para aislar pruebas unitarias (bajo LWW — ultima escritura gana — no se guarda reloj de versión en cliente). */
 export function resetConcurrenciaParaTest(): void {
+  // Un pendiente huérfano dejaría promesas sin resolver: se cierran antes de vaciar.
+  for (const pendiente of trazosPendientes.values()) pendiente.resolver(false);
+  trazosPendientes.clear();
   trazosSaveQueue.clear();
 }
 

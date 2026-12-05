@@ -43,21 +43,25 @@ const TOL = 0.5;
 /** Celda de los vértices: con tolerancia 0.5 basta mirar el vecindario 3×3. */
 const CELDA_V = 1;
 /** Celda de los cuerpos de ramal (más gruesa: un segmento largo cruza muchas celdas finas). */
-const CELDA_S = 32;
+export const CELDA_S = 32;
 /** Celda del índice de puntos sanitarios (tolerancia del codo reventilado = 0.5). */
 const CELDA_PUNTOS_SAN = 0.5;
 
 const clave = (cx: number, cy: number) => `${cx},${cy}`;
 
 /** Recorre las celdas que toca un segmento (Amanatides–Woo). En empate marca las dos vecinas
- *  para no perder la celda que el segmento sólo roza en la esquina. */
-function celdasDeSegmento(
+ *  para no perder la celda que el segmento sólo roza en la esquina. La usan también los cruces
+ *  entre redes para agrupar segmentos por celda en vez de comparar todos los pares. */
+export function celdasDeSegmento(
   x0: number,
   y0: number,
   x1: number,
   y1: number,
   visitar: (cx: number, cy: number) => void,
 ): void {
+  // Un punto no finito (plano corrupto) haría que el recorrido nunca avance y quemara el guard
+  // de 100 000 iteraciones por segmento: no hay celdas que visitar.
+  if (!Number.isFinite(x0 + y0 + x1 + y1)) return;
   const cx0 = Math.floor(x0 / CELDA_S);
   const cy0 = Math.floor(y0 / CELDA_S);
   const cx1 = Math.floor(x1 / CELDA_S);
@@ -246,6 +250,47 @@ function construir(eng: IPlanoEngineCore, firma: number): IndiceFrame {
         }
       }
       return out;
+    },
+  };
+}
+
+/** Consulta "¿hay algo cerca?" sobre una lista de puntos, ya agrupada por celdas. */
+export interface IndicePuntos {
+  /** ¿Algún punto queda a menos de `radio` (0.5 por defecto) de (x, y)? */
+  cerca(x: number, y: number, radio?: number): boolean;
+}
+
+/** Agrupa puntos en celdas (32 px por defecto) para responder "¿hay algo a menos de `radio`?"
+ *  sin barrer la lista entera en cada consulta. Ej: una unión pregunta por los bajantes del
+ *  piso por VÉRTICE y frame — antes era O(V·B), ahora es una consulta a la celda. */
+export function crearIndicePuntos(
+  puntos: Iterable<readonly [number, number]>,
+  celda = CELDA_S,
+): IndicePuntos {
+  const celdas = new Map<string, [number, number][]>();
+  for (const p of puntos) {
+    const k = clave(Math.floor(p[0] / celda), Math.floor(p[1] / celda));
+    const lista = celdas.get(k);
+    if (lista) lista.push([p[0], p[1]]);
+    else celdas.set(k, [[p[0], p[1]]]);
+  }
+  return {
+    cerca(x, y, radio = TOL) {
+      // Sólo las celdas que caben en el radio: con 0.5 y celdas de 32 casi siempre es una sola.
+      const cx0 = Math.floor((x - radio) / celda);
+      const cx1 = Math.floor((x + radio) / celda);
+      const cy0 = Math.floor((y - radio) / celda);
+      const cy1 = Math.floor((y + radio) / celda);
+      for (let cx = cx0; cx <= cx1; cx++) {
+        for (let cy = cy0; cy <= cy1; cy++) {
+          const lista = celdas.get(clave(cx, cy));
+          if (!lista) continue;
+          for (const p of lista) {
+            if (Math.hypot(p[0] - x, p[1] - y) < radio) return true;
+          }
+        }
+      }
+      return false;
     },
   };
 }

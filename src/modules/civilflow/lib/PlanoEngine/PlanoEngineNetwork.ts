@@ -2,6 +2,7 @@ import { NETS } from './PlanoState.ts';
 import type { PlanoRamal, PlanoBajante } from './PlanoState.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { invalidarIndiceGeometria } from './renderers/frameIndex.ts';
+import { indicesDeMotor } from './engineIndices.ts';
 
 export {
   _renumberRamales,
@@ -271,36 +272,37 @@ export function findCodoReventiladoLinks(
  *  0.5 px. Sin esto, el bajante "recordaría" trazos que ya no conectan. */
 export function podarReferenciasStaleDeBajantes(engine: IPlanoEngineCore): void {
   const lvlLabel = engine.nivelActual?.label ?? '';
-  const posDe = (b: PlanoBajante): { x: number; y: number } => {
-    const disp = b.desplazamientos?.[lvlLabel] || {};
-    return { x: b.x + (disp.dx || 0), y: b.y + (disp.dy || 0) };
-  };
-  const toca = (r: PlanoRamal, idx: number, b: PlanoBajante): boolean => {
-    const pt = (r.pts || [])[idx];
-    const pos = posDe(b);
-    return !!pt && Math.hypot(pt[0] - pos.x, pt[1] - pos.y) <= 0.5;
-  };
+  // id→ramal de UNA pasada: antes cada id pendiente hacía `engine.ramales.find` y la poda era
+  // O(B·R). indicesDeMotor conserva el primero por id, igual que el find original.
+  const ramalesPorId = indicesDeMotor(engine).ramales;
   for (const b of engine.bajantes) {
     if (b.tipo === 'canal') continue;
     const code = b.code || b.id;
+    // La posición desplazada depende solo del bajante: se calcula una vez, no por extremo.
+    const disp = b.desplazamientos?.[lvlLabel] || {};
+    const pos = { x: b.x + (disp.dx || 0), y: b.y + (disp.dy || 0) };
+    const toca = (r: PlanoRamal, idx: number): boolean => {
+      const pt = (r.pts || [])[idx];
+      return !!pt && Math.hypot(pt[0] - pos.x, pt[1] - pos.y) <= 0.5;
+    };
     // Asociaciones A MANO (checkbox menú/panel): sin respaldo geométrico — la poda no las toca.
     const manual = new Set(b.asocManual || []);
     if (b.recibeDeIds?.length) {
       b.recibeDeIds = b.recibeDeIds.filter((rid) => {
         if (manual.has(rid)) return true;
-        const r = engine.ramales.find((rr) => rr.id === rid);
+        const r = ramalesPorId.get(rid);
         // Ramal de canal: asociación EXPLÍCITA escrita por moverAsociacionCanal (no usa
         // fin ni toque geométrico) — la poda no la toca.
         if (r && (r as unknown as { esCanalId?: string }).esCanalId) return true;
-        return !!r && r.fin === code && toca(r, (r.pts || []).length - 1, b);
+        return !!r && r.fin === code && toca(r, (r.pts || []).length - 1);
       });
     }
     if (b.alimentaIds?.length) {
       b.alimentaIds = b.alimentaIds.filter((rid) => {
         if (manual.has(rid)) return true;
-        const r = engine.ramales.find((rr) => rr.id === rid);
+        const r = ramalesPorId.get(rid);
         if (r && (r as unknown as { esCanalId?: string }).esCanalId) return true;
-        return !!r && r.ini === code && toca(r, 0, b);
+        return !!r && r.ini === code && toca(r, 0);
       });
     }
   }
@@ -311,6 +313,32 @@ export function podarReferenciasStaleDeBajantes(engine: IPlanoEngineCore): void 
  *  usuario (ped. usuario 2026-12-04: «uno digita y se borran»). */
 const autoAsignado = new WeakMap<object, { ini?: string; fin?: string }>();
 
+/** Celda del índice local de vértices/bajantes: con tolerancia 0.5 basta el vecindario 3×3. */
+const CELDA_INDICE = 1;
+
+const claveCelda = (cx: number, cy: number): string => `${cx},${cy}`;
+
+/** Vértice concreto de un ramal dentro del índice local: ramal + índice de su punto. */
+interface RefVerticeRamal {
+  r: PlanoRamal;
+  i: number;
+}
+
+/** Junta las listas de las celdas 3×3 que rodean (x,y): todo lo que puede estar a ≤0.5 queda ahí. */
+function vecinosDeCelda<T>(mapa: Map<string, T[]>, x: number, y: number): T[] {
+  const cx = Math.floor(x / CELDA_INDICE);
+  const cy = Math.floor(y / CELDA_INDICE);
+  const out: T[] = [];
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      const lista = mapa.get(claveCelda(cx + dx, cy + dy));
+      if (!lista) continue;
+      for (const item of lista) out.push(item);
+    }
+  }
+  return out;
+}
+
 /** Reconecta las tuberías a los bajantes por geometría: si la punta de RAF1 cae donde está BAN1,
  *  quedan unidos. Corre en cada cambio del dibujo y descarta lo que ya no se toca.
  *  Ej: tras arrastrar una tubería hasta un bajante, ambos quedan unidos sin marcarlo a mano. */
@@ -318,24 +346,59 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
   const lvlLabel = engine.nivelActual?.label ?? '';
   const ACC_LABELS = ACC_ABBR;
 
+  // Índice LOCAL por llamada: la detección corre en cada edición y también desde rutas que
+  // REEMPLAZAN la geometría sin avanzar `_revFrame` (deshacer, cargar piso), donde un índice
+  // cacheado por revisión (frameIndex) serviría puntos de un dibujo que ya no existe.
+  // Construirlo cuesta O(puntos) y cada extremo pasa de O(B+R·P) a O(vecinos).
+  const celdasVertices = new Map<string, RefVerticeRamal[]>();
+  const ordenRamal = new Map<PlanoRamal, number>();
+  engine.ramales.forEach((r, n) => {
+    ordenRamal.set(r, n);
+    (r.pts || []).forEach((p, i) => {
+      const k = claveCelda(Math.floor(p[0] / CELDA_INDICE), Math.floor(p[1] / CELDA_INDICE));
+      const lista = celdasVertices.get(k);
+      const ref = { r, i };
+      if (lista) lista.push(ref);
+      else celdasVertices.set(k, [ref]);
+    });
+  });
+  // Los bajantes se indexan por su posición VISIBLE en el piso abierto (con desplazamientos).
+  const posicionBajante = (b: PlanoBajante): { x: number; y: number } => {
+    const disp = b.desplazamientos?.[lvlLabel] || {};
+    return { x: b.x + (disp.dx || 0), y: b.y + (disp.dy || 0) };
+  };
+  const celdasBajantes = new Map<string, PlanoBajante[]>();
+  const ordenBajante = new Map<PlanoBajante, number>();
+  engine.bajantes.forEach((b, n) => {
+    ordenBajante.set(b, n);
+    const pos = posicionBajante(b);
+    const k = claveCelda(Math.floor(pos.x / CELDA_INDICE), Math.floor(pos.y / CELDA_INDICE));
+    const lista = celdasBajantes.get(k);
+    if (lista) lista.push(b);
+    else celdasBajantes.set(k, [b]);
+  });
+  // Catálogo de aparatos por id de UNA pasada (antes: APARATOS_DEF.find por extremo).
+  const aparatoPorId = new Map<string, (typeof APARATOS_DEF)[number]>();
+  for (const def of APARATOS_DEF) if (!aparatoPorId.has(def.id)) aparatoPorId.set(def.id, def);
+
   const findEndpointTarget = (
     r: PlanoRamal,
     pt: number[],
   ): { code: string; isAcc: boolean; ref: PlanoBajante | PlanoRamal | null } | null => {
-    const ptDist = (b: { x: number; y: number }) => Math.hypot(pt[0] - b.x, pt[1] - b.y);
-
-    const dispMap = (b: PlanoBajante) => {
-      const disp = b.desplazamientos?.[lvlLabel] || {};
-      return { x: b.x + (disp.dx || 0), y: b.y + (disp.dy || 0) };
-    };
-
+    // Bajante más cercano de la MISMA red entre los vecinos de celda. El desempate por orden
+    // reproduce el barrido completo (se quedaba con el primero de la lista).
     let bestBaj: PlanoBajante | null = null;
     let bestBajDist = Infinity;
-    for (const b of engine.bajantes) {
+    for (const b of vecinosDeCelda(celdasBajantes, pt[0], pt[1])) {
       if (b.net !== r.net) continue;
-      const pos = dispMap(b);
-      const d = ptDist(pos);
-      if (d < bestBajDist) {
+      const pos = posicionBajante(b);
+      const d = Math.hypot(pt[0] - pos.x, pt[1] - pos.y);
+      if (
+        d < bestBajDist ||
+        (d === bestBajDist &&
+          !!bestBaj &&
+          (ordenBajante.get(b) ?? 0) < (ordenBajante.get(bestBaj) ?? 0))
+      ) {
         bestBajDist = d;
         bestBaj = b;
       }
@@ -347,19 +410,24 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
 
     let bestRam: PlanoRamal | null = null;
     let bestRamDist = Infinity;
-    for (const rr of engine.ramales) {
+    for (const ref of vecinosDeCelda(celdasVertices, pt[0], pt[1])) {
+      const rr = ref.r;
       if (rr === r) continue;
       if (rr.net !== r.net) continue;
       // Los ramales no se conectan a tributarios — un ramal no debe registrar un tributario
       // como su conexión de extremo (ni el tributario al ramal, salvo que ese sea su padre).
       if (r.tipo === 'ramal' && rr.tipo === 'tributario') continue;
-      if (!rr.pts || rr.pts.length < 1) continue;
-      for (const pt2 of rr.pts) {
-        const d = ptDist({ x: pt2[0], y: pt2[1] });
-        if (d < bestRamDist) {
-          bestRamDist = d;
-          bestRam = rr;
-        }
+      const pt2 = rr.pts?.[ref.i];
+      if (!pt2) continue;
+      const d = Math.hypot(pt[0] - pt2[0], pt[1] - pt2[1]);
+      if (
+        d < bestRamDist ||
+        (d === bestRamDist &&
+          !!bestRam &&
+          (ordenRamal.get(rr) ?? 0) < (ordenRamal.get(bestRam) ?? 0))
+      ) {
+        bestRamDist = d;
+        bestRam = rr;
       }
     }
     if (bestRam && bestRamDist <= 0.5) {
@@ -381,7 +449,7 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
     const appIni = r.aparatoInicio;
     let tStart = null;
     if (appIni) {
-      const def = APARATOS_DEF.find((x) => x.id === appIni);
+      const def = aparatoPorId.get(appIni);
       const name = def ? def.sigla.replace(':', '').trim() : appIni;
       tStart = { code: name.toUpperCase(), isAcc: true, ref: null };
     } else if (accIni) {
@@ -397,7 +465,7 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
     const appFin = r.aparatoFin;
     let tEnd = null;
     if (appFin) {
-      const def = APARATOS_DEF.find((x) => x.id === appFin);
+      const def = aparatoPorId.get(appFin);
       const name = def ? def.sigla.replace(':', '').trim() : appFin;
       tEnd = { code: name.toUpperCase(), isAcc: true, ref: null };
     } else if (accFin) {

@@ -1,13 +1,126 @@
 import { splitPtr } from '../../../utils/keys.ts';
-import type { IPlanoEngineCore, PlanoBajante } from '../PlanoState.ts';
+import type { IPlanoEngineCore, PlanoBajante, PlanoRamal } from '../PlanoState.ts';
 import { checkRamalAnglesExcludingConnections } from '../junctionAutoSplit.ts';
 import { sameNetGroup, refrescarTrazo, type DragCtx } from './dragContext.ts';
 import { indicesDeMotor } from '../engineIndices.ts';
 
+/** Puntos de un ramal que viajan con el arrastre: índice dentro de `ramal.pts`. */
+interface PuntoArrastrado {
+  ramal: PlanoRamal;
+  idxs: number[];
+}
+
+/** Caché del componente por OBJETO de gesto (`engine.ptDrag`): WeakMap para no tocar la
+ *  interfaz global de PlanoState y no retener gestos ya soltados. Se invalida si la colección
+ *  viva de ramales dejó de ser la misma: deshacer/rehacer la REPLACE por clones y las referencias
+ *  cacheadas quedarían huérfanas. Ej: 30 ramales en cascada = 1 BFS por gesto, no 1 por mousemove. */
+const componentePorGesto = new WeakMap<
+  object,
+  { ramales: PlanoRamal[]; componente: PuntoArrastrado[] }
+>();
+
+/** ¿Algún punto del frente cae sobre el CUERPO de `other`? Misma tolerancia (0.5) y mismo
+ *  recorte t∈[-0.02, 1.02] del espejo frontierOnOtherBody de collectConnectedGraph. */
+function frenteTocaCuerpo(frente: number[][], other: PlanoRamal): boolean {
+  if (other.pts.length < 2) return false;
+  for (const fp of frente) {
+    for (let si = 0; si < other.pts.length - 1; si++) {
+      const [ax, ay] = other.pts[si];
+      const [bx, by] = other.pts[si + 1];
+      const sDx = bx - ax,
+        sDy = by - ay;
+      const sLen = Math.hypot(sDx, sDy);
+      if (sLen < 0.001) continue;
+      const cross = Math.abs(sDx * (ay - fp[1]) - sDy * (ax - fp[0])) / sLen;
+      if (cross >= 0.5) continue;
+      const t = ((fp[0] - ax) * sDx + (fp[1] - ay) * sDy) / (sLen * sLen);
+      if (t >= -0.02 && t <= 1.02) return true;
+    }
+  }
+  return false;
+}
+
+/** BFS de conectividad desde el vértice arrastrado (posición `origen`): devuelve qué puntos
+ *  de otros ramales se mueven con él — por vértice compartido o por tocar su cuerpo. */
+function componenteDelVertice(
+  engine: IPlanoEngineCore,
+  r: PlanoRamal,
+  origen: number[],
+): PuntoArrastrado[] {
+  const componente: PuntoArrastrado[] = [];
+  const enComponente = new Set<string>([r.id]);
+  let frente: number[][] = [origen];
+  while (frente.length > 0) {
+    const siguiente: number[][] = [];
+    for (const other of engine.ramales) {
+      if (other.id === r.id || !sameNetGroup(other.net, r.net) || enComponente.has(other.id))
+        continue;
+      let idxs: number[] | null = null;
+      // Punto contra punto: ¿un punto del frente coincide con un vértice de `other`?
+      for (let i = 0; i < other.pts.length; i++) {
+        const [px, py] = other.pts[i];
+        if (frente.some((fp) => Math.hypot(px - fp[0], py - fp[1]) < 0.5)) {
+          (idxs ??= []).push(i);
+          siguiente.push([px, py]);
+        }
+      }
+      // Punto contra cuerpo: el frente aterriza sobre un segmento de `other` → se traslada
+      // rígidamente entero (espejo de frontierOnOtherBody en collectConnectedGraph).
+      if (!idxs && frenteTocaCuerpo(frente, other)) {
+        idxs = other.pts.map((_, i) => i);
+        for (const pt of other.pts) siguiente.push([pt[0], pt[1]]);
+      }
+      if (idxs) {
+        enComponente.add(other.id);
+        componente.push({ ramal: other, idxs });
+      }
+    }
+    frente = siguiente;
+  }
+  return componente;
+}
+
+/** ¿La punta arrastrada en `p` formó un contacto NUEVO con algo fuera del componente? Si sí,
+ *  el BFS cacheado quedó corto: HEAD lo re-ejecutaba en cada mousemove y capturaba contactos
+ *  que aparecían a mitad del gesto. */
+function contactoNuevo(
+  engine: IPlanoEngineCore,
+  r: PlanoRamal,
+  p: number[],
+  enComponente: Set<string>,
+): boolean {
+  for (const other of engine.ramales) {
+    if (other.id === r.id || enComponente.has(other.id) || !sameNetGroup(other.net, r.net))
+      continue;
+    if (other.pts.some((pt) => Math.hypot(pt[0] - p[0], pt[1] - p[1]) < 0.5)) return true;
+    if (frenteTocaCuerpo([p], other)) return true;
+  }
+  return false;
+}
+
+/** Componente del gesto en curso, cacheado por el objeto `ptDrag`: se resuelve en el primer
+ *  mousemove y cada cuadro solo se traslada por el delta (una traslación conserva todas las
+ *  distancias, así que la conectividad capturada sigue siendo válida hasta soltar). */
+function componenteDelGesto(
+  engine: IPlanoEngineCore,
+  r: PlanoRamal,
+  origen: number[],
+): PuntoArrastrado[] {
+  const gesto = engine.ptDrag as object;
+  const previo = componentePorGesto.get(gesto);
+  let componente = previo && previo.ramales === engine.ramales ? previo.componente : undefined;
+  if (!componente) {
+    componente = componenteDelVertice(engine, r, origen);
+    componentePorGesto.set(gesto, { ramales: engine.ramales, componente });
+  }
+  return componente;
+}
+
 /** Arrastre de un VÉRTICE/EXTREMO de ramal: accesorio deslizándose por su línea, snap 45°
  *  con restricción de colinealidad, snap a bajantes/extremos vecinos y la PROPAGACIÓN por
  *  frontera (BFS geométrico) que arrastra los ramales conectados + linkedPts (codo
- *  reventilado). Los bajantes son anclajes fijos: el ramal se adapta a ellos. */
+ *  reventilado). Los bajantes son anclajes fijos: el ramal se adapta a ellos.
+ *  Ej: arrastrar la unión de 2 ramales mueve ambos por el mismo delta en cada mousemove. */
 export function dragVertex(engine: IPlanoEngineCore, x: number, y: number, ctx: DragCtx): void {
   const { bajantesQueReciben, ramalesPorId } = ctx;
   const r = ramalesPorId.get(engine.ptDrag!.id);
@@ -195,69 +308,23 @@ export function dragVertex(engine: IPlanoEngineCore, x: number, y: number, ctx: 
     const dPx = p.x - oldP[0],
       dPy = p.y - oldP[1];
     if (Math.abs(dPx) + Math.abs(dPy) > 0.001) {
-      const movedRamalIds = new Set<string>([r.id]);
-      const allOldPositions: number[][] = [oldP];
-      let frontier: number[][] = [oldP];
-
-      while (frontier.length > 0) {
-        const nextFrontier: number[][] = [];
-        for (const other of engine.ramales) {
-          if (other.id === r.id || !sameNetGroup(other.net, r.net) || movedRamalIds.has(other.id))
-            continue;
-          let changed = false;
-          // Punto contra punto: ¿un punto del frente de avance coincide con un vértice de
-          // `other`?
-          for (let i = 0; i < other.pts.length; i++) {
-            const matches = frontier.some(
-              (fp) => Math.hypot(other.pts[i][0] - fp[0], other.pts[i][1] - fp[1]) < 0.5,
-            );
-            if (matches) {
-              const before: [number, number] = [other.pts[i][0], other.pts[i][1]];
-              other.pts[i][0] += dPx;
-              other.pts[i][1] += dPy;
-              changed = true;
-              nextFrontier.push(before);
-              allOldPositions.push(before);
-            }
-          }
-          // Punto contra cuerpo: ¿un punto del frente aterriza sobre el segmento del cuerpo de
-          // `other` (extremo de vent sobre cuerpo de san)? Espejo de frontierOnOtherBody en
-          // collectConnectedGraph.
-          if (!changed) {
-            frontier.some((fp) => {
-              if (!other.pts || other.pts.length < 2) return false;
-              for (let si = 0; si < other.pts.length - 1; si++) {
-                const [ax, ay] = other.pts[si],
-                  [bx, by] = other.pts[si + 1];
-                const sDx = bx - ax,
-                  sDy = by - ay;
-                const sLen = Math.hypot(sDx, sDy);
-                if (sLen < 0.001) continue;
-                const cross = Math.abs(sDx * (ay - fp[1]) - sDy * (ax - fp[0])) / sLen;
-                if (cross >= 0.5) continue;
-                const t = ((fp[0] - ax) * sDx + (fp[1] - ay) * sDy) / (sLen * sLen);
-                if (t >= -0.02 && t <= 1.02) {
-                  // Desplazar rígidamente todos los puntos de `other`
-                  for (let pi = 0; pi < other.pts.length; pi++) {
-                    const origPt: [number, number] = [other.pts[pi][0], other.pts[pi][1]];
-                    other.pts[pi][0] += dPx;
-                    other.pts[pi][1] += dPy;
-                    nextFrontier.push(origPt);
-                    allOldPositions.push(origPt);
-                  }
-                  changed = true;
-                  break;
-                }
-              }
-              return false;
-            });
-          }
-          if (changed) {
-            movedRamalIds.add(other.id);
-            refrescarTrazo(engine, other);
-          }
+      // El componente conectado se resuelve UNA vez por gesto: cada cuadro solo se traslada por
+      // el delta del cursor (mismos puntos que el BFS original). Si la punta formó un contacto
+      // NUEVO a mitad del gesto, se re-arma con la posición actual (paridad con HEAD, que
+      // recalculaba el BFS en cada mousemove y arrastraba el contacto recién formado).
+      const gesto = engine.ptDrag as object;
+      let componente = componenteDelGesto(engine, r, oldP);
+      const enComponente = new Set(componente.map((c) => c.ramal.id));
+      if (contactoNuevo(engine, r, [p.x, p.y], enComponente)) {
+        componentePorGesto.delete(gesto);
+        componente = componenteDelGesto(engine, r, [p.x, p.y]);
+      }
+      for (const { ramal, idxs } of componente) {
+        for (const i of idxs) {
+          ramal.pts[i][0] += dPx;
+          ramal.pts[i][1] += dPy;
         }
-        frontier = nextFrontier;
+        refrescarTrazo(engine, ramal);
       }
 
       // Codo reventilado: el extremo del ramal de vent y el punto coincidente del ramal de san

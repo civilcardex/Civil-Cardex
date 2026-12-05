@@ -1,6 +1,7 @@
 /** Cómo decidir hacia qué lado dibuja la ramita de una T — separado de renderRamales. */
-import type { IPlanoEngineCore } from '../PlanoState.ts';
+import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { pointToSegmentDist } from '../HitTester.ts';
+import { indiceFrame } from './frameIndex.ts';
 
 /** Hacia qué lado sale la ramita de la T: apunta al ramal REAL que se cruza en la unión (dentro
  *  de 0.5 px); si no hay cruce, usa el cálculo clásico. */
@@ -21,8 +22,20 @@ export function pickTeeBranchDir(
   const CROSS_TOL = 0.5;
   let crossDir: { x: number; y: number } | null = null;
   let bestPerp = 2;
-  for (const cr of engine.ramales) {
-    if (cr.net !== net || cr.id === ownId) continue;
+  // Índice del frame: antes CADA glifo de T barría todos los ramales y todos sus puntos
+  // (O(A·R·P)). Los candidatos son los mismos: ramales con un VÉRTICE en el punto (`tocan`) o
+  // con el CUERPO pasando por él (`cruzan`); se ordenan como `engine.ramales` para conservar
+  // el desempate del barrido original.
+  const idx = indiceFrame(engine);
+  const candidatos = new Map<PlanoRamal, true>();
+  for (const ref of idx.tocan(pt[0], pt[1])) {
+    if (ref.r.net === net && ref.r.id !== ownId) candidatos.set(ref.r, true);
+  }
+  for (const r of idx.cruzan(pt[0], pt[1])) {
+    if (r.net === net && r.id !== ownId) candidatos.set(r, true);
+  }
+  const ordenados = [...candidatos.keys()].sort((a, b) => idx.orden(a) - idx.orden(b));
+  for (const cr of ordenados) {
     if (!cr.pts || cr.pts.length < 2) continue;
     for (let ci = 0; ci < cr.pts.length - 1; ci++) {
       if (

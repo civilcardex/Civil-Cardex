@@ -87,6 +87,8 @@ export function useViewerPersistence(args: {
       barreAparatos(eng);
       try {
         const id = eng._loadedPlanId || currentIdRef.current || 'work';
+        // Cada edición escribe la caché local; el push a BD se agrupa en la cola por plano
+        // (strokesDb: una en vuelo + el último pendiente), sin cambiar el autoguardado.
         if (id) persistTrazosSnapshot(eng, id);
       } catch {}
       syncDrawings();

@@ -19,11 +19,7 @@ import {
   HYDRO_DATA_STORAGE_KEY,
   GAS_ACC_KEY,
 } from '../../constants/storage-keys.ts';
-import {
-  loadFromStorage,
-  saveToStorage,
-  removeFromStorage,
-} from '../../services/storageService.ts';
+import { saveToStorage, removeFromStorage } from '../../services/storageService.ts';
 import { emitAparatosClear, EV_STORAGE } from '../../utils/fixtureEvents.ts';
 
 const MAX_UNDO_STACK = 50;
@@ -45,17 +41,21 @@ interface HistorySnapshot {
   crossFloorGhosts: CrossFloorGhost[];
   counts: Record<string, string | null>;
   _netCounts: Record<string, { ramal: number; tributario: number }>;
-  /** Hash FNV del contenido (captura): el dedupe lo compara ANTES de serializar. */
-  hash: number;
+  /** Hash FNV del contenido (captura): el dedupe lo compara ANTES de serializar. Dos semillas
+   *  independientes concatenadas: una colisión de 32 bits sola ya no descarta un cambio real. */
+  hash: string;
 }
 
+// Prefijo real de localStorage: saveToStorage lo añade a las claves lógicas.
+const STORAGE_PREFIX = 'civilflow_';
+
+/** Foto de los libros de conteos tal como están en storage (JSON crudo, sin parsear).
+ *  Una lectura por clave y foto: antes se parseaba y re-serializaba cada libro solo para
+ *  guardar el string de vuelta en el snapshot (3 parse + 3 stringify por foto). */
 function readCounts(): Record<string, string | null> {
   const out: Record<string, string | null> = {};
   try {
-    for (const k of COUNT_STORAGE_KEYS) {
-      const parsed = loadFromStorage<unknown>(k, null);
-      out[k] = parsed === null ? null : JSON.stringify(parsed);
-    }
+    for (const k of COUNT_STORAGE_KEYS) out[k] = localStorage.getItem(STORAGE_PREFIX + k);
   } catch {
     /* storage no disponible (tests) — snapshot solo de geometría */
   }
@@ -66,8 +66,17 @@ function writeCounts(counts: Record<string, string | null>): void {
   try {
     for (const k of COUNT_STORAGE_KEYS) {
       const v = counts[k];
-      if (v === null || v === undefined) removeFromStorage(k);
-      else saveToStorage(k, JSON.parse(v));
+      // Un JSON roto se descarta como ausente (misma semántica que el fallback de loadFromStorage),
+      // sin abortar la restauración de los demás libros.
+      if (v === null || v === undefined) {
+        removeFromStorage(k);
+        continue;
+      }
+      try {
+        saveToStorage(k, JSON.parse(v));
+      } catch {
+        removeFromStorage(k);
+      }
     }
     window.dispatchEvent(new Event(EV_STORAGE));
     // Refresco directo del panel de aparatos (además del evento EV_STORAGE).
@@ -77,10 +86,6 @@ function writeCounts(counts: Record<string, string | null>): void {
   }
 }
 
-function serializeState(s: Omit<HistorySnapshot, 'hash'> | HistorySnapshot): string {
-  return JSON.stringify(s);
-}
-
 /** Mezcla FNV-1a de un entero (misma técnica que frameIndex.firmaGeometria). */
 function mezclar(h: number, n: number): number {
   let x = h ^ (n | 0);
@@ -88,18 +93,22 @@ function mezclar(h: number, n: number): number {
   return x >>> 0;
 }
 
+// Los números se hashean por sus bits IEEE-754 exactos (no redondeados): el dedupe ya no
+// necesita confirmar con un stringify para distinguir 10.001 de 10.002.
+const _f64 = new DataView(new ArrayBuffer(8));
+
 /**
  * Hash barato del snapshot (sin construir strings — O(primitivas), ~10× más barato que
  * JSON.stringify). Solo sirve para descartar: hash DISTINTO = seguro distinto; hash IGUAL
- * se confirma con un stringify (collisión imposible en la práctica, cubierta igualmente).
+ * se da por igual (con números exactos y strings completos, la colisión es remota).
  */
 function hashDe(h: number, v: unknown, depth = 0): number {
   if (depth > 10) return mezclar(h, 0x3d);
   if (v === null || v === undefined) return mezclar(h, 0x7f);
   const t = typeof v;
   if (t === 'number') {
-    const n = v as number;
-    return mezclar(h, Number.isFinite(n) ? Math.round(n * 100) : 0x1ff);
+    _f64.setFloat64(0, v as number);
+    return mezclar(mezclar(h, _f64.getUint32(0)), _f64.getUint32(4));
   }
   if (t === 'boolean') return mezclar(h, v ? 1 : 0);
   if (t === 'string') {
@@ -119,6 +128,12 @@ function hashDe(h: number, v: unknown, depth = 0): number {
     return h;
   }
   return mezclar(h, 0x5a);
+}
+
+/** Firma del snapshot (DOS semillas FNV independientes): mismo contenido → misma firma. Con una
+ *  sola semilla, una colisión de 32 bits descartaba un cambio real como «duplicado» en silencio. */
+function hashSnapshot(v: Omit<HistorySnapshot, 'hash'>): string {
+  return `${hashDe(2166136261, v)}:${hashDe(0x9e3779b9, v)}`;
 }
 
 /** Colecciones del engine que viajan en cada snapshot (mismas claves en capture/restore). */
@@ -151,7 +166,7 @@ function snapshotRef(e: IPlanoEngineCore): Omit<HistorySnapshot, 'hash'> {
 }
 
 /** Congela el snapshot: la pila NO comparte referencias con el motor vivo. */
-function congelar(ligero: Omit<HistorySnapshot, 'hash'>, hash: number): HistorySnapshot {
+function congelar(ligero: Omit<HistorySnapshot, 'hash'>, hash: string): HistorySnapshot {
   const snap = { counts: ligero.counts, _netCounts: structuredClone(ligero._netCounts) } as Record<
     string,
     unknown
@@ -164,7 +179,7 @@ function congelar(ligero: Omit<HistorySnapshot, 'hash'>, hash: number): HistoryS
 
 function captureSnapshot(e: IPlanoEngineCore): HistorySnapshot {
   const ligero = snapshotRef(e);
-  return congelar(ligero, hashDe(2166136261, ligero));
+  return congelar(ligero, hashSnapshot(ligero));
 }
 
 function restoreSnapshot(e: IPlanoEngineCore, snap: HistorySnapshot): void {
@@ -224,7 +239,9 @@ export class PlanoHistory {
     const base = this._grupoBase;
     this._grupoBase = null;
     if (!base || silencio || this._isRestoring) return;
-    if (serializeState(base) === serializeState(snapshotRef(this._engine))) return;
+    // Comparación por hash: el base ya trae el suyo y el estado actual se firma sin
+    // serializar el dibujo entero (antes: 2 JSON.stringify por cada soltar de arrastre).
+    if (base.hash === hashSnapshot(snapshotRef(this._engine))) return;
     this._redoStack = [];
     this._undoStack.push(base);
     if (this._undoStack.length > MAX_UNDO_STACK) this._undoStack.shift();
@@ -258,24 +275,14 @@ export class PlanoHistory {
       if (Date.now() - this._pausedAt <= 1000) return;
       this._pauseCount = 0; // pausa huérfana (excepción): rearmar y guardar
     }
-    // Dedupe SIN clonar: se calcula el hash sobre la vista ligera y solo se compara estado
-    // cuando coincide. Un duplicado detectado aquí hace CERO clones y agrega CERO entradas
+    // Dedupe SIN clonar: se calcula el hash sobre la vista ligera y se compara con la foto
+    // del tope. Un duplicado detectado aquí hace CERO clones y agrega CERO entradas
     // (los caminos de edición marcan dirty DOS veces por acción; sin esto el primer Ctrl+Z
     // restauraba una foto idéntica al estado actual y parecía no hacer nada).
     const ligero = snapshotRef(this._engine);
-    const hash = hashDe(2166136261, ligero);
+    const hash = hashSnapshot(ligero);
     const top = this._undoStack[this._undoStack.length - 1];
-    if (top) {
-      // hash distinto = seguramente distintos; hash igual se confirma con un stringify de cada
-      // lado (colisiones del hash son posibles, el stringify las cierra sin clonar).
-      // La vista ligera no lleva hash: se compara el estado sin él (undefined se omite al
-      // serializar), así que la comparación es entre el mismo contenido.
-      if (
-        top.hash === hash &&
-        serializeState({ ...top, hash: undefined }) === serializeState(ligero)
-      )
-        return;
-    }
+    if (top && top.hash === hash) return;
     this._redoStack = [];
     this._undoStack.push(congelar(ligero, hash));
     if (this._undoStack.length > MAX_UNDO_STACK) this._undoStack.shift();
