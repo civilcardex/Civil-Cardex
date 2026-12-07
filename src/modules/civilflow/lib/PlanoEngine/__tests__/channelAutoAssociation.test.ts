@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { finishRamal } from '../finishRamal';
-import { vetarSelloCanal, leerEstadoSello } from '../channelAssociation';
+import { vetarSelloCanal, leerEstadoSello, levantarVetoSelloCanal } from '../channelAssociation';
 import PlanoEngineCtor from '../PlanoEngine.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
 
@@ -206,5 +206,18 @@ describe('sello automático canal↔bajante por ramal', () => {
     eng._markDirty();
     expect(eng.bajantes.find((b) => b.id === 'BALL1')?.canalId).toBe('CNL9');
     expect(leerEstadoSello(pid).autoBaj).not.toContain('BALL1|CNL1-P1');
+  });
+
+  it('almacenamiento inyectado: opera sobre el fake y no toca localStorage', () => {
+    const datos = new Map<string, string>();
+    const fake = {
+      getItem: (k: string) => datos.get(k) ?? null,
+      setItem: (k: string, v: string) => void datos.set(k, v),
+    };
+    vetarSelloCanal('inyectado', 'baj', 'B1', 'C1', fake);
+    expect(leerEstadoSello('inyectado', fake).vetoBaj).toContain('B1|C1');
+    expect(localStorage.getItem('civilflow_sello_canal_inyectado')).toBeNull();
+    levantarVetoSelloCanal('inyectado', 'baj', 'B1', 'C1', fake);
+    expect(leerEstadoSello('inyectado', fake).vetoBaj).not.toContain('B1|C1');
   });
 });

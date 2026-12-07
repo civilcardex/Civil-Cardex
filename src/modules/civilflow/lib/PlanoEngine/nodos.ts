@@ -42,7 +42,7 @@ function distExtremo(r: PlanoRamal, i0: 0 | -1, pt: number[]): number {
   return Math.hypot(p[0] - pt[0], p[1] - pt[1]);
 }
 
-function ramalesDe(engine: IPlanoEngineCore, net: string): PlanoRamal[] {
+function ramalesDe(engine: Pick<IPlanoEngineCore, 'ramales'>, net: string): PlanoRamal[] {
   return engine.ramales.filter((r) => r.net === net && r.pts && r.pts.length >= 2);
 }
 

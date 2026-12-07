@@ -10,6 +10,7 @@ import type {
   PlanoTextAnnotation,
   PlanoGuideLine,
   CrossFloorGhost,
+  PlanoNetCounts,
 } from './PlanoState.ts';
 import { cancelRamal, cancelArea } from './PlanoEngineDrawing.ts';
 import { autoDetectRamalConnections } from './PlanoEngineNetwork.ts';
@@ -147,8 +148,32 @@ const SNAPSHOT_KEYS = [
   'crossFloorGhosts',
 ] as const;
 
+/**
+ * Las 7 colecciones de geometría del dibujo (ramales, bajantes, áreas, cotas, textos, guías y
+ * fantasmas entrepisos): TODO lo que un snapshot guarda y un rollback táctil restaura.
+ * Ej: captureDragGeometry congela estas listas al iniciar un gesto de dos dedos.
+ */
+interface SnapshotCollections {
+  ramales: PlanoRamal[];
+  bajantes: PlanoBajante[];
+  areas: PlanoArea[];
+  dims: PlanoDimension[];
+  textAnnots: PlanoTextAnnotation[];
+  guideLines: PlanoGuideLine[];
+  crossFloorGhosts: CrossFloorGhost[];
+}
+
+/**
+ * Vista de LECTURA que el historial necesita para firmar un snapshot: las 7 colecciones de
+ * geometría más `_netCounts` (conteos de aparatos por red). Ej: saveSnapshot firma con esto
+ * ANTES de clonar, para descartar capturas duplicadas sin pagar el structuredClone.
+ */
+interface HistorySnapshotSource extends SnapshotCollections {
+  _netCounts: Record<string, PlanoNetCounts>;
+}
+
 /** Guarda la geometría de un arrastre para poder revertirlo sin registrar un deshacer. */
-export function captureDragGeometry(engine: IPlanoEngineCore): () => void {
+export function captureDragGeometry(engine: SnapshotCollections): () => void {
   const geometry = SNAPSHOT_KEYS.map((key) => [key, structuredClone(engine[key])] as const);
   return () => {
     for (const [key, value] of geometry) Object.assign(engine, { [key]: value });
@@ -157,10 +182,10 @@ export function captureDragGeometry(engine: IPlanoEngineCore): () => void {
 
 /** Vista LIGERA del estado (referencias, sin clonar): la usa el hash para descartar una
  *  captura duplicada ANTES de pagar el clonado. Nunca se guarda en la pila. */
-function snapshotRef(e: IPlanoEngineCore): Omit<HistorySnapshot, 'hash'> {
+function snapshotRef(e: HistorySnapshotSource): Omit<HistorySnapshot, 'hash'> {
   const snap = { counts: readCounts(), _netCounts: e._netCounts } as Omit<HistorySnapshot, 'hash'>;
   for (const k of SNAPSHOT_KEYS) {
-    (snap as Record<string, unknown>)[k] = e[k as keyof IPlanoEngineCore];
+    (snap as Record<string, unknown>)[k] = e[k as keyof HistorySnapshotSource];
   }
   return snap;
 }
@@ -177,7 +202,7 @@ function congelar(ligero: Omit<HistorySnapshot, 'hash'>, hash: string): HistoryS
   return { ...snap, hash } as unknown as HistorySnapshot;
 }
 
-function captureSnapshot(e: IPlanoEngineCore): HistorySnapshot {
+function captureSnapshot(e: HistorySnapshotSource): HistorySnapshot {
   const ligero = snapshotRef(e);
   return congelar(ligero, hashSnapshot(ligero));
 }

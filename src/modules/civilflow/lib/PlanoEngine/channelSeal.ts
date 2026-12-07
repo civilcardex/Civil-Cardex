@@ -20,11 +20,18 @@ function estadoSelloVacio(): SelloCanalEstado {
   return { autoBaj: [], vetoBaj: [], autoRam: [], vetoRam: [] };
 }
 
+/** Almacenamiento mínimo que el sello necesita (localStorage en el navegador; un fake en tests). */
+export type AlmacenSello = Pick<Storage, 'getItem' | 'setItem'>;
+const almacenDefecto = (): AlmacenSello => localStorage;
+
 /** Lee la memoria del sello del piso (sin datos o storage corrupto → estado vacío). */
-export function leerEstadoSello(planId: string | number | null | undefined): SelloCanalEstado {
+export function leerEstadoSello(
+  planId: string | number | null | undefined,
+  almacen: AlmacenSello = almacenDefecto(),
+): SelloCanalEstado {
   const vacio = estadoSelloVacio();
   try {
-    const raw = localStorage.getItem(claveSelloCanal(planId));
+    const raw = almacen.getItem(claveSelloCanal(planId));
     if (!raw) return vacio;
     const p = JSON.parse(raw) as Partial<SelloCanalEstado>;
     const arr = (v: unknown): string[] =>
@@ -44,12 +51,13 @@ export function leerEstadoSello(planId: string | number | null | undefined): Sel
 function guardarEstadoSello(
   planId: string | number | null | undefined,
   estado: SelloCanalEstado,
+  almacen: AlmacenSello,
 ): void {
   try {
     const key = claveSelloCanal(planId);
     const next = JSON.stringify(estado);
-    if (localStorage.getItem(key) === next) return;
-    localStorage.setItem(key, next);
+    if (almacen.getItem(key) === next) return;
+    almacen.setItem(key, next);
   } catch {
     // nunca lanza
   }
@@ -63,9 +71,10 @@ export function vetarSelloCanal(
   tipo: 'baj' | 'ram',
   elementoId: string,
   canalId: string,
+  almacen: AlmacenSello = almacenDefecto(),
 ): void {
   try {
-    const e = leerEstadoSello(planId);
+    const e = leerEstadoSello(planId, almacen);
     const key = `${elementoId}|${canalId}`;
     if (tipo === 'baj') {
       if (!e.vetoBaj.includes(key)) e.vetoBaj.push(key);
@@ -74,7 +83,7 @@ export function vetarSelloCanal(
       if (!e.vetoRam.includes(key)) e.vetoRam.push(key);
       e.autoRam = e.autoRam.filter((k) => k !== key);
     }
-    guardarEstadoSello(planId, e);
+    guardarEstadoSello(planId, e, almacen);
   } catch {
     // nunca lanza
   }
@@ -87,13 +96,14 @@ export function levantarVetoSelloCanal(
   tipo: 'baj' | 'ram',
   elementoId: string,
   canalId: string,
+  almacen: AlmacenSello = almacenDefecto(),
 ): void {
   try {
-    const e = leerEstadoSello(planId);
+    const e = leerEstadoSello(planId, almacen);
     const key = `${elementoId}|${canalId}`;
     if (tipo === 'baj') e.vetoBaj = e.vetoBaj.filter((k) => k !== key);
     else e.vetoRam = e.vetoRam.filter((k) => k !== key);
-    guardarEstadoSello(planId, e);
+    guardarEstadoSello(planId, e, almacen);
   } catch {
     // nunca lanza
   }
@@ -107,7 +117,10 @@ const BAJANTE_PUENTE_TOL = 2;
 /** Marca solo, al cargar el plano, los ramales que conectan un canal con un bajante de lluvias
  *  (ll). Corre después de detectar conexiones y podar las viejas; si algo falla, se ignora en
  *  silencio (nunca rompe la carga). */
-export function sellarAsociacionesCanalBajante(engine: IPlanoEngineCore): void {
+export function sellarAsociacionesCanalBajante(
+  engine: IPlanoEngineCore,
+  almacen: AlmacenSello = almacenDefecto(),
+): void {
   try {
     let pxPerCm = 0;
     try {
@@ -116,7 +129,7 @@ export function sellarAsociacionesCanalBajante(engine: IPlanoEngineCore): void {
       return;
     }
     const planId = String(engine._loadedPlanId ?? '');
-    const estado = leerEstadoSello(planId);
+    const estado = leerEstadoSello(planId, almacen);
     let cambiado = false;
     const canales = engine.bajantes.filter((b) => b.tipo === 'canal' && b.net === 'll');
     const bajantes = engine.bajantes.filter((b) => b.net === 'll' && b.tipo === 'bajante');
@@ -243,7 +256,7 @@ export function sellarAsociacionesCanalBajante(engine: IPlanoEngineCore): void {
         }
       }
     }
-    if (cambiado) guardarEstadoSello(planId, estado);
+    if (cambiado) guardarEstadoSello(planId, estado, almacen);
   } catch {
     return;
   }

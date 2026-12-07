@@ -127,7 +127,10 @@ export function detectarCanalEnExtremos(engine: IPlanoEngineCore, pts: number[][
 }
 
 /** Ramales que descargan DENTRO del canal (esCanalId apunta al canal). */
-export function ramalesDelCanal(engine: IPlanoEngineCore, canalId: string): PlanoRamal[] {
+export function ramalesDelCanal(
+  engine: Pick<IPlanoEngineCore, 'ramales'>,
+  canalId: string,
+): PlanoRamal[] {
   return engine.ramales.filter((r) => r.esCanalId === canalId);
 }
 

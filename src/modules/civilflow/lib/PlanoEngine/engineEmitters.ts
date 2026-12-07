@@ -13,6 +13,32 @@ import type {
   PlanoDimension,
 } from './PlanoState.ts';
 
+/**
+ * Callbacks del visor que los emisores necesitan: solo los 7 ganchos `_on...Cb` que reciben
+ * selección, estado, borrado, alertas y modales. Cada campo es OPCIONAL porque el emisor
+ * simplemente no avisa si falta. El parámetro es `EngineCallbacks | IPlanoEngineCore`:
+ * hoy los engines pasan el core completo, y un engine mínimo solo con callbacks también sirve.
+ * Ej: emitStatus no lanza si el engine nunca registró `_onStatusCb`.
+ */
+interface EngineCallbacks {
+  _onStatusCb?: ((msg: string) => void) | null;
+  _onSelectCb?: ((el: Record<string, unknown> | null) => void) | null;
+  _onDeleteCb?: ((ids: string[]) => void) | null;
+  _onAlertCb?: ((title: string, msg: string) => void) | null;
+  _onOpcionesCb?: ((title: string, msg: string, opciones: string[]) => Promise<number>) | null;
+  _onAccesorioModalCb?:
+    | ((data: {
+        ramalId: string;
+        angleDeg: number;
+        junctionIndex: number;
+        point: number[];
+        net: string;
+        isTee?: boolean;
+      }) => void)
+    | null;
+  _onTeeDecisionCb?: ((data: { punto: number[]; opciones: string[] }) => void) | null;
+}
+
 type CbsWithAlert = IPlanoEngineCore & {
   _onStatusCb: ((msg: string) => void) | null;
   _onSelectCb: ((rest: unknown) => void) | null;
@@ -32,13 +58,13 @@ type CbsWithAlert = IPlanoEngineCore & {
   _onTeeDecisionCb: ((data: { punto: number[]; opciones: string[] }) => void) | null;
 };
 
-export function emitStatus(engine: IPlanoEngineCore, msg: string): void {
+export function emitStatus(engine: EngineCallbacks | IPlanoEngineCore, msg: string): void {
   const eng = engine as CbsWithAlert;
   if (eng._onStatusCb) eng._onStatusCb(msg);
 }
 
 export function emitSelect(
-  engine: IPlanoEngineCore,
+  engine: EngineCallbacks | IPlanoEngineCore,
   el: PlanoRamal | PlanoBajante | PlanoArea | PlanoTextAnnotation | PlanoDimension | null,
 ): void {
   const eng = engine as CbsWithAlert;
@@ -58,19 +84,23 @@ export function emitSelect(
   eng._onSelectCb(rest);
 }
 
-export function emitDelete(engine: IPlanoEngineCore, ids: string[]): void {
+export function emitDelete(engine: EngineCallbacks | IPlanoEngineCore, ids: string[]): void {
   const eng = engine as CbsWithAlert;
   if (eng._onDeleteCb) eng._onDeleteCb(ids);
 }
 
-export function triggerAlert(engine: IPlanoEngineCore, title: string, msg: string): void {
+export function triggerAlert(
+  engine: EngineCallbacks | IPlanoEngineCore,
+  title: string,
+  msg: string,
+): void {
   const eng = engine as CbsWithAlert;
   if (eng._onAlertCb) eng._onAlertCb(title, msg);
 }
 
 /** Modal de opciones: resuelve cuando el usuario elige (o -1 si cancela). */
 export function triggerOpciones(
-  engine: IPlanoEngineCore,
+  engine: EngineCallbacks | IPlanoEngineCore,
   title: string,
   msg: string,
   opciones: string[],
@@ -81,7 +111,7 @@ export function triggerOpciones(
 }
 
 export function triggerAccesorioModal(
-  engine: IPlanoEngineCore,
+  engine: EngineCallbacks | IPlanoEngineCore,
   data: {
     ramalId: string;
     angleDeg: number;
@@ -98,7 +128,7 @@ export function triggerAccesorioModal(
 /** ÚNICA decisión de una unión rci (Red Contra Incendio) ambigua: el visor abre el diálogo con
  *  las uniones posibles (etiquetas) y resuelve con engine.resolverTeeRci(indice). */
 export function triggerTeeDecision(
-  engine: IPlanoEngineCore,
+  engine: EngineCallbacks | IPlanoEngineCore,
   data: { punto: number[]; opciones: string[] },
 ): void {
   const eng = engine as CbsWithAlert;

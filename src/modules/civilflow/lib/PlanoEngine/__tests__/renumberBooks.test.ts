@@ -77,6 +77,28 @@ describe('_renumberRamales migra disco + libros con scoping por piso', () => {
     expect(getL('aparatos_by_tramo_v2')['ac_RAC4_1']).toEqual({ ducha: 9 });
     expect(getL('aparatos_heredados_v1')['ac_RAC4_1']).toEqual({ ducha: 9 });
   });
+
+  it('almacenamiento inyectado: renumerar no toca localStorage', () => {
+    const datos = new Map<string, string>();
+    const fake = {
+      load: <T>(clave: string, defecto: T): T => {
+        const raw = datos.get(clave);
+        return raw === undefined ? defecto : (JSON.parse(raw) as T);
+      },
+      save: (clave: string, valor: unknown) => void datos.set(clave, JSON.stringify(valor)),
+    };
+    datos.set('aparatos_by_tramo_v2', JSON.stringify({ ac_RAC4_2: { ducha: 1 } }));
+    const eng = {
+      ramales: [RAC('RAC4')],
+      bajantes: [],
+      _loadedPlanId: '2',
+      _netCounts: { ac: { ramal: 0, tributario: 0 } },
+    } as unknown as IPlanoEngineCore;
+    _renumberRamales(eng, 'ac', fake);
+    expect(eng.ramales[0].id).toBe('RAC1');
+    expect(JSON.parse(datos.get('aparatos_by_tramo_v2')!)).toEqual({ ac_RAC1_2: { ducha: 1 } });
+    expect(localStorage.getItem('civilflow_aparatos_by_tramo_v2')).toBeNull();
+  });
 });
 
 describe('renameRamalId migra libros y la Σ queda estable', () => {

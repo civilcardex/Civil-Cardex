@@ -27,13 +27,27 @@ import {
 import { EV_STORAGE } from '../../utils/fixtureEvents.ts';
 export { keyPlanSuffixOf, isPlanKeyFor };
 
+/** Acceso al almacenamiento del renumerado (localStorage en la app; un fake en tests). */
+export interface AlmacenRedes {
+  load<T>(clave: string, defecto: T): T;
+  save(clave: string, valor: unknown): void;
+}
+const almacenDefecto = (): AlmacenRedes => ({
+  load: (clave, defecto) => loadFromStorage(clave, defecto),
+  save: (clave, valor) => saveToStorage(clave, valor),
+});
+
 /** Renumeración de la red: consecutivos sin huecos para ramales, bajantes, montantes y áreas, migrando TODO lo que cuelga del id (extremos ini/fin, punteros entre pisos, claves de UD (Unidades de Desague)) para que el renombre no deje referencias huérfanas. */
 
 /** Renumera los ramales y tributarios de una red para que no queden huecos (RAF1, RAF3, RAF4 →
  *  RAF1, RAF2, RAF3) y arrastra las claves de unidades de consumo (UD) de cada uno, para que los
  *  conteos no se queden en el id viejo.
  *  Ej: tras borrar RAF2, el RAF3 pasa a llamarse RAF2 sin perder sus aparatos. */
-export function _renumberRamales(engine: IPlanoEngineCore, netId: string): void {
+export function _renumberRamales(
+  engine: IPlanoEngineCore,
+  netId: string,
+  almacen: AlmacenRedes = almacenDefecto(),
+): void {
   const net = NETS.find((n) => n.id === netId);
   if (!net) return;
   const pfx = net.lbl;
@@ -61,7 +75,7 @@ export function _renumberRamales(engine: IPlanoEngineCore, netId: string): void 
 
   const cleanOrphans = (storageKey: string) => {
     try {
-      const data = loadFromStorage(storageKey, {}) as Record<string, unknown>;
+      const data = almacen.load(storageKey, {}) as Record<string, unknown>;
       let changed = false;
       for (const k of Object.keys(data)) {
         // Solo claves del piso cargado: las de otros pisos no se tocan aunque el id no
@@ -80,7 +94,7 @@ export function _renumberRamales(engine: IPlanoEngineCore, netId: string): void 
           changed = true;
         }
       }
-      if (changed) saveToStorage(storageKey, data);
+      if (changed) almacen.save(storageKey, data);
     } catch (e) {
       devError('PlanoEngine:', e);
     }
@@ -112,7 +126,7 @@ export function _renumberRamales(engine: IPlanoEngineCore, netId: string): void 
   const storeDirty = new Set<string>();
   for (const sk of STORES_A_MIGRAR) {
     try {
-      storeCache.set(sk, loadFromStorage(sk, {}) as Record<string, unknown>);
+      storeCache.set(sk, almacen.load(sk, {}) as Record<string, unknown>);
     } catch {
       storeCache.set(sk, {});
     }
@@ -256,7 +270,7 @@ export function _renumberRamales(engine: IPlanoEngineCore, netId: string): void 
   // Un solo guardado por blob (antes: uno por ramal).
   for (const sk of storeDirty) {
     const data = storeCache.get(sk);
-    if (data) saveToStorage(sk, data);
+    if (data) almacen.save(sk, data);
   }
   let maxN = 0;
   for (const n of used) if (n > maxN) maxN = n;
@@ -328,7 +342,10 @@ export function _renumberBajantes(engine: IPlanoEngineCore, netId: string): void
 }
 
 /** Renumera los montantes de cada red con consecutivo propio y MUEVE todo lo que cuelga del id: extremos ini/fin de ramal, punteros entre pisos, LDesvio (LD_, ramal desvio entrepisos), anillos, fantasmas XFG (fantasma entrepisos) y claves de UD (Unidades de Desague) del piso cargado. Ej: al borrar MAC1, MAC3 pasa a MAC2 sin perder una referencia. */
-export function _renumberMontantes(engine: IPlanoEngineCore): void {
+export function _renumberMontantes(
+  engine: IPlanoEngineCore,
+  almacen: AlmacenRedes = almacenDefecto(),
+): void {
   const nets = Array.from(
     new Set(engine.bajantes.filter((b) => b.tipo === 'montante').map((b) => b.net || 'af')),
   );
@@ -391,11 +408,11 @@ export function _renumberMontantes(engine: IPlanoEngineCore): void {
       // la clave del LDesvio): sin esto el renombrado perdía sus aparatos y el id reutilizado
       // nacía con la carga del borrado.
       try {
-        const aparatos = loadFromStorage<Record<string, Record<string, number>>>(
+        const aparatos = almacen.load<Record<string, Record<string, number>>>(
           APARATOS_BY_TRAMO_KEY,
           {},
         );
-        const hidro = loadFromStorage<Record<string, unknown>>(HYDRO_DATA_STORAGE_KEY, {});
+        const hidro = almacen.load<Record<string, unknown>>(HYDRO_DATA_STORAGE_KEY, {});
         const sujeto = (k: string): string | null => {
           const pre = `${netId}_`;
           if (k.startsWith(`${pre}${oldId}_`))
@@ -433,8 +450,8 @@ export function _renumberMontantes(engine: IPlanoEngineCore): void {
           }
         }
         if (toco) {
-          saveToStorage(APARATOS_BY_TRAMO_KEY, aparatos);
-          saveToStorage(HYDRO_DATA_STORAGE_KEY, hidro);
+          almacen.save(APARATOS_BY_TRAMO_KEY, aparatos);
+          almacen.save(HYDRO_DATA_STORAGE_KEY, hidro);
         }
       } catch (e) {
         devError('[RENUMBER] claves de montante:', e);
@@ -459,9 +476,10 @@ function migrarClave<T>(
   from: string,
   to: string,
   fusion?: (dst: T, src: T) => T,
+  almacen: AlmacenRedes = almacenDefecto(),
 ): void {
   try {
-    const all = (loadFromStorage(key, {}) as Record<string, T>) || {};
+    const all = (almacen.load(key, {}) as Record<string, T>) || {};
     const src = all[from];
     if (src === undefined || from === to) return;
     if (all[to] === undefined) {
@@ -477,7 +495,7 @@ function migrarClave<T>(
           ) as unknown as T);
     }
     delete all[from];
-    saveToStorage(key, all);
+    almacen.save(key, all);
   } catch (e) {
     devError('PlanoEngine:', e);
   }
@@ -491,6 +509,7 @@ export function renameRamalId(
   oldId: string,
   newId: string,
   oldLabel?: string,
+  almacen: AlmacenRedes = almacenDefecto(),
 ): void {
   if (!oldId || !newId || oldId === newId) return;
   const replaceRef = (v: string | null | undefined): string | null | undefined => {
@@ -533,11 +552,23 @@ export function renameRamalId(
       // Aparatos: { aparatoId: cantidad }. El id nuevo casi nunca tiene clave propia — se MUEVE
       // tal cual; solo si el destino ya tenía datos independientes se suma (sumar siempre
       // duplicaba las UD al deshacer y reconvertir el mismo tributario).
-      migrarClave(APARATOS_BY_TRAMO_KEY, `${net}_${oldId}_${planId}`, `${net}_${newId}_${planId}`);
+      migrarClave(
+        APARATOS_BY_TRAMO_KEY,
+        `${net}_${oldId}_${planId}`,
+        `${net}_${newId}_${planId}`,
+        undefined,
+        almacen,
+      );
       // Libros de la propagación (mapas aparato→n como aparatos): misma migración
       // mover-o-MAX — sin esto lo propagado se volvía "manual" tras convertir (Σ ×N).
       for (const bk of [APARATOS_HEREDADOS_KEY, APARATOS_HEREDADOS_TRIB_KEY]) {
-        migrarClave(bk, `${net}_${oldId}_${planId}`, `${net}_${newId}_${planId}`);
+        migrarClave(
+          bk,
+          `${net}_${oldId}_${planId}`,
+          `${net}_${newId}_${planId}`,
+          undefined,
+          almacen,
+        );
       }
       // Libro de bajadas receptoras: valores NUMÉRICOS (1) — mover la marca tal cual,
       // conservando el destino si ya estaba marcado (mover-o-dejar, no MAX de objetos).
@@ -566,7 +597,7 @@ export function renameRamalId(
   }
   // Gas usa claves de ramal peladas (sin red ni plano) — misma migración mover-o-sumar que
   // aparatos/hidro.
-  migrarClave(GAS_ACC_KEY, oldId, newId);
+  migrarClave(GAS_ACC_KEY, oldId, newId, undefined, almacen);
   // FixturesPanel cachea el mapa de aparatos/hidro/gas en estado de React y lo re-escribe
   // entero en cada cambio (saveAll en un effect). Sin este evento — que el storage nativo NO
   // dispara en la misma pestaña — su copia stale resucitaba la clave vieja y borraba la
