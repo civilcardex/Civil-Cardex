@@ -75,7 +75,7 @@ jobs:
         run: |
           npm install --prefix "${RUNNER_TEMP}/civilcardex-sql" --no-package-lock --ignore-scripts @electric-sql/pglite@0.6.0
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node supabase/tests/saveContracts.mjs
-          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs supabase/tests/vigenciaEscrituraContracts.test.mjs supabase/tests/vigenciaTramosContracts.test.mjs
+          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs supabase/tests/vigenciaEscrituraContracts.test.mjs supabase/tests/vigenciaTramosContracts.test.mjs supabase/tests/apsLecturaUnicaPolicyContracts.test.mjs supabase/tests/savePlanoImplRealContracts.test.mjs
           # compraTipos/ajustesPagos/reservaCreacion importan fuentes .ts puras
           # (pricing/purchaseType/ordenAbierta/creacionTransaccion/adjustmentEvent): strip-types
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --experimental-strip-types --test supabase/tests/paymentContracts.test.mjs supabase/tests/subscriptionEmails.test.mjs supabase/tests/compraTiposContracts.test.mjs supabase/tests/ajustesPagosContracts.test.mjs supabase/tests/reservaCreacionContracts.test.mjs
@@ -106,17 +106,28 @@ jobs:
   # Deploy producción: SOLO si el job ci (typecheck+lint+tests+build+budget) Y el job e2e
   # salieron verdes. La integración Git de Vercel está apagada (github.enabled false en
   # vercel.json) — este CLI es el único camino a prod.
+  # El artefacto se construye AQUÍ con la configuración de producción, se verifica
+  # (presupuesto de bundle + huella) y se publica EXACTAMENTE ese artefacto (--prebuilt):
+  # antes se subía el código y Vercel compilaba en remoto un build distinto del validado.
   deploy:
     name: Deploy producción (ci + e2e verdes)
     needs: [ci, e2e]
     if: success() && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      # Sin checkout el CLI sube 0 archivos → el builder remoto no tiene package.json
-      # → `vite build` muere con 127 (vite no está). El deploy compila REMOTO: no hace
-      # falta npm ci aquí, solo el árbol de fuentes.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
       # Verdad del esquema = mayor prefijo del repo (sin números hardcoded aquí);
       # schemaGate.mjs verifica la versión remota y el RPC de patch con mensajes accionables.
       - name: Verify Supabase schema before frontend deploy
@@ -127,12 +138,21 @@ jobs:
         run: |
           test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY"
           node scripts/schemaGate.mjs --remote "$VITE_SUPABASE_URL" "$VITE_SUPABASE_ANON_KEY"
-      - name: Deploy a Vercel
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: npx vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
+      # CLI FIJADA (no @latest): el artefacto que se publica es el que se construyó y validó.
+      - name: Build the artifact to publish
+        run: |
+          npx --yes vercel@68.6.0 pull --yes --environment=production --token "$VERCEL_TOKEN"
+          npx --yes vercel@68.6.0 build --prod --yes --token "$VERCEL_TOKEN"
+      - name: Verify the artifact (bundle budget + fingerprint)
+        run: |
+          npm run bundle:budget
+          test -d .vercel/output/static
+          {
+            echo "commit: $(git rev-parse HEAD)"
+            echo "artifact: $(find .vercel/output/static -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Deploy the SAME artifact (prebuilt)
+        run: npx --yes vercel@68.6.0 deploy --prebuilt --prod --yes --token "$VERCEL_TOKEN"
 
   # E2E de caminos críticos (rutas públicas, pricing interactivo, login opcional).
   # Job SEPARADO: corre en PARALELO al job ci (sin needs) — no lo bloquea ni lo retrasa.
