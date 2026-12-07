@@ -7,7 +7,7 @@
  */
 import { matHazenC } from '../../constants';
 import { calcLeAcces } from '../fittingsUtils.ts';
-import { hunterQ } from '../../components/waterNetworkDesign/rowPhysics.ts';
+import { hunterQ } from '../hunterCurve.ts';
 import { tramoKeyOf } from '../keys.ts';
 import { isAf, isAC1, isAC2 } from '../waterRowsShared.ts';
 import { calcFila } from './acometidaCalc.ts';

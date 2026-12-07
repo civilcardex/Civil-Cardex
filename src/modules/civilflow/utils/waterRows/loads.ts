@@ -6,7 +6,7 @@
  * Ej: RS1 con 2 lavamanos (1 UC) → udPropia 1 y Qprob = K·f(1) = 0.116 L/s con 2 descargas.
  */
 import { calcUCparcial } from '../componentHelpers.tsx';
-import { hunterQ } from '../../components/waterNetworkDesign/rowPhysics.ts';
+import { hunterQ } from '../hunterCurve.ts';
 import { leerHeredadosPresion } from '../propagation';
 import { tramoKeyOf } from '../keys.ts';
 import { isAC2 } from '../waterRowsShared.ts';

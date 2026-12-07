@@ -1,7 +1,7 @@
 ﻿import type { Tramo } from '../context/tramosReducer';
 import { leerDocDePlan } from './readPlanDrawing.ts';
 import { diamFractionValue } from './diamFractionValue.ts';
-import { hunterQ } from '../components/waterNetworkDesign/rowPhysics.ts';
+import { hunterQ } from './hunterCurve.ts';
 import type { PlanItem } from '../context/PlansContext.tsx';
 import { AF_UC_IDS, APARATOS_DEF, matHazenC } from '../constants';
 import { calcUCparcial } from './componentHelpers.tsx';
