@@ -135,6 +135,9 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
   // Ids con descarga en vuelo (restauración o reintento): guarda anti doble-clic y señal de
   // cancelación cuando removePlan borra el plano a mitad de la bajada.
   const enVueloRef = useRef(new Set<number>());
+  // Planos RETIRADOS por el usuario: la respuesta tardía de una descarga no puede volver a
+  // cachear ni publicar el plano. Compartido por la restauración automática y el reintento.
+  const retiradosRef = useRef(new Set<number>());
   // Lista canónica de metas del proyecto (H-05): TODO meta que conocemos del proyecto se
   // registra aquí — exitosos, fallidos y aún sin PDF — y el guardado (localStorage + BD)
   // escribe la UNIÓN de esta lista con los vivos, nunca la lista parcial de `plans` sola.
@@ -356,7 +359,11 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
         // Carga silenciosa: el PDF seleccionado primero, el resto por cola corta. Cada uno se
         // cachea en IndexedDB y el plano se publica en cuanto está listo.
         const publicar = (item: PlanItem) =>
-          setPlans((prev) => (prev.some((p) => p.id === item.id) ? prev : [...prev, item]));
+          setPlans((prev) =>
+            retiradosRef.current.has(item.id) || prev.some((p) => p.id === item.id)
+              ? prev
+              : [...prev, item],
+          );
 
         /* Sesión vigente al ARRANCAR la restauración (H-07): cada descarga en vuelo re-verifica
          *  usuario y proyecto antes de cachear — tras logout/expiración/cambio de cuenta la
@@ -369,11 +376,22 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
           marcarCargando(m.id);
           try {
             const file = await downloadPlanPDF(proyectoId, m.id, m.name);
+            // Identidad del plano: si el usuario lo retiró mientras bajaba, no se cachea.
+            if (retiradosRef.current.has(m.id)) {
+              // El borrado pudo limpiar ANTES de que arrancara esta descarga: no dejar restos
+              // de «cargando» ni del id en vuelo.
+              enVueloRef.current.delete(m.id);
+              setPlanRestore((r) => ({
+                ...r,
+                cargando: r.cargando.filter((x) => x !== m.id),
+              }));
+              return null;
+            }
             if (file && (await sesionVigente()))
               storePDF(m.id, file).catch((e) => {
                 devError('storePDF error during cloud restore:', e);
               });
-            if (file && !ignore) {
+            if (file && !ignore && !retiradosRef.current.has(m.id)) {
               marcarOk(m.id);
               return planItemDeMeta(m, file);
             }
@@ -382,7 +400,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
             // marcado como fallido para reintentarlo por separado.
             devError('downloadPlanPDF error during cloud restore:', e);
           }
-          if (!ignore) {
+          if (!ignore && !retiradosRef.current.has(m.id)) {
             // H-05: el fallido se expone en ESTADO (meta completa + motivo) — visible en la
             // lista con REINTENTAR, y presente en la unión que se guarda a BD y localStorage.
             marcarFallido({ ...m, motivo: 'descarga' });
@@ -507,6 +525,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
     // H-05: el borrado EXPLÍCITO es el único que quita la meta de la unión (y de BD vía
     // deletePlanMeta de abajo) — una restauración parcial jamás lo hace por su cuenta.
     setMetaCanonica((prev) => prev.filter((m) => m.id !== id));
+    retiradosRef.current.add(id); // una respuesta tardía ya no puede publicarlo ni cachearlo
     enVueloRef.current.delete(id);
     setPlanRestore((r) => ({
       cargando: r.cargando.filter((x) => x !== id),
@@ -547,6 +566,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
     setPlans([]);
     setMetaCanonica([]);
     enVueloRef.current.clear();
+    retiradosRef.current.clear();
     setPlanRestore({ cargando: [], fallidos: [] });
     removeFromStorage(PLANS_META_KEY);
   }, []);
@@ -582,7 +602,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
           ((await supabase.auth.getSession()).data.session?.user.id ?? null) === uidInicio &&
           getActiveProyectoId() === proyectoId;
         // El plano sigue esperado (nadie lo eliminó a mitad de vuelo); removePlan lo saca del set.
-        const sigueEnVuelo = () => enVueloRef.current.has(id);
+        const sigueEnVuelo = () => enVueloRef.current.has(id) && !retiradosRef.current.has(id);
         // Motivo por defecto: la DESCARGA es el primer paso que puede fallar; solo si el
         // binario llegó y IndexedDB lo rechaza se reporta fallo de GUARDADO local.
         let motivo: PlanFallido['motivo'] = 'descarga';
