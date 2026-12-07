@@ -150,7 +150,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
     );
     // APROXIMADO a sabiendas: fin = aprobado_at + periodo del pago (1 mensual exacto) y no
     // reconstruye acumulaciones; el tramo NO da acceso (solo 'vigente' lo hace).
-    assert.ok(historicos.every((h) => Math.abs(h.duracion - 2592000) < 60), 'duración mensual');
+    assert.ok(
+      historicos.every((h) => h.duracion > 28 * 86400 && h.duracion < 32 * 86400),
+      'duración mensual (un mes calendario)',
+    );
     assert.equal(await entero("select count(*) as n from public.app_suscripciones"), 0);
     assert.equal(
       (await filas('select public.acceso_modulo($1, $2) as a', [owner, 'flow']))[0].a,

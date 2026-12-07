@@ -161,6 +161,7 @@ test('Política SQL de ajustes: revoca solo esa orden, reproyecta, parcial/rever
   const migrationsDir = fileURLToPath(new URL('../migrations/', import.meta.url));
   const owner = '20000000-0000-4000-8000-000000000001';
   const other = '20000000-0000-4000-8000-000000000002';
+  const tercero = '20000000-0000-4000-8000-000000000003';
 
   const apply = async (name) => {
     const sql = await readFile(`${migrationsDir}${name}.sql`, 'utf8');
@@ -171,10 +172,10 @@ test('Política SQL de ajustes: revoca solo esa orden, reproyecta, parcial/rever
     }
   };
   const filas = async (sql, params = []) => (await db.query(sql, params)).rows;
-  const ajustar = (adjId, txnId, accion, monto = null, motivo = null) =>
+  const ajustar = (adjId, txnId, accion, monto = null, motivo = null, occurredAt = null) =>
     db.query(
-      'select public.registrar_ajuste_pago($1, $2, $3, $4::bigint, $5, $6::text, now()) as r',
-      [adjId, txnId, accion, monto, motivo, 'production'],
+      'select public.registrar_ajuste_pago($1, $2, $3, $4::bigint, $5, $6::text, coalesce($7::timestamptz, now())) as r',
+      [adjId, txnId, accion, monto, motivo, 'production', occurredAt],
     );
 
   const db = new PGlite();
@@ -207,7 +208,8 @@ test('Política SQL de ajustes: revoca solo esa orden, reproyecta, parcial/rever
       );
       insert into auth.users (id, email) values
         ('${owner}', 'ajustes-owner@test.local'),
-        ('${other}', 'ajustes-other@test.local');
+        ('${other}', 'ajustes-other@test.local'),
+        ('${tercero}', 'ajustes-tercero@test.local');
       alter default privileges in schema public grant all on tables to anon, authenticated;
       alter default privileges in schema public grant all on functions
         to anon, authenticated, service_role;
@@ -243,10 +245,11 @@ test('Política SQL de ajustes: revoca solo esa orden, reproyecta, parcial/rever
     await apply('20261203000004_vigencia_tramos');
     await apply('20261203000005_ajustes_pagos');
     await apply('20261204000003_reversion_contracargo');
+    await apply('20261207000000_ajustes_pendientes');
 
     assert.equal(
       String((await filas('select public.deployment_schema_version() as v'))[0].v),
-      '20261204000003',
+      '20261207000000',
     );
 
     // ── Datos: owner con dos órdenes flow (la primera cubre flow+manage) y otro usuario ──
@@ -286,10 +289,10 @@ test('Política SQL de ajustes: revoca solo esa orden, reproyecta, parcial/rever
     assert.equal(await acceso(owner, 'manage'), true);
     assert.equal(await acceso(other, 'flow'), true);
 
-    // ══ 1) Ajuste de una txn desconocida → sin_efecto, nada tocado ═══════════════════
+    // ══ 1) Ajuste de una txn desconocida → queda PENDIENTE (la orden puede vincularse luego) ═
     const ajena = (await ajustar('adj_ajena', 'txn_de_otra_plataforma', 'reembolso_total', 9900))
       .rows[0].r;
-    assert.deepEqual(ajena, { resultado: 'sin_efecto', duplicado: false });
+    assert.deepEqual(ajena, { resultado: 'pendiente', duplicado: false });
     assert.equal(
       (await filas(`select pago_id from public.app_pago_ajustes where adjustment_id = 'adj_ajena'`))[0]
         .pago_id,
@@ -417,24 +420,104 @@ test('Política SQL de ajustes: revoca solo esa orden, reproyecta, parcial/rever
     assert.equal((await tramosDe(orden3)).every((t) => t.estado === 'vigente'), true);
     assert.equal(await acceso(other, 'flow'), true);
 
-    // Ledger completo: 8 ajustes, uno por adjustment_id, con su resultado.
+    // ══ 9) Ajuste ANTES de vincular la orden → pendiente y se reprocesa al vincular ══
+    await db.exec(`
+      insert into public.app_pagos
+        (referencia, user_id, modulos, periodo, monto_centavos, estado, txn_id,
+         puestos_por_modulo, paddle_entorno)
+      values
+        ('ref-4', '${tercero}', array['flow'], 'mensual', 2500, 'pendiente', 'txn_4',
+         '{"flow":1}'::jsonb, 'production');
+    `);
+    await db.query("select public.activar_suscripciones('ref-4', 'txn_4')");
+    const orden4 = (await filas(`select id from public.app_pagos where referencia = 'ref-4'`))[0].id;
+    // El enlace de la transacción AÚN no llegó (webhook de pago en vuelo).
+    await db.exec(`update public.app_pagos set txn_id = null where id = ${orden4};`);
+    assert.deepEqual((await ajustar('adj_pre', 'txn_4', 'contracargo', 2500)).rows[0].r, {
+      resultado: 'pendiente',
+      duplicado: false,
+    });
+    // Reenvío mientras sigue pendiente: NO devuelve un resultado rancio.
+    assert.deepEqual((await ajustar('adj_pre', 'txn_4', 'contracargo', 2500)).rows[0].r, {
+      resultado: 'pendiente',
+      duplicado: true,
+    });
+    await db.exec(`update public.app_pagos set txn_id = 'txn_4' where id = ${orden4};`);
+    const repro = (await filas(`select public.reprocesar_ajustes_pendientes('txn_4') as r`))[0].r;
+    assert.equal(repro.aplicados, 1);
     assert.deepEqual(
-      (await filas(`select adjustment_id, resultado from public.app_pago_ajustes order by id`)).map(
-        (a) => [a.adjustment_id, a.resultado],
-      ),
-      [
-        ['adj_ajena', 'sin_efecto'],
-        ['adj_1', 'tramos_revocados'],
-        ['adj_2', 'tramos_revocados'],
-        ['adj_3', 'revertido'],
-        ['adj_4', 'sin_efecto'],
-        ['adj_5', 'revision'],
-        ['adj_6', 'tramos_revocados'],
-        ['adj_7', 'revertido'],
-      ],
+      (await filas(`select estado, motivo_revision from public.app_pagos where id = $1`, [orden4]))[0],
+      { estado: 'revision', motivo_revision: 'contracargo' },
+    );
+    assert.equal((await tramosDe(orden4)).every((t) => t.estado === 'revocado'), true);
+    assert.equal(await acceso(tercero, 'flow'), false);
+
+    // ══ 10) Eventos fuera de orden: el estado final no depende del orden de llegada ══
+    const crearOrden = async (ref, txn) => {
+      await db.exec(`
+        insert into public.app_pagos
+          (referencia, user_id, modulos, periodo, monto_centavos, estado, txn_id,
+           puestos_por_modulo, paddle_entorno)
+        values ('${ref}', '${tercero}', array['flow'], 'mensual', 2500, 'pendiente', '${txn}',
+                '{"flow":1}'::jsonb, 'production');
+      `);
+      await db.query(`select public.activar_suscripciones('${ref}', '${txn}')`);
+      return (await filas(`select id from public.app_pagos where referencia = '${ref}'`))[0].id;
+    };
+    const orden5 = await crearOrden('ref-5', 'txn_5');
+    // La reversión (occurred_at T2) llega ANTES que el contracargo (T1).
+    await ajustar('adj_oo_rev', 'txn_5', 'reversion', null, null, '2026-12-05T12:00:00Z');
+    await ajustar('adj_oo_cb', 'txn_5', 'contracargo', 2500, null, '2026-12-05T10:00:00Z');
+    const orden6 = await crearOrden('ref-6', 'txn_6');
+    // Misma historia en orden normal: contracargo (T1) y luego reversión (T2).
+    await ajustar('adj_ok_cb', 'txn_6', 'contracargo', 2500, null, '2026-12-05T10:00:00Z');
+    await ajustar('adj_ok_rev', 'txn_6', 'reversion', null, null, '2026-12-05T12:00:00Z');
+    for (const orden of [orden5, orden6]) {
+      assert.equal(
+        (await tramosDe(orden)).every((t) => t.estado === 'vigente'),
+        true,
+        'la reversión deshace el contracargo aunque haya llegado primero',
+      );
+    }
+
+    // ══ 11) Reversión de contracargo con reembolso TOTAL vigente: conserva el efecto ═══
+    const orden7 = await crearOrden('ref-7', 'txn_7');
+    await ajustar('adj_rt', 'txn_7', 'reembolso_total', 2500, null, '2026-12-06T09:00:00Z');
+    await ajustar('adj_cb7', 'txn_7', 'contracargo', 2500, null, '2026-12-06T10:00:00Z');
+    assert.deepEqual(
+      (await ajustar('adj_rev7', 'txn_7', 'reversion', null, null, '2026-12-06T11:00:00Z')).rows[0].r,
+      { resultado: 'revertido', duplicado: false },
+    );
+    assert.equal(
+      (await tramosDe(orden7)).every((t) => t.estado === 'revocado'),
+      true,
+      'el reembolso total vigente conserva su efecto',
+    );
+    assert.deepEqual(
+      (await filas(`select estado, motivo_revision from public.app_pagos where id = $1`, [orden7]))[0],
+      { estado: 'revision', motivo_revision: 'reembolso_total' },
     );
 
-    console.log('Contratos de ajustes: reembolso total/contracargo revocan esa orden, parcial a revisión, reversión restaura, duplicado y txn ajena sin efecto OK');
+    // Ledger: una fila por adjustment_id, con su resultado (el ajeno queda pendiente).
+    const ledger = Object.fromEntries(
+      (await filas(`select adjustment_id, resultado from public.app_pago_ajustes`)).map((a) => [
+        a.adjustment_id,
+        a.resultado,
+      ]),
+    );
+    assert.equal(ledger.adj_ajena, 'pendiente');
+    assert.equal(ledger.adj_1, 'tramos_revocados');
+    assert.equal(ledger.adj_3, 'revertido');
+    assert.equal(ledger.adj_4, 'sin_efecto');
+    assert.equal(ledger.adj_5, 'revision');
+    assert.equal(ledger.adj_pre, 'tramos_revocados');
+    assert.equal(ledger.adj_oo_rev, 'sin_efecto');
+    assert.equal(ledger.adj_oo_cb, 'tramos_revocados');
+    assert.equal(ledger.adj_ok_rev, 'revertido');
+    assert.equal(ledger.adj_rt, 'tramos_revocados');
+    assert.equal(ledger.adj_rev7, 'revertido');
+
+    console.log('Contratos de ajustes: pendiente se reprocesa, duplicado sin efecto doble, fuera de orden converge y la reversión respeta el reembolso vigente OK');
   } finally {
     await db.close();
   }
