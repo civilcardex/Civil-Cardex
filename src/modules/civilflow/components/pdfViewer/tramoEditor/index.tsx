@@ -11,18 +11,38 @@ import {
   type ProbedElement,
   type TramoEditorContextValue,
 } from './context.ts';
+import { CanalTramoEditor } from './channelEditors.tsx';
 import {
-  ContadorTramoEditor,
-  CalentadorTramoEditor,
-  CanalTramoEditor,
   AreaHeaderFields,
   RejillasSectorFields,
   RectFuegoFields,
   TextHeaderFields,
   RamalHeaderFields,
-  BajanteEditorSection,
-  RamalEditorSection,
-} from './variants.tsx';
+} from './headerFields.tsx';
+import { BajanteEditorSection, RamalEditorSection } from './editorSections.tsx';
+import { ContadorEditor } from './meterEditor.tsx';
+import { CalentadorEditor } from './heaterEditor.tsx';
+import type { PlanoBajante } from '../../../lib/PlanoEngine/PlanoState.ts';
+
+/** Contador seleccionado en el panel: delega en ContadorEditor con el contexto compartido. */
+function ContadorTramoEditor() {
+  const { selElement, activeNet, handleUpdateSel } = useTramoEditorContext();
+  return (
+    <ContadorEditor
+      selElement={selElement as PlanoBajante}
+      activeNet={activeNet}
+      handleUpdateSel={handleUpdateSel}
+    />
+  );
+}
+
+/** Calentador seleccionado en el panel: delega en CalentadorEditor con el contexto compartido. */
+function CalentadorTramoEditor() {
+  const { selElement, handleUpdateSel } = useTramoEditorContext();
+  return (
+    <CalentadorEditor selElement={selElement as PlanoBajante} handleUpdateSel={handleUpdateSel} />
+  );
+}
 
 interface TramoEditorProps {
   selElement: PlanoElement | null;
