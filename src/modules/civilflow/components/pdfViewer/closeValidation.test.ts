@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { validateBeforeClose, revisarRciCierre } from './closeValidation';
+import { validateBeforeClose, revisarRciCierre, peoresParejasBajoMinimo } from './closeValidation';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoRamal } from '../../lib/PlanoEngine/PlanoState.ts';
 import { cmToPlanePx } from '../../lib/PlanoEngine/planoCoords.ts';
@@ -985,6 +985,68 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(revisarRciCierre(eng, planos1, 1, onAlert)).toHaveLength(0);
   });
 
+  it('S mínimo: 1,799 m NO cumple 1,80 aunque se muestre 1,80', () => {
+    const eng = engRci(
+      [
+        RC({
+          id: 'RRCI1',
+          label: 'RRCI1',
+          pts: [
+            [400, 400],
+            [400 + PX(2), 400],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+        RC({
+          id: 'RRCI2',
+          label: 'RRCI2',
+          pts: [
+            [400, 400 + PX(1.799)],
+            [400 + PX(2), 400 + PX(1.799)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      {},
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert).filter(
+      (i) => i.regla === 'Separación mínima entre rociadores',
+    );
+    expect(inc).toHaveLength(1);
+    expect(inc[0].medida).toBeCloseTo(1.8, 2);
+  });
+
+  it('S mínimo: 1,801 m sí cumple 1,80', () => {
+    const eng = engRci(
+      [
+        RC({
+          id: 'RRCI1',
+          label: 'RRCI1',
+          pts: [
+            [400, 400],
+            [400 + PX(2), 400],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+        RC({
+          id: 'RRCI2',
+          label: 'RRCI2',
+          pts: [
+            [400, 400 + PX(1.801)],
+            [400 + PX(2), 400 + PX(1.801)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      {},
+    );
+    expect(
+      revisarRciCierre(eng, planos1, 1, onAlert).some(
+        (i) => i.regla === 'Separación mínima entre rociadores',
+      ),
+    ).toBe(false);
+  });
+
   it('L usa el peor hueco a lo largo del ramal, no la distancia mínima entre polilíneas', () => {
     // Ramales que convergen: al final quedan a 2 m (cumple L 3) pero al inicio a 4 m (no cumple).
     // La distancia mínima entre polilíneas sería 2 y dejaría pasar el hueco de 4.
@@ -1227,5 +1289,49 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(inc).toHaveLength(1);
     expect(inc[0].regla).toBe('Distancia máxima a muro (DMR)');
     expect(inc[0].medida).toBeCloseTo(3, 5);
+  });
+});
+
+describe('peoresParejasBajoMinimo · grilla espacial con paridad exacta', () => {
+  /** Referencia: el doble bucle original. */
+  const ingenuo = (
+    centros: Array<{ pt: number[]; ramal: string; lbl: string }>,
+    minPx: number,
+    tolPx = 0,
+  ) => {
+    const peor = new Map<string, { d: number; a: string; b: string }>();
+    const nom = (x: (typeof centros)[number]) => (x.ramal ? `${x.ramal} ${x.lbl}` : x.lbl);
+    for (let i = 0; i < centros.length; i++) {
+      for (let j = i + 1; j < centros.length; j++) {
+        const a = centros[i];
+        const b = centros[j];
+        const d = Math.hypot(a.pt[0] - b.pt[0], a.pt[1] - b.pt[1]);
+        if (d < 0.5 || d >= minPx - tolPx) continue;
+        const clave = [a.ramal, b.ramal].sort().join('|') || `${i}|${j}`;
+        const prev = peor.get(clave);
+        if (!prev || d < prev.d) peor.set(clave, { d, a: nom(a), b: nom(b) });
+      }
+    }
+    return [...peor.values()];
+  };
+
+  it('mismo resultado que el doble bucle en un set determinista', () => {
+    let s = 7;
+    const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const centros = Array.from({ length: 120 }, (_, i) => ({
+      pt: [rnd() * 500, rnd() * 500],
+      ramal: 'R' + (i % 9),
+      lbl: 'ROC-' + i,
+    }));
+    expect(peoresParejasBajoMinimo(centros, 90, 0.01)).toEqual(ingenuo(centros, 90, 0.01));
+  });
+
+  it('todos los centros en la misma celda: no se pierde ninguna pareja', () => {
+    const centros = Array.from({ length: 30 }, (_, i) => ({
+      pt: [i * 0.1, 0],
+      ramal: 'R' + i,
+      lbl: 'ROC-' + i,
+    }));
+    expect(peoresParejasBajoMinimo(centros, 5)).toEqual(ingenuo(centros, 5));
   });
 });

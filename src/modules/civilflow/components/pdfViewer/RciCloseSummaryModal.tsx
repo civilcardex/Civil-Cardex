@@ -10,8 +10,16 @@ import { ModalShell } from '../../../../components/shared/ModalShell.tsx';
 import { MONO_3D } from '../shared/config3d';
 import type { IncidenciaRci } from './closeValidation.ts';
 
-/** Metros con coma decimal y 2 cifras: 2.515 → "2,52". */
-const fmtM = (n: number): string => n.toFixed(2).replace('.', ',');
+/** Metros con coma decimal y la precisión NECESARIA: si a 2 decimales la medida se vería igual
+ *  que el límite de referencia, se baja a 3 (y 4) para que la diferencia sea visible.
+ *  Ej: 1.799 con límite 1.8 → "1,799"; 2.515 sin referencia → "2,52". */
+const fmtM = (n: number, ref?: number): string => {
+  for (const d of [2, 3, 4]) {
+    const txt = n.toFixed(d);
+    if (ref === undefined || Math.abs(Number(txt) - ref) > 1e-9) return txt.replace('.', ',');
+  }
+  return n.toFixed(4).replace('.', ',');
+};
 
 /** Estilos tomados del GlobalAlertDialog (título S2, cuerpo, botón S3). */
 const TITULO: React.CSSProperties = {
@@ -83,7 +91,7 @@ export function RciCloseSummaryModal(props: {
                       {i.regla}
                       {i.medida != null && i.limite != null && (
                         <>
-                          : {fmtM(i.medida)} m (límite {fmtM(i.limite)} m)
+                          : {fmtM(i.medida, i.limite)} m (límite {fmtM(i.limite)} m)
                         </>
                       )}
                       {i.detalle && <> · {i.detalle}</>}

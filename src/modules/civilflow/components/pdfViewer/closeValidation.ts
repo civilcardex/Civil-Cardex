@@ -638,21 +638,83 @@ function centrosRociadorDe(r: RamalRciIn): Array<{ pt: number[]; lbl: string }> 
   return centros;
 }
 
+/** Peor pareja de centros por par de ramales a menos de `minPx`, con una grilla espacial del
+ *  tamaño del mínimo: visita solo las celdas vecinas, así que da el MISMO resultado que el
+ *  doble bucle sin costar O(n²) con miles de rociadores. `tolPx` descuenta el error numérico y
+ *  los centros a <0,5 px se deduplican (mismo rociador compartido ramal/tributario).
+ *  Ej: 2 centros a 1,7 m con minPx de 1,8 m → una pareja de 1,7 m. */
+export function peoresParejasBajoMinimo(
+  centros: Array<{ pt: number[]; ramal: string; lbl: string }>,
+  minPx: number,
+  tolPx = 0,
+): Array<{ d: number; a: string; b: string }> {
+  if (!(minPx > 0)) return [];
+  const celdas = new Map<string, number[]>();
+  const claveCelda = (cx: number, cy: number): string => `${cx},${cy}`;
+  const nom = (x: { ramal: string; lbl: string }): string =>
+    x.ramal ? `${x.ramal} ${x.lbl}` : x.lbl;
+  // `orden` = primer par (i,j) que creó la entrada: reproduce el orden de inserción del doble
+  // bucle (i ascendente, j ascendente), para que la salida sea idéntica, no solo equivalente.
+  const peor = new Map<string, { d: number; a: string; b: string; orden: number }>();
+  for (let i = 0; i < centros.length; i++) {
+    const a = centros[i];
+    const cx = Math.floor(a.pt[0] / minPx);
+    const cy = Math.floor(a.pt[1] / minPx);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const lista = celdas.get(claveCelda(cx + dx, cy + dy));
+        if (!lista) continue;
+        for (const j of lista) {
+          const b = centros[j];
+          const d = Math.hypot(a.pt[0] - b.pt[0], a.pt[1] - b.pt[1]);
+          if (d < 0.5) continue; // mismo centro compartido
+          if (d >= minPx - tolPx) continue;
+          const clave = [a.ramal, b.ramal].sort().join('|') || `${i}|${j}`;
+          const prev = peor.get(clave);
+          if (!prev)
+            // Etiquetas en el MISMO orden que el doble bucle (índice menor primero), aunque
+            // aquí se itere con j < i.
+            peor.set(clave, { d, a: nom(b), b: nom(a), orden: j * centros.length + i });
+          else {
+            // El orden del doble bucle es el MÍNIMO par (i,j) que califica, no el primero que
+            // descubre la grilla: se guarda el mínimo.
+            prev.orden = Math.min(prev.orden, j * centros.length + i);
+            if (d < prev.d) {
+              // Como el doble bucle: la peor pareja reemplaza también las etiquetas.
+              prev.d = d;
+              prev.a = nom(b);
+              prev.b = nom(a);
+            }
+          }
+        }
+      }
+    }
+    const propia = celdas.get(claveCelda(cx, cy));
+    if (propia) propia.push(i);
+    else celdas.set(claveCelda(cx, cy), [i]);
+  }
+  return [...peor.values()].sort((x, y) => x.orden - y.orden).map(({ orden: _o, ...v }) => v);
+}
+
 /** Redondeo a 2 decimales para mostrar metros en el resumen. */
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-/** ¿La medida SUPERA el límite TAL COMO SE LEE en pantalla (2 decimales)? Un 3,5304 m se
- *  muestra «3,53» igual que el límite 3,53 → cumple. Ej: supera(3.5304, 3.53) = false. */
+/** Tolerancia NUMÉRICA de las comparaciones (m): error del cálculo geométrico, no un rango
+ *  de aceptación. Lo que se muestra se redondea aparte (round2 en la incidencia). */
+const TOL_M = 1e-6;
+
+/** ¿La medida SUPERA el límite? Compara el valor MEDIDO (no el redondeado a 2 decimales):
+ *  3,5304 m sí supera 3,53 aunque se muestre «3,53». Ej: supera(3.5304, 3.53) = true. */
 function supera(medida: number, limite: number): boolean {
-  return round2(medida) > round2(limite);
+  return medida > limite + TOL_M;
 }
 
-/** ¿La medida queda POR DEBAJO del límite TAL COMO SE LEE (2 decimales)?
- *  Ej: bajoMinimo(0.096, 0.1) = true · bajoMinimo(0.1, 0.1) = false. */
+/** ¿La medida queda POR DEBAJO del mínimo? Mismo criterio estricto con tolerancia numérica.
+ *  Ej: bajoMinimo(1.799, 1.8) = true (antes se aceptaba por mostrarse «1,80»). */
 function bajoMinimo(medida: number, limite: number): boolean {
-  return round2(medida) < round2(limite);
+  return medida < limite - TOL_M;
 }
 
 /** Orientación de un tramo de muro: horizontal/vertical si un eje domina (≥85 % del largo,
@@ -833,36 +895,21 @@ function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
   }
   // S MÍNIMO entre CUALQUIER pareja de rociadores del piso (NFPA 13: 1,80 m entre centros, no
   // solo vecinos del mismo ramal: dos ramales intercalados también cuentan). Se guarda el peor
-  // par por pareja de ramales para no llenar el resumen con cada combinación. Se compara lo que
-  // SE LEE: una pareja a 1,799 m se muestra «1,80» igual que el mínimo → cumple.
+  // par por pareja de ramales. Se compara el valor MEDIDO con tolerancia numérica (no el
+  // redondeado): 1,799 m NO cumple el mínimo de 1,80 aunque se muestre «1,80».
   const rocTodos = ctx.ramales.flatMap((r) =>
     centrosRociadorDe(r).map((c) => ({
       ...c,
       ramal: r.label || r.id || '',
     })),
   );
-  const peorMin = new Map<string, { d: number; a: string; b: string }>();
-  for (let i = 0; i < rocTodos.length; i++) {
-    for (let j = i + 1; j < rocTodos.length; j++) {
-      const a = rocTodos[i];
-      const b = rocTodos[j];
-      const d = Math.hypot(a.pt[0] - b.pt[0], a.pt[1] - b.pt[1]);
-      // Mismo centro compartido (split en el vértice del rociador: el ramal y su tributario
-      // tienen el MISMO rociador): no es una pareja de separación mínima.
-      if (d < 0.5) continue;
-      if (!bajoMinimo(d * mPorPx, 1.8)) continue;
-      const clave = [a.ramal, b.ramal].sort().join('|') || `${i}|${j}`;
-      const nom = (x: typeof a): string => (x.ramal ? `${x.ramal} ${x.lbl}` : x.lbl);
-      const prev = peorMin.get(clave);
-      if (!prev || d < prev.d) peorMin.set(clave, { d, a: nom(a), b: nom(b) });
-    }
-  }
-  for (const [, v] of peorMin)
+  const minRocPx = 1.8 / mPorPx;
+  for (const v of peoresParejasBajoMinimo(rocTodos, minRocPx, TOL_M / mPorPx))
     out.push({
       piso: ctx.piso,
       elemento: `${v.a} ↔ ${v.b}`,
       regla: 'Separación mínima entre rociadores',
-      medida: round2(v.d * mPorPx),
+      medida: v.d * mPorPx,
       limite: 1.8,
     });
   // L como MÁXIMO: por CADA rociador, la ramal PARALELA más cercana a cada LADO; manda el peor
@@ -912,7 +959,7 @@ function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
         piso: ctx.piso,
         elemento: `${v.a.label || v.a.id || ''} ↔ ${v.b.label || v.b.id || ''}`,
         regla: 'Separación entre ramales (L)',
-        medida: round2(v.d * mPorPx),
+        medida: v.d * mPorPx,
         limite: ctx.lM,
       });
   }
