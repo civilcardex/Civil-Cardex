@@ -30,6 +30,14 @@ export interface CreacionRemota {
   definitivo?: boolean;
 }
 
+/** Resultado de la conciliación con Paddle. 'inconclusa' = NO se pudo revisar todo el
+ *  universo (error, timeout, JSON ilegible o paginación incompleta): nunca autoriza crear otra
+ *  transacción para la misma orden. */
+export type Conciliacion =
+  | { estado: 'encontrada'; txnId: string }
+  | { estado: 'sin_coincidencia' }
+  | { estado: 'inconclusa' };
+
 /** Efectos que la lógica necesita del edge: RPCs de reserva (BD) + llamadas a Paddle. */
 export interface StoreCreacion {
   reservar: (referencia: string) => Promise<ReservaRemota>;
@@ -38,8 +46,9 @@ export interface StoreCreacion {
     referencia: string,
   ) => Promise<{ creacion_en: string | null; txn_id: string | null } | null>;
   /** GET /transactions de Paddle filtrado por custom_data.referencia (la API NO filtra por
-   *  custom_data: el filtro va en el edge). Devuelve el txn id o null. Falla → throw. */
-  conciliar: (referencia: string, desdeISO: string) => Promise<string | null>;
+   *  custom_data: el filtro va en el edge). Recorre TODAS las páginas o falla: 'inconclusa'
+   *  nunca se interpreta como ausencia de transacción. */
+  conciliar: (referencia: string, desdeISO: string, hastaISO: string) => Promise<Conciliacion>;
   vincular: (referencia: string, txnId: string, detalle?: Record<string, unknown>) => Promise<void>;
   liberar: (
     referencia: string,
@@ -54,9 +63,15 @@ export type ResultadoCreacion =
   | { ok: true; transactionId: string; checkoutUrl: string; recuperada: boolean }
   | { ok: false; senal: 'EN_CURSO' | 'RECHAZADA' | 'INCIERTO' };
 
-/** Margen de la ventana de conciliación sobre creacion_en (ms): cubre el timeout del fetch
- *  (20 s) y reintentos internos. Ej: creacion_en = T → se busca txn creadas desde T−60 s. */
+/** Margen INFERIOR de la ventana de conciliación sobre creacion_en (ms): cubre el timeout del
+ *  fetch (20 s) y reintentos internos. Ej: creacion_en = T → se busca txn creadas desde T−60 s. */
 export const VENTANA_CONCILIACION_MS = 60_000;
+/** Tope SUPERIOR de la búsqueda (ms): la txn huérfana se crea poco después de la reserva, así
+ *  que no tiene sentido barrer todas las transacciones desde entonces hasta hoy. Sin este tope
+ *  una orden vieja supera el presupuesto de páginas y queda «inconclusa» para siempre. */
+export const TOPE_CONCILIACION_MS = 24 * 60 * 60 * 1000;
+/** Paddle admite hasta 30 transacciones por página en GET /transactions. */
+export const TXNS_POR_PAGINA = 30;
 
 /** Filtro puro de la lista de transacciones de Paddle por custom_data.referencia:
  *  Ej: {data:[{id:'txn_01…',custom_data:{referencia:'ref'}}]}, 'ref' → 'txn_01…'. */
@@ -77,6 +92,48 @@ export function txnDeConciliacion(respuesta: unknown, referencia: string): strin
     }
   }
   return null;
+}
+
+/**
+ * Recorre TODAS las páginas de /transactions (la API no filtra por custom_data) buscando la
+ * referencia. Devuelve 'inconclusa' si una página falla, el cursor sale del origen configurado,
+ * se agota el presupuesto o hay más páginas de las permitidas: eso NUNCA significa "no existe".
+ * Ej: 2 páginas sin coincidencia y has_more=false → { estado: 'sin_coincidencia' }.
+ */
+export async function conciliarPorPaginas(
+  referencia: string,
+  primeraUrl: URL,
+  origen: string,
+  pedir: (url: URL) => Promise<unknown>,
+  opts: { presupuestoMs?: number; maxPaginas?: number; ahora?: () => number } = {},
+): Promise<Conciliacion> {
+  const presupuesto = opts.presupuestoMs ?? 20_000;
+  const maxPaginas = opts.maxPaginas ?? 20;
+  const ahora = opts.ahora ?? Date.now;
+  const limite = ahora() + presupuesto;
+  let url = primeraUrl;
+  for (let pagina = 0; pagina < maxPaginas; pagina++) {
+    if (ahora() > limite) return { estado: 'inconclusa' };
+    const cuerpo = await pedir(url);
+    if (!cuerpo || typeof cuerpo !== 'object') return { estado: 'inconclusa' };
+    const txn = txnDeConciliacion(cuerpo, referencia);
+    if (txn) return { estado: 'encontrada', txnId: txn };
+    const items = (cuerpo as { data?: unknown }).data;
+    if (!Array.isArray(items)) return { estado: 'inconclusa' };
+    const pag = (cuerpo as { meta?: { pagination?: { has_more?: unknown; next?: unknown } } }).meta
+      ?.pagination;
+    if (pag?.has_more === false) return { estado: 'sin_coincidencia' };
+    if (pag?.has_more !== true || typeof pag.next !== 'string') return { estado: 'inconclusa' };
+    let siguiente: URL;
+    try {
+      siguiente = new URL(pag.next);
+    } catch {
+      return { estado: 'inconclusa' };
+    }
+    if (siguiente.origin !== origen) return { estado: 'inconclusa' };
+    url = siguiente;
+  }
+  return { estado: 'inconclusa' }; // tope de páginas: no se revisó todo
 }
 
 /**
@@ -113,15 +170,20 @@ export async function crearTransaccionDeOrden(
     // Ventana desde creacion_en (la marca de la reserva/intento que pudo crear la txn).
     const orden = await store.buscarPorReferencia(referencia);
     const baseMs = orden?.creacion_en ? Date.parse(orden.creacion_en) : NaN;
-    const desdeISO = new Date(
-      (Number.isFinite(baseMs) ? baseMs : Date.now()) - VENTANA_CONCILIACION_MS,
-    ).toISOString();
-    const txn = await store.conciliar(referencia, desdeISO);
-    if (txn) {
-      await store.vincular(referencia, txn);
-      return { ok: true, transactionId: txn, checkoutUrl: '', recuperada: true };
+    const centro = Number.isFinite(baseMs) ? baseMs : Date.now();
+    const desdeISO = new Date(centro - VENTANA_CONCILIACION_MS).toISOString();
+    const hastaISO = new Date(centro + TOPE_CONCILIACION_MS).toISOString();
+    const conc = await store.conciliar(referencia, desdeISO, hastaISO);
+    if (conc.estado === 'encontrada') {
+      await store.vincular(referencia, conc.txnId);
+      return { ok: true, transactionId: conc.txnId, checkoutUrl: '', recuperada: true };
     }
-    // Sin huérfana: la reserva ya nos dejó 'preparando' → crea normal (cae abajo).
+    if (conc.estado === 'inconclusa') {
+      // No se revisó TODO el universo: mantener la reserva y la orden recuperable, sin crear.
+      return { ok: false, senal: 'INCIERTO' };
+    }
+    // 'sin_coincidencia': la búsqueda fue completa → la reserva ya nos dejó 'preparando' y se
+    // crea normal (cae abajo).
   }
 
   const creada = await store.crearTransaccion(referencia);

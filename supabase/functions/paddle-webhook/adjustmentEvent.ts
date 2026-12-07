@@ -86,6 +86,8 @@ export function clasificarAjuste(action: string, type: string | null | undefined
  *   · 'revision'                — reembolso parcial: tramos intactos, revisión manual.
  *   · 'revertido'               — contracargo ganado: tramos restaurados.
  *   · 'sin_efecto'              — txn desconocida (o reversión sin revocación previa).
+ *   · 'pendiente'              — la txn aún no está vinculada a una orden: el webhook responde
+ *                                503 para reintentar y la conciliación la reprocesa al vincular.
  *   · 'ignorado:ajuste_<estado>' — aún sin efecto monetario (pending_approval/rejected/
  *                                  reversed; la reversión real llega por
  *                                  chargeback_reverse).

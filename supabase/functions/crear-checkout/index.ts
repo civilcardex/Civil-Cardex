@@ -62,8 +62,9 @@ import {
 } from '../_shared/payment_utils.ts';
 import { elegirOrdenAbierta } from './ordenAbierta.ts';
 import {
+  conciliarPorPaginas,
   crearTransaccionDeOrden,
-  txnDeConciliacion,
+  TXNS_POR_PAGINA,
   type StoreCreacion,
 } from './creacionTransaccion.ts';
 
@@ -364,20 +365,30 @@ Deno.serve(async (req: Request) => {
       if (error) throw new Error(error.message);
       return data ?? null;
     },
-    conciliar: async (ref, desdeISO) => {
-      // La API de Paddle NO filtra por custom_data: se lista la ventana created_at y se
-      // filtra en el edge por referencia (txnDeConciliacion).
+    conciliar: async (ref, desdeISO, hastaISO) => {
+      // La API de Paddle NO filtra por custom_data: se recorre la ventana created_at página a
+      // página y se filtra en el edge por referencia. Cursor validado contra el origen
+      // configurado, presupuesto de tiempo y tope de páginas: si no se pudo revisar TODO,
+      // 'inconclusa' (jamás se interpreta como ausencia de transacción).
       const url = new URL(`${PADDLE_API_BASE}/transactions`);
       url.searchParams.set('created_at[GTE]', desdeISO);
-      url.searchParams.set('per_page', '200');
-      const resp = await fetchPaddle(url.toString(), {
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${PADDLE_API_KEY}`,
-        },
+      url.searchParams.set('created_at[LTE]', hastaISO);
+      url.searchParams.set('per_page', String(TXNS_POR_PAGINA));
+      return conciliarPorPaginas(ref, url, url.origin, async (u) => {
+        let resp: Response;
+        try {
+          resp = await fetchPaddle(u.toString(), {
+            headers: {
+              Accept: 'application/json',
+              Authorization: `Bearer ${PADDLE_API_KEY}`,
+            },
+          });
+        } catch {
+          return null;
+        }
+        if (!resp.ok) return null;
+        return await resp.json().catch(() => null);
       });
-      if (!resp.ok) throw new Error(`paddle_conciliacion_${resp.status}`);
-      return txnDeConciliacion(await resp.json().catch(() => null), ref);
     },
     vincular: async (ref, txnId, detalle) => {
       const { error } = await admin.rpc('vincular_creacion_orden', {

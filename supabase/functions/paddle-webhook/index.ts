@@ -107,6 +107,9 @@ Deno.serve(async (req: Request) => {
         },
       });
       await registrarEvento(admin, event, entornoPaddle, resultadoAjuste);
+      // Orden aún no vinculada: 503 para que Paddle reintente. La tarea de conciliación
+      // (reprocesar_ajustes_pendientes) también lo recupera al vincular la transacción.
+      if (resultadoAjuste === 'pendiente') return json({ error: 'ajuste_pendiente' }, 503, req);
       return json({ ok: true }, undefined, req);
     }
     if (
@@ -157,6 +160,15 @@ Deno.serve(async (req: Request) => {
       );
     }
     await registrarEvento(admin, event, entornoPaddle, resultado);
+    // Un ajuste pudo llegar ANTES que este pago: con la txn ya vinculada se aplica ahora.
+    const { error: reprocesoError } = await admin.rpc('reprocesar_ajustes_pendientes', {
+      p_txn_id: event.data.id,
+    });
+    if (reprocesoError) {
+      // PostgREST devuelve el error en la respuesta (no lanza): sin esto se perdía en silencio.
+      console.error('paddle-webhook: reproceso de ajustes pendientes:', reprocesoError.message);
+      return json({ error: 'ajuste_pendiente' }, 503, req);
+    }
     if (resultado === 'unbound') {
       console.error('paddle-webhook: orden de Paddle pendiente de vincular');
       return json({ error: 'pago_no_vinculado' }, 503, req);

@@ -13,8 +13,11 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import {
+  conciliarPorPaginas,
   crearTransaccionDeOrden,
   txnDeConciliacion,
+  TOPE_CONCILIACION_MS,
+  VENTANA_CONCILIACION_MS,
 } from '../functions/crear-checkout/creacionTransaccion.ts';
 
 const TXN = `txn_${'a'.repeat(26)}`;
@@ -130,7 +133,12 @@ function storeSimulado({ perdida = false, rechazo = false } = {}) {
         return { estado: 'reservada' };
       },
       buscarPorReferencia: async () => ({ creacion_en: orden.creacionEn, txn_id: orden.txn }),
-      conciliar: async () => orden.huerfano,
+      conciliar: async (_ref, desde, hasta) => {
+        orden.conciliacion = { desde, hasta };
+        return orden.huerfano
+          ? { estado: 'encontrada', txnId: orden.huerfano }
+          : { estado: 'sin_coincidencia' };
+      },
       vincular: async (_ref, txn) => {
         orden.txn = txn;
         orden.fresca = false;
@@ -181,6 +189,10 @@ test('respuesta perdida: queda incierta y el siguiente intento recupera la txn h
     recuperada: true,
   });
   assert.equal(f.creaciones, 1, 'no se creó una segunda transacción');
+  // La ventana tiene tope superior: no se barren todas las transacciones desde la creación.
+  const span =
+    Date.parse(f.orden.conciliacion.hasta) - Date.parse(f.orden.conciliacion.desde);
+  assert.equal(span, VENTANA_CONCILIACION_MS + TOPE_CONCILIACION_MS);
 });
 
 test('rechazo definitivo: libera como rechazada y la orden queda anulada', async () => {
@@ -203,7 +215,7 @@ test('reserva en conciliar con txn ya atada: la devuelve sin llamar a Paddle', a
     },
     conciliar: async () => {
       llamadas.push('conciliar');
-      return null;
+      return { estado: 'sin_coincidencia' };
     },
     vincular: async () => {
       llamadas.push('vincular');
@@ -236,4 +248,87 @@ test('conciliación: solo la txn de la MISMA referencia y con formato válido', 
   assert.equal(txnDeConciliacion(respuesta, 'ref'), TXN);
   assert.equal(txnDeConciliacion(respuesta, 'sin-coincidencia'), null);
   assert.equal(txnDeConciliacion(null, 'ref'), null);
+});
+
+test('conciliación inconclusa: NO crea otra transacción y conserva la reserva', async () => {
+  const f = storeSimulado({ perdida: true });
+  await crearTransaccionDeOrden('ref', f.store); // deja la orden en 'incierto'
+  f.store.conciliar = async () => ({ estado: 'inconclusa' });
+  assert.deepEqual(await crearTransaccionDeOrden('ref', f.store), {
+    ok: false,
+    senal: 'INCIERTO',
+  });
+  assert.equal(f.creaciones, 1, 'una búsqueda incompleta nunca autoriza crear otra');
+});
+
+test('segunda página: la txn se encuentra y no se crea otra', async () => {
+  const primera = new URL('https://sandbox-api.paddle.com/transactions');
+  const segunda = 'https://sandbox-api.paddle.com/transactions?after=abc';
+  const pagina = (items, hasMore, next) => ({
+    data: items,
+    meta: { pagination: { has_more: hasMore, next } },
+  });
+  const pedidas = [];
+  const res = await conciliarPorPaginas(
+    'ref',
+    primera,
+    primera.origin,
+    async (url) => {
+      pedidas.push(url.toString());
+      if (pedidas.length === 1) {
+        const items = Array.from({ length: 200 }, (_, i) => ({
+          id: `txn_${String(i).padStart(26, '0')}`,
+          custom_data: {},
+        }));
+        return pagina(items, true, segunda);
+      }
+      return pagina([{ id: TXN, custom_data: { referencia: 'ref' } }], false, null);
+    },
+  );
+  assert.deepEqual(res, { estado: 'encontrada', txnId: TXN });
+  assert.equal(pedidas.length, 2);
+});
+
+test('cursor de otro origen: inconclusa (nunca se sigue un next ajeno)', async () => {
+  const url = new URL('https://sandbox-api.paddle.com/transactions');
+  const res = await conciliarPorPaginas('ref', url, url.origin, async () => ({
+    data: [],
+    meta: {
+      pagination: { has_more: true, next: 'https://evil.example.com/transactions?after=x' },
+    },
+  }));
+  assert.deepEqual(res, { estado: 'inconclusa' });
+});
+
+test('página ilegible o presupuesto agotado: inconclusa', async () => {
+  const url = new URL('https://sandbox-api.paddle.com/transactions');
+  assert.deepEqual(await conciliarPorPaginas('ref', url, url.origin, async () => null), {
+    estado: 'inconclusa',
+  });
+  let reloj = 0;
+  assert.deepEqual(
+    await conciliarPorPaginas('ref', url, url.origin, async () => ({ data: [] }), {
+      presupuestoMs: 10,
+      ahora: () => (reloj += 100),
+    }),
+    { estado: 'inconclusa' },
+  );
+});
+
+test('última página llena sin coincidencia: sin_coincidencia', async () => {
+  const url = new URL('https://sandbox-api.paddle.com/transactions');
+  assert.deepEqual(
+    await conciliarPorPaginas('ref', url, url.origin, async () => ({
+      data: Array.from({ length: 30 }, () => ({ id: TXN })),
+      meta: { pagination: { has_more: false } },
+    })),
+    { estado: 'sin_coincidencia' },
+  );
+});
+
+test('página sin confirmación de fin: inconclusa aunque esté vacía', async () => {
+  const url = new URL('https://sandbox-api.paddle.com/transactions');
+  assert.deepEqual(await conciliarPorPaginas('ref', url, url.origin, async () => ({ data: [] })), {
+    estado: 'inconclusa',
+  });
 });
