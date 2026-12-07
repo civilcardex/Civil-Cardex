@@ -118,6 +118,9 @@ jobs:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      # El gate y el build comparten el destino. Vercel pull trae placeholders para valores sensibles.
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -132,9 +135,6 @@ jobs:
       # schemaGate.mjs verifica la versión remota y el RPC de patch con mensajes accionables.
       - name: Verify Supabase schema before frontend deploy
         shell: bash
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY"
           node scripts/schemaGate.mjs --remote "$VITE_SUPABASE_URL" "$VITE_SUPABASE_ANON_KEY"
