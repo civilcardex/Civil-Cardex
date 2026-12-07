@@ -48,7 +48,7 @@ edición ─ autosave (debounce) ─▶ cola POR PLANO (trazosSaveQueue, planos 
 - Persistencia física: IDB espejo primero, Supabase como verdad; journal local para auditar bloqueos.
 
 **civilmanager — estado completo del proyecto:**
-- `cm_save_state` reconcilia las colecciones dentro del proyecto; los campos omitidos conservan su valor. **LWW**: el cliente NO manda reloj (`p_updated_at` null = sin check) — el borrador local siempre pisa la nube.
+- `cm_save_state` reconcilia las colecciones dentro del proyecto; los campos omitidos conservan su valor. **LWW** en ediciones normales: el cliente NO manda reloj (`p_updated_at` null = sin check). Excepción de protección: un borrador recuperado SIN lectura remota se concilia al volver la red contra el servidor y solo se superpone su alcance registrado (colecciones/IDs editados); sin lectura válida no se envía nada y el borrador queda pendiente.
 - Respaldo IndexedDB por cuenta y proyecto antes del autosave de 300 ms. Si falta la conexión, se conserva el reloj base del borrador y no se mezcla con otro proyecto.
 - Las migraciones `20261123000000`–`20261123000002` deben estar verificadas en el entorno destino antes de publicar el cliente. Los contratos locales viven en [saveContracts.mjs](supabase/tests/saveContracts.mjs).
 - **Presupuesto cerrado = congelado**: al pasar a `cerrado` se refrescan las snaps (catálogos/factores/APUs/perfil país) y `calcMapParaPres` calcula con la foto; borrador/en revisión calculan con catálogos vivos.
@@ -88,6 +88,8 @@ Doble kill-switch (cliente `VITE_SUSCRIPCIONES` + BD `app_config('suscripciones_
 
 **Ajustes de pago (20261203000005)**: reembolsos y contracargos que Paddle reporta por webhook (`adjustment.created`/`adjustment.updated`, clasificados en el edge a partir de `action`/`type`/`status` reales del SDK). Reembolso total o contracargo revocan SOLO los tramos `vigente` de ESA orden y reproyectan la suscripción del titular por módulo (`reproyectar_suscripcion_tramos`: sin tramos restantes → `cancelada`); reembolso parcial pasa la orden a `revision` sin tocar tramos; `chargeback_reverse` (disputa ganada) restaura los tramos revocados. Idempotente por `adjustment_id` (ledger `app_pago_ajustes`); las órdenes quedan en `revision` con `motivo_revision` para soporte. Contratos: [ajustesPagosContracts.test.mjs](supabase/tests/ajustesPagosContracts.test.mjs).
 
+**Ajustes pendientes y estado efectivo (20261207000000)**: un ajuste que llega ANTES de vincular su transacción queda `pendiente` (no `sin_efecto`) y `reprocesar_ajustes_pendientes` lo aplica al vincular la orden o por conciliación; el efecto se recalcula ordenando los ajustes por `occurred_at`, así una reversión solo deshace el contracargo vigente más reciente y un reembolso total vigente conserva su efecto. El webhook responde 503 si el ajuste queda pendiente para que Paddle reintente.
+
 ## Seguridad
 
 - RLS como primera línea: policies por `user_id` recreadas con `or empresa_*` (DO dinámico); INSERTs de miembros sellados por trigger `trg_sellar_owner`.
@@ -103,6 +105,7 @@ push a main ─▶ ci: typecheck → lint (0 warnings) → tests SUITE COMPLETA 
              ─▶ e2e (Playwright)  ─▶ deploy Vercel (needs ci + e2e)
 PR          ─▶ ídem, pero solo vitest related de los archivos tocados (rápido para iterar)
 ```
+Deploy: CLI de Vercel FIJADA; `vercel pull` + `vercel build` con la configuración de producción, presupuesto de bundle sobre ese artefacto y `vercel deploy --prebuilt` del MISMO artefacto (se registran el commit y la huella SHA-256). Antes Vercel compilaba en remoto un build distinto del validado.
 Gates locales por cambio: `tsc` + `eslint` + vitest de los archivos tocados (regla AGENTS §Tests). Suite completa reservada para pre-release/auditorías — en la práctica la corre el CI en main.
 
 ## SEO / render público
