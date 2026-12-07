@@ -232,6 +232,42 @@ export function superponerColecciones(
 /** Base confirmada por cuenta+proyecto: refleja lo último aceptado por Supabase para calcular deltas parciales y solo avanza con las colecciones enviadas. */
 const basesConfirmadas = new Map<string, CivilManagerState>();
 
+/** Alcance de un borrador recuperado SIN lectura remota válida: claves de colección editadas
+ *  y, si aplica, el alcance fino de presupuestos por ID. */
+interface AlcanceRecuperado {
+  claves: string[];
+  presupuestos: { editados: string[]; eliminados: string[] } | null;
+  /** Estado del borrador al recuperarlo: lo editado DESPUÉS se suma al alcance al conciliar. */
+  base: CivilManagerState;
+}
+const alcanceRecuperado = new Map<string, AlcanceRecuperado>();
+
+/** Registra el alcance de un borrador recuperado sin base remota (claves null = legado sin
+ *  alcance). El próximo guardado relee el servidor y superpone ese alcance MÁS lo que cambió
+ *  desde `base` (el estado recuperado). */
+export function marcarBorradorSinBase(
+  scope: CmStorageScope,
+  base: CivilManagerState,
+  claves: string[] | null,
+  presupuestos: AlcanceRecuperado['presupuestos'] = null,
+): void {
+  const key = cmScopeKey(scope);
+  if (!key) return;
+  alcanceRecuperado.set(key, { claves: claves ?? [], presupuestos, base: structuredClone(base) });
+}
+
+/** Alcance marcado para `scope` (null si no hay borrador recuperado sin remoto). */
+export function alcanceRecuperadoDe(scope: CmStorageScope): AlcanceRecuperado | null {
+  const key = cmScopeKey(scope);
+  return key ? (alcanceRecuperado.get(key) ?? null) : null;
+}
+
+/** Limpia la marca una vez conciliado el borrador con el servidor. */
+export function limpiarAlcanceRecuperado(scope: CmStorageScope): void {
+  const key = cmScopeKey(scope);
+  if (key) alcanceRecuperado.delete(key);
+}
+
 /** Registra o limpia (`null`) la base confirmada de CM (CivilManager) tras cargar del servidor; con `null`, el próximo guardado envía las 11 colecciones de `CLAVES_CM`. Ej: `fijarBaseCm(scope, remote.state)`. */
 export function fijarBaseCm(scope: CmStorageScope, state: CivilManagerState | null): void {
   const key = cmScopeKey(scope);

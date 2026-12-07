@@ -1,5 +1,7 @@
 import { loadFromIdb, saveToIdb } from './storage/idb.ts';
 import {
+  CLAVES_CM,
+  cmPatchDePresupuestos,
   cmPendientesDe,
   cmPresupuestosPendientesDe,
   fijarBaseCm,
@@ -7,6 +9,9 @@ import {
   saveToSupabase,
   superponerColecciones,
   superponerPresupuestos,
+  alcanceRecuperadoDe,
+  limpiarAlcanceRecuperado,
+  marcarBorradorSinBase,
 } from './storage/rpc.ts';
 import { captureCmScope, cmScopeKey, type CmStorageScope } from './storage/session.ts';
 import type { CivilManagerState } from './types.ts';
@@ -72,11 +77,25 @@ export async function civilManagerLoad(scope: CmStorageScope): Promise<CivilMana
     remote = await loadFromSupabase(scope);
   } catch (error) {
     if (!draft) throw error;
-    fijarBaseCm(scope, null); // sin base: el próximo guardado envía el estado completo
+    // Sin lectura remota NO se borra la base ni se autoriza un guardado completo: se conserva
+    // el alcance del borrador para reconciliarlo cuando la red vuelva.
+    const conPresupuestos =
+      !!draft.presupuestos &&
+      (draft.presupuestos.editados.length > 0 || draft.presupuestos.eliminados.length > 0);
+    const claves = draft.scope
+      ? conPresupuestos
+        ? draft.scope.filter((k) => k !== 'presupuestos')
+        : draft.scope
+      : conPresupuestos
+        ? []
+        : null;
+    marcarBorradorSinBase(scope, draft.state, claves, conPresupuestos ? draft.presupuestos : null);
     return draft.state;
   }
   if (!remote) throw new Error('Proyecto no encontrado o sin acceso.');
   fijarBaseCm(scope, remote.state);
+  // Una carga exitosa sin borrador pendiente deja el alcance recuperado sin sentido.
+  if (!draft?.pending) limpiarAlcanceRecuperado(scope);
   if (draft?.pending) {
     // H-01 MIXTO: el borrador de IDB (IndexedDB) puede traer alcance por colecciones Y por ID de
     // presupuestos a la vez; se componen sobre el remoto de CM (Civil Manager) — colecciones
@@ -96,6 +115,7 @@ export async function civilManagerLoad(scope: CmStorageScope): Promise<CivilMana
       }
       if (draft.presupuestos && conPresupuestos)
         mezcla = superponerPresupuestos(mezcla, draft.state, draft.presupuestos);
+      limpiarAlcanceRecuperado(scope); // ya conciliado contra el servidor
       return mezcla;
     }
     return draft.state; // legado: sin alcance registrado, estado entero del borrador
@@ -124,7 +144,62 @@ export async function civilManagerSave(
     .catch(() => {})
     .then(async () => {
       // LWW (ped. usuario 2026-11-24): sin reloj — el borrador local SIEMPRE pisa la nube.
-      const enVuelo = latestDrafts.get(key) ?? state;
+      let enVuelo = latestDrafts.get(key) ?? state;
+      let aGuardar = state;
+      const alcance = alcanceRecuperadoDe(scope);
+      if (alcance) {
+        // Borrador recuperado sin remoto: releer la base y superponer lo editado. El alcance
+        // registrado es una foto; se le SUMAN las colecciones/IDs que cambiaron desde ella
+        // (ediciones hechas después de recuperar) para que el primer guardado no las pierda.
+        let remoto: Awaited<ReturnType<typeof loadFromSupabase>> = null;
+        try {
+          remoto = await loadFromSupabase(scope);
+        } catch {
+          remoto = null;
+        }
+        const claves = new Set(alcance.claves);
+        for (const k of CLAVES_CM) {
+          if (k === 'presupuestos') continue;
+          if (
+            JSON.stringify((enVuelo as unknown as Record<string, unknown>)[k]) !==
+            JSON.stringify((alcance.base as unknown as Record<string, unknown>)[k])
+          )
+            claves.add(k);
+        }
+        let presupuestos = alcance.presupuestos;
+        if (JSON.stringify(enVuelo.presupuestos) !== JSON.stringify(alcance.base.presupuestos)) {
+          const patch = cmPatchDePresupuestos(
+            enVuelo.presupuestos as unknown as Record<string, unknown>[],
+            alcance.base.presupuestos as unknown as Record<string, unknown>[],
+          );
+          presupuestos = {
+            editados: [
+              ...new Set([
+                ...(presupuestos?.editados ?? []),
+                ...patch.upserts.map((p) => String(p.id)),
+              ]),
+            ],
+            eliminados: [...new Set([...(presupuestos?.eliminados ?? []), ...patch.deleteIds])],
+          };
+        }
+        const hayPresupuestos =
+          !!presupuestos &&
+          (presupuestos.editados.length > 0 || presupuestos.eliminados.length > 0);
+        if (!remoto || (claves.size === 0 && !hayPresupuestos)) {
+          latestDrafts.set(key, enVuelo); // sigue visible como pendiente
+          reportWorkspaceSave(acceso, 'manager', 'draft');
+          return;
+        }
+        if (hayPresupuestos) claves.delete('presupuestos'); // manda la capa por ID
+        fijarBaseCm(scope, remoto.state);
+        let conciliado = superponerColecciones(remoto.state, enVuelo, [...claves]);
+        if (hayPresupuestos)
+          conciliado = superponerPresupuestos(conciliado, enVuelo, presupuestos!);
+        enVuelo = conciliado;
+        aGuardar = conciliado;
+        latestDrafts.set(key, enVuelo);
+        limpiarAlcanceRecuperado(scope);
+      }
       const local = await saveToIdb(
         scope,
         enVuelo,
@@ -142,7 +217,7 @@ export async function civilManagerSave(
         }
         return;
       }
-      await saveToSupabase(state, scope).catch((error) => {
+      await saveToSupabase(aGuardar, scope).catch((error) => {
         reportWorkspaceSave(acceso, 'manager', local ? 'draft' : 'draft-failed');
         notifyWorkspaceWriteRejected(acceso, error);
         if (local === false)

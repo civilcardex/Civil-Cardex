@@ -316,6 +316,61 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
     expect(Object.keys(enviado!)).not.toContain('equipos');
   });
 
+  it('borrador recuperado sin remoto: el guardado relee la base y no pisa lo ajeno', async () => {
+    // Edición local pendiente (config) y sin cambios de presupuestos.
+    const local = defaultState();
+    local.config.salario_base += 321;
+    local.presupuestos = [] as unknown as CivilManagerState['presupuestos'];
+    await saveCmDraft(scope, local);
+    // La carga remota falla: el borrador se recupera y conserva su alcance.
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'sin conexión' } });
+    expect(await civilManagerLoad(scope)).toEqual(local);
+    // Vuelve la red y otra sesión creó un presupuesto mientras tanto.
+    rpc.mockResolvedValueOnce({
+      data: {
+        proyectos: [{ id: scope.proyectoId, updated_at: '2026-01-06T10:00:00Z' }],
+        config: {},
+        presupuestos: [{ id: 'P-AJENO', codigo: 'BX', nombre: 'De otra sesión' }],
+      },
+      error: null,
+    });
+    rpc.mockResolvedValue({ data: null, error: null });
+    await civilManagerSave(local, scope);
+    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
+      .p_state as Record<string, unknown> | undefined;
+    expect(Object.keys(enviado!)).toContain('config');
+    expect(Object.keys(enviado!)).not.toContain('presupuestos');
+  });
+
+  it('borrador recuperado sin remoto: una edición POSTERIOR también viaja al conciliar', async () => {
+    // Al recuperar sin red, el alcance es una foto (config). Si el usuario edita OTRA
+    // colección después, el primer guardado debe sumarla, no perderla.
+    const local = defaultState();
+    local.config.salario_base += 321;
+    await saveCmDraft(scope, local);
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'sin conexión' } });
+    const recuperado = await civilManagerLoad(scope);
+    expect(recuperado).toEqual(local);
+    // Edición nueva FUERA del alcance registrado:
+    recuperado!.equipos = [
+      {
+        id: 'eNuevo',
+        codigo: 'EQ-N',
+        nombre: 'Equipo nuevo',
+        tipo: '',
+        unidad: 'h',
+        costo_hora: 10,
+      },
+    ] as unknown as CivilManagerState['equipos'];
+    rpc.mockResolvedValueOnce({ data: remotoCon([]), error: null });
+    rpc.mockResolvedValue({ data: null, error: null });
+    await civilManagerSave(recuperado!, scope);
+    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
+      .p_state as Record<string, unknown> | undefined;
+    expect(Object.keys(enviado!)).toContain('config');
+    expect(Object.keys(enviado!)).toContain('equipos');
+  });
+
   it('H-01 guarda: alcance por ID de presupuestos VACÍO cae al comportamiento por colecciones', async () => {
     // B edita solo proveedores: el alcance fino de presupuestos sale vacío y la recuperación
     // queda idéntica a la por colecciones pura — presupuestos íntegros del remoto.
