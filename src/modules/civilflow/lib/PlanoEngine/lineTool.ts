@@ -60,6 +60,128 @@ export function setTool(engine: IPlanoEngineCore, t: ToolType): void {
   engine._emitStatus(_statusMsg(engine));
 }
 
+/** Etapa de CIERRE del trazo en curso: si el clic vuelve a la última punta, o al inicio con
+ *  ≥3 puntos (cierra el polígono), finaliza el ramal. Devuelve true si ya cerró.
+ *  Ej: dibujando 3 lados y clic en pts[0] → se agrega el vértice y se cierra. */
+export function cerrarPorProximidad(
+  engine: IPlanoEngineCore,
+  pt: { x: number; y: number },
+): boolean {
+  const ar = engine.activeRamal!;
+  const last = ar.pts[ar.pts.length - 1];
+  const first = ar.pts[0];
+  const SNAP_CLOSE = 6 / engine.zoom;
+  if (Math.hypot(pt.x - last[0], pt.y - last[1]) < SNAP_CLOSE) {
+    finishRamal(engine);
+    return true;
+  }
+  if (ar.pts.length >= 3 && Math.hypot(pt.x - first[0], pt.y - first[1]) < SNAP_CLOSE) {
+    ar.pts.push([first[0], first[1]]);
+    ar.totalL = calculateRamalLength(ar.pts, engine);
+    finishRamal(engine);
+    return true;
+  }
+  return false;
+}
+
+/** Etapa de ANCLAJE al bajante: si el cursor crudo está cerca de un bajante de la red, el extremo
+ *  se ajusta a su posición; si el bajante no cae en la cuadrícula de ángulos, el segmento entero
+ *  se desplaza en paralelo para no romper su dirección. El bajante es ancla fija.
+ *  Ej: cursor a 12 px del BAN1 con snap → el nuevo vértice queda exacto en el centro. */
+export function anclarABajante(
+  engine: IPlanoEngineCore,
+  pt: { x: number; y: number },
+  last: number[],
+  rawPt: { x: number; y: number },
+): { pt: { x: number; y: number }; enBajante: boolean } {
+  const ar = engine.activeRamal!;
+  const lvlLabel = engine.nivelActual?.label ?? '';
+  const bajThresh = 20 / engine.zoom;
+  const nearBaj = engine.bajantes.find((b) => {
+    if (engine._hiddenNets.has(b.net) || b.net !== ar.net) return false;
+    const disp = b.desplazamientos?.[lvlLabel] || {};
+    const bx = b.x + (disp.dx || 0);
+    const by = b.y + (disp.dy || 0);
+    return Math.hypot(rawPt.x - bx, rawPt.y - by) < bajThresh;
+  });
+  if (!nearBaj) return { pt, enBajante: false };
+  const disp = nearBaj.desplazamientos?.[lvlLabel] || {};
+  const bx = nearBaj.x + (disp.dx || 0);
+  const by = nearBaj.y + (disp.dy || 0);
+  // Bajante es el ancla: el ramal se adapta a su posición, el bajante nunca se mueve.
+  if (!engine.snapMode) {
+    // Sin snap: conectar directo al centro del bajante.
+    return { pt: { x: bx, y: by }, enBajante: true };
+  }
+  const snappedPt = engine.snapAngle(last[0], last[1], bx, by, ar.net, ar.tipo);
+  if (Math.hypot(snappedPt.x - bx, snappedPt.y - by) < 1) {
+    // El bajante está sobre un ángulo válido → snap exacto al centro (conectado).
+    return { pt: { x: bx, y: by }, enBajante: true };
+  }
+  // El bajante NO está sobre el snap grid: proyectar el extremo sobre un rayo FIJO desde
+  // `last` casi nunca pasa justo por el centro, dejando el ramal cerca pero sin conectar
+  // (el bug reportado). En vez de eso, el segmento entero se DESPLAZA en paralelo — se
+  // mueve tanto el vértice anterior (`last`) como el nuevo extremo por el mismo delta
+  // perpendicular — hasta quedar exactamente sobre el bajante. El ángulo/dirección del
+  // segmento se preserva intacto, solo cambia su posición.
+  const dx = snappedPt.x - last[0],
+    dy = snappedPt.y - last[1];
+  const dlen = Math.hypot(dx, dy) || 1;
+  const ux = dx / dlen,
+    uy = dy / dlen;
+  // Normal unitaria al rayo (perpendicular a la dirección válida).
+  const nx = -uy,
+    ny = ux;
+  const perp = (bx - last[0]) * nx + (by - last[1]) * ny;
+  const lastIdx = ar.pts.length - 1;
+  ar.pts[lastIdx] = [last[0] + perp * nx, last[1] + perp * ny];
+  // Si el desplazamiento resultante rompe el ángulo del segmento ANTERIOR (cuando ya
+  // había más de un punto), el chequeo de ángulos más abajo rechaza el trazo completo con
+  // la alerta habitual — no se corrompe silenciosamente un ramal de varios tramos.
+  return { pt: { x: bx, y: by }, enBajante: true };
+}
+
+/** Etapa de VALIDACIÓN de ángulos del segmento en curso: devuelve true si el trazo se rechaza
+ *  (ya mostró la alerta). Un extremo conectado a ramal, bajante o caja no se valida contra la
+ *  cuadrícula: su ángulo lo dicta la geometría existente.
+ *  Ej: giro de 53° en red sanitaria → alerta «Ángulo no recomendado» y true. */
+export function validarAngulosTrazo(
+  engine: IPlanoEngineCore,
+  pt: { x: number; y: number },
+  snappedToSeg: boolean,
+  enBajante: boolean,
+): boolean {
+  const ar = engine.activeRamal!;
+  if (ar.pts.length < 2) return false;
+  // Un segmento de CONEXIÓN (el extremo pega a un ramal existente o bajante) no se valida
+  // contra la cuadrícula: su ángulo está dictado por la geometría del ramal existente, no
+  // por un giro libre. Validar solo los giros ya dibujados del ramal en curso. El último
+  // tramo comprometido que ATERRIZA en una caja tampoco se valida (orig. usuario: las
+  // entradas a caja no llevan validación de ángulo).
+  const committed = [...ar.pts];
+  const lastCommitted = committed[committed.length - 1];
+  const landingCaja = committed.length >= 2 && puntoEnCaja(engine, lastCommitted, ar.net);
+  const testPts = landingCaja ? committed.slice(0, -1) : committed;
+  // Cursor dentro de una caja (más allá del radio de snap al centro con zoom abierto):
+  // el tramo en curso aterriza en ella igual que un extremo conectado — no validar.
+  const connectedToExisting =
+    snappedToSeg || enBajante || puntoEnCaja(engine, [pt.x, pt.y], ar.net);
+  const finalPts = connectedToExisting ? testPts : [...testPts, [pt.x, pt.y]];
+  const trazoNet = ar.net;
+  if (finalPts.length >= 2 && !checkRamalAngles(finalPts, trazoNet, ar.tipo, engine.snapMode)) {
+    engine.triggerAlert(
+      'Ángulo no recomendado',
+      trazoNet === 'san' || trazoNet === 'll'
+        ? 'Las redes sanitarias y de lluvias solo permiten ángulos de 45°. Usar línea guía para ajustar ángulo.'
+        : (trazoNet === 'af' || trazoNet === 'ac') && ar.tipo === 'tributario'
+          ? 'Los tributarios de AF/AC solo permiten ángulos de 90°. Usar línea guía para ajustar ángulo.'
+          : 'Esta red debe diseñarse con ángulos de 45° o 90°. Usar línea guía para ajustar ángulo.',
+    );
+    return true;
+  }
+  return false;
+}
+
 /** Cada clic agrega un tramo más a la tubería que estás dibujando, rechazando ángulos que la red
  *  no permita (tolerancia 0.5°). */
 export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number): void {
@@ -326,23 +448,9 @@ export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number)
       totalL: 0,
     };
   } else {
+    // Cierre por proximidad: punta repetida o polígono completo.
+    if (cerrarPorProximidad(engine, pt)) return;
     const last = engine.activeRamal.pts[engine.activeRamal.pts.length - 1];
-    const first = engine.activeRamal.pts[0];
-    const distFirst = Math.hypot(pt.x - first[0], pt.y - first[1]);
-    const SNAP_CLOSE = 6 / engine.zoom;
-
-    const distLast = Math.hypot(pt.x - last[0], pt.y - last[1]);
-    if (distLast < SNAP_CLOSE) {
-      finishRamal(engine);
-      return;
-    }
-
-    if (engine.activeRamal.pts.length >= 3 && distFirst < SNAP_CLOSE) {
-      engine.activeRamal.pts.push([first[0], first[1]]);
-      engine.activeRamal.totalL = calculateRamalLength(engine.activeRamal.pts, engine);
-      finishRamal(engine);
-      return;
-    }
 
     // Guardar la posición cruda del cursor ANTES del snap para el chequeo de proximidad al
     // bajante
@@ -461,92 +569,9 @@ export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number)
         pt = sp;
       }
     }
-    const lvlLabel = engine.nivelActual?.label ?? '';
-    const bajThresh = 20 / engine.zoom;
-    const nearBaj = engine.bajantes.find((b) => {
-      if (engine._hiddenNets.has(b.net) || b.net !== ar!.net) return false;
-      const disp = b.desplazamientos?.[lvlLabel] || {};
-      const bx = b.x + (disp.dx || 0);
-      const by = b.y + (disp.dy || 0);
-      return Math.hypot(rawPt.x - bx, rawPt.y - by) < bajThresh;
-    });
-    if (nearBaj) {
-      const disp = nearBaj.desplazamientos?.[lvlLabel] || {};
-      const bx = nearBaj.x + (disp.dx || 0);
-      const by = nearBaj.y + (disp.dy || 0);
-      // Bajante es el ancla: el ramal se adapta a su posición, el bajante nunca se mueve.
-      if (!engine.snapMode) {
-        // Sin snap: conectar directo al centro del bajante.
-        pt = { x: bx, y: by };
-      } else {
-        const snappedPt = engine.snapAngle(
-          last[0],
-          last[1],
-          bx,
-          by,
-          engine.activeRamal.net,
-          engine.activeRamal.tipo,
-        );
-        if (Math.hypot(snappedPt.x - bx, snappedPt.y - by) < 1) {
-          // El bajante está sobre un ángulo válido → snap exacto al centro (conectado).
-          pt = { x: bx, y: by };
-        } else {
-          // El bajante NO está sobre el snap grid: proyectar el extremo sobre un rayo FIJO desde
-          // `last` casi nunca pasa justo por el centro, dejando el ramal cerca pero sin conectar
-          // (el bug reportado). En vez de eso, el segmento entero se DESPLAZA en paralelo — se
-          // mueve tanto el vértice anterior (`last`) como el nuevo extremo por el mismo delta
-          // perpendicular — hasta quedar exactamente sobre el bajante. El ángulo/dirección del
-          // segmento se preserva intacto, solo cambia su posición.
-          const dx = snappedPt.x - last[0],
-            dy = snappedPt.y - last[1];
-          const dlen = Math.hypot(dx, dy) || 1;
-          const ux = dx / dlen,
-            uy = dy / dlen;
-          // Normal unitaria al rayo (perpendicular a la dirección válida).
-          const nx = -uy,
-            ny = ux;
-          const perp = (bx - last[0]) * nx + (by - last[1]) * ny;
-          const lastIdx = engine.activeRamal.pts.length - 1;
-          engine.activeRamal.pts[lastIdx] = [last[0] + perp * nx, last[1] + perp * ny];
-          pt = { x: bx, y: by };
-          // Si el desplazamiento resultante rompe el ángulo del segmento ANTERIOR (cuando ya
-          // había más de un punto), el chequeo de ángulos más abajo rechaza el trazo completo con
-          // la alerta habitual — no se corrompe silenciosamente un ramal de varios tramos.
-        }
-      }
-    }
-    if (engine.activeRamal.pts.length >= 2) {
-      // Un segmento de CONEXIÓN (el extremo pega a un ramal existente o bajante) no se valida
-      // contra la cuadrícula: su ángulo está dictado por la geometría del ramal existente, no
-      // por un giro libre. Validar solo los giros ya dibujados del ramal en curso. El último
-      // tramo comprometido que ATERRIZA en una caja tampoco se valida (orig. usuario: las
-      // entradas a caja no llevan validación de ángulo).
-      const committed = [...engine.activeRamal.pts];
-      const lastCommitted = committed[committed.length - 1];
-      const landingCaja =
-        committed.length >= 2 && puntoEnCaja(engine, lastCommitted, engine.activeRamal.net);
-      const testPts = landingCaja ? committed.slice(0, -1) : committed;
-      // Cursor dentro de una caja (más allá del radio de snap al centro con zoom abierto):
-      // el tramo en curso aterriza en ella igual que un extremo conectado — no validar.
-      const connectedToExisting =
-        snappedToSeg || !!nearBaj || puntoEnCaja(engine, [pt.x, pt.y], engine.activeRamal.net);
-      const finalPts = connectedToExisting ? testPts : [...testPts, [pt.x, pt.y]];
-      const trazoNet = engine.activeRamal.net;
-      if (
-        finalPts.length >= 2 &&
-        !checkRamalAngles(finalPts, trazoNet, engine.activeRamal.tipo, engine.snapMode)
-      ) {
-        engine.triggerAlert(
-          'Ángulo no recomendado',
-          trazoNet === 'san' || trazoNet === 'll'
-            ? 'Las redes sanitarias y de lluvias solo permiten ángulos de 45°. Usar línea guía para ajustar ángulo.'
-            : (trazoNet === 'af' || trazoNet === 'ac') && engine.activeRamal.tipo === 'tributario'
-              ? 'Los tributarios de AF/AC solo permiten ángulos de 90°. Usar línea guía para ajustar ángulo.'
-              : 'Esta red debe diseñarse con ángulos de 45° o 90°. Usar línea guía para ajustar ángulo.',
-        );
-        return;
-      }
-    }
+    const anclado = anclarABajante(engine, pt, last, rawPt);
+    pt = anclado.pt;
+    if (validarAngulosTrazo(engine, pt, snappedToSeg, anclado.enBajante)) return;
 
     const propuesta = {
       ...engine.activeRamal,
