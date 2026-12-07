@@ -26,47 +26,68 @@ export function FormularioImportPanel({ pres, onUpdate }: Props) {
   const [rawRows, setRawRows] = useState<(string | number)[][] | null>(null);
   const [startRow, setStartRow] = useState(3);
   const [mapping, setMapping] = useState<ColumnMapping>(DEFAULT_MAPPING);
+  /** Identidad de la última selección: una lectura vieja que llega tarde no publica nada. */
+  const seleccionRef = useRef(0);
+  const [procesando, setProcesando] = useState(false);
+  const [errorLectura, setErrorLectura] = useState<string | null>(null);
+  const [pagina, setPagina] = useState(0);
+  const FILAS_PAGINA = 100;
 
   async function onFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    // Se limpia YA: volver a elegir el mismo archivo debe disparar change otra vez.
+    e.target.value = '';
     if (!file) return;
+    const token = ++seleccionRef.current;
+    setErrorLectura(null);
+    // La vista previa anterior se retira: nunca se confirma un archivo mientras se lee otro.
+    setRawRows(null);
+    setPagina(0);
     if (!file.name.match(/\.xlsx?$/i)) {
-      showToast('Solo se permiten archivos .xlsx o .xls', { type: 'err' });
-      e.target.value = '';
+      setErrorLectura('Solo se permiten archivos .xlsx o .xls');
       return;
     }
     // Límite de tamaño ANTES de arrayBuffer(): el archivo lo envía un cliente (presupuestos
     // de terceros) y arrayBuffer() materializa los MB COMPLETOS en memoria antes de que
     // sheetRows recorte nada — mismo guard que excelImport.tsx (self-DoS).
     if (file.size > 20 * 1024 * 1024) {
-      showToast('El archivo supera 20 MB', { type: 'err' });
-      e.target.value = '';
+      setErrorLectura('El archivo supera 20 MB');
       return;
     }
-    const XLSX = await loadXlsx();
-    const buf = await file.arrayBuffer();
-    // sheetRows: 5000 — archivo hostil/enorme no materializa todas las filas (self-DoS,
-    // mismo guard que excelImport.tsx).
-    const wb = XLSX.read(new Uint8Array(buf), { type: 'array', sheetRows: FILAS_TOPE_XLSX + 1 });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    if (hojaTruncada(String(ws['!ref'] ?? ''))) {
-      // H-05: la hoja traía más filas de las leídas — importar aquí sería pegar un
-      // presupuesto incompleto como si fuera completo. El estado queda intacto.
-      showToast(
-        `La hoja supera ${FILAS_TOPE_XLSX.toLocaleString('es-CO')} filas: divídala o recórtela antes de importar. No se importó nada.`,
-        { type: 'err' },
-      );
-      e.target.value = '';
-      return;
+    setProcesando(true);
+    try {
+      const XLSX = await loadXlsx();
+      const buf = await file.arrayBuffer();
+      if (token !== seleccionRef.current) return; // otra selección más reciente
+      // sheetRows: 5000 — archivo hostil/enorme no materializa todas las filas (self-DoS,
+      // mismo guard que excelImport.tsx).
+      const wb = XLSX.read(new Uint8Array(buf), { type: 'array', sheetRows: FILAS_TOPE_XLSX + 1 });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      if (hojaTruncada(String(ws['!ref'] ?? ''))) {
+        // H-05: la hoja traía más filas de las leídas — importar aquí sería pegar un
+        // presupuesto incompleto como si fuera completo. El estado queda intacto.
+        if (token === seleccionRef.current)
+          setErrorLectura(
+            `La hoja supera ${FILAS_TOPE_XLSX.toLocaleString('es-CO')} filas: divídala o recórtela antes de importar. No se importó nada.`,
+          );
+        return;
+      }
+      const json = XLSX.utils.sheet_to_json<(string | number)[]>(ws, {
+        header: 1,
+        defval: '',
+        blankrows: false,
+      });
+      if (token !== seleccionRef.current) return; // llegó tarde: manda la última selección
+      setRawRows(json);
+      setStartRow(autoDetectarFilaInicio(json));
+    } catch (err) {
+      if (token === seleccionRef.current)
+        setErrorLectura(
+          'No se pudo leer el archivo: ' + (err instanceof Error ? err.message : String(err)),
+        );
+    } finally {
+      if (token === seleccionRef.current) setProcesando(false);
     }
-    const json = XLSX.utils.sheet_to_json<(string | number)[]>(ws, {
-      header: 1,
-      defval: '',
-      blankrows: false,
-    });
-    setRawRows(json);
-    setStartRow(autoDetectarFilaInicio(json));
-    e.target.value = '';
   }
 
   function buildPreview(): { item: PresupuestoItem; esCap: boolean }[] {
@@ -76,7 +97,8 @@ export function FormularioImportPanel({ pres, onUpdate }: Props) {
       .map((fila, i) => {
         const esCap = detectarFilaCapitulo(fila, mapping);
         const item: PresupuestoItem = {
-          id: crypto.randomUUID(),
+          // El ID definitivo se asigna al confirmar: la vista previa puede recalcularse.
+          id: '',
           num_item: String(fila[mapping.col_item] ?? i + 1),
           capitulo: '',
           descripcion: String(fila[mapping.col_descripcion] ?? ''),
@@ -94,12 +116,18 @@ export function FormularioImportPanel({ pres, onUpdate }: Props) {
   }
 
   const preview = rawRows ? buildPreview() : [];
+  const totalPaginas = Math.max(1, Math.ceil(preview.length / FILAS_PAGINA));
+  const paginaActual = Math.min(pagina, totalPaginas - 1);
+  const visibles = preview.slice(paginaActual * FILAS_PAGINA, (paginaActual + 1) * FILAS_PAGINA);
 
   function confirmarImport() {
-    if (preview.length === 0) return;
-    onUpdate({ items: [...pres.items, ...preview.map((p) => p.item)] });
+    if (procesando || preview.length === 0) return;
+    onUpdate({
+      items: [...pres.items, ...preview.map((p) => ({ ...p.item, id: crypto.randomUUID() }))],
+    });
     showToast(`${preview.length} filas importadas`, { type: 'ok', dur: 3000 });
     setRawRows(null);
+    setPagina(0);
   }
 
   return (
@@ -123,9 +151,15 @@ export function FormularioImportPanel({ pres, onUpdate }: Props) {
             type="button"
             className="cm-btn cm-btn-ac"
             onClick={() => fileRef.current?.click()}
+            disabled={procesando}
           >
-            Seleccionar archivo Excel
+            {procesando ? 'Leyendo archivo…' : 'Seleccionar archivo Excel'}
           </button>
+          {errorLectura && (
+            <p role="alert" className="cm-hint" style={{ color: '#F04545', marginTop: 8 }}>
+              {errorLectura}
+            </p>
+          )}
 
           {rawRows && (
             <div className="cm-mt-14">
@@ -203,9 +237,9 @@ export function FormularioImportPanel({ pres, onUpdate }: Props) {
                     </tr>
                   </thead>
                   <tbody>
-                    {preview.map(({ item, esCap }, i) => (
-                      <tr key={item.id} className={esCap ? 'cm-row-cap' : undefined}>
-                        <td>{i + 1}</td>
+                    {visibles.map(({ item, esCap }, i) => (
+                      <tr key={i} className={esCap ? 'cm-row-cap' : undefined}>
+                        <td>{paginaActual * FILAS_PAGINA + i + 1}</td>
                         <td>{item.num_item}</td>
                         <td>{item.descripcion}</td>
                         <td>{item.unidad}</td>
@@ -217,8 +251,37 @@ export function FormularioImportPanel({ pres, onUpdate }: Props) {
                 </table>
               </div>
 
+              {totalPaginas > 1 && (
+                <div className="cm-flex-wrap" style={{ alignItems: 'center', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="cm-btn"
+                    onClick={() => setPagina((p) => Math.max(0, p - 1))}
+                    disabled={paginaActual === 0}
+                  >
+                    Anterior
+                  </button>
+                  <span className="cm-hint">
+                    Página {paginaActual + 1} de {totalPaginas} ({preview.length} filas)
+                  </span>
+                  <button
+                    type="button"
+                    className="cm-btn"
+                    onClick={() => setPagina((p) => Math.min(totalPaginas - 1, p + 1))}
+                    disabled={paginaActual >= totalPaginas - 1}
+                  >
+                    Siguiente
+                  </button>
+                </div>
+              )}
+
               <div className="cm-actions">
-                <button type="button" className="cm-btn cm-btn-ok" onClick={confirmarImport}>
+                <button
+                  type="button"
+                  className="cm-btn cm-btn-ok"
+                  onClick={confirmarImport}
+                  disabled={procesando || preview.length === 0}
+                >
                   Importar {preview.length} filas
                 </button>
                 <button type="button" className="cm-btn" onClick={() => setRawRows(null)}>

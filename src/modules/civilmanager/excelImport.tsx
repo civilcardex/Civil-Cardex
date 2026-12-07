@@ -186,19 +186,17 @@ export function useExcelImportExport<T extends { codigo?: string }>(
       e.target.value = '';
       return;
     }
+    // Límite de tamaño ANTES de leer: el archivo lo elige el usuario final (presupuestos y APU
+    // que llegan de clientes) y no se materializa en memoria un archivo que se va a rechazar.
+    if (file.size > 20 * 1024 * 1024) {
+      showToast('El archivo supera 20 MB', { type: 'err' });
+      setPreviewModal(null);
+      e.target.value = '';
+      return;
+    }
     void (async () => {
       try {
         const buffer = await file.arrayBuffer();
-        // Límite de tamaño ANTES de parsear: el archivo lo elige el usuario final
-        // (presupuestos y APU que llegan de clientes) y el parser es la superficie
-        // expuesta (CVE-2024-22363, ReDoS, ya parcheada en SheetJS 0.20.3, pero el
-        // límite evita que un archivo hostil tumbe la pestaña).
-        if (file.size > 20 * 1024 * 1024) {
-          showToast('El archivo supera 20 MB', { type: 'err' });
-          setPreviewModal(null);
-          e.target.value = '';
-          return;
-        }
         const XLSX = await loadXlsx();
         const data = new Uint8Array(buffer);
         // sheetRows: acota cuántas filas se materializan (una hoja con 1 M de filas no
