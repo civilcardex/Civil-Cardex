@@ -9,12 +9,12 @@ import {
   puntoEnCaja,
 } from './junctionAutoSplit.ts';
 import {
-  anclaTeeEnTronco,
   clasificarTeeDibujo,
   clasificarUnionesRci,
   recortarEnPrimerCruce,
 } from './intersectionTrim.ts';
 import { ajustarExtremosRci, deshacerAjustesRci } from './rciEndJunction.ts';
+import { aplicarUnionesRci } from './rciTeeDecision.ts';
 
 /** Valida y aplica el recorte y la unión en el orden del editor. Un rechazo retira el ramal provisional. */
 export function validarYUnirRamal(
@@ -194,7 +194,12 @@ export function validarYUnirRamal(
   let unionesRci: ReturnType<typeof clasificarUnionesRci> | null = null;
   let tee: ReturnType<typeof clasificarTeeDibujo>['tee'] = null;
   if (esRci) {
-    unionesRci = clasificarUnionesRci(r, engine.ramales, dentroDeCajaR);
+    unionesRci = clasificarUnionesRci(
+      r,
+      engine.ramales,
+      dentroDeCajaR,
+      Math.max(0.5, 20 / (engine.zoom || 1)),
+    );
   } else {
     const clasificacionTee = clasificarTeeDibujo(r, engine.ramales, dentroDeCajaR);
     if (clasificacionTee.ambigua) {
@@ -235,7 +240,13 @@ export function validarYUnirRamal(
     if (recorte.cortado) {
       r.pts = recorte.pts;
       r.totalL = +calculateRamalLength(r.pts, engine).toFixed(3);
-      if (esRci) unionesRci = clasificarUnionesRci(r, engine.ramales, dentroDeCajaR);
+      if (esRci)
+        unionesRci = clasificarUnionesRci(
+          r,
+          engine.ramales,
+          dentroDeCajaR,
+          Math.max(0.5, 20 / (engine.zoom || 1)),
+        );
       else tee = clasificarTeeDibujo(r, engine.ramales, dentroDeCajaR).tee;
     }
   }
@@ -277,56 +288,7 @@ export function validarYUnirRamal(
   // conexión fue bloqueada — aquí se hace cumplir retirando el ramal recién terminado (antes la
   // alerta salía y el ramal quedaba dibujado igualmente).
   if (esRci) {
-    // rci: TODAS las uniones claras se aplican aquí, una sola vez cada una (el conector entre
-    // dos ramales parte AMBOS cuerpos si aterriza a mitad de ambos). Sin re-enraizado: el
-    // extractor RCI ordena el flujo por conexiones. El trazo queda creado siempre.
-    for (const u of unionesRci || []) {
-      if (!u.clara) continue;
-      // Una tee completa (`unirTodas`) trae 2 emparejamientos: se aplican los dos. El primero
-      // parte el tronco y crea el vértice de la unión; el segundo ya llega a ESE vértice, así
-      // que no hay nada que partir y queda unido por geometría (sin diálogo).
-      for (const cand of u.candidatos) {
-        const rama = engine.ramales.find((x) => x.id === cand.rama.id);
-        const tronco = engine.ramales.find((x) => x.id === cand.tronco.id);
-        if (!rama || !tronco) continue;
-        // Re-anclar contra los pts VIVOS: un split anterior en este mismo cierre pudo partir el
-        // tronco y mover sus índices de segmento. Si el punto ya cae en un extremo/vértice del
-        // tronco partido, `anclaTeeEnTronco` devuelve null y la rama ya está unida.
-        const ancla = anclaTeeEnTronco(tronco, u.punto);
-        if (!ancla) continue;
-        autoSplitJunctionAndSumFlow(engine, rama, {
-          tronco: { id: tronco.id },
-          punto: u.punto,
-          vertice: ancla.vertice,
-          segmento: ancla.segmento,
-        });
-      }
-    }
-    // Unión ambigua: UNA sola decisión al terminar el trazo. El trazo YA quedó creado y
-    // editable; el punto se resalta (renderJunctions lo dibuja mientras esté pendiente) y el
-    // visor abre el diálogo con las uniones posibles (elegir parte el tronco elegido; «no
-    // conectar» deja los trazos sin unir).
-    const ambigua = (unionesRci || []).find((u) => !u.clara);
-    if (ambigua) {
-      const etiquetaDe = (id: string) => engine.ramales.find((x) => x.id === id)?.label || id;
-      const opciones: string[] = [];
-      const candidatosDecision = ambigua.candidatos.map((c) => ({
-        ramaId: c.rama.id,
-        troncoId: c.tronco.id,
-        punto: [...ambigua.punto],
-        vertice: c.vertice,
-        segmento: c.segmento,
-        etiqueta: `${etiquetaDe(c.rama.id)} + ${etiquetaDe(c.tronco.id)}`,
-      }));
-      for (const c of candidatosDecision)
-        if (!opciones.includes(c.etiqueta)) opciones.push(c.etiqueta);
-      engine._teeRciPendiente = {
-        punto: [...ambigua.punto],
-        ramalId: r.id,
-        candidatos: candidatosDecision,
-      };
-      engine.triggerTeeDecision({ punto: [...ambigua.punto], opciones });
-    }
+    aplicarUnionesRci(engine, r, unionesRci ?? []);
     return true;
   }
   const ramaTee = tee && engine.ramales.find((x) => x.id === tee.rama.id);

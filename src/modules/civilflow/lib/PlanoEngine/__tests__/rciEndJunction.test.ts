@@ -4,6 +4,7 @@ import { indiceFrame } from '../renderers/frameIndex.ts';
 import { planCodoCornerAt, drawRamalPath } from '../renderers/drawRamalPath.ts';
 import { drawCornerCodoArc } from '../renderers/cornerElbowArc.ts';
 import { pintaAccesoriosExtremos } from '../renderers/ramalJunctions.ts';
+import { renderJunctions } from '../renderers/renderJunctions.ts';
 import type { DeclutterFrame } from '../labelDeclutter.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 
@@ -154,7 +155,69 @@ describe('cruce en vivo rci cerca de una punta', () => {
 });
 
 describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
-  it('llega 3 px ANTES de la punta: codo 90° sin tee ni muñón', () => {
+  it('un cruce pasado a la derecha de un vértice intermedio se recorta y conserva los tres brazos', () => {
+    const tronco = mkRamal(
+      'RRCI9',
+      'rci',
+      [
+        [140, -100],
+        [140, 0],
+        [140, 100],
+      ],
+      { piso: '1' },
+    );
+    const engine = makeEngine([tronco]);
+
+    terminarTrazo(engine, [
+      [0, 0],
+      [190, 0],
+    ]);
+
+    const rama = engine.ramales.find((r) => r.id === engine.selId);
+    const continuacion = engine.ramales.find((r) => r.mergesFrom?.includes('RRCI9'));
+    expect(rama?.pts).toEqual([
+      [0, 0],
+      [140, 0],
+    ]);
+    expect(tronco.pts).toEqual([
+      [140, -100],
+      [140, 0],
+    ]);
+    expect(continuacion?.pts).toEqual([
+      [140, 0],
+      [140, 100],
+    ]);
+    expect(continuacion?.mergesFrom).toContain(rama?.id);
+  });
+
+  it('si el trazo se pasa a la derecha junto a la punta libre, forma un solo ramal en L', () => {
+    const tronco = mkRamal(
+      'RRCI9',
+      'rci',
+      [
+        [140, -100],
+        [140, 1],
+      ],
+      { piso: '1' },
+    );
+    const engine = makeEngine([tronco]);
+
+    terminarTrazo(engine, [
+      [0, 0],
+      [155, 0],
+    ]);
+
+    expect(engine.ramales).toEqual([tronco]);
+    expect(tronco.pts.slice(0, 2)).toEqual([
+      [140, -100],
+      [140, 1],
+    ]);
+    expect(tronco.pts[2][0]).toBeCloseTo(0, 2);
+    expect(tronco.pts[2][1]).toBeCloseTo(1, 2);
+    expect(tronco.accMed?.accMed1).toBe('codo90rc');
+  });
+
+  it('llega 3 px ANTES de la punta: se fusiona como continuación (empalme exacto, codo estampado)', () => {
     const horizontal = mkRamal(
       'RRCI1',
       'rci',
@@ -172,16 +235,18 @@ describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
     ]);
 
     expect(alerts).toEqual([]);
-    expect(engine.ramales).toHaveLength(2); // sin split ni continuación: no hay muñón
-    expect(engine.ramales.some((r) => r.mergesFrom)).toBe(false);
-    const nuevo = engine.ramales.find((r) => r.id !== 'RRCI1')!;
-    expect(nuevo.pts[nuevo.pts.length - 1]).toEqual([200, 0]);
-    expect(nuevo.accesorioFin).toBe('codo90rc');
-    expect(horizontal.accesorioFin).toBe('codo90rc');
+    /* Continuación (ped. usuario): un solo ramal en L con empalme exacto en la punta. */
+    expect(engine.ramales).toHaveLength(1);
+    expect(horizontal.pts).toEqual([
+      [0, 0],
+      [200, 0],
+      [200, 150],
+    ]);
+    expect(horizontal.accMed?.accMed1).toBe('codo90rc');
     expect(engine._teeRciPendiente).toBeNull();
   });
 
-  it('arranca 3 px DESPUÉS de la punta: codo 90°', () => {
+  it('arranca 3 px DESPUÉS de la punta: se fusiona como continuación', () => {
     const horizontal = mkRamal(
       'RRCI1',
       'rci',
@@ -199,18 +264,20 @@ describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
     ]);
 
     expect(alerts).toEqual([]);
-    expect(engine.ramales).toHaveLength(2);
-    expect(engine.ramales.some((r) => r.mergesFrom)).toBe(false);
-    const nuevo = engine.ramales.find((r) => r.id !== 'RRCI1')!;
-    expect(nuevo.pts[0]).toEqual([200, 0]);
-    expect(nuevo.accesorioInicio).toBe('codo90rc');
-    expect(horizontal.accesorioFin).toBe('codo90rc');
+    expect(engine.ramales).toHaveLength(1);
+    expect(horizontal.pts).toEqual([
+      [0, 0],
+      [200, 0],
+      [200, -150],
+    ]);
+    expect(horizontal.accMed?.accMed1).toBe('codo90rc');
   });
 
   it('el codo se pinta en el MISMO render: el índice del frame se invalida antes de repintar', () => {
     // El índice ya existía con la geometría ANTERIOR (como en producción, donde el frame previo
     // lo dejó cacheado por _revFrame). Si el render corre ANTES de _markDirty, planCodoCornerAt
-    // consulta el índice viejo, no ve los 2 brazos y el codo no se dibuja.
+    // consulta el índice viejo, no ve los 2 brazos y el codo no se dibuja. Con la fusión el
+    // quiebre es interior: el render debe ver ya el ramal fusionado con su codo estampado.
     const horizontal = mkRamal(
       'RRCI1',
       'rci',
@@ -221,9 +288,9 @@ describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
       { piso: '1' },
     );
     const engine = makeEngine([horizontal]);
-    let corner: ReturnType<typeof planCodoCornerAt> | undefined;
+    let codoEnRender: string | undefined;
     engine.render = () => {
-      corner = planCodoCornerAt(engine, [200, 0]);
+      codoEnRender = horizontal.accMed?.accMed1;
     };
     engine._markDirty = () => {
       const e = engine as unknown as { _revFrame?: number };
@@ -234,10 +301,10 @@ describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
       [200, 150],
       [198, 0],
     ]);
-    expect(corner).not.toBeNull();
+    expect(codoEnRender).toBe('codo90rc');
   });
 
-  it('llega EXACTO a la punta (sin px de diferencia): codo estampado y dibujable', () => {
+  it('llega EXACTO a la punta (sin px de diferencia): se fusiona como continuación y el codo se dibuja', () => {
     const horizontal = mkRamal(
       'RRCI1',
       'rci',
@@ -252,13 +319,19 @@ describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
       [200, 150],
       [200, 0],
     ]);
-    const nuevo = engine.ramales.find((r) => r.id !== 'RRCI1')!;
-    expect(nuevo.accesorioFin).toBe('codo90rc');
-    expect(horizontal.accesorioFin).toBe('codo90rc');
-    expect(planCodoCornerAt(engine, [200, 0])).not.toBeNull();
+    /* Continuación (ped. usuario): un solo ramal en L, sin ramal nuevo ni codo estampado. */
+    expect(engine.ramales).toHaveLength(1);
+    expect(horizontal.pts).toEqual([
+      [0, 0],
+      [200, 0],
+      [200, 150],
+    ]);
+    /* El codo queda estampado en el vértice interior (el arco de esquina compartida ya no
+     * aplica: hay un solo ramal). */
+    expect(horizontal.accMed?.accMed1).toBe('codo90rc');
   });
 
-  it('arranca EXACTO en la punta: codo estampado y dibujable', () => {
+  it('arranca EXACTO en la punta: se fusiona como continuación y el codo se dibuja', () => {
     const horizontal = mkRamal(
       'RRCI1',
       'rci',
@@ -273,10 +346,131 @@ describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
       [200, 0],
       [200, -150],
     ]);
-    const nuevo = engine.ramales.find((r) => r.id !== 'RRCI1')!;
-    expect(nuevo.accesorioInicio).toBe('codo90rc');
-    expect(horizontal.accesorioFin).toBe('codo90rc');
-    expect(planCodoCornerAt(engine, [200, 0])).not.toBeNull();
+    expect(engine.ramales).toHaveLength(1);
+    expect(horizontal.pts).toEqual([
+      [0, 0],
+      [200, 0],
+      [200, -150],
+    ]);
+    expect(horizontal.accMed?.accMed1).toBe('codo90rc');
+  });
+
+  it('varias ramas que terminan a 3 px del tronco: se apoyan, el tronco se parte y sale la tee', () => {
+    // Tronco vertical primero; tres ramas horizontales terminan 3 px ANTES de su cuerpo
+    // (sin snap exacto). Cada una se apoya en la proyección, el tronco se parte en cada
+    // tee y renderJunctions dibuja el símbolo en los tres puntos.
+    const engine = makeEngine([]);
+    terminarTrazo(engine, [
+      [200, 0],
+      [200, 300],
+    ]);
+    terminarTrazo(engine, [
+      [0, 75],
+      [197, 75],
+    ]);
+    terminarTrazo(engine, [
+      [0, 150],
+      [197, 150],
+    ]);
+    terminarTrazo(engine, [
+      [0, 225],
+      [197, 225],
+    ]);
+    for (const y of [75, 150, 225]) {
+      const rama = engine.ramales.find(
+        (r) => r.accesorioFin === undefined && r.pts[0][0] === 0 && r.pts[0][1] === y,
+      );
+      expect(rama?.pts[rama.pts.length - 1]).toEqual([200, y]);
+    }
+    // Tronco partido en 4 piezas + 3 ramas.
+    expect(engine.ramales).toHaveLength(7);
+    const beginPath = vi.fn();
+    const ctx = {
+      beginPath,
+      save() {},
+      restore() {},
+      setLineDash() {},
+      moveTo() {},
+      lineTo() {},
+      stroke() {},
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: '',
+      lineJoin: '',
+    } as unknown as CanvasRenderingContext2D;
+    renderJunctions(ctx, engine);
+    expect(beginPath).toHaveBeenCalledTimes(6); // símbolo + marcas por cada una de las 3 tees
+  });
+
+  it('rama a 15 px del tronco (zoom 1): se apoya (tolerancia del editor 20/zoom)', () => {
+    const engine = makeEngine([]);
+    terminarTrazo(engine, [
+      [200, 0],
+      [200, 300],
+    ]);
+    terminarTrazo(engine, [
+      [0, 150],
+      [185, 150],
+    ]);
+    const rama = engine.ramales.find((r) => r.pts[0][0] === 0)!;
+    expect(rama.pts[rama.pts.length - 1]).toEqual([200, 150]);
+    expect(engine.ramales).toHaveLength(3); // tronco partido en 2 + rama
+  });
+
+  it('rama a 45 px del tronco (zoom 1): fuera de tolerancia, no se toca', () => {
+    const engine = makeEngine([]);
+    terminarTrazo(engine, [
+      [200, 0],
+      [200, 300],
+    ]);
+    terminarTrazo(engine, [
+      [0, 150],
+      [155, 150],
+    ]);
+    const rama = engine.ramales.find((r) => r.pts[0][0] === 0)!;
+    expect(rama.pts[rama.pts.length - 1]).toEqual([155, 150]);
+    expect(engine.ramales).toHaveLength(2);
+  });
+
+  it('rama casi perpendicular a 30 px del tronco: se apoya (tol. duplicada) y parte el tronco', () => {
+    const engine = makeEngine([]);
+    terminarTrazo(engine, [
+      [200, 0],
+      [200, 300],
+    ]);
+    terminarTrazo(engine, [
+      [0, 150],
+      [170, 150],
+    ]);
+    const rama = engine.ramales.find((r) => r.pts[0][0] === 0)!;
+    expect(rama.pts[rama.pts.length - 1]).toEqual([200, 150]);
+    expect(engine.ramales).toHaveLength(3); // tronco partido en 2 + rama
+  });
+
+  it('ROCE: tronco dibujado después junto a la punta de una rama — se apoya, parte y se endereza', () => {
+    // Rama primero, terminando 2 px antes de la futura vertical. El tronco nuevo pasa por
+    // su punta pero el tramo de arriba viene torcido (185,300): al cerrar, la punta de la
+    // rama se apoya en el tronco y el quiebre casi recto se endereza a vertical exacto.
+    const engine = makeEngine([]);
+    terminarTrazo(engine, [
+      [0, 150],
+      [198, 150],
+    ]);
+    terminarTrazo(engine, [
+      [200, 0],
+      [200, 150],
+      [185, 300],
+    ]);
+    const rama = engine.ramales.find((r) => r.pts[0][0] === 0)!;
+    // La punta ajena NO se mueve: el tronco nuevo se desplaza para pasar por ella.
+    expect(rama.pts[rama.pts.length - 1]).toEqual([198, 150]);
+    const tronco =
+      engine.ramales.find((r) => r.mergesFrom) ??
+      engine.ramales.find((r) => r.id !== rama.id && r.pts.some((p) => Math.abs(p[1] - 300) < 1))!;
+    // El quiebre se enderezó: el extremo de arriba queda sobre la recta del tramo de abajo.
+    const ultimo = tronco.pts[tronco.pts.length - 1];
+    expect(ultimo[0]).toBeCloseTo(198, 0);
+    expect(ultimo[1]).toBeCloseTo(300, 0);
   });
 
   it('sin accesorio estampado, el arco se dibuja por GEOMETRÍA (esquina de 2 brazos)', () => {
@@ -342,15 +536,23 @@ describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
       [0, 0],
       [200, 0],
     ]);
-    const nuevo = engine.ramales.find((r) => r.id !== 'RRCI1' && r.id !== 'RRCI2')!;
-    expect(nuevo.accesorioFin).not.toBe('codo90rc');
+    /* La llegada a la punta compartida FUSIONA con RRCI1 (un solo ramal en L; RRCI2
+     * llega a ese vértice): sin codo estampado en ningún extremo ni en el vértice —
+     * con 3 brazos el símbolo es solo la tee. */
+    expect(engine.ramales).toHaveLength(2);
+    expect(arriba.pts).toEqual([
+      [0, 0],
+      [200, 0],
+      [200, -300],
+    ]);
     expect(arriba.accesorioInicio).not.toBe('codo90rc');
     expect(abajo.accesorioInicio).not.toBe('codo90rc');
+    expect(Object.values(arriba.accMed || {})).not.toContain('codo90rc');
     // Y la esquina geométrica tampoco se confunde con un codo: 3 brazos → null.
     expect(planCodoCornerAt(engine, [200, 0], false)).toBeNull();
   });
 
-  it('el arco del codo se dibuja cuando el trazo llega a la punta', () => {
+  it('el codo queda estampado en el vértice cuando el trazo llega a la punta (fusión)', () => {
     const horizontal = mkRamal(
       'RRCI1',
       'rci',
@@ -365,29 +567,19 @@ describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
       [200, 150],
       [198, 0],
     ]);
-    const arc = vi.fn();
-    const ctx = {
-      save: vi.fn(),
-      restore: vi.fn(),
-      beginPath: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
-      arc,
-      stroke: vi.fn(),
-      setLineDash: vi.fn(),
-      strokeStyle: '',
-      lineWidth: 1,
-      lineCap: 'butt',
-      lineJoin: 'round',
-    } as unknown as CanvasRenderingContext2D;
-    // u = dirección que sale del extremo hacia el cuerpo del trazo nuevo (hacia abajo en canvas).
-    expect(drawCornerCodoArc(ctx, engine, [200, 0], { x: 0, y: 1 })).toBe(true);
-    expect(arc).toHaveBeenCalled();
+    /* Fusionado: un solo ramal en L con el codo estampado en el vértice interior. */
+    expect(engine.ramales).toHaveLength(1);
+    expect(horizontal.pts).toEqual([
+      [0, 0],
+      [200, 0],
+      [200, 150],
+    ]);
+    expect(horizontal.accMed?.accMed1).toBe('codo90rc');
   });
 });
 
-describe('punta ajena junto al cuerpo: ya no se mueve en silencio', () => {
-  it('a 2 px del cuerpo: la punta ajena queda donde estaba y no se inserta vértice', () => {
+describe('punta ajena junto al cuerpo: el trazo nuevo se desplaza, la ajena no se mueve', () => {
+  it('a 2 px del cuerpo: la punta ajena queda donde estaba y el nuevo la roza y se parte', () => {
     const vertical = mkRamal(
       'RRCI1',
       'rci',
@@ -405,12 +597,16 @@ describe('punta ajena junto al cuerpo: ya no se mueve en silencio', () => {
     ]);
 
     expect(alerts).toEqual([]);
+    // La punta ajena NO se movió en silencio...
     expect(vertical.pts).toEqual([
       [150, 100],
       [150, 2],
     ]);
-    expect(engine.ramales).toHaveLength(2); // ajeno + trazo nuevo: sin split
-    expect(engine.ramales.some((r) => r.mergesFrom)).toBe(false);
+    // ...pero el trazo nuevo sí se desplazó para pasar por ella: ganó el vértice ahí y
+    // autoSplit lo partió (la tee se forma y se dibuja).
+    expect(engine.ramales.length).toBe(3);
+    expect(engine.ramales.some((r) => r.mergesFrom)).toBe(true);
+    expect(engine.ramales.some((r) => r.pts.some((p) => p[0] === 150 && p[1] === 2))).toBe(true);
   });
 });
 

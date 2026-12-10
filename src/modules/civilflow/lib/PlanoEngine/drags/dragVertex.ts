@@ -3,6 +3,7 @@ import type { IPlanoEngineCore, PlanoBajante, PlanoRamal } from '../PlanoState.t
 import { checkRamalAnglesExcludingConnections } from '../junctionAutoSplit.ts';
 import { sameNetGroup, refrescarTrazo, type DragCtx } from './dragContext.ts';
 import { indicesDeMotor } from '../engineIndices.ts';
+import { proyectarEnSegmento } from '../../shared/geometry.ts';
 
 /** Puntos de un ramal que viajan con el arrastre: índice dentro de `ramal.pts`. */
 interface PuntoArrastrado {
@@ -50,6 +51,7 @@ function componenteDelVertice(
   const componente: PuntoArrastrado[] = [];
   const enComponente = new Set<string>([r.id]);
   let frente: number[][] = [origen];
+  let nivel = 0;
   while (frente.length > 0) {
     const siguiente: number[][] = [];
     for (const other of engine.ramales) {
@@ -66,7 +68,11 @@ function componenteDelVertice(
       }
       // Punto contra cuerpo: el frente aterriza sobre un segmento de `other` → se traslada
       // rígidamente entero (espejo de frontierOnOtherBody en collectConnectedGraph).
-      if (!idxs && frenteTocaCuerpo(frente, other)) {
+      /* En rci, nivel 0 (el propio vértice arrastrado): el contacto con un cuerpo NO
+       * incluye al anfitrión — estirar una punta apoyada en su cuerpo lo desplaza entero
+       * si entra (ped. usuario 2026-12-10). En el resto de redes se conserva el arrastre
+       * conjunto histórico. */
+      if (!idxs && (r.net !== 'rci' || nivel > 0) && frenteTocaCuerpo(frente, other)) {
         idxs = other.pts.map((_, i) => i);
         for (const pt of other.pts) siguiente.push([pt[0], pt[1]]);
       }
@@ -76,6 +82,7 @@ function componenteDelVertice(
       }
     }
     frente = siguiente;
+    nivel++;
   }
   return componente;
 }
@@ -93,7 +100,9 @@ function contactoNuevo(
     if (other.id === r.id || enComponente.has(other.id) || !sameNetGroup(other.net, r.net))
       continue;
     if (other.pts.some((pt) => Math.hypot(pt[0] - p[0], pt[1] - p[1]) < 0.5)) return true;
-    if (frenteTocaCuerpo([p], other)) return true;
+    // En rci un contacto nuevo de CUERPO no reconstruye el componente (el anfitrión no
+    // viaja con la punta que se apoya en él); en el resto de redes sí, como siempre.
+    if (r.net !== 'rci' && frenteTocaCuerpo([p], other)) return true;
   }
   return false;
 }
@@ -297,6 +306,25 @@ export function dragVertex(engine: IPlanoEngineCore, x: number, y: number, ctx: 
               }
             }
             if (snapped) break;
+          }
+        }
+        /* CUERPO de otro ramal (ped. usuario 2026-12-10): estirar el extremo hasta
+         * apoyarlo a mitad de un segmento ajeno debe formar la T. Sin este snap el
+         * punto quedaba a unos px del cuerpo y autoSplit (0,5 px) no veía la unión. */
+        if (!snapped && r.net === 'rci') {
+          let mejor: { x: number; y: number; d: number } | null = null;
+          for (const other of engine.ramales) {
+            if (other.id === r.id || other.net !== r.net || !other.pts) continue;
+            for (let i = 0; i < other.pts.length - 1; i++) {
+              const pr = proyectarEnSegmento([p.x, p.y], other.pts[i], other.pts[i + 1]);
+              if (!pr || pr.t < 0.02 || pr.t > 0.98) continue;
+              if (pr.dist < snapThresh2 && (!mejor || pr.dist < mejor.d))
+                mejor = { x: pr.x, y: pr.y, d: pr.dist };
+            }
+          }
+          if (mejor) {
+            p.x = mejor.x;
+            p.y = mejor.y;
           }
         }
       }

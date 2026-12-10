@@ -583,8 +583,11 @@ export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number)
     // ÚNICA decisión se pide al TERMINAR el trazo (validarYUnirRamal), sin bloquear el clic.
     const esRci = propuesta.net === 'rci';
     const paresUnionRci = esRci
-      ? clasificarUnionesRci(propuesta, engine.ramales, (p) =>
-          puntoEnCaja(engine, p, propuesta.net),
+      ? clasificarUnionesRci(
+          propuesta,
+          engine.ramales,
+          (p) => puntoEnCaja(engine, p, propuesta.net),
+          Math.max(0.5, 20 / (engine.zoom || 1)),
         ).flatMap((u) =>
           u.candidatos.map((c) => ({ ids: [c.rama.id, c.tronco.id] as const, punto: u.punto })),
         )

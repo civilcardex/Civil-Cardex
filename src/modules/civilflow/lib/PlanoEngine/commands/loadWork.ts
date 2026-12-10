@@ -1,4 +1,4 @@
-import type { EngineFull } from '../engineFull.ts';
+import type PlanoEngine from '../PlanoEngine.ts';
 import type { PlanoNetCounts } from '../PlanoState.ts';
 import { devError } from '../../../../../utils/devError.ts';
 import { applyWorkData } from '../PlanoPersistence.ts';
@@ -8,9 +8,10 @@ import {
   ensureRpCntRamal,
 } from '../PlanoEngineNetwork.ts';
 import { sellarAsociacionesCanalBajante } from '../channelAssociation.ts';
+import { reabsorberMuonesRci } from '../rciStubRepair.ts';
 
 /** Aplica un trabajo guardado (JSON u objeto PlanoWorkData) al motor: reemplaza elementos y estado (npt (nivel de piso topografico), scaleM (escala metros por pixel)) y re-deriva conexiones. El historial se resetea ANTES de la foto para no revivir snapshots del piso anterior. */
-export function loadWorkCommand(engine: EngineFull, json: string | object): void {
+export function loadWorkCommand(engine: PlanoEngine, json: string | object): void {
   try {
     const d = (typeof json === 'string'
       ? JSON.parse(json)
@@ -39,6 +40,9 @@ export function loadWorkCommand(engine: EngineFull, json: string | object): void
       },
       d,
     );
+    /* Antes de la autodetección: un split rci con el corte casi en un vértice deja un
+     * muñón de 0,0x m que impide ver el ramal como uno solo (ped. usuario 2026-12-10). */
+    reabsorberMuonesRci(engine as unknown as Parameters<typeof reabsorberMuonesRci>[0]);
     autoDetectRamalConnections(engine);
     podarReferenciasStaleDeBajantes(engine);
     sellarAsociacionesCanalBajante(engine);

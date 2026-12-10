@@ -2,7 +2,7 @@ import { NETS, allocTributaryNumber, rootTributarioLabel } from './PlanoState.ts
 import type { PlanoRamal, PlanoArea, IPlanoEngineCore } from './PlanoState.ts';
 import { _statusMsg } from './ramalMeasure.ts';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
-import { distToPolyline } from '../shared/geometry';
+import { distToPolyline, proyectarEnSegmento } from '../shared/geometry';
 import { esCaja, puedeConectarRamalABajante } from './bajanteRules.ts';
 import { angleAtHalfLength } from './drawingAngles.ts';
 
@@ -281,17 +281,8 @@ export function ramalContinuesPast(
   let sMax = -Infinity;
   let acc = 0;
   for (let i = 0; i < seq.length - 1; i++) {
-    const [ax, ay] = seq[i];
-    const [bx, by] = seq[i + 1];
-    const dx = bx - ax;
-    const dy = by - ay;
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq > 1e-12) {
-      const t = Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - ay) * dy) / lenSq));
-      const px = ax + t * dx;
-      const py = ay + t * dy;
-      if (Math.hypot(q[0] - px, q[1] - py) < tol) sMax = Math.max(sMax, acc + t * segLens[i]);
-    }
+    const pr = proyectarEnSegmento(q, seq[i], seq[i + 1]);
+    if (pr && pr.dist < tol) sMax = Math.max(sMax, acc + pr.t * segLens[i]);
     acc += segLens[i];
   }
   return sMax >= 0 && total - sMax > tol;

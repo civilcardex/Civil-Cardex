@@ -7,6 +7,8 @@ import { mergeExtensionPorExtremoConFallback } from './finishRamalMergeExtreme.t
 import { prepararRamalNuevo } from './finishRamalDraft.ts';
 import { validarYUnirRamal } from './finishRamalValidation.ts';
 import { completarConexionesRamal } from './finishRamalConnections.ts';
+import { clasificarUnionesRci } from './intersectionTrim.ts';
+import { aplicarUnionesRci } from './rciTeeDecision.ts';
 
 /** Cierra la tubería que venías dibujando: revisa que sea válida, la crea, parte las uniones en T
  *  que toque y la engancha a los bajantes cercanos. */
@@ -64,9 +66,32 @@ export function finishRamal(engine: IPlanoEngineCore): void {
   // Continuación por LLEGADA a extremo: si un ramal nuevo aterriza exactamente en el
   // extremo de otro ramal existente (misma red), extender ese ramal existente en vez de
   // crear uno nuevo separado — extraído a finishRamalMergeExtremo.ts (try/catch incluido:
-  // si el merge lanza por cualquier razón, se cae a la creación normal del ramal; EN rci
-  // el módulo no mergea — el conector entre paralelos nace como ramal nuevo).
-  if (mergeExtensionPorExtremoConFallback(engine)) return;
+  // si el merge lanza por cualquier razón, se cae a la creación normal del ramal; en rci
+  // fusiona como continuación igual que en AF (salvo punta destino ocupada: tee).
+  if (mergeExtensionPorExtremoConFallback(engine)) {
+    /* La continuación puede TERMINAR apoyada en el cuerpo de otro ramal: ese anfitrión
+     * debe partirse en la intersección (queda el tramo aguas abajo como ramal propio),
+     * igual que en la creación normal (completarConexionesRamal). */
+    const extendido = engine.ramales.find((r) => r.id === engine.selId);
+    /* Tras fusionar, el tramo fusionado se PARTE en cada lateral que cruza (queda un
+     * ramal por tramo y el último pedazo fusionado con el destino), igual que en la
+     * creación normal — solo autoSplit no veía los laterales a mitad del trazo
+     * (ped. usuario 2026-12-10). */
+    if (extendido?.net === 'rci') {
+      const uniones = clasificarUnionesRci(
+        extendido,
+        engine.ramales,
+        (p) => puntoEnCaja(engine, p, 'rci'),
+        Math.max(0.5, 20 / (engine.zoom || 1)),
+      );
+      aplicarUnionesRci(engine, extendido, uniones);
+    } else if (extendido) {
+      autoSplitJunctionAndSumFlow(engine, extendido);
+    }
+    engine._markDirty();
+    engine.render();
+    return;
+  }
   if (!engine.activeRamal) return;
 
   const { r, isTrib, canalOrigenId, diametroBornDefault } = prepararRamalNuevo(

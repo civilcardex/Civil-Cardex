@@ -240,13 +240,18 @@ export function _tryCanalResizeHit(
  *  etiqueta de otro ramal encima, o dos tramos que convergen en el mismo punto— cede el clic y
  *  deja que selectAt decida cuál era. Ej: un clic a 5 px de la punta de RAF1 la estira; el mismo
  *  clic sobre el cuerpo la solo selecciona. */
-export function _tryRamalEndpointHit(engine: IPlanoEngineCore, x: number, y: number): boolean {
+export function _tryRamalEndpointHit(
+  engine: IPlanoEngineCore,
+  x: number,
+  y: number,
+  isAlt = false,
+): boolean {
   // Un clic sobre la ETIQUETA de un ramal es su target explícito — nunca debe robarlo el
   // extremo cercano de otro ramal (bug: la etiqueta de una rama tee AF cerca de la unión
   // agarraba el extremo de un ll que terminaba ahí y cambiaba la red activa a aguas lluvias).
   // Se devuelve false para que el flujo de etiquetas de handleSelectDown decida con el
-  // ensureActiveNet del dueño.
-  for (const r of engine.ramales) {
+  // ensureActiveNet del dueño. Con Alt el gesto es estirar el trazo: la etiqueta no manda.
+  for (const r of isAlt ? [] : engine.ramales) {
     if (r._labelBox && pointInLabelBox(x, y, r._labelBox)) return false;
     // Fallback por cercanía al centro (12px, mismo que el loop de etiquetas de
     // handleSelectDown): caja stale/ausente en ramales cortos (ítem 2 usuario).
@@ -419,7 +424,9 @@ export function _tryRamalEndpointHit(engine: IPlanoEngineCore, x: number, y: num
     }
   }
 
-  if (bestRamal.bloqueado) return false;
+  /* Alt+clic estira aunque «Bloquear Movimiento-Longitud» esté activo (ped. usuario
+   * 2026-12-10): el candado cierra el arrastre normal, no el gesto Alt explícito. */
+  if (bestRamal.bloqueado && !isAlt) return false;
 
   const codoLinks = findCodoReventiladoLinks(engine, bestRamal, bestPtIdx);
   if (codoLinks.length > 0) {

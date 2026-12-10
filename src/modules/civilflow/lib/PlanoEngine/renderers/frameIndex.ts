@@ -6,6 +6,7 @@
 // El índice se reconstruye sólo cuando la geometría cambia (`firmaGeometria`): durante el paneo
 // y el zoom no se toca — el mismo dibujo, otra cámara.
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { proyectarEnSegmento } from '../../shared/geometry.ts';
 
 /** Vértice concreto de un ramal (ramal + índice del punto). */
 interface RefVertice {
@@ -111,15 +112,8 @@ function cuerpoCerca(r: PlanoRamal, x: number, y: number): boolean {
   for (let s = 0; s < pts.length - 1; s++) {
     const a = pts[s];
     const b = pts[s + 1];
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq < 0.001) continue;
-    let t = ((x - a[0]) * dx + (y - a[1]) * dy) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-    const px = a[0] + t * dx;
-    const py = a[1] + t * dy;
-    if (Math.hypot(x - px, y - py) >= TOL) continue;
+    const pr = proyectarEnSegmento([x, y], a, b);
+    if (!pr || pr.dist >= TOL) continue;
     const lenA = Math.hypot(a[0] - x, a[1] - y);
     const lenB = Math.hypot(b[0] - x, b[1] - y);
     if (lenA > TOL && lenB > TOL) return true;

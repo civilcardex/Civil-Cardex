@@ -294,6 +294,32 @@ export function _trySelRamalDrag(
   // conexión común vent-en-san — así que rechazar ids con prefijo 'T' aquí dejaba el arrastre de
   // cuerpo completo inoperante para todo tributario de la app, lo que a su vez significaba que
   // su ramal padre nunca lo veía como algo a cascadear de todos modos.
+  /* Alt+clic (ped. usuario 2026-12-10): agarra el ramal BAJO EL CURSOR aunque no esté
+   * seleccionado — antes el gesto solo servía sobre el ya seleccionado y «a veces no
+   * servía» (el primer clic solo seleccionaba). */
+  if (isShift) {
+    let under: PlanoRamal | null = null;
+    let mejorD = Infinity;
+    for (const r of engine.ramales) {
+      if (!r.pts || r.pts.length < 2 || (r.tipo !== 'ramal' && r.tipo !== 'tributario')) continue;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const a = engine.toCvs(r.pts[i][0], r.pts[i][1]);
+        const b = engine.toCvs(r.pts[i + 1][0], r.pts[i + 1][1]);
+        const d = pointToSegmentDist(x, y, a.x, a.y, b.x, b.y);
+        if (d < mejorD) {
+          mejorD = d;
+          under = r;
+        }
+      }
+    }
+    if (under && mejorD < 6 && under.id !== sel?.id) {
+      engine.selId = under.id;
+      engine.multiSel = [];
+      engine._emitSelect(under);
+      if (ensureActiveNet(engine, under.net)) return true;
+      sel = under;
+    }
+  }
   if (!isRamal(sel) || (sel.tipo !== 'ramal' && sel.tipo !== 'tributario')) return false;
   // Copia entre pisos: el elemento copiado no responde a NINGUNA herramienta de movimiento
   // (cuerpo, vértices, extremos, accMed) — bloqueo permanente en el piso destino.
@@ -302,8 +328,9 @@ export function _trySelRamalDrag(
   // cortos (p.ej. canal↔bajante) la etiqueta cae dentro del radio de extremo (15px) y el
   // clic para moverla agarraba el vértice — se movía la geometría y la etiqueta "volvía"
   // al punto medio al clickar fuera. Mismo hit-test que el loop de etiquetas.
-  if (sel._labelBox && pointInLabelBox(x, y, sel._labelBox)) return false;
-  {
+  /* Con Alt el gesto es de GEOMETRÍA: la etiqueta no debe comérselo (el clic va al trazo). */
+  if (!isShift && sel._labelBox && pointInLabelBox(x, y, sel._labelBox)) return false;
+  if (!isShift) {
     const lPos = engine.toCvs(sel.labelX, sel.labelY);
     if (Math.hypot(x - lPos.x, y - lPos.y) < 12) return false;
   }
@@ -368,7 +395,7 @@ export function _trySelRamalDrag(
     // congela los demás vértices y extremos, no el rociador que se desliza colineal).
     const esRociadorRci =
       sel.net === 'rci' && /rociador/i.test(String(sel.accMed?.[`accMed${accIdx}`] || ''));
-    if (sel.bloqueado && !esRociadorRci) return false;
+    if (sel.bloqueado && !esRociadorRci && !isShift) return false;
     const a = sel.pts[accIdx - 1],
       b = sel.pts[accIdx + 1];
     engine._dragBackupPts = structuredClone(sel.pts);
@@ -392,10 +419,10 @@ export function _trySelRamalDrag(
       // seleccionado siempre (pesa 15px sobre toda la zona de la unión). Se cede a selectAt,
       // que resuelve por etiqueta/cuerpo; el extremo libre sigue arrastrándose normal.
       if (sel.mergesFrom && i === 0) return false;
-      // bloqueado marcado → bloquear todo arrastre directo (vértice, extremo, cuerpo).
-      // La cascada (ser arrastrado por un ramal conectado) NO se bloquea — ver
-      // collectConnectedGraph.
-      if (sel.bloqueado) return false;
+      // bloqueado marcado → bloquear todo arrastre directo (vértice, extremo, cuerpo),
+      // EXCEPTO con Alt: el gesto Alt explícito estira aunque el candado esté activo
+      // (ped. usuario 2026-12-10). La cascada NO se bloquea — ver collectConnectedGraph.
+      if (sel.bloqueado && !isShift) return false;
       let slideConstraint = undefined;
       // Un accesorio dibujado a mitad de cuerpo (accMed) puede moverse, pero solo deslizándose
       // por la línea recta hacia sus vecinos — no debe doblar el recorrido real del ramal.
@@ -473,7 +500,7 @@ export function _trySelRamalDrag(
     const p1 = engine.toCvs(sel.pts[i][0], sel.pts[i][1]);
     const p2 = engine.toCvs(sel.pts[i + 1][0], sel.pts[i + 1][1]);
     if (pointToSegmentDist(x, y, p1.x, p1.y, p2.x, p2.y) < 6) {
-      if (sel.bloqueado) return false;
+      if (sel.bloqueado && !isShift) return false;
       const tp = engine.toPlane(x, y);
       const origPts = sel.pts.map((pt: number[]) => [...pt] as [number, number]);
       if (isShift) {

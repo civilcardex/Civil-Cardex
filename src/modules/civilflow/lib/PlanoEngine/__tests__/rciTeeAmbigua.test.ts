@@ -183,7 +183,7 @@ describe('conector entre dos ramales paralelos (una unión por extremo)', () => 
     expect(engine._teeRciPendiente).toBeNull();
   });
 
-  it('aterriza en los EXTREMOS de ambos: unión simple, sin split ni alerta', () => {
+  it('aterriza en los EXTREMOS de ambos: se fusiona como continuación del primero (como en AF)', () => {
     const engine = makeEngine([
       mkRamal(
         'RRCI1',
@@ -215,7 +215,15 @@ describe('conector entre dos ramales paralelos (una unión por extremo)', () => 
     ]);
 
     expect(alerts).toEqual([]); // antes bloqueaba con «Conexión sin salida»
-    expect(engine.ramales).toHaveLength(3);
+    /* Continuación (ped. usuario 2026-12-09, como en AF): el trazo se extiende en RRCI1
+     * hasta apoyar en RRCI2 — sin ramal nuevo ni split. */
+    expect(engine.ramales).toHaveLength(2);
+    const rr1 = engine.ramales.find((r) => r.id === 'RRCI1')!;
+    expect(rr1.pts).toEqual([
+      [0, -100],
+      [0, 0],
+      [150, 0],
+    ]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { pointToSegmentDist } from './HitTester.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
+import { proyectarEnSegmento } from '../shared/geometry.ts';
 
 /** Ángulos legales de las tuberías por red, imanes de 45°/90° y detección de uniones (tee/codo/yee). Es la policía geométrica de lo que se puede dibujar. */
 
@@ -184,17 +185,9 @@ function segmentIndexAtPosition(pts: number[][], x: number, y: number): number {
   let bestIdx = 0;
   let bestD = Infinity;
   for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, ay] = pts[i];
-    const [bx, by] = pts[i + 1];
-    const dx = bx - ax;
-    const dy = by - ay;
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq < 1e-9) continue;
-    let t = ((x - ax) * dx + (y - ay) * dy) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-    const px = ax + t * dx;
-    const py = ay + t * dy;
-    const d = Math.hypot(x - px, y - py);
+    const pr = proyectarEnSegmento([x, y], pts[i], pts[i + 1]);
+    if (!pr) continue;
+    const d = pr.dist;
     if (d < bestD) {
       bestD = d;
       bestIdx = i;

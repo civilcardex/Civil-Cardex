@@ -144,7 +144,7 @@ export function handleSelectDown(
   }
 
   if (engine.tool === 'sel' && !isMultiSelectModifier) {
-    if (_tryRamalEndpointHit(engine, x, y)) return;
+    if (_tryRamalEndpointHit(engine, x, y, isAltModifier)) return;
   }
 
   if (_tryMultiSelDrag(engine, x, y, isMultiSelectModifier)) return;

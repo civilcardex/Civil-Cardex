@@ -426,6 +426,11 @@ export function rotateLabelSnap(engine: IPlanoEngineCore): void {
       0,
     );
     elLabeled.labelAngle = ANGLES[(idx + 1) % ANGLES.length];
+    /* Rotar es decisión MANUAL (lo que promete el JSDoc de arriba): sin labelMoved el
+     * des-tapado recoloca la caja en el siguiente render y el primer arrastre la
+     * re-ancla al sitio destapado — la posición rotada no persistía al arrastrar
+     * para desplazarla (orig. usuario). Con la marca, ángulo y ancla quedan fijos. */
+    elLabeled.labelMoved = true;
   }
   engine._emitSelect(el);
   engine.render();
@@ -445,6 +450,7 @@ export function resetLabel(engine: IPlanoEngineCore): void {
     elRamal.labelX = mx;
     elRamal.labelY = my;
     elRamal.labelAngle = 0;
+    elRamal.labelMoved = false;
   } else {
     // Los bajantes/áreas tienen su propio labelX/Y; los textos se posicionan con x/y — este cast
     // refleja esa forma realmente mezclada, no incertidumbre de tipos.
@@ -452,12 +458,14 @@ export function resetLabel(engine: IPlanoEngineCore): void {
       labelX?: number;
       labelY?: number;
       labelAngle?: number;
+      labelMoved?: boolean;
       x?: number;
       y?: number;
     };
     elPositionable.labelX = elPositionable.x;
     elPositionable.labelY = elPositionable.y;
     elPositionable.labelAngle = 0;
+    elPositionable.labelMoved = false;
   }
   engine.render();
   // Ítem 1: restablecer la etiqueta modifica el estado → snapshot para Ctrl+Z.

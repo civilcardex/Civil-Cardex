@@ -1,6 +1,7 @@
 import { sameNetGroup } from './drawingAngles.ts';
 import { REDES_PRESION } from './nodos.ts';
 import type { PlanoRamal } from './PlanoState.ts';
+import { proyectarEnSegmento } from '../shared/geometry.ts';
 
 type TuboTee = Pick<PlanoRamal, 'id' | 'net' | 'pts' | 'tipo'> & Partial<Pick<PlanoRamal, 'piso'>>;
 
@@ -18,6 +19,19 @@ const TOL_TEE = 0.5;
 
 /** Distancia (px) entre dos puntos del plano, para las comparaciones de unión. */
 const cercaTee = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < TOL_TEE;
+
+/** Un vértice recto cuenta como cuerpo del ramal. Ej: el punto medio de tres puntos colineales. */
+function verticeRecto(pts: number[][], indice: number): boolean {
+  const prev = pts[indice - 1];
+  const actual = pts[indice];
+  const next = pts[indice + 1];
+  if (!prev || !next) return false;
+  const px = actual[0] - prev[0];
+  const py = actual[1] - prev[1];
+  const dx = next[0] - actual[0];
+  const dy = next[1] - actual[1];
+  return px * dx + py * dy > 0.99 * Math.hypot(dx, dy) * Math.hypot(px, py);
+}
 
 /** Detecta una tee de presión: extremo libre contra dos brazos colineales, en el plano cargado. */
 export function clasificarTeeDibujo(
@@ -48,13 +62,9 @@ function localesEnPunto(ramales: readonly TuboTee[], tee: TeeDibujo, nuevo: Tubo
       r.pts.some((a, i) => {
         const b = r.pts[i + 1];
         if (!b) return false;
-        const dx = b[0] - a[0],
-          dy = b[1] - a[1],
-          len = Math.hypot(dx, dy);
-        if (len < TOL_TEE) return cercaTee(a, tee.punto);
-        const [x, y] = tee.punto;
-        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len ** 2));
-        return cercaTee([x, y], [a[0] + t * dx, a[1] + t * dy]);
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < TOL_TEE) return cercaTee(a, tee.punto);
+        const pr = proyectarEnSegmento(tee.punto, a, b)!;
+        return cercaTee(tee.punto, [pr.x, pr.y]);
       }),
   );
 }
@@ -65,9 +75,10 @@ export function candidatosTeeDibujo(
   nuevo: TuboTee,
   ramales: readonly TuboTee[],
   dentroDeCaja: (p: number[]) => boolean,
+  tolPunto = 0.5,
 ): TeeDibujo[] {
   if (!REDES_PRESION.has(nuevo.net) || nuevo.pts.length < 2) return [];
-  const tol = 0.5;
+  const tol = tolPunto;
   const cerca = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < tol;
   const candidatos: TeeDibujo[] = [];
   const examinar = (rama: TuboTee, tronco: TuboTee) => {
@@ -95,12 +106,7 @@ export function candidatosTeeDibujo(
             Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) >= tol)
         )
           continue;
-        if (v !== null) {
-          const prev = tronco.pts[v - 1];
-          const px = a[0] - prev[0],
-            py = a[1] - prev[1];
-          if (px * dx + py * dy <= 0.99 * len * Math.hypot(px, py)) continue;
-        }
+        if (v !== null && !verticeRecto(tronco.pts, v)) continue;
         const rx = q[0] - p[0],
           ry = q[1] - p[1];
         if (Math.abs(dx * rx + dy * ry) >= 0.15 * len * Math.hypot(rx, ry)) continue;
@@ -166,9 +172,10 @@ export function clasificarUnionesRci(
   nuevo: TuboTee,
   ramales: readonly TuboTee[],
   dentroDeCaja: (p: number[]) => boolean,
+  tolPunto = 0.5,
 ): UnionRci[] {
   if (nuevo.net !== 'rci' || nuevo.pts.length < 2) return [];
-  const candidatos = candidatosTeeDibujo(nuevo, ramales, dentroDeCaja);
+  const candidatos = candidatosTeeDibujo(nuevo, ramales, dentroDeCaja, tolPunto);
   const grupos: UnionRci[] = [];
   for (const c of candidatos) {
     const g = grupos.find(
@@ -226,9 +233,10 @@ export function clasificarUnionesRci(
 export function anclaTeeEnTronco(
   tronco: { pts: number[][] },
   punto: number[],
+  tolPunto = TOL_TEE,
 ): { vertice: number | null; segmento: number } | null {
-  const tol = TOL_TEE;
-  const cerca = cercaTee;
+  const tol = tolPunto;
+  const cerca = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < tol;
   for (let i = 0; i < tronco.pts.length - 1; i++) {
     const a = tronco.pts[i],
       b = tronco.pts[i + 1];
@@ -246,12 +254,7 @@ export function anclaTeeEnTronco(
         Math.hypot(punto[0] - a[0] - t * dx, punto[1] - a[1] - t * dy) >= tol)
     )
       continue;
-    if (v !== null) {
-      const prev = tronco.pts[v - 1];
-      const px = a[0] - prev[0],
-        py = a[1] - prev[1];
-      if (px * dx + py * dy <= 0.99 * len * Math.hypot(px, py)) continue;
-    }
+    if (v !== null && !verticeRecto(tronco.pts, v)) continue;
     return { vertice: v, segmento: i };
   }
   return null;
@@ -293,14 +296,15 @@ interface OpcionesRecorte {
   dentroDeCaja?: (p: [number, number]) => boolean;
 }
 
-/** Intersección estricta cuerpo-con-cuerpo (parámetros interiores en el host): un contacto en
- *  el vértice del host NO es un cruce (es una unión extremo-con-extremo, la resuelve el motor). */
+/** Intersección con el cuerpo del anfitrión, incluidos sus vértices rectos intermedios. */
 function corteCuerpo(
   a1: number[],
   a2: number[],
-  b1: number[],
-  b2: number[],
+  ptsHost: number[][],
+  segmentoHost: number,
 ): { x: number; y: number; t: number } | null {
+  const b1 = ptsHost[segmentoHost];
+  const b2 = ptsHost[segmentoHost + 1];
   const rx = a2[0] - a1[0];
   const ry = a2[1] - a1[1];
   const sx = b2[0] - b1[0];
@@ -312,10 +316,11 @@ function corteCuerpo(
   if (Math.abs(den) < 1e-9) return null; // colineal: no hay un corte único
   const t = ((b1[0] - a1[0]) * sy - (b1[1] - a1[1]) * sx) / den;
   const u = ((b1[0] - a1[0]) * ry - (b1[1] - a1[1]) * rx) / den;
-  // Interior del host con medio píxel de margen (vértices fuera).
+  if (t < 0 || t > 1 || u < -1e-9 || u > 1 + 1e-9) return null;
+  // Medio píxel de margen en extremos y esquinas. Un vértice recto sigue siendo cuerpo.
   const epsU = 0.5 / ls;
-  if (u <= epsU || u >= 1 - epsU) return null;
-  if (t < 0 || t > 1) return null;
+  if (u <= epsU && !verticeRecto(ptsHost, segmentoHost)) return null;
+  if (u >= 1 - epsU && !verticeRecto(ptsHost, segmentoHost + 1)) return null;
   return { x: a1[0] + t * rx, y: a1[1] + t * ry, t };
 }
 
@@ -342,7 +347,7 @@ export function primerCruceEstricto(
       if (opts.piso && r.piso && r.piso !== opts.piso) continue;
       if (!sameNetGroup(String(r.net || ''), net)) continue;
       for (let j = 0; j < r.pts.length - 1; j++) {
-        const hit = corteCuerpo(a, b, r.pts[j], r.pts[j + 1]);
+        const hit = corteCuerpo(a, b, r.pts, j);
         if (!hit) continue;
         // La punta del trazo aterrizando sobre el host NO es un cruce: es la unión.
         if (Math.hypot(hit.x - fin[0], hit.y - fin[1]) < omitirFinal) continue;

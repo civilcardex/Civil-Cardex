@@ -16,12 +16,14 @@ import { conflictoDosEntradas, resolverConflictoSentido } from './reRoot';
 import { ramalFlowDirectionCheck } from './drawingFlow.ts';
 import { moveAparatoCount } from '../../utils/syncExtremeAccessory.ts';
 import { calculateRamalLength } from './ramalMeasure.ts';
+import { anclaTeeEnTronco } from './intersectionTrim.ts';
 import { _midpoint, maxDiametroLabel, bumpBajanteToMaxRamal } from './drawingUtils.ts';
 import {
   normalizeTribPadresAt,
   healedPadreId,
   normalizeTribPadresAtPoint,
 } from './tribParentNormalize';
+import { proyectarEnSegmento } from '../shared/geometry.ts';
 
 // Cuando el extremo de un ramal recién terminado (o arrastrado) cae a mitad del cuerpo de un
 // ramal EXISTENTE — una tee T/Y de verdad, no una unión extremo-con-extremo — se divide ese
@@ -48,11 +50,53 @@ export function autoSplitJunctionAndSumFlow(
 ): boolean {
   if (!incoming.pts || incoming.pts.length < 2) return false;
   const TOL = 0.5;
+  const vieneDeGuia = !!(engine as unknown as { _guideTributary?: boolean })._guideTributary;
+  const admitirVerticeRecto = incoming.net === 'rci' || (vieneDeGuia && incoming.tipo === 'ramal');
   // San + vent comparten uniones como una sola subred — permitir también la detección de
   // extremos entre redes aquí.
   const sameNetGroup = (a: string, b: string) =>
     a === b || ((a === 'san' || a === 'vent') && (b === 'san' || b === 'vent'));
-  const endpoints = tee ? [tee.punto] : [incoming.pts[0], incoming.pts[incoming.pts.length - 1]];
+  let endpoints = tee ? [tee.punto] : [incoming.pts[0], incoming.pts[incoming.pts.length - 1]];
+  /* Con ancla tee (clasificación rci): el vértice del split va PROYECTADO sobre el cuerpo
+   * del tronco, no en la punta corrida del lateral — insertarlo en la punta torcía el
+   * anfitrión unos px (orig. usuario 2026-12-10). La punta del entrante se apoya ahí. */
+  if (tee) {
+    const troncoRam = engine.ramales.find((r) => r.id === tee.tronco.id);
+    const tolSnap = Math.max(TOL, 20 / (engine.zoom || 1));
+    let q: number[] | null = null;
+    if (troncoRam?.pts) {
+      if (tee.vertice != null && troncoRam.pts[tee.vertice]) {
+        q = [...troncoRam.pts[tee.vertice]];
+      } else {
+        const a = troncoRam.pts[tee.segmento];
+        const b = troncoRam.pts[tee.segmento + 1];
+        if (a && b) {
+          const dx = b[0] - a[0];
+          const dy = b[1] - a[1];
+          const lenSq = dx * dx + dy * dy;
+          if (lenSq > 1e-12) {
+            const t = Math.max(
+              0,
+              Math.min(1, ((tee.punto[0] - a[0]) * dx + (tee.punto[1] - a[1]) * dy) / lenSq),
+            );
+            q = [a[0] + t * dx, a[1] + t * dy];
+          }
+        }
+      }
+    }
+    if (q) {
+      /* Solo se apoya la punta cuando quedó corrida de verdad (>0,5 px): una punta ya
+       * a <0,5 px del vértice/proyección NO se mueve (doctrina ROCE: el tronco se
+       * desplazó para pasar por ella, no al revés). */
+      for (const iEnd of [0, incoming.pts.length - 1]) {
+        const pEnd = incoming.pts[iEnd];
+        const dQ = Math.hypot(pEnd[0] - q[0], pEnd[1] - q[1]);
+        const dPunto = Math.hypot(pEnd[0] - tee.punto[0], pEnd[1] - tee.punto[1]);
+        if (dQ > TOL && dPunto <= tolSnap) incoming.pts[iEnd] = [...q];
+      }
+      endpoints = [q];
+    }
+  }
   for (const ep of endpoints) {
     // ¿El punto coincide TAMBIÉN con el vértice de un ramal normal? Entonces la
     // conexión real es ramal-a-ramal; un tributario que comparte ese vértice (p.ej.
@@ -78,8 +122,9 @@ export function autoSplitJunctionAndSumFlow(
       if (existing.piso && incoming.piso && existing.piso !== incoming.piso) continue;
       if (tee && existing.id !== tee.tronco.id) continue;
       if (!existing.pts || existing.pts.length < 2) continue;
-      if (!tee && existing.pts.some(([x, y]) => Math.hypot(x - ep[0], y - ep[1]) < TOL)) {
-        // Unión extremo-con-extremo (o extremo-sobre-vértice) — no es una tee de cuerpo medio,
+      const ancla = tee ?? (admitirVerticeRecto ? anclaTeeEnTronco(existing, ep) : null);
+      if (!ancla && existing.pts.some(([x, y]) => Math.hypot(x - ep[0], y - ep[1]) < TOL)) {
+        // Unión extremo-con-extremo o en una esquina — no es una tee de cuerpo medio,
         // así que no hay nada que dividir, pero un tributario que aterriza aquí debe ser su propio
         // padre y nada más. Sin esto, LLEGAR a un vértice del ramal equivocado (a diferencia de
         // empezar ahí, o chocar contra su cuerpo a mitad de recorrido) quedaba sin verificar — la
@@ -132,19 +177,18 @@ export function autoSplitJunctionAndSumFlow(
         }
         continue;
       }
-      let segIdx = tee?.segmento ?? -1;
-      for (let i = 0; !tee && i < existing.pts.length - 1; i++) {
-        const [ax, ay] = existing.pts[i],
-          [bx, by] = existing.pts[i + 1];
-        const dx = bx - ax,
-          dy = by - ay;
+      const vertice = ancla?.vertice ?? null;
+      let segIdx = ancla?.segmento ?? -1;
+      for (let i = 0; !ancla && !admitirVerticeRecto && i < existing.pts.length - 1; i++) {
+        const [ax, ay] = existing.pts[i];
+        const [bx, by] = existing.pts[i + 1];
+        const dx = bx - ax;
+        const dy = by - ay;
         const lenSq = dx * dx + dy * dy;
         if (lenSq < 0.0001) continue;
         const t = ((ep[0] - ax) * dx + (ep[1] - ay) * dy) / lenSq;
         if (t < 0.02 || t > 0.98) continue;
-        const projX = ax + t * dx,
-          projY = ay + t * dy;
-        if (Math.hypot(ep[0] - projX, ep[1] - projY) < TOL) {
+        if (Math.hypot(ep[0] - (ax + t * dx), ep[1] - (ay + t * dy)) < TOL) {
           segIdx = i;
           break;
         }
@@ -170,8 +214,7 @@ export function autoSplitJunctionAndSumFlow(
         // de arrastre vía dragFlowCheck. Excepción guía: resolveRamalEndsFromGuide ya orientó
         // el trazo drenando hacia el cruce.
         const skipSplitFlow =
-          (isSplitBody && incoming.tipo === 'tributario') ||
-          (isSplitBody && !!(engine as unknown as { _guideTributary?: boolean })._guideTributary);
+          (isSplitBody && incoming.tipo === 'tributario') || (isSplitBody && vieneDeGuia);
         const flowErr = skipSplitFlow ? null : ramalFlowDirectionCheck(engine, incoming, [], TOL);
         if (flowErr) {
           // Sin auto-orientación: una conexión san/ll/vent con dirección de flujo distinta a la
@@ -218,12 +261,7 @@ export function autoSplitJunctionAndSumFlow(
         // Un tributario creado desde LÍNEA GUÍA ya lleva su padre fijado al ramal que cruza
         // (buildTribFromGuide) — no debe bloquearse por tocar otro ramal en el mismo punto
         // (orig. #5). Solo el dibujo manual con padre seleccionado en la barra valida contra él.
-        if (
-          incoming.padre &&
-          existing.id !== incoming.padre &&
-          !tribToTribOk &&
-          !(engine as unknown as { _guideTributary?: boolean })._guideTributary
-        ) {
+        if (incoming.padre && existing.id !== incoming.padre && !tribToTribOk && !vieneDeGuia) {
           // Advertencia "Ramal padre incorrecto" inhabilitada — la conexión sigue sin bloquearse.
           continue;
         }
@@ -289,7 +327,6 @@ export function autoSplitJunctionAndSumFlow(
           incoming.net === 'san' || incoming.net === 'll' ? epIsStart : !epIsStart;
       }
 
-      const vertice = tee?.vertice ?? null;
       const inicioContinuacion = segIdx + 1;
       const upstreamPts = [...existing.pts.slice(0, vertice ?? inicioContinuacion), ep];
       const downstreamPts = [ep, ...existing.pts.slice(inicioContinuacion)];
@@ -451,19 +488,9 @@ export function autoSplitJunctionAndSumFlow(
       const distToSeg = (pts: number[][], bx: number, by: number): number => {
         let min = Infinity;
         for (let i = 0; i < pts.length - 1; i++) {
-          const A = pts[i],
-            B = pts[i + 1];
-          const dx = B[0] - A[0],
-            dy = B[1] - A[1];
-          const len2 = dx * dx + dy * dy;
-          if (len2 < 1e-9) {
-            min = Math.min(min, Math.hypot(bx - A[0], by - A[1]));
-            continue;
-          }
-          const t = Math.max(0, Math.min(1, ((bx - A[0]) * dx + (by - A[1]) * dy) / len2));
-          const px = A[0] + t * dx,
-            py = A[1] + t * dy;
-          min = Math.min(min, Math.hypot(bx - px, by - py));
+          const A = pts[i];
+          const pr = proyectarEnSegmento([bx, by], A, pts[i + 1]);
+          min = Math.min(min, pr ? pr.dist : Math.hypot(bx - A[0], by - A[1]));
         }
         min = Math.min(min, Math.hypot(bx - pts[0][0], by - pts[0][1]));
         const last = pts[pts.length - 1];

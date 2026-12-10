@@ -1,6 +1,6 @@
 import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
-import { uniqDirs } from '../../shared/geometry.ts';
+import { pointKey, proyectarEnSegmento, uniqDirs } from '../../shared/geometry.ts';
 import { crearIndicePuntos, indiceFrame } from './frameIndex.ts';
 import type { IndicePuntos } from './frameIndex.ts';
 
@@ -67,7 +67,6 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
     );
     if (netRamales.length === 0) return;
 
-    const getPointKey = (x: number, y: number) => `${x.toFixed(3)}_${y.toFixed(3)}`;
     const vertexMap = new Map<string, number[]>();
 
     // Índice del frame (se comparte con el resto de renderers): antes CADA vértice de CADA red
@@ -117,15 +116,8 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
         for (let i = 0; i < r.pts.length - 1; i++) {
           const A = r.pts[i];
           const B = r.pts[i + 1];
-          const dx = B[0] - A[0],
-            dy = B[1] - A[1];
-          const lenSq = dx * dx + dy * dy;
-          if (lenSq <= 0.001) continue;
-          let t = ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy) / lenSq;
-          t = Math.max(0, Math.min(1, t));
-          const projX = A[0] + t * dx;
-          const projY = A[1] + t * dy;
-          if (Math.hypot(P[0] - projX, P[1] - projY) >= 0.5) continue;
+          const pr = proyectarEnSegmento(P, A, B);
+          if (!pr || pr.dist >= 0.5) continue;
           const lenA = Math.hypot(A[0] - P[0], A[1] - P[1]);
           const lenB = Math.hypot(B[0] - P[0], B[1] - P[1]);
           if (lenA > 0.5 && lenB > 0.5) {
@@ -192,7 +184,7 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
     netRamales.forEach((r) => {
       r.pts.forEach((pt: number[]) => {
         if (bajantesCerca.cerca(pt[0], pt[1])) return;
-        vertexMap.set(getPointKey(pt[0], pt[1]), pt);
+        vertexMap.set(pointKey(pt[0], pt[1]), pt);
       });
     });
 

@@ -16,6 +16,11 @@ import { asociarRamalABajantes } from '../drawingUtils.ts';
 import { dragFlowCheck, draggedOntoWrongPadre, tryRotateToValidAngle } from './dragValidation.ts';
 import { checkAccesorioTrigger } from './dragUpRamalBody.ts';
 import { renumeraRociadores } from '../RCIAutoDraw.ts';
+import { reanclarExtremosAlCuerpo, tocaCuerpoAjeno } from './dragUpReanchor.ts';
+import { mergeExtensionPorExtremoConFallback } from '../finishRamalMergeExtreme.ts';
+import { clasificarUnionesRci } from '../intersectionTrim.ts';
+import { aplicarUnionesRci } from '../rciTeeDecision.ts';
+import { distToPolyline, proyectarEnSegmento } from '../../shared/geometry.ts';
 
 /** Vértice soltado: cadena de validaciones en orden — ángulos (primaryOk/linkedOk, con
  *  excepción de llegada a caja) → padre → flujo → autoSplit → asociación a bajantes. */
@@ -47,21 +52,14 @@ export function dragUpVertex(engine: IPlanoEngineCore): void {
     let mejor: number[] | null = null;
     let mejorD = Infinity;
     for (let i = 0; i < ram.pts.length - 1; i++) {
-      const ax = ram.pts[i][0];
-      const ay = ram.pts[i][1];
-      const bx = ram.pts[i + 1][0];
-      const by = ram.pts[i + 1][1];
-      const px = ram.pts[idxV][0];
-      const py = ram.pts[idxV][1];
-      const dx = bx - ax;
-      const dy = by - ay;
-      const len2 = dx * dx + dy * dy || 1;
-      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
-      const q = [ax + dx * t, ay + dy * t];
-      const d = Math.hypot(px - q[0], py - q[1]);
-      if (d < mejorD) {
-        mejorD = d;
-        mejor = q;
+      const pr = proyectarEnSegmento(
+        [ram.pts[idxV][0], ram.pts[idxV][1]],
+        ram.pts[i],
+        ram.pts[i + 1],
+      );
+      if (pr && pr.dist < mejorD) {
+        mejorD = pr.dist;
+        mejor = [pr.x, pr.y];
       }
     }
     if (mejor) ram.pts[idxV] = mejor;
@@ -87,7 +85,36 @@ export function dragUpVertex(engine: IPlanoEngineCore): void {
   // cuadrícula — si el extremo arrastrado cayó dentro de una caja de la red, NO se valida
   // por ángulo (sin alerta ni rollback); el flujo y el split sí se validan abajo.
   const droppedInCaja = ram ? puntoEnCaja(engine, ram.pts[ptIdx], ram.net) : false;
-  if (ram && (!primaryOk || !linkedOk) && !droppedInCaja) {
+  /* Un extremo apoyado en el CUERPO de otro ramal (T que se acaba de formar) tiene el
+   * ángulo dictado por ese cuerpo, igual que una llegada a bajante: no se revierte
+   * por ángulo (se reancla exacto abajo y el split hace la unión). */
+  const droppedOnBody = ram ? tocaCuerpoAjeno(engine, ram, ram.pts[ptIdx]) : false;
+  /* Igual si el extremo quedó sobre la PUNTA de otro ramal (fusión al soltar): su
+   * ángulo ya lo validó la fusión (quiebre acomodado) y las desviaciones previas del
+   * trazo no deben revertir el arrastre con alerta (orig. usuario 2026-12-10).
+   * Alcance de las excepciones: solo el EXTREMO arrastrado y solo en rci (la T y la
+   * fusión son de rci) — un vértice interior sanitario cerca de otra tubería NO es
+   * una conexión y su ángulo sí se valida. Y ninguna excepción cubre a los ramales
+   * enlazados: si uno quedó inválido, el arrastre se revierte igual. */
+  const droppedOnTip =
+    !!ram &&
+    engine.ramales.some(
+      (o) =>
+        o.id !== ram.id &&
+        o.net === ram.net &&
+        o.pts?.length >= 2 &&
+        [o.pts[0], o.pts.at(-1)!].some(
+          (ep) =>
+            Math.hypot(ep[0] - ram.pts[ptIdx][0], ep[1] - ram.pts[ptIdx][1]) <=
+            Math.max(0.5, 20 / (engine.zoom || 1)),
+        ),
+    );
+  const esExtremoArrastrado = !!ram && (ptIdx === 0 || ptIdx === ram.pts.length - 1);
+  const excepcionConexion =
+    esExtremoArrastrado && !!ram && ram.net === 'rci' && (droppedOnBody || droppedOnTip);
+  const excepcionCaja = esExtremoArrastrado && droppedInCaja;
+  const primarioBloqueado = !!ram && !primaryOk && !excepcionConexion && !excepcionCaja;
+  if (ram && (primarioBloqueado || !linkedOk)) {
     // Un arrastre de extremo que se PEGÓ sobre un bajante (handleDragMove fija el punto
     // exactamente sobre el bajante) no debe revertirse — perder la conexión que el usuario
     // acaba de hacer es peor que perder el punto exacto del cursor. Se rota el ramal alrededor
@@ -163,6 +190,71 @@ export function dragUpVertex(engine: IPlanoEngineCore): void {
       engine._markDirty();
       engine.render();
     } else {
+      /* Fusión por extremo al soltar (rci): si el extremo arrastrado quedó junto a la
+       * punta libre de otro ramal (y no sobre su cuerpo), se fusionan en uno solo —
+       * antes el arrastre nunca fusionaba, solo conectaba como ramal separado
+       * (ped. usuario 2026-12-10). Una llegada SOBRE el cuerpo a 10 px del extremo
+       * sigue siendo tee (autoSplit abajo), no fusión. */
+      if (ram && ram.net === 'rci' && !linkedRamales.length) {
+        const pxPorM =
+          ram.totalL && ram.totalL > 0
+            ? ram.pts.reduce(
+                (s, p, i) =>
+                  i === 0
+                    ? 0
+                    : s + Math.hypot(p[0] - ram!.pts[i - 1][0], p[1] - ram!.pts[i - 1][1]),
+                0,
+              ) / ram.totalL
+            : 0;
+        const tolFin = Math.max(0.5, 30 / (engine.zoom || 1), 0.3 * pxPorM);
+        const cercaPunta = engine.ramales.some(
+          (o) =>
+            o.id !== ram.id &&
+            o.net === ram.net &&
+            !!o.pts &&
+            o.pts.length >= 2 &&
+            [o.pts[0], o.pts.at(-1)!].some((ep) =>
+              [ram.pts[0], ram.pts.at(-1)!].some((np) => {
+                const d = Math.hypot(ep[0] - np[0], ep[1] - np[1]);
+                return d <= tolFin && (d < 0.5 || distToPolyline(np, o.pts!) > 0.5);
+              }),
+            ),
+        );
+        if (cercaPunta) {
+          const idxRam = engine.ramales.indexOf(ram);
+          /* Copia de los extremos ANTES de retirar el ramal entrante: la fusión
+           * construye el extremo superviviente desde los datos de origen
+           * (accesorioFin, diámetros, etiquetas), no desde lo que quede. */
+          const copiaEntrante = { ...ram, id: '' } as never;
+          engine.ramales.splice(idxRam, 1);
+          const fusiono = mergeExtensionPorExtremoConFallback(engine, copiaEntrante);
+          if (fusiono) {
+            engine._dragBackupPts = null;
+            engine._dragLinkedBackupPts = null;
+            const extendido = engine.ramales.find((r) => r.id === engine.selId);
+            /* El tramo fusionado se parte en cada lateral que cruza (como en la
+             * creación normal): queda un ramal por tramo y el último fusionado. */
+            if (extendido) {
+              const uniones = clasificarUnionesRci(
+                extendido,
+                engine.ramales,
+                (p) => puntoEnCaja(engine, p, 'rci'),
+                Math.max(0.5, 20 / (engine.zoom || 1)),
+              );
+              aplicarUnionesRci(engine, extendido, uniones);
+            }
+            engine._markDirty();
+            engine.render();
+            return;
+          }
+          engine.ramales.splice(idxRam, 0, ram);
+        }
+      }
+      /* Sin fusión: la reancla apoya el extremo SOBRE EL QUE SE SOLTÓ sobre el cuerpo
+       * si quedó a pocos px (la T se forma en el autoSplit de abajo) — solo ese
+       * extremo: el opuesto no se edita y no debe moverse. Va DESPUÉS de la fusión,
+       * como en finishRamal (merge primero, ajuste después). */
+      if (ram) reanclarExtremosAlCuerpo(engine, ram, ptIdx);
       const blocked = ram ? autoSplitJunctionAndSumFlow(engine, ram) : false;
       if (ram && blocked) {
         // Conexión bloqueada (a tributario): revertir el arrastre como el caso de flujo.

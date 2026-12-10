@@ -3,10 +3,9 @@ import { finishRamal } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 
 // CODO 90° AUTO EN LA ESQUINA L de rci (ped. usuario): un ramal nuevo que aterriza EXACTAMENTE
-// en el extremo de otro ramal rci con dirección distinta estampa 'codo90rc' en los extremos
-// libres de AMBOS — el arco de esquina se dibuja y el accesorio cuenta en filas R/T y en el
-// resumen de accesorios por diámetro. Colineales (misma recta) NO son codo. Extremos ocupados
-// (rociador de cabeza…) no se pisan.
+// en el extremo LIBRE de otro ramal rci con dirección distinta se FUSIONA como continuación
+// (un solo ramal con quiebre interior a 90° acomodado, el arco se dibuja por geometría de
+// esquina). El conector cuyo otro extremo toca otra red sigue naciendo como ramal nuevo.
 
 function mk(id: string, net: string, pts: number[][], extra: Partial<PlanoRamal> = {}): PlanoRamal {
   return {
@@ -128,7 +127,7 @@ describe('finishRamal — DMR trasladada al cierre (ped. usuario 2026-12-03)', (
 });
 
 describe('finishRamal — codo 90° auto en esquina L de rci', () => {
-  it('ramal vertical que nace en el extremo del horizontal: ambos extremos libres reciben codo90rc', () => {
+  it('ramal vertical que nace en el extremo del horizontal: se fusiona como continuación (un solo ramal)', () => {
     const horizontal = mk('RRCI1', 'rci', [
       [0, 0],
       [200, 0],
@@ -146,13 +145,113 @@ describe('finishRamal — codo 90° auto en esquina L de rci', () => {
 
     finishRamal(engine);
 
-    expect(engine.ramales).toHaveLength(2);
-    const vertical = engine.ramales.find((r) => r.pts[0][0] === 200 && r.pts[0][1] === 0)!;
-    expect(vertical.accesorioInicio).toBe('codo90rc');
-    expect(horizontal.accesorioFin).toBe('codo90rc');
+    /* Continuación (ped. usuario 2026-12-09): NO nace otro ramal — el trazo se fusiona en
+     * el horizontal como quiebre interior; el codo se dibuja por geometría de esquina. */
+    expect(engine.ramales).toHaveLength(1);
+    expect(horizontal.pts).toEqual([
+      [0, 0],
+      [200, 0],
+      [200, -150],
+    ]);
+    expect(horizontal.accesorioFin).not.toBe('codo90rc');
   });
 
-  it('colineales (misma recta): NO estampa codo', () => {
+  it('vertical que cruza DOS laterales y llega a una punta: se parte en cada lateral y el último pedazo fusiona', () => {
+    /* Ped. usuario 2026-12-10: el trazo que cruza intersecciones se parte en nuevos
+     * ramales en cada una; solo el pedazo DESPUÉS de la última intersección queda
+     * fusionado con el ramal destino. */
+    const bottom = mk('RRCI26', 'rci', [
+      [-100, 80],
+      [140, 80],
+    ]);
+    const lat1 = mk('RRCI7', 'rci', [
+      [0, -50],
+      [140, -50],
+    ]);
+    const lat2 = mk('RRCI4', 'rci', [
+      [0, 50],
+      [140, 50],
+    ]);
+    const engine = makeEngine('rci', [bottom, lat1, lat2]);
+    engine.activeRamal = {
+      net: 'rci',
+      tipo: 'ramal',
+      padre: null,
+      pts: [
+        [140, -100],
+        [140, 80],
+      ],
+    } as never;
+
+    finishRamal(engine);
+
+    // Destino + 2 pedazos del vertical partidos en los laterales = 5 ramales en total.
+    expect(engine.ramales).toHaveLength(5);
+    expect(bottom.pts).toEqual([
+      [-100, 80],
+      [140, 80],
+      [140, 50],
+    ]);
+    expect(
+      engine.ramales.some(
+        (r) =>
+          JSON.stringify(r.pts) ===
+          JSON.stringify([
+            [140, 50],
+            [140, -50],
+          ]),
+      ),
+    ).toBe(true);
+    expect(
+      engine.ramales.some(
+        (r) =>
+          JSON.stringify(r.pts) ===
+          JSON.stringify([
+            [140, -50],
+            [140, -100],
+          ]),
+      ),
+    ).toBe(true);
+  });
+
+  it('laterales con la punta 8 px pasada: parten en la PROYECCIÓN sobre el cuerpo, sin torcer el vertical', () => {
+    const bottom = mk('RRCI26', 'rci', [
+      [-100, 80],
+      [140, 80],
+    ]);
+    const lat1 = mk('RRCI7', 'rci', [
+      [0, -50],
+      [148, -50],
+    ]);
+    const lat2 = mk('RRCI4', 'rci', [
+      [0, 50],
+      [148, 50],
+    ]);
+    const engine = makeEngine('rci', [bottom, lat1, lat2]);
+    engine.activeRamal = {
+      net: 'rci',
+      tipo: 'ramal',
+      padre: null,
+      pts: [
+        [140, -100],
+        [140, 80],
+      ],
+    } as never;
+
+    finishRamal(engine);
+
+    // Las puntas quedan apoyadas EXACTAS sobre el cuerpo (x=140): el vertical no se tuerce.
+    expect(lat1.pts[1]).toEqual([140, -50]);
+    expect(lat2.pts[1]).toEqual([140, 50]);
+    expect(bottom.pts).toEqual([
+      [-100, 80],
+      [140, 80],
+      [140, 50],
+    ]);
+    expect(engine.ramales).toHaveLength(5);
+  });
+
+  it('colineales (misma recta): se fusiona en línea recta, sin codo', () => {
     const a = mk('RRCI1', 'rci', [
       [0, 0],
       [200, 0],
@@ -170,12 +269,16 @@ describe('finishRamal — codo 90° auto en esquina L de rci', () => {
 
     finishRamal(engine);
 
-    const nuevo = engine.ramales[1];
-    expect(nuevo.accesorioInicio).toBeUndefined();
-    expect(a.accesorioFin).toBeUndefined();
+    expect(engine.ramales).toHaveLength(1);
+    expect(a.pts).toEqual([
+      [0, 0],
+      [200, 0],
+      [400, 0],
+    ]);
+    expect(a.accesorioFin).not.toBe('codo90rc');
   });
 
-  it('extremo con rociador (cabeza sembrada): NO se pisa el accesorio existente', () => {
+  it('extremo con rociador (cabeza sembrada): el rociador se conserva como accMed en el quiebre', () => {
     const horizontal = mk('RRCI1', 'rci', [
       [0, 0],
       [200, 0],
@@ -194,9 +297,68 @@ describe('finishRamal — codo 90° auto en esquina L de rci', () => {
 
     finishRamal(engine);
 
-    expect(horizontal.accesorioFin).toBe('rociador#2'); // intacto
-    const vertical = engine.ramales[1];
-    expect(vertical.accesorioInicio).toBe('codo90rc'); // el suyo sí
+    /* Fusionado: el rociador del extremo interiorizado viaja a accMed del vértice de
+     * unión (no se pierde ni se pisa con un codo). */
+    expect(engine.ramales).toHaveLength(1);
+    expect(horizontal.pts).toHaveLength(3);
+    expect(horizontal.accesorioFin).not.toBe('rociador#2');
+    expect(horizontal.accMed?.accMed1).toBe('rociador#2');
+  });
+
+  it('continuación que termina apoyada en otro ramal: ese ramal se parte en la intersección', () => {
+    /* RRCI1 horizontal; el trazo nuevo nace en su extremo y muere apoyado en el cuerpo de
+     * RRCI7 vertical: se fusiona como continuación de RRCI1 (un solo ramal en L) y RRCI7
+     * se parte en el punto de apoyo (quedan sus dos tramos como ramales propios). */
+    const horizontal = mk('RRCI1', 'rci', [
+      [0, 0],
+      [100, 0],
+    ]);
+    const vertical = mk('RRCI7', 'rci', [
+      [140, -100],
+      [140, 100],
+    ]);
+    const engine = makeEngine('rci', [horizontal, vertical]);
+    const ramalesAlGuardar: number[] = [];
+    engine._markDirty = () => {
+      ramalesAlGuardar.push(engine.ramales.length);
+    };
+    engine.activeRamal = {
+      net: 'rci',
+      tipo: 'ramal',
+      padre: null,
+      pts: [
+        [100, 0],
+        [140, 0],
+      ],
+    } as never;
+
+    finishRamal(engine);
+
+    expect(engine.ramales).toHaveLength(3);
+    expect(ramalesAlGuardar).toEqual([3]);
+    expect(horizontal.pts).toEqual([
+      [0, 0],
+      [100, 0],
+      [140, 0],
+    ]);
+    // El anfitrión quedó partido en la intersección: aguas arriba conserva el id y el
+    // resto nace como ramal nuevo desde el punto de apoyo.
+    expect(vertical.pts).toEqual([
+      [140, -100],
+      [140, 0],
+    ]);
+    expect(
+      engine.ramales.some(
+        (r) =>
+          r.id !== 'RRCI1' &&
+          r.id !== 'RRCI7' &&
+          JSON.stringify(r.pts) ===
+            JSON.stringify([
+              [140, 0],
+              [140, 100],
+            ]),
+      ),
+    ).toBe(true);
   });
 
   it('en af NO estampa (la llegada a extremo MERGEA como extensión — comportamiento intacto)', () => {

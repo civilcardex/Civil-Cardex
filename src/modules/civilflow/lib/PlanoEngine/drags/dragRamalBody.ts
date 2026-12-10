@@ -3,6 +3,7 @@ import { calculateRamalLength } from '../PlanoEngineDrawing.ts';
 import { checkRamalAnglesExcludingConnections } from '../junctionAutoSplit.ts';
 import { sameNetGroup, refrescarTrazo } from './dragContext.ts';
 import { indicesDeMotor } from '../engineIndices.ts';
+import { proyectarEnSegmento } from '../../shared/geometry.ts';
 
 /** Arrastre del CUERPO de un ramal: segmento suelto (con snap ortogonal) o traslación rígida
  *  completa con cascada connRamales/connBaj, restricción de deslizamiento contra T genuinas y
@@ -67,10 +68,10 @@ export function dragRamalBody(engine: IPlanoEngineCore, x: number, y: number): v
           if (tCheck <= marginT || tCheck >= 1 - marginT) continue;
           const proposedX = origFirst[0] + dx,
             proposedY = origFirst[1] + dy;
-          let t = ((proposedX - ax) * sDx + (proposedY - ay) * sDy) / (sLen * sLen);
-          t = Math.max(0, Math.min(1, t));
-          slideDx = ax + t * sDx - origFirst[0];
-          slideDy = ay + t * sDy - origFirst[1];
+          const pr = proyectarEnSegmento([proposedX, proposedY], [ax, ay], [ax + sDx, ay + sDy]);
+          if (!pr) continue;
+          slideDx = pr.x - origFirst[0];
+          slideDy = pr.y - origFirst[1];
           break;
         }
       }

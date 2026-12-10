@@ -5,22 +5,12 @@
 // TOL_PUNTO). Sin las dos condiciones el botón va disabled con el motivo en el title.
 // Ej: ramal colgado del montante MRCI1 que llega al ramal RRCI2 → null (habilitado).
 import type { PlanoBajante, PlanoRamal } from './PlanoState.ts';
+import { distToSegment } from '../shared/geometry.ts';
 
 /** Lo que exige el extractor: contacto con bajante/montante a < 2 px (puras.ts). */
 const TOL_MONTANTE = 2;
 /** Tolerancia de contacto extremo/cuerpo entre trazos (la TOL_PUNTO del extractor). */
 const TOL_CONTACTO = 0.5;
-
-/** Distancia de un punto (px) al segmento a→b (px): la geometría del cuerpo de un ramal. */
-function distASegmento(p: number[], a: number[], b: number[]): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const l2 = dx * dx + dy * dy;
-  if (l2 === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
-  let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
-}
 
 /** Motivo por el que el ramal NO puede marcarse como ramal final de derivación, o null si
  *  cumple las dos condiciones (montante en un extremo + otro ramal rci en el otro).
@@ -70,7 +60,7 @@ export function motivoDerivFinal(
         Math.hypot(q[q.length - 1][0] - p[0], q[q.length - 1][1] - p[1]) < TOL_CONTACTO;
       if (extremos) return true;
       for (let i = 0; i < q.length - 1; i++) {
-        if (distASegmento(p, q[i], q[i + 1]) < TOL_CONTACTO) return true;
+        if (distToSegment(p, q[i], q[i + 1]) < TOL_CONTACTO) return true;
       }
       return false;
     });
