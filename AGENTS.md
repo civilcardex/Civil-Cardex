@@ -22,19 +22,19 @@ Rules:
 ## Git: NADA se commitea ni pushea sin orden explícita del usuario
 
 - PROHIBIDO `git commit` y `git push` hasta que el usuario lo pida («commit», «pushea», «sube», «cierra la ronda»…). El working tree queda con los cambios preparados para su revisión.
-- Al terminar cada tarea, aplica las verificaciones locales de la sección siguiente y reporta qué queda pendiente de commitear.
+- Al terminar cada tarea, aplica las comprobaciones de la columna «Durante la tarea» y reporta qué queda pendiente de commitear.
 - Esto manda sobre cualquier flujo anterior (commits por bloque, push con CI→deploy): sin orden, ni commit ni push.
 
 ## Verificaciones locales y CI antes de publicar
 
-Aplica las verificaciones de cada fila que corresponda al cambio. Los commits locales se preparan con esos mismos controles.
+Aplica todas las filas que correspondan al alcance del cambio. Reserva lint, typecheck y build para preparar el commit. Adelanta uno de estos controles si hace falta diagnosticar un problema durante la tarea.
 
-| Cambio | Verificación local |
-| --- | --- |
-| Documentación | Revisar el diff y comprobar que el texto concuerde con el flujo real. |
-| Texto, estilos o ajustes visuales pequeños | Revisar la pantalla afectada y ejecutar ESLint sobre los archivos `.ts` o `.tsx` modificados, si aplica. |
-| Lógica, cálculos o tipos | Ejecutar `npm run typecheck`, ESLint sobre los archivos modificados y los tests de la lógica afectada y sus consumidores directos. |
-| Rutas, dependencias o configuración de compilación | Ejecutar también `npm run build` y comprobar el prerender de las rutas públicas afectadas, si aplica. |
+| Cambio | Durante la tarea | Al preparar el commit |
+| --- | --- | --- |
+| Documentación | Revisar el diff y comprobar que el texto concuerde con el flujo real. | Revisar el diff que se va a commitear. |
+| Texto, estilos o ajustes visuales pequeños | Revisar la pantalla afectada. | Ejecutar ESLint sobre los archivos `.ts` o `.tsx` modificados, si aplica. |
+| Lógica, cálculos, tipos o tests | Ejecutar los tests afectados y los de sus consumidores directos. | Si cambia TypeScript, ejecutar `npm run typecheck`. Si cambian tests de Playwright, ejecutar también `npm run typecheck:e2e`. Ejecutar ESLint sobre los archivos modificados que cubre su configuración. |
+| Rutas, dependencias o configuración de compilación | Ejecutar las pruebas enfocadas que correspondan. | Ejecutar `npm run typecheck`, ESLint sobre los archivos modificados que cubre su configuración y `npm run build`. Comprobar el prerender de las rutas públicas afectadas, si aplica. |
 
 Reserva la suite completa en local para auditorías, preparaciones de una publicación o peticiones explícitas del usuario.
 
