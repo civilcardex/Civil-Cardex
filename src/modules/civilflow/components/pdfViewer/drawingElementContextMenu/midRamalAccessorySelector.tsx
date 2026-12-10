@@ -8,11 +8,7 @@ import { hasTeeAtPoint } from '../../../lib/PlanoEngine/ventElbowTeeFix';
 import { diamPulgFromLabel } from '../../../utils/diamInchesFromLabel.ts';
 import { bumpHidroAccesorio } from '../../../utils/syncExtremeAccessory.ts';
 import type { PlanItem } from '../../../context/PlansContext.tsx';
-import {
-  MENU_SELECT_STYLE,
-  MENU_SECTION_LABEL_ROW_STYLE,
-  type ContextMenuState,
-} from './context.ts';
+import type { ContextMenuState } from './context.ts';
 import { ramalVivoDelPlanoCargado } from './ramalMenuHelpers.ts';
 import {
   renumeraRociadores,
@@ -142,7 +138,7 @@ export function MidRamalAccessorySelector({
           accMed/extremo existente en el punto, el desplegable se muestra igual. */}
       {element.net !== 'san' && (!clicEnExtremo || valExistente || actuado) && (
         <>
-          <div style={MENU_SECTION_LABEL_ROW_STYLE}>Accesorio en cuerpo del ramal</div>
+          <div className="dcm-section-label-row">Accesorio en cuerpo del ramal</div>
           <select
             value={currentVal}
             aria-label="Accesorio en cuerpo del ramal"
@@ -315,7 +311,7 @@ export function MidRamalAccessorySelector({
               eng.render();
               eng._markDirty();
             }}
-            style={MENU_SELECT_STYLE}
+            className="dcm-select"
           >
             <option value="">Ninguno</option>
             {options.map((o) => (

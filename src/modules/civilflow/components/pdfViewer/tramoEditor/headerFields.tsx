@@ -2,12 +2,11 @@
 // Extraídos verbatim de variants.
 import { bajanteLabel } from '../../../utils/accessoryAbbreviations.ts';
 import type {
-  PlanoBajante,
   PlanoArea,
   PlanoRamal,
   PlanoTextAnnotation,
 } from '../../../lib/PlanoEngine/PlanoState.ts';
-import { useTramoEditorContext, INPUT_50_STYLE, INPUT_STYLE, READONLY_STYLE } from './context.ts';
+import { useTramoEditorContext, INPUT_STYLE, READONLY_STYLE } from './context.ts';
 import { numeroRociador } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
 
 /** Texto que se VE en Inicio/Final: si hay rociador en el extremo manda su ROC-N consecutivo
@@ -28,43 +27,6 @@ function textoUsuario(raw: string, derivada: string | null): string {
   if (der.startsWith(v)) return ''; // lo está borrando
   if (v.startsWith(der)) return v.slice(der.length); // escribió a continuación
   return v;
-}
-
-/** Cabecera del editor de tramos para un BAJANTE (columna vertical de drenaje): solo el campo
- *  de código, aplicado al elemento seleccionado del motor (ej: BAN1-P1). */
-export function BajanteHeaderFields() {
-  const { selElement: rawSelElement, engineRef, setSelElement } = useTramoEditorContext();
-  if (!rawSelElement) return null;
-  const selElement = rawSelElement as PlanoBajante;
-  return (
-    <div>
-      <div
-        style={{
-          fontSize: 12,
-          color: '#8AB4D6',
-          fontFamily: "'Geist',monospace",
-          marginBottom: 2,
-          textTransform: 'uppercase',
-          letterSpacing: 0.3,
-        }}
-      >
-        Código
-      </div>
-      <input
-        value={selElement.code || ''}
-        placeholder="Código bajante"
-        aria-label="Código"
-        onChange={(e) => {
-          if (engineRef.current) {
-            const v = e.target.value;
-            engineRef.current.updateSelected({ code: v });
-            setSelElement({ ...selElement, code: v });
-          }
-        }}
-        style={INPUT_50_STYLE}
-      />
-    </div>
-  );
 }
 
 /** Sección única del RECTÁNGULO DE FUEGO (área de la red rci, ped. usuario): toggle definir/
@@ -412,6 +374,28 @@ export function RamalHeaderFields() {
     return corto ? `${label}-${corto}` : `${label}-${pisoLabel}`;
   };
 
+  /** Escribe ini/fin del ramal y de los demás ramales con un extremo en el MISMO punto
+   *  (nudo compartido): el texto es del nudo, no de cada ramal — cambiarlo en uno lo
+   *  cambia en todos los extremos de ese punto (y el render dibuja una sola etiqueta).
+   *  Ej: fin='A' en la rama → las dos piezas del tronco en ese vértice también quedan 'A'. */
+  const aplicarExtremo = (campo: 'ini' | 'fin', v: string): void => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    const vivo = eng.ramales.find((r) => r.id === selElement.id) ?? selElement;
+    const idx = campo === 'ini' ? 0 : vivo.pts.length - 1;
+    const pt = vivo.pts[idx];
+    if (!pt) return;
+    eng.updateSelected({ [campo]: v });
+    setSelElement({ ...selElement, [campo]: v });
+    for (const o of eng.ramales) {
+      if (o.id === vivo.id || o.net !== vivo.net || !o.pts?.length) continue;
+      [0, o.pts.length - 1].forEach((oi) => {
+        if (Math.hypot(o.pts[oi][0] - pt[0], o.pts[oi][1] - pt[1]) < 0.5)
+          eng.updateElementById(o.id, { [oi === 0 ? 'ini' : 'fin']: v });
+      });
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 3 }}>
@@ -470,11 +454,8 @@ export function RamalHeaderFields() {
                 : undefined
             }
             onChange={(e) => {
-              if (engineRef.current) {
-                const v = textoUsuario(e.target.value, numeroRociador(selElement.accesorioInicio));
-                engineRef.current.updateSelected({ ini: v });
-                setSelElement({ ...selElement, ini: v });
-              }
+              const v = textoUsuario(e.target.value, numeroRociador(selElement.accesorioInicio));
+              aplicarExtremo('ini', v);
             }}
             style={{ ...INPUT_STYLE, textTransform: 'uppercase' }}
           />
@@ -504,11 +485,8 @@ export function RamalHeaderFields() {
                 : undefined
             }
             onChange={(e) => {
-              if (engineRef.current) {
-                const v = textoUsuario(e.target.value, numeroRociador(selElement.accesorioFin));
-                engineRef.current.updateSelected({ fin: v });
-                setSelElement({ ...selElement, fin: v });
-              }
+              const v = textoUsuario(e.target.value, numeroRociador(selElement.accesorioFin));
+              aplicarExtremo('fin', v);
             }}
             style={{ ...INPUT_STYLE, textTransform: 'uppercase' }}
           />
