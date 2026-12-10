@@ -54,6 +54,7 @@ const RAMAL = (o: Partial<PlanoRamal> = {}): PlanoRamal =>
     diametro: '2"',
     pendiente: 2,
     accesorioInicio: 'rociador#1',
+    circulosOcultos: false,
     ...o,
   }) as PlanoRamal;
 
@@ -106,6 +107,13 @@ describe('círculos guía S por ramal (render + toggle)', () => {
     arc.mockClear();
     updateElementById(eng, 'RRCI1', { circulosOcultos: true });
     expect(ramal.circulosOcultos).toBe(true);
+    renderGuideLines(ctx, eng);
+    expect(arc).not.toHaveBeenCalled();
+  });
+
+  it('sin flag explícito: apagados por defecto (ningún arco)', () => {
+    const eng = motor([RAMAL({ circulosOcultos: undefined })]);
+    const { ctx, arc } = ctxFalso();
     renderGuideLines(ctx, eng);
     expect(arc).not.toHaveBeenCalled();
   });

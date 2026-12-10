@@ -146,7 +146,7 @@ export function RamalEditor({
           onClick={() => {
             const eng = engineRef.current;
             if (!eng || !ramalVivo) return;
-            const proximo = !ramalVivo.circulosOcultos;
+            const proximo = circulosVisiblesDe(ramalVivo);
             // El círculo puede dibujarse desde otra copia del mismo ramal (duplicados legacy)
             // o desde un ramal conectado que comparte el rociador: se alternan TODOS.
             for (const o of ramalesDelMismoRociador(eng, ramalVivo)) o.circulosOcultos = proximo;

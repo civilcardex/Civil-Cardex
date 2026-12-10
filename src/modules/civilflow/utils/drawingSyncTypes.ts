@@ -47,7 +47,8 @@ export interface RawElement {
   /** Ramal FINAL DE DERIVACIÓN (rci): marcado en menú/panel; el extractor RCI exporta su fila siempre. */
   ramalFinalDerivacion?: boolean;
   /** Círculos guía de radio S OCULTOS en este ramal (rci): el borrador local y el historial lo
-   *  conservan solos porque copian el ramal entero. */
+   *  conservan solos porque copian el ramal entero. APAGADOS por defecto: ausente = ocultos;
+   *  solo `false` explícito (usuario mostró) se pintan. */
   circulosOcultos?: boolean;
   /** Ramal de canal: id del canal del que nace (extremo inicial dentro de su rect). */
   esCanalId?: string | null;

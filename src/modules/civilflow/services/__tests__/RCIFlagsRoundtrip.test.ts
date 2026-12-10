@@ -135,8 +135,21 @@ describe('round-trip BD de los flags RCI', () => {
     expect(deNuevo.circulosOcultos).toBe(true);
   });
 
-  it('fila vieja sin circulos_ocultos → undefined (círculos visibles, no rompe)', () => {
+  it('fila vieja sin circulos_ocultos → undefined (apagados por defecto, no rompe)', () => {
     const deNuevo = rowToRamal({ client_id: 'RRCI1', net: 'rci', tipo: 'ramal' });
     expect(deNuevo.circulosOcultos).toBeUndefined();
+  });
+
+  it('ramal sin flag: se persiste oculto (apagado por defecto, no vuelve visible)', () => {
+    const ramal = {
+      id: 'RRCI1',
+      net: 'rci',
+      tipo: 'ramal',
+      pts: [
+        [0, 0],
+        [200, 0],
+      ],
+    } as unknown as PlanoRamal;
+    expect(ramalToRow(PLANO, UID, ramal).circulos_ocultos).toBe(true);
   });
 });

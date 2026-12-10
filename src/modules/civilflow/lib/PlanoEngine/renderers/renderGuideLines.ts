@@ -89,7 +89,7 @@ export function renderGuideLines(ctx: CanvasRenderingContext2D, engine: IPlanoEn
   ctx.lineWidth = Math.max(1, engine.zoom * 0.8);
   ctx.setLineDash([5 * engine.zoom, 4 * engine.zoom]);
   for (const ramal of engine.ramales || []) {
-    if (ramal.net !== 'rci' || !ramal.pts || ramal.circulosOcultos) continue;
+    if (ramal.net !== 'rci' || !ramal.pts || ramal.circulosOcultos !== false) continue;
     const centros: Array<[string | undefined, number[] | undefined]> = [
       [ramal.accesorioInicio, ramal.pts[0]],
       [ramal.accesorioFin, ramal.pts[ramal.pts.length - 1]],

@@ -207,11 +207,11 @@ export function fijarFluyeRociador(v: string, fluye: boolean): string {
   return `${tipo}${fluye ? '' : 'NF'}${num ? `#${num}` : ''}`;
 }
 
-/** ¿Se pintan los círculos guía de radio S de ESTE ramal? El flag vive en el ramal
- *  (`circulosOcultos`, persistido en cf_planos_ramales.circulos_ocultos); sin flag, visibles.
- *  Ej: ramal con circulosOcultos → renderGuideLines salta sus círculos y los demás siguen. */
+/** ¿Se pintan los círculos guía de radio S de ESTE ramal? APAGADOS por defecto: solo se
+ *  pintan con `circulosOcultos = false` explícito (el usuario los mostró); sin flag o en
+ *  true quedan ocultos. Ej: ramal nuevo sin flag → sin círculos hasta mostrarlos. */
 export function circulosVisiblesDe(r: PlanoRamal | null | undefined): boolean {
-  return !r?.circulosOcultos;
+  return r?.circulosOcultos === false;
 }
 
 /** Etiqueta ROC-N de un rociador de extremo (inicio/fin), sacada de su consecutivo `#`.
@@ -360,7 +360,10 @@ function ramalDe(
     // tubería del ramal que lo genera; antes quedaba vacío y el cálculo lo tomaba por otro.
     diametro: base.diametro || '',
     pendiente: base.pendiente ?? 2,
-    bloqueado: false,
+    // Nace BLOQUEADO como un ramal dibujado a mano (prepararRamalNuevo): el check
+    // «Bloquear Movimiento-Longitud» viene marcado; el usuario lo desbloquea en el menú
+    // si quiere arrastrarlo (ped. usuario 2026-12-09).
+    bloqueado: true,
     _sinAccMedInterior: true,
   };
 }

@@ -106,7 +106,8 @@ export interface PlanoRamal {
   // glifos provisionales (detector de flujo + válvula mariposa) a 1/3 y 2/3 del trazo.
   ramalFinalDerivacion?: boolean;
   // Círculos guía de radio S OCULTOS en este ramal (rci): se alterna desde el menú contextual o
-  // el panel y viaja a la BD (cf_planos_ramales.circulos_ocultos). Ausente/false = se pintan.
+  // el panel y viaja a la BD (cf_planos_ramales.circulos_ocultos). APAGADOS por defecto:
+  // ausente/true = ocultos; solo false explícito (usuario mostró) se pintan.
   circulosOcultos?: boolean;
   // Posición ARRASTRADA de las etiquetas de extremo (Inicio/Fin) del ramal rci (Red Contra
   // Incendio), en coordenadas del PLANO (igual que sifonLabelIni/Fin). Ausente = desplazamiento

@@ -66,7 +66,7 @@ export function RamalDirectionSection({ ctx, ramal }: { ctx: RamalMenuCtx; ramal
             if (!eng) return;
             const r = eng.ramales.find((x) => x.id === ramal.id);
             if (!r) return;
-            const proximo = !r.circulosOcultos;
+            const proximo = circulosVisiblesDe(r);
             // El círculo puede dibujarse desde otra copia del mismo ramal (duplicados legacy)
             // o desde un ramal conectado que comparte el rociador: se alternan TODOS.
             for (const o of ramalesDelMismoRociador(eng, r)) o.circulosOcultos = proximo;

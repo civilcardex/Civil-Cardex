@@ -69,15 +69,22 @@ describe('círculos guía S por ramal', () => {
       [100, 50],
     ]);
     oculto.circulosOcultos = true;
+    visible.circulosOcultos = false; // explícito: el usuario los mostró
     const eng = motorDe([visible, oculto]);
     // Mismo motor, dos ramales: uno pinta sus círculos y el otro no.
     expect(circulosVisiblesDe(eng.ramales[0])).toBe(true);
     expect(circulosVisiblesDe(eng.ramales[1])).toBe(false);
-    // Sin ramal (o sin flag) el círculo se pinta por defecto.
-    expect(circulosVisiblesDe(undefined)).toBe(true);
-    expect(circulosVisiblesDe(null)).toBe(true);
-    visible.circulosOcultos = false;
-    expect(circulosVisiblesDe(visible)).toBe(true);
+    // APAGADOS por defecto: sin ramal o sin flag no se pintan.
+    expect(circulosVisiblesDe(undefined)).toBe(false);
+    expect(circulosVisiblesDe(null)).toBe(false);
+    expect(
+      circulosVisiblesDe(
+        ramalDe('RRCI9', [
+          [0, 0],
+          [10, 0],
+        ]),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -310,6 +317,9 @@ describe('crearRamalesParalelos', () => {
     expect(p1.pts[0][0]).toBe(0);
     expect(p1.pts[0][1] * px2m).toBeCloseTo(3.2, 1); // 'abajo' = +y en pantalla
     expect(p1.diametro).toBe('4"');
+    // Nace BLOQUEADO como un ramal dibujado a mano (check «Bloquear Movimiento-Longitud»
+    // marcado); el usuario lo desbloquea en el menú si quiere arrastrarlo.
+    expect(p1.bloqueado).toBe(true);
     const p2 = eng.ramales.find((r) => r.id === 'RRCI4')!;
     expect(p2.pts[0][1] * px2m).toBeCloseTo(6.4, 1);
     // Dirección opuesta: 'arriba' = -y (aunque el trazo se dibuje →+x o →−x).

@@ -88,9 +88,9 @@ export function ramalToRow(planoId: number, userId: string, r: PlanoRamal) {
     // Posición arrastrada de las etiquetas de extremo (Inicio/Fin): sin esto el arrastre se
     // perdía al recargar desde la nube.
     extremos_etiquetas: r.extremosEtiquetas ?? {},
-    // Círculos guía de radio S ocultos en ESTE ramal (rci): sin la columna el flag moría en el
-    // viaje a BD y al recargar con caché fría los círculos volvían a pintarse.
-    circulos_ocultos: r.circulosOcultos ?? false,
+    // Círculos guía de radio S ocultos en ESTE ramal (rci): APAGADOS por defecto — sin flag
+    // explícito se persiste true (oculto); solo un false explícito (usuario mostró) se pinta.
+    circulos_ocultos: r.circulosOcultos ?? true,
   };
 }
 

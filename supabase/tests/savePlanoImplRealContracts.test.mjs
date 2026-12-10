@@ -9,6 +9,7 @@
 // suscripción queda en su estado de fábrica (VITE_SUSCRIPCIONES off → acceso_modulo true),
 // así que el rechazo del intruso es por propiedad, no por cuota.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { abrirBasePlano, como, PROPIETARIO, INTRUSO, PROYECTO, PLANO } from './_planoChain.mjs';
@@ -150,7 +151,7 @@ test('save_plano_data real: cirugías vivas, roundtrip del cliente, propiedad e 
     assert.ok(prosrc.includes('ramal_final_derivacion'), 'cirugía de 20261204000000 presente');
     assert.ok(
       prosrc.includes("coalesce(r.extremos_etiquetas, '{}'::jsonb)")
-        && prosrc.includes('coalesce(r.circulos_ocultos, false)'),
+        && prosrc.includes('coalesce(r.circulos_ocultos, true)'),
       'defaults de las columnas nuevas en el INSERT...select del impl',
     );
     const pk = await filas(`
@@ -274,7 +275,18 @@ test('save_plano_data real: cirugías vivas, roundtrip del cliente, propiedad e 
     assert.deepEqual(af2.extremos_etiquetas, { ini: { x: 12, y: 34 }, fin: { x: 56, y: 78 } });
     assert.equal(af2.circulos_ocultos, true, 'roundtrip intacto tras el reenvío');
 
-    console.log('savePlanoImplRealContracts: cirugías vivas (extremos_etiquetas + circulos_ocultos), roundtrip cliente, propiedad e idempotencia OK');
+    const preferencias = payload();
+    delete preferencias.ramales[0].circulos_ocultos;
+    preferencias.ramales[1].circulos_ocultos = false;
+    await db.query('select public.save_plano_data($1, $2)', [PLANO, JSON.stringify(preferencias)]);
+    const migracion = new URL('../migrations/20261209000000_circulos_apagados_defecto.sql', import.meta.url);
+    await db.exec('reset role');
+    await db.exec(await readFile(migracion, 'utf8'));
+    const flags = await filas(
+      'select circulos_ocultos from public.cf_planos_ramales where plano_id = $1 order by client_id',
+      [PLANO],
+    );
+    assert.deepEqual(flags.map((fila) => fila.circulos_ocultos), [true, false]);
   } finally {
     await db.close();
   }
