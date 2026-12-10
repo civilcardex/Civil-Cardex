@@ -2,6 +2,7 @@
  *  hermano y renumerar los canales para que no queden huecos. Movidos tal cual. */
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import { allocTributaryNumber } from './PlanoState.ts';
+import { proyectarEnSegmento } from '../shared/geometry.ts';
 
 // Orig. usuario #2: al borrar un trazo, sus tributarios se REASIGNAN al ramal del otro lado de
 // la unión si existe (p. ej. el otro brazo de una yee doble, o la continuación del paso), en vez
@@ -56,14 +57,8 @@ export function reassignTributariosToHermano(
     for (const e of tEps) {
       if ((o.pts || []).some((p) => Math.hypot(p[0] - e[0], p[1] - e[1]) < TOUCH)) return true;
       for (let i = 0; i < o.pts.length - 1; i++) {
-        const [ax, ay] = o.pts[i];
-        const [bx, by] = o.pts[i + 1];
-        const dx = bx - ax;
-        const dy = by - ay;
-        const lenSq = dx * dx + dy * dy;
-        if (lenSq < 1e-9) continue;
-        const tt = Math.max(0, Math.min(1, ((e[0] - ax) * dx + (e[1] - ay) * dy) / lenSq));
-        if (Math.hypot(e[0] - (ax + tt * dx), e[1] - (ay + tt * dy)) < TOUCH) return true;
+        const pr = proyectarEnSegmento(e, o.pts[i], o.pts[i + 1]);
+        if (pr && pr.dist < TOUCH) return true;
       }
     }
     return false;

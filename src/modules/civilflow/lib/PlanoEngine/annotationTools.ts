@@ -4,6 +4,7 @@ import type { IPlanoEngineCore } from './PlanoState.ts';
 
 import { _statusMsg } from './ramalMeasure.ts';
 import { finishArea } from './drawingUtils.ts';
+import { proyectarEnSegmento } from '../shared/geometry.ts';
 
 /** Herramienta de cotas (las medidas que se ponen sobre el plano): el primer clic marca el inicio
  *  y el segundo cierra la medida con su línea y su largo. */
@@ -132,22 +133,12 @@ export function dimSnapEnd(
   for (const g of engine.guideLines || []) {
     if (!g.pts || g.pts.length < 2) continue;
     for (let i = 0; i + 1 < g.pts.length; i++) {
-      const ax = g.pts[i][0];
-      const ay = g.pts[i][1];
-      const bx = g.pts[i + 1][0];
-      const by = g.pts[i + 1][1];
-      const dx = bx - ax;
-      const dy = by - ay;
-      const lenSq = dx * dx + dy * dy;
-      if (lenSq < 0.001) continue;
-      let t = ((endPt.x - ax) * dx + (endPt.y - ay) * dy) / lenSq;
-      t = Math.max(0, Math.min(1, t));
-      const fx = ax + t * dx;
-      const fy = ay + t * dy;
-      const d = Math.hypot(endPt.x - fx, endPt.y - fy);
+      const pr = proyectarEnSegmento([endPt.x, endPt.y], g.pts[i], g.pts[i + 1]);
+      if (!pr) continue;
+      const d = pr.dist;
       if (d < bestD) {
         bestD = d;
-        guidePt = { x: fx, y: fy };
+        guidePt = { x: pr.x, y: pr.y };
       }
     }
   }

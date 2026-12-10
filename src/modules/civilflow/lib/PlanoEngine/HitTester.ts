@@ -1,4 +1,4 @@
-import { distToSegment, puntoEnPoligono } from '../shared/geometry.ts';
+import { distToSegment, puntoEnPoligono, proyectarEnSegmento } from '../shared/geometry.ts';
 
 /** Primitivas de hit-test (¿bajo qué cayó el clic?): puntos en polígonos, cajas de etiqueta giradas, distancias a segmentos y vértices de accesorios. Son las reglas de "qué se puede agarrar" del plano. */
 
@@ -175,19 +175,10 @@ export function snapToSegment(x: number, y: number, pts: number[][], threshold: 
   let best: { x: number; y: number } | null = null;
   let minD = Infinity;
   for (let i = 0; i < pts.length - 1; i++) {
-    const [x1, y1] = pts[i],
-      [x2, y2] = pts[i + 1];
-    const ddx = x2 - x1,
-      ddy = y2 - y1,
-      len2 = ddx * ddx + ddy * ddy;
-    if (len2 < 1) continue;
-    const t = Math.max(0, Math.min(1, ((x - x1) * ddx + (y - y1) * ddy) / len2));
-    const ptx = x1 + t * ddx,
-      pty = y1 + t * ddy;
-    const d = Math.hypot(x - ptx, y - pty);
-    if (d < minD && d <= threshold) {
-      minD = d;
-      best = { x: ptx, y: pty };
+    const pr = proyectarEnSegmento([x, y], pts[i], pts[i + 1]);
+    if (pr && pr.dist < minD && pr.dist <= threshold) {
+      minD = pr.dist;
+      best = { x: pr.x, y: pr.y };
     }
   }
   return best;

@@ -6,6 +6,7 @@
  *  devuelve el centro elegido a coordenadas del plano para guardarlo en labelX/labelY. */
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { pointInPoly, rotatedRectCorners } from './HitTester.ts';
+import { segmentosSeCruzan } from '../shared/geometry.ts';
 
 /** Una etiqueta ya colocada, con el rectángulo que ocupa en pantalla. */
 export interface DeclutterBox {
@@ -127,23 +128,6 @@ function boxFree(
   return true;
 }
 
-function segIntersectsSeg(
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  cx: number,
-  cy: number,
-  dx: number,
-  dy: number,
-): boolean {
-  const d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-  const d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
-  const d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx);
-  const d4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
-  return d1 * d2 < 0 && d3 * d4 < 0;
-}
-
 // Intersección segmento vs rectángulo rotado (polígono convexo de 4 esquinas).
 function segHitsPoly(
   x1: number,
@@ -156,7 +140,7 @@ function segHitsPoly(
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i]!;
     const b = poly[(i + 1) % poly.length]!;
-    if (segIntersectsSeg(x1, y1, x2, y2, a.x, a.y, b.x, b.y)) return true;
+    if (segmentosSeCruzan([x1, y1], [x2, y2], [a.x, a.y], [b.x, b.y])) return true;
   }
   return false;
 }

@@ -6,7 +6,7 @@ import { _firstSegmentAngle } from './drawingAngles.ts';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
 import { type HidroDataEntry } from './deleteCascade.ts';
 import { devError } from '../../../../utils/devError.ts';
-import { distToSegment } from '../shared/geometry.ts';
+import { distToSegment, proyectarEnSegmento } from '../shared/geometry.ts';
 
 /** Yee doble y clusters de split al borrar: qué pedazos se llevan juntos (mergesFrom) y cuándo el hueco de una yee doble se tapa. */
 
@@ -450,16 +450,10 @@ function placeTaponOnHost(
     let segIdx = -1;
     let segD = Infinity;
     for (let i = 0; i + 1 < host.pts.length; i++) {
-      const A = host.pts[i];
-      const B = host.pts[i + 1];
-      const dx = B[0] - A[0];
-      const dy = B[1] - A[1];
-      const l2 = dx * dx + dy * dy;
-      if (l2 < 1e-9) continue;
-      const t = Math.max(0, Math.min(1, ((pt[0] - A[0]) * dx + (pt[1] - A[1]) * dy) / l2));
-      const d = Math.hypot(pt[0] - (A[0] + t * dx), pt[1] - (A[1] + t * dy));
-      if (d < segD) {
-        segD = d;
+      const pr = proyectarEnSegmento(pt, host.pts[i], host.pts[i + 1]);
+      if (!pr) continue;
+      if (pr.dist < segD) {
+        segD = pr.dist;
         segIdx = i;
       }
     }

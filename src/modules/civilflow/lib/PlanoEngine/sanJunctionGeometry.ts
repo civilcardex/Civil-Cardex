@@ -6,6 +6,7 @@
  * Ej: dirsAt(P) devuelve 3 cuando en el punto P confluyen 3 tuberías (unión viva).
  */
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
+import { proyectarEnSegmento } from '../shared/geometry.ts';
 
 /** Par de puntos de una yee doble persistida (la bandera se escribe en todos los ramales
  *  que tocan la yee): a y b son las dos derivaciones del glifo doble. */
@@ -97,12 +98,8 @@ export function crearCtxSanJunction(
         for (let i = 0; i + 1 < rr.pts.length; i++) {
           const A = rr.pts[i];
           const B = rr.pts[i + 1];
-          const dx = B[0] - A[0];
-          const dy = B[1] - A[1];
-          const lenSq = dx * dx + dy * dy;
-          if (lenSq <= 0.001) continue;
-          const t = Math.max(0, Math.min(1, ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy) / lenSq));
-          if (Math.hypot(P[0] - (A[0] + t * dx), P[1] - (A[1] + t * dy)) < 0.5) {
+          const pr = proyectarEnSegmento(P, A, B);
+          if (pr && pr.dist < 0.5) {
             const la = Math.hypot(A[0] - P[0], A[1] - P[1]);
             const lb = Math.hypot(B[0] - P[0], B[1] - P[1]);
             if (la > 0.5) vecs.push([(A[0] - P[0]) / la, (A[1] - P[1]) / la]);

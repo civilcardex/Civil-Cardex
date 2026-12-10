@@ -9,6 +9,7 @@ import { PVC_SCH40, NEMA_HP, selectDN } from '../components/ep/calcs.ts';
 import { AGUA_DENSIDAD, GRAVEDAD } from './calcSanitaryCore.ts';
 import { entradaPor } from './diamLookup';
 import { perfilDe } from '../constants/countryStandards';
+import { fmtGuion } from './formatUtils.ts';
 
 export { computeBombaTables, bombaAlertas } from './pumpReport.ts';
 
@@ -210,15 +211,15 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
   const rSucBomba = ramalCol(Qb, vsuc);
   const rImpBomba = ramalCol(Qb, vimp);
 
-  const fmtMm = (v: number) => (v > 0 ? v.toFixed(1) : '—');
-  const fmtMs = (v: number) => (v > 0 ? v.toFixed(2) : '—');
-  const fmtHp = (v: number) => (v > 0 ? v.toFixed(3) : '—');
-  const fmtBar = (v: number) => (v !== 0 ? v.toFixed(2) : '—');
-  const fmtLps = (v: number) => (v > 0 ? v.toFixed(3) : '—');
-  const fmtM3h = (v: number) => (v > 0 ? v.toFixed(2) : '—');
-  const fmtGpm = (v: number) => (v > 0 ? v.toFixed(1) : '—');
-  const fmtMca = (v: number) => (v !== 0 ? v.toFixed(2) : '—');
-  const fmtL = (v: number) => (v > 0 ? v.toFixed(1) : '—');
+  const fmtMm = fmtGuion(true, 1);
+  const fmtMs = fmtGuion();
+  const fmtHp = fmtGuion(true, 3);
+  const fmtBar = fmtGuion(false);
+  const fmtLps = fmtGuion(true, 3);
+  const fmtM3h = fmtGuion();
+  const fmtGpm = fmtGuion(true, 1);
+  const fmtMca = fmtGuion(false);
+  const fmtL = fmtGuion(true, 1);
   const fmtW = (v: number) => (v > 0 ? v.toFixed(0) : '—');
 
   const resolveDiam = (userDN: number, v: number) => {

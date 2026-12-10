@@ -16,15 +16,12 @@ export function distSegSeg(a: number[], b: number[], c: number[], d: number[]): 
   const d4 = cross(a, b, d);
   if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)))
     return 0;
-  const dPuntoSeg = (p: number[], s: number[], e: number[]): number => {
-    const dx = e[0] - s[0];
-    const dy = e[1] - s[1];
-    const l2 = dx * dx + dy * dy;
-    let t = l2 === 0 ? 0 : ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / l2;
-    t = Math.max(0, Math.min(1, t));
-    return Math.hypot(p[0] - (s[0] + t * dx), p[1] - (s[1] + t * dy));
-  };
-  return Math.min(dPuntoSeg(a, c, d), dPuntoSeg(b, c, d), dPuntoSeg(c, a, b), dPuntoSeg(d, a, b));
+  return Math.min(
+    distToSegment(a, c, d),
+    distToSegment(b, c, d),
+    distToSegment(c, a, b),
+    distToSegment(d, a, b),
+  );
 }
 
 /** ¿El punto cae dentro del polígono (ray casting)? Los vértices deben estar en orden de
@@ -77,12 +74,32 @@ export function puntoEnORectangulo(p: number[], poly: number[][]): boolean {
 
 /** Distancia del punto p al segmento a→b (px): la proyección se recorta al tramo, así que "más allá del extremo" mide hasta el extremo. Es la base de todos los hit-tests de tuberías. */
 export function distToSegment(p: number[], a: number[], b: number[]): number {
+  const pr = proyectarEnSegmento(p, a, b);
+  return pr ? pr.dist : Math.hypot(p[0] - a[0], p[1] - a[1]);
+}
+
+/**
+ * Proyección del punto p sobre el segmento a→b con el parámetro t recortado a [0,1]:
+ * devuelve el punto proyectado, t y su distancia a p; `null` si el segmento es degenerado.
+ * Ej: `proyectarEnSegmento([5, 3], [0, 0], [10, 0])` → `{ t: 0.5, x: 5, y: 0, dist: 3 }`.
+ * @param p - Punto [x, y].
+ * @param a - Inicio del segmento [x, y].
+ * @param b - Fin del segmento [x, y].
+ * @returns Proyección `{ t, x, y, dist }` o `null` si a y b coinciden.
+ */
+export function proyectarEnSegmento(
+  p: number[],
+  a: number[],
+  b: number[],
+): { t: number; x: number; y: number; dist: number } | null {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
-  if (dx === 0 && dy === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
-  let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy);
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-12) return null;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq));
+  const x = a[0] + t * dx;
+  const y = a[1] + t * dy;
+  return { t, x, y, dist: Math.hypot(p[0] - x, p[1] - y) };
 }
 
 /**
@@ -129,4 +146,15 @@ export function uniqDirs<T extends { x: number; y: number }>(vectors: T[]): T[] 
     if (!uniq.some((u) => u.x * v.x + u.y * v.y > 0.99)) uniq.push(v);
   }
   return uniq;
+}
+
+/**
+ * Clave estable de un punto a 3 decimales, para agrupar vértices coincidentes.
+ * Ej: `pointKey(1.0004, 2)` → `'1.000_2.000'`.
+ * @param x - Coordenada x.
+ * @param y - Coordenada y.
+ * @returns Clave `'x_y'` redondeada a milésimas.
+ */
+export function pointKey(x: number, y: number): string {
+  return `${x.toFixed(3)}_${y.toFixed(3)}`;
 }

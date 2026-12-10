@@ -1,4 +1,5 @@
 import { useRef, useState, useCallback, useEffect, type RefObject } from 'react';
+import { proyectarEnSegmento } from '../../../lib/shared/geometry.ts';
 
 export interface IsoSegment {
   sx1: number;
@@ -107,14 +108,8 @@ export function useIsometriaInteraction({
       let best: string | null = null;
       let bestDist = Infinity;
       for (const s of segs) {
-        const dx = s.sx2 - s.sx1,
-          dy = s.sy2 - s.sy1;
-        const len2 = dx * dx + dy * dy;
-        let t = ((mx - s.sx1) * dx + (my - s.sy1) * dy) / (len2 || 1);
-        t = Math.max(0, Math.min(1, t));
-        const px = s.sx1 + t * dx,
-          py = s.sy1 + t * dy;
-        const d = Math.hypot(mx - px, my - py);
+        const pr = proyectarEnSegmento([mx, my], [s.sx1, s.sy1], [s.sx2, s.sy2]);
+        const d = pr ? pr.dist : Math.hypot(mx - s.sx1, my - s.sy1);
         if (d < hit && d < bestDist) {
           bestDist = d;
           best = s.id;

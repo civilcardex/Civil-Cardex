@@ -1,4 +1,5 @@
 import { APARATOS_DEF } from '../constants';
+import { round2 } from '../../../utils/round.ts';
 
 /** Aparatos de gas (Gas) del catálogo con caudal propio (qgas > 0, grupo 'g'): estufa, calentador, secadora... */
 export const GAS_APPARATUS = APARATOS_DEF.filter((a) => a.grupo === 'g' && (a.qgas || 0) > 0);
@@ -70,7 +71,6 @@ export function hayConsumoGlpFaltante(counts: Record<string, number>): boolean {
 // Factores de corrección del Excel "Calculo red de Gas KML" (celdas AB/AC/AD): cada
 // factor se REDONDEA a 2 decimales antes de multiplicar — así lo hace la hoja y así
 // debe salir en las columnas "Por Altitud / Por Temperatura / Por Densidad Relativa".
-const round2 = (x: number) => Math.round(x * 100) / 100;
 
 /**
  * Presión atmosférica (kPa) estimada a partir de la altitud en msnm (metros sobre el nivel del

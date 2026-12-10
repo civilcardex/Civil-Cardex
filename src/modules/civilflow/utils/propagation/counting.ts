@@ -1,4 +1,7 @@
 /** Tipos y helpers puros de la propagación de presión (sin I/O): los compares y las aristas los comparten todas las fases. */
+
+import { distToSegment } from '../../lib/shared/geometry.ts';
+/** Tipos y helpers puros de la propagación de presión (sin I/O): los compares y las aristas los comparten todas las fases. */
 /** Conteo de aparatos por sigla. Ej: {lav: 2, ino: 1} = 2 lavamanos + 1 inodoro (UC, Unidades de Consumo). */
 export type Cnt = Record<string, number>;
 
@@ -151,14 +154,7 @@ export interface Ctx {
 }
 
 /** Distancia de un punto al segmento AB (proyeción sobre la recta). */
-export const distSeg = (p: number[], a: number[], b: number[]): number => {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const l2 = dx * dx + dy * dy;
-  const t =
-    l2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
-  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
-};
+export const distSeg = (p: number[], a: number[], b: number[]): number => distToSegment(p, a, b);
 
 /** Distancia de un punto al trazo del padre (el segmento más cercano). */
 export const distAPadre = (p: number[], padre: { pts?: number[][] }): number => {

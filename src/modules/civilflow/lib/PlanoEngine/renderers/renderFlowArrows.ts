@@ -1,5 +1,6 @@
 import type { IPlanoEngineCore, PlanoBajante } from '../PlanoState.ts';
 import { indiceFrame } from './frameIndex.ts';
+import { proyectarEnSegmento } from '../../shared/geometry.ts';
 
 /** Flechas de sentido de flujo: junto a la etiqueta del ramal y en los extremos que descargan (con reglas propias para vent↔san). */
 
@@ -109,12 +110,8 @@ export function renderLabelFlowArrow(
   const distToRamal = (px: number, py: number): number => {
     let d = Infinity;
     for (const [a, b] of segs) {
-      const vx = b[0] - a[0];
-      const vy = b[1] - a[1];
-      const l2 = vx * vx + vy * vy;
-      const t2 =
-        l2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((px - a[0]) * vx + (py - a[1]) * vy) / l2));
-      d = Math.min(d, Math.hypot(px - (a[0] + t2 * vx), py - (a[1] + t2 * vy)));
+      const pr = proyectarEnSegmento([px, py], a, b);
+      d = Math.min(d, pr ? pr.dist : Math.hypot(px - a[0], py - a[1]));
     }
     return d;
   };
@@ -231,12 +228,11 @@ export function renderEndpointFlowArrows(
     return false;
   });
 
+  let startIdx = 0;
+  let nextIdx = 1;
   if (isDesvio && desvioBajante) {
     const baj: PlanoBajante = desvioBajante;
     const firstPt = r.pts[0];
-
-    let startIdx = 0,
-      nextIdx = 1;
 
     const firstIsParent = Math.hypot(firstPt[0] - baj.x, firstPt[1] - baj.y) < 0.5;
     // La punta de flecha va SIEMPRE sobre el extremo cuyo bajante tiene dirección 'baja' — no
@@ -252,38 +248,7 @@ export function renderEndpointFlowArrows(
       startIdx = otherIdx;
       nextIdx = parentIdx;
     }
-
-    const firstC = engine.toCvs(r.pts[startIdx][0], r.pts[startIdx][1]);
-    const secondC = engine.toCvs(r.pts[nextIdx][0], r.pts[nextIdx][1]);
-    const adx = secondC.x - firstC.x,
-      ady = secondC.y - firstC.y;
-    const alen = Math.hypot(adx, ady);
-
-    if (alen > 2) {
-      const unx = adx / alen,
-        uny = ady / alen;
-      const arrowR = 10 * engine.zoom;
-      const cx = firstC.x;
-      const cy = firstC.y;
-      ctx.save();
-      ctx.fillStyle = '#FFEB3B';
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 1.5 * engine.zoom * (engine.lineWidthScale || 1);
-      ctx.shadowColor = '#000';
-      ctx.shadowBlur = 6 * engine.zoom;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx - unx * arrowR + uny * arrowR * 0.4, cy - uny * arrowR - unx * arrowR * 0.4);
-      ctx.lineTo(cx - unx * arrowR - uny * arrowR * 0.4, cy - uny * arrowR + unx * arrowR * 0.4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
   } else {
-    let startIdx = 0;
-    let nextIdx = 1;
-
     if (
       frame.invertirRci ||
       (r._tribReversed && (r.tipo === 'tributario' || ['af', 'ac', 'gas'].includes(r.net)))
@@ -342,32 +307,32 @@ export function renderEndpointFlowArrows(
       startIdx = r.pts.length - 1;
       nextIdx = r.pts.length - 2;
     }
+  }
 
-    const firstC = engine.toCvs(r.pts[startIdx][0], r.pts[startIdx][1]);
-    const secondC = engine.toCvs(r.pts[nextIdx][0], r.pts[nextIdx][1]);
-    const adx = secondC.x - firstC.x,
-      ady = secondC.y - firstC.y;
-    const alen = Math.hypot(adx, ady);
-    if (alen > 2) {
-      const unx = adx / alen,
-        uny = ady / alen;
-      const arrowR = 10 * engine.zoom;
-      const cx = firstC.x;
-      const cy = firstC.y;
-      ctx.save();
-      ctx.fillStyle = '#FFEB3B';
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 1.5 * engine.zoom * (engine.lineWidthScale || 1);
-      ctx.shadowColor = '#000';
-      ctx.shadowBlur = 6 * engine.zoom;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx - unx * arrowR + uny * arrowR * 0.4, cy - uny * arrowR - unx * arrowR * 0.4);
-      ctx.lineTo(cx - unx * arrowR - uny * arrowR * 0.4, cy - uny * arrowR + unx * arrowR * 0.4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
+  const firstC = engine.toCvs(r.pts[startIdx][0], r.pts[startIdx][1]);
+  const secondC = engine.toCvs(r.pts[nextIdx][0], r.pts[nextIdx][1]);
+  const adx = secondC.x - firstC.x,
+    ady = secondC.y - firstC.y;
+  const alen = Math.hypot(adx, ady);
+  if (alen > 2) {
+    const unx = adx / alen,
+      uny = ady / alen;
+    const arrowR = 10 * engine.zoom;
+    const cx = firstC.x;
+    const cy = firstC.y;
+    ctx.save();
+    ctx.fillStyle = '#FFEB3B';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1.5 * engine.zoom * (engine.lineWidthScale || 1);
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 6 * engine.zoom;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx - unx * arrowR + uny * arrowR * 0.4, cy - uny * arrowR - unx * arrowR * 0.4);
+    ctx.lineTo(cx - unx * arrowR - uny * arrowR * 0.4, cy - uny * arrowR + unx * arrowR * 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 }

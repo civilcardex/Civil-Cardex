@@ -1,5 +1,5 @@
 import { compactYeeDiam } from '../sanFittingsCatalog.ts';
-import { distToSegment, uniqDirs } from '../../lib/shared/geometry';
+import { distToSegment, proyectarEnSegmento, uniqDirs } from '../../lib/shared/geometry';
 import { fmtPulg } from '../formatUtils.ts';
 import { diamPulgFromLabel } from '../diamInchesFromLabel.ts';
 import type { RamalDibujo, TribDibujo, VentDibujo } from './collection';
@@ -79,16 +79,8 @@ export function detectarYees(
             for (let i = 0; i < rr.pts.length - 1; i++) {
               const A = rr.pts[i];
               const B = rr.pts[i + 1];
-              const dx = B[0] - A[0];
-              const dy = B[1] - A[1];
-              const lenSq = dx * dx + dy * dy;
-              if (lenSq <= 0.001) continue;
-              let t = ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy) / lenSq;
-              t = Math.max(0, Math.min(1, t));
-              const projX = A[0] + t * dx;
-              const projY = A[1] + t * dy;
-              const dist = Math.hypot(P[0] - projX, P[1] - projY);
-              if (dist >= 0.5) continue;
+              const pr = proyectarEnSegmento(P, A, B);
+              if (!pr || pr.dist >= 0.5) continue;
               const lenA = Math.hypot(A[0] - P[0], A[1] - P[1]);
               const lenB = Math.hypot(B[0] - P[0], B[1] - P[1]);
               if (lenA > 0.5 && lenB > 0.5) {

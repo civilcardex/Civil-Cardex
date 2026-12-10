@@ -3,6 +3,7 @@
 import type { PlanoRamal } from './PlanoState.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { esCaja } from './bajanteRules.ts';
+import { proyectarEnSegmento } from '../shared/geometry.ts';
 
 /** La dirección (vector) en la que corre el agua de este ramal justo en el punto más cercano a
  *  pt. null = el punto no está sobre el trazo (tol en px de plano). */
@@ -15,20 +16,12 @@ export function flowVecAt(
   let best: [number, number] | null = null;
   let bestD = Infinity;
   for (let i = 0; i < ram.pts.length - 1; i++) {
-    const [ax, ay] = ram.pts[i];
-    const [bx, by] = ram.pts[i + 1];
-    const dx = bx - ax;
-    const dy = by - ay;
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq < 1e-9) continue;
-    const t = ((pt[0] - ax) * dx + (pt[1] - ay) * dy) / lenSq;
-    const tc = Math.max(0, Math.min(1, t));
-    const px = ax + tc * dx;
-    const py = ay + tc * dy;
-    const d = Math.hypot(pt[0] - px, pt[1] - py);
+    const pr = proyectarEnSegmento(pt, ram.pts[i], ram.pts[i + 1]);
+    if (!pr) continue;
+    const d = pr.dist;
     if (d < bestD) {
       bestD = d;
-      best = [dx, dy];
+      best = [ram.pts[i + 1][0] - ram.pts[i][0], ram.pts[i + 1][1] - ram.pts[i][1]];
     }
   }
   if (!best || bestD > tol) return null;

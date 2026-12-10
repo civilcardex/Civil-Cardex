@@ -6,7 +6,7 @@
  */
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import type { SanJunctionCtx } from './sanJunctionGeometry.ts';
-import { uniqDirs } from '../shared/geometry.ts';
+import { pointKey, proyectarEnSegmento, uniqDirs } from '../shared/geometry.ts';
 import { celdasDeSegmento, CELDA_S } from './renderers/frameIndex.ts';
 
 /** Resultado de la detección: qué ramal hospeda cada yee (host canónico), en qué punto, el
@@ -62,11 +62,10 @@ export function detectarJunctiones(
   const junctionBranchCos: number[] = [];
   const teeRamalIds: string[] = [];
 
-  const getPointKey = (x: number, y: number) => `${x.toFixed(3)}_${y.toFixed(3)}`;
   const vertexMap = new Map<string, number[]>();
   sanRamales.forEach((r) => {
     (r.pts || []).forEach((pt) => {
-      vertexMap.set(getPointKey(pt[0], pt[1]), pt);
+      vertexMap.set(pointKey(pt[0], pt[1]), pt);
     });
   });
 
@@ -152,16 +151,10 @@ export function detectarJunctiones(
     const A = rr.pts[i];
     const B = rr.pts[i + 1];
     if (!A || !B) return null;
-    const dx = B[0] - A[0];
-    const dy = B[1] - A[1];
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq <= 0.001) return null;
-    let t = ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-    const projX = A[0] + t * dx;
-    const projY = A[1] + t * dy;
+    const pr = proyectarEnSegmento(P, A, B);
+    if (!pr) return null;
     return {
-      dist: Math.hypot(P[0] - projX, P[1] - projY),
+      dist: pr.dist,
       lenA: Math.hypot(A[0] - P[0], A[1] - P[1]),
       lenB: Math.hypot(B[0] - P[0], B[1] - P[1]),
     };

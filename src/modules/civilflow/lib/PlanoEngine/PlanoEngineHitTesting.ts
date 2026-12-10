@@ -1,6 +1,7 @@
 import type { IPlanoEngineCore, PlanoElement } from './PlanoState.ts';
 import { canalRectHitDistance } from './channelAssociation';
 import { pointInLabelBox, pointInPoly, pointOnAnyBodySegment } from './HitTester.ts';
+import { proyectarEnSegmento } from '../shared/geometry.ts';
 
 /** Hit-test del clic derecho: fantasma desplazado > contador > bajante/montante > canal > cuerpo y extremos de ramal, prioridad en ese orden. Responde QUÉ hay bajo el cursor para abrir el menú contextual correcto. */
 
@@ -24,14 +25,8 @@ function distTtoSegCvs(
   x: number,
   y: number,
 ): { d: number; t: number } {
-  const l2 = (p1.x - p2.x) * (p1.x - p2.x) + (p1.y - p2.y) * (p1.y - p2.y);
-  const t =
-    l2 === 0
-      ? 0
-      : Math.max(0, Math.min(1, ((x - p1.x) * (p2.x - p1.x) + (y - p1.y) * (p2.y - p1.y)) / l2));
-  const projX = p1.x + t * (p2.x - p1.x);
-  const projY = p1.y + t * (p2.y - p1.y);
-  return { d: Math.hypot(x - projX, y - projY), t };
+  const pr = proyectarEnSegmento([x, y], [p1.x, p1.y], [p2.x, p2.y]);
+  return pr ? { d: pr.dist, t: pr.t } : { d: Math.hypot(x - p1.x, y - p1.y), t: 0 };
 }
 
 /** Reparte el clic derecho del lienzo entre los candidatos (fantasma con desplazamiento, contador, bajante, canal, cuerpo/extremo de ramal) y devuelve el ganador con la posición del mouse para anclar el menú. */

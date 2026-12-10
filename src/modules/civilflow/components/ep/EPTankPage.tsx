@@ -21,7 +21,7 @@ interface EPCisternaPageProps {
   unidad: EpUn;
 }
 
-const fmtMca = (v: number): string => (v !== 0 ? v.toFixed(2) : '—');
+import { fmtMca } from './epCalcs.ts';
 
 export default function EPCisternaPage({ ep, updEP, unidad }: EPCisternaPageProps) {
   const isRed = ep.modo === 'red';

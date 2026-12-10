@@ -9,6 +9,7 @@ import {
   tiranteHidraulico,
 } from './calcSanitaryCore.ts';
 import { V_MIN, V_MAX, Y_D_MAX, FUERZA_TRACTIVA_MIN } from '../constants';
+import { round2 } from '../../../utils/round.ts';
 
 /** Límites de chequeo sanitario. `ref` cuando el país solo aporta un criterio de la app. */
 export interface LimitesSan {
@@ -90,22 +91,22 @@ export function calcHydraulicCheck({
   const q = QoRaw > 0 ? Q / QoRaw : 0;
   const rel = relacionesHidraulicas(q);
   const VrealRaw = rel.v_V0 * VoRaw;
-  const Qo = red2(QoRaw);
-  const Vo = red2(VoRaw);
-  const qqo = QoRaw > 0 ? red2((Q / QoRaw) * 100) : 0;
-  const Vreal = red2(VrealRaw);
+  const Qo = round2(QoRaw);
+  const Vo = round2(VoRaw);
+  const qqo = QoRaw > 0 ? round2((Q / QoRaw) * 100) : 0;
+  const Vreal = round2(VrealRaw);
   /* Tirante crítico resuelto del caudal y la geometría real (A/T), no una fracción fija de D. */
   const YcRaw = tiranteCritico(Q / 1000, D_m, n, S) * 1000;
   const YnRaw = rel.h_D * DintMm;
-  const Yc = red2(YcRaw);
-  const Yn = red2(YnRaw);
-  const Ymax = red2(DintMm * Y_Dp);
+  const Yc = round2(YcRaw);
+  const Yn = round2(YnRaw);
+  const Ymax = round2(DintMm * Y_Dp);
   const Rh = rel.Rh_D * DintMm;
   const DH = tiranteHidraulico(D_m, rel.h_D * D_m);
   const FroudeRaw = numeroFroude(VrealRaw, DH);
-  const Froude = red2(FroudeRaw);
+  const Froude = round2(FroudeRaw);
   const fuerzaRaw = fuerzaTractivaCore(Rh / 1000, S);
-  const fuerzaTractiva = red2(fuerzaRaw);
+  const fuerzaTractiva = round2(fuerzaRaw);
 
   const pendMinima = dnNominal && pendMin ? buscaPendMin(pendMin, dnNominal) : null;
   const sPct = S * 100;
@@ -158,7 +159,6 @@ export function calcHydraulicCheck({
 }
 
 /** Redondeo a 2 decimales SOLO para mostrar. */
-const red2 = (v: number): number => Math.round(v * 100) / 100;
 
 /** Busca la pendiente mínima (%) por DIÁMETRO NOMINAL (pulgadas). El catálogo lo entrega
  *  explícitamente; no se deduce del diámetro interior. Ej: '3"' con tabla

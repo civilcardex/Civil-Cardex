@@ -1,6 +1,7 @@
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { ANGLE_EPS, _firstSegmentAngle, sameNetGroup } from './drawingAngles.ts';
 import { _statusMsg } from './ramalMeasure.ts';
+import { proyectarEnSegmento } from '../shared/geometry.ts';
 
 /** Al trazar una línea guía, cada clic se pega a los ángulos legales y a extremos de tuberías
  *  cercanas (el mismo imán del ramal). Si apagaste el snap, el punto queda donde hiciste clic. */
@@ -168,11 +169,8 @@ export function guideBodyHit(
   for (let i = 0; i < guide.pts.length - 1; i++) {
     const p1 = engine.toCvs(guide.pts[i][0], guide.pts[i][1]);
     const p2 = engine.toCvs(guide.pts[i + 1][0], guide.pts[i + 1][1]);
-    const l2 = (p1.x - p2.x) * (p1.x - p2.x) + (p1.y - p2.y) * (p1.y - p2.y);
-    let t = l2 === 0 ? 0 : ((c.x - p1.x) * (p2.x - p1.x) + (c.y - p1.y) * (p2.y - p1.y)) / l2;
-    t = Math.max(0, Math.min(1, t));
-    if (Math.hypot(c.x - (p1.x + t * (p2.x - p1.x)), c.y - (p1.y + t * (p2.y - p1.y))) <= TOL)
-      return true;
+    const pr = proyectarEnSegmento([c.x, c.y], [p1.x, p1.y], [p2.x, p2.y]);
+    if (pr && pr.dist <= TOL) return true;
   }
   return false;
 }

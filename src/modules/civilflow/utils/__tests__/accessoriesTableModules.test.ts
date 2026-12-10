@@ -87,32 +87,19 @@ describe('yees · detecci\u00f3n por v\u00e9rtice', () => {
 
 describe('conteo · el total por di\u00e1metro', () => {
   it('cuenta el codo de un ramal con accesorio de extremo', () => {
-    const drawingRamales = [
+    const catalogo = [{ id: 'codo90rm', nombre: 'Codo 90°' }];
+    const { totals } = contarAccesorios('san', catalogo, catalogo, [], [], {}, {}, {}, [
       {
         id: 'RS1',
-        label: 'RS1',
-        diametro: '4"',
-        pts: [
-          [0, 0],
-          [100, 0],
-        ],
+        tipo: 'ramal',
         planId: '1',
-        accesorioFin: 'codo90',
+        piso: 1,
+        fixtures: {},
+        diametroOriginal: '4"',
+        accesorioFin: 'codo90rm',
       },
-    ];
-    const { totals, addAcc } = contarAccesorios(
-      'san',
-      [{ id: 'codo90', nombre: 'Codo 90' }],
-      [{ id: 'codo90', nombre: 'Codo 90' }],
-      drawingRamales,
-      [],
-      {},
-      {},
-      {},
-      [],
-    );
-    expect(typeof addAcc).toBe('function');
-    expect(totals).toBeDefined();
+    ]);
+    expect(totals).toEqual({ '4"': { codo90rm: 1 } });
   });
 });
 

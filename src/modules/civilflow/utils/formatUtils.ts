@@ -17,6 +17,19 @@ export const fmt = (v: unknown, d = 2) =>
   v == null || Number.isNaN(Number(v)) ? '—' : Number(v).toFixed(d);
 
 /**
+ * Fábrica de formateadores «número o guion» de las tablas técnicas: con
+ * `exigirPositivo` (default) un valor ≤ 0 es «sin dato»; con false solo el 0 exacto.
+ * `d` fija los decimales. Ej: `const fmtMca = fmtGuion(false); fmtMca(0)` → `'-'`.
+ * @param exigirPositivo - ¿Solo valores > 0 tienen dato? (default true).
+ * @param d - Número de decimales (default 2).
+ * @returns Formateador número → string.
+ */
+export const fmtGuion =
+  (exigirPositivo = true, d = 2) =>
+  (v: number): string =>
+    (exigirPositivo ? v > 0 : v !== 0) ? v.toFixed(d) : '—';
+
+/**
  * Deja un nombre listo para usarlo como nombre de archivo (solo letras, dígitos,
  * espacios, guiones y guiones bajos; sin acentos ni símbolos raros).
  */
@@ -64,84 +77,44 @@ export function fmtPulg(v: number): string {
 }
 
 /** Repara texto que se guardó doble-codificado (los símbolos raros tipo "â€"" o "Â½" vuelven a — y ½); lo que está limpio queda igual. */
-// Bytes 0x80-0x9F que CP1252 define (el resto coincide con Latin-1 / es indefinido).
-const CP1252_CHAR: Record<number, string> = {
-  0x80: '€',
-  0x82: '‚',
-  0x83: 'ƒ',
-  0x84: '„',
-  0x85: '…',
-  0x86: '†',
-  0x87: '‡',
-  0x88: 'ˆ',
-  0x89: '‰',
-  0x8a: 'Š',
-  0x8b: '‹',
-  0x8c: 'Œ',
-  0x8e: 'Ž',
-  0x91: '‘',
-  0x92: '’',
-  0x93: '“',
-  0x94: '”',
-  0x95: '•',
-  0x96: '–',
-  0x97: '—',
-  0x98: '˜',
-  0x99: '™',
-  0x9a: 'š',
-  0x9b: '›',
-  0x9c: 'œ',
-  0x9e: 'ž',
-  0x9f: 'Ÿ',
-};
-const CP1252_BYTE: Record<number, number> = Object.fromEntries(
-  Object.entries(CP1252_CHAR).map(([b, ch]) => [ch.charCodeAt(0), Number(b)]),
-);
+// UTF-8 estricto nativo: la secuencia válida se decodifica, la inválida cae al byte CP1252.
+const utf8Fatal = new TextDecoder('utf-8', { fatal: true });
+// Glifos CP1252 de los bytes 0x80-0x9F EN ORDEN (€ ” …); los indefinidos conservan su
+// control C1. Un literal compacto evita la tabla a mano y no depende de que el runtime
+// tenga ICU para 'windows-1252' (Node sin ICU completo no lo implementa).
+const CP1252_80_9F =
+  '\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f' +
+  '\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178';
+const CP1252_BYTE = new Map<string, number>();
+for (let i = 0; i < CP1252_80_9F.length; i++) CP1252_BYTE.set(CP1252_80_9F[i], 0x80 + i);
 
 function charToByte(ch: string): number | null {
   const o = ch.charCodeAt(0);
-  if (o < 0x80) return o;
   if (o < 0x100) return o;
-  return CP1252_BYTE[o] ?? null;
+  return CP1252_BYTE.get(ch) ?? null;
 }
 
+/** UTF-8 tolerante: cada secuencia válida se decodifica y el byte inválido se interpreta
+ *  como CP1252 (así "â€\"" se repara a "—"). */
 function lenientUtf8(bytes: number[]): string {
+  const u8 = Uint8Array.from(bytes);
   let out = '';
-  const emitRaw = (b: number) => {
-    out +=
-      b < 0x80 || b > 0x9f ? String.fromCharCode(b) : (CP1252_CHAR[b] ?? String.fromCharCode(b));
-  };
   let i = 0;
-  while (i < bytes.length) {
-    const b = bytes[i];
-    if (b < 0x80) {
-      out += String.fromCharCode(b);
-      i++;
-      continue;
-    }
-    const len = b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 0;
-    if (len === 0 || i + len > bytes.length) {
-      emitRaw(b);
-      i++;
-      continue;
-    }
-    let cp = b & (0xff >> (len + 1));
-    let ok = true;
-    for (let j = 1; j < len; j++) {
-      const c = bytes[i + j];
-      if ((c & 0xc0) !== 0x80) {
-        ok = false;
-        break;
+  while (i < u8.length) {
+    const b = u8[i];
+    const len = b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 1;
+    if (i + len <= u8.length) {
+      try {
+        out += utf8Fatal.decode(u8.subarray(i, i + len));
+        i += len;
+        continue;
+      } catch {
+        /* secuencia inválida: el byte cae al fallback CP1252 */
       }
-      cp = (cp << 6) | (c & 0x3f);
     }
-    if (ok && cp >= 0x80) {
-      out += String.fromCodePoint(cp);
-      i += len;
-    } else {
-      emitRaw(b);
-      i++;
-    }
+    // Byte inválido: Latin-1 tal cual, salvo el bloque 0x80-0x9F que CP1252 redefine.
+    out += b >= 0x80 && b <= 0x9f ? CP1252_80_9F[b - 0x80] : String.fromCharCode(b);
+    i++;
   }
   return out;
 }

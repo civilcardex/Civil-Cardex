@@ -20,10 +20,7 @@ import type {
   Presupuesto,
   PresupuestoItem,
 } from './types.ts';
-
-function r2(v: number): number {
-  return Math.round(v * 100) / 100;
-}
+import { round2 } from '../../utils/round.ts';
 
 /** Lee el número completo. Ej: «1.234,56» y «1,234.56» producen 1234.56. */
 export function parseNumInput(v: unknown, rejectAmbiguous = true): number | null {
@@ -99,7 +96,7 @@ export const FALLBACK_JORNADA = { dias: 30, horas: 240 } as const;
 
 /** Suma los FP (Factores Prestacionales: % del salario que costea el empleador además del básico). Ej: prestaciones 37.06 % + seguridad social 27.46 % -> 64.52 %. */
 export function sumFactorPrestacional(factores: FactorPrestacional[]): number {
-  return r2(factores.reduce((s, f) => s + parseNum(f.factor), 0));
+  return round2(factores.reduce((s, f) => s + parseNum(f.factor), 0));
 }
 
 /** ¿El país cotiza la mano de obra por HORA (ej: US) y no por mes (Colombia)? Decide si el jornal de los APU (Análisis de Precios Unitarios) sale de costo_*_hora o de costo_*_dia. */
@@ -120,13 +117,13 @@ export function calcCargos(
   const esHora = esHoraPais(config.pais, perfilesPais);
   return cargos.map((c) => {
     const nsb = parseNum(c.num_salarios_base);
-    const valorBasico = r2(nsb * sb);
-    const vrPrest = r2(valorBasico * (factorPrest / 100));
-    const total = r2(valorBasico + vrPrest);
-    const costo_base_dia = r2(valorBasico / dias);
-    const costo_base_hora = esHora ? valorBasico : r2(valorBasico / horas);
-    const costo_total_dia = esHora ? total : r2(total / dias);
-    const costo_total_hora = esHora ? total : r2(total / horas);
+    const valorBasico = round2(nsb * sb);
+    const vrPrest = round2(valorBasico * (factorPrest / 100));
+    const total = round2(valorBasico + vrPrest);
+    const costo_base_dia = round2(valorBasico / dias);
+    const costo_base_hora = esHora ? valorBasico : round2(valorBasico / horas);
+    const costo_total_dia = esHora ? total : round2(total / dias);
+    const costo_total_hora = esHora ? total : round2(total / horas);
     return {
       ...c,
       valorBasico,
@@ -166,9 +163,9 @@ export function calcCuadrillaCost(
   const dm = diasMes > 0 ? diasMes : FALLBACK_JORNADA.dias;
   const hm = horasMes > 0 ? horasMes : FALLBACK_JORNADA.horas;
   return {
-    vBase: r2(vBase),
-    costoDia: r2(vBase / dm),
-    costoHora: esHora ? vBase : r2(vBase / hm),
+    vBase: round2(vBase),
+    costoDia: round2(vBase / dm),
+    costoHora: esHora ? vBase : round2(vBase / hm),
   };
 }
 
@@ -250,7 +247,7 @@ export function calcAPU(
   const insMap = insMapIn || new Map(insumos.map((x) => [x.id, x]));
   const abMap = apusBasicoCalc ? new Map(apusBasicoCalc.map((b) => [b.id, b])) : null;
 
-  const subMO = r2(
+  const subMO = round2(
     (a.recursos_mo || []).reduce((s, r) => {
       const cargo = cargoMap.get(r.cargo_id);
       if (!cargo) return s;
@@ -258,27 +255,27 @@ export function calcAPU(
     }, 0),
   );
 
-  const herr = r2(subMO * (herrPct / 100));
+  const herr = round2(subMO * (herrPct / 100));
 
-  const subEq = r2(
+  const subEq = round2(
     (a.recursos_eq || []).reduce((s, r) => {
       const eq = eqMap.get(r.equipo_id);
       return s + (eq ? eqSubtotal(parseNum(eq.costo_hora), r) : 0);
     }, 0),
   );
 
-  const subIns = r2(
+  const subIns = round2(
     (a.recursos_ins || []).reduce((s, r) => {
       const ins = insMap.get(r.insumo_id);
       return s + insSubtotal(ins, abMap, r);
     }, 0),
   );
 
-  const subTrans = r2((a.recursos_transporte || []).reduce((s, r) => s + transSubtotal(r), 0));
+  const subTrans = round2((a.recursos_transporte || []).reduce((s, r) => s + transSubtotal(r), 0));
 
-  const vrPrest = usarFP ? r2(subMO * (parseNum(factorPrest) / 100)) : 0;
-  const subPers = r2(subMO + vrPrest);
-  const totalDirecto = r2(subEq + subIns + subTrans + subPers + herr);
+  const vrPrest = usarFP ? round2(subMO * (parseNum(factorPrest) / 100)) : 0;
+  const subPers = round2(subMO + vrPrest);
+  const totalDirecto = round2(subEq + subIns + subTrans + subPers + herr);
 
   return {
     id: a.id,
@@ -316,7 +313,7 @@ export function calcItemValue(
 ): AiuResult {
   const cdUnit = apuCalc?.costo_unitario || 0;
   const cantidad = parseNum(item.cantidad);
-  const cdTotal = r2(cdUnit * cantidad);
+  const cdTotal = round2(cdUnit * cantidad);
   const pctA = aiu?.activo ? aiu.pct_a : config.pct_administracion;
   const pctI = aiu?.activo ? aiu.pct_i : config.pct_imprevistos;
   const pctU = aiu?.activo ? aiu.pct_u : config.pct_utilidad;
@@ -324,12 +321,12 @@ export function calcItemValue(
   // EC 15, CL 19, AR 21, BO 13); estados viejos sin el campo caen al 19 % colombiano.
   const ivaPct = aiu?.activo ? aiu.iva_pct : (config.iva_pct ?? 19);
   const aiuPct = pctA + pctI + pctU;
-  const admTotal = r2(cdTotal * (pctA / 100));
-  const impTotal = r2(cdTotal * (pctI / 100));
-  const utiTotal = r2(cdTotal * (pctU / 100));
-  const ivaUtilidad = r2(utiTotal * (ivaPct / 100));
-  const vrUnitario = r2(cdUnit * (1 + aiuPct / 100));
-  const valorTotal = r2(cdTotal + admTotal + impTotal + utiTotal + ivaUtilidad);
+  const admTotal = round2(cdTotal * (pctA / 100));
+  const impTotal = round2(cdTotal * (pctI / 100));
+  const utiTotal = round2(cdTotal * (pctU / 100));
+  const ivaUtilidad = round2(utiTotal * (ivaPct / 100));
+  const vrUnitario = round2(cdUnit * (1 + aiuPct / 100));
+  const valorTotal = round2(cdTotal + admTotal + impTotal + utiTotal + ivaUtilidad);
   return {
     cdUnit,
     cdTotal,
@@ -377,12 +374,12 @@ export function calcResumenPresupuesto(
     valorTotal += r.valorTotal;
   }
   return {
-    costoDirecto: r2(costoDirecto),
-    administracion: r2(administracion),
-    imprevistos: r2(imprevistos),
-    utilidad: r2(utilidad),
-    ivaUtilidad: r2(ivaUtilidad),
-    valorTotal: r2(valorTotal),
+    costoDirecto: round2(costoDirecto),
+    administracion: round2(administracion),
+    imprevistos: round2(imprevistos),
+    utilidad: round2(utilidad),
+    ivaUtilidad: round2(ivaUtilidad),
+    valorTotal: round2(valorTotal),
   };
 }
 

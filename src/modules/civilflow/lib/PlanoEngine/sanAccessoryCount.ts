@@ -9,6 +9,7 @@ import type { PlanoRamal } from './PlanoState.ts';
 import { ANGLE_EPS } from './drawingAngles.ts';
 import type { SanJunctionCtx } from './sanJunctionGeometry.ts';
 import type { SanJunctionResult } from './sanJunctionDetect.ts';
+import { proyectarEnSegmento } from '../shared/geometry.ts';
 
 /** Entrada de hidráulica por tramo san/ll: accesorios contados, longitud horizontal (m) y
  *  accesorios. Ej: {accesorios:{c90:2,tee:1}, Lh:6.4} alimenta el resumen
@@ -123,15 +124,10 @@ export function contarAccesoriosPorRamal(
           const [bx, by] = r.pts[i + 1];
           const sDx = bx - ax,
             sDy = by - ay;
-          const sLenSq = sDx * sDx + sDy * sDy;
-          if (sLenSq < 0.0001) continue;
 
           for (const end of [end1, end2]) {
-            let t = ((end[0] - ax) * sDx + (end[1] - ay) * sDy) / sLenSq;
-            t = Math.max(0, Math.min(1, t));
-            const projX = ax + t * sDx,
-              projY = ay + t * sDy;
-            if (Math.hypot(end[0] - projX, end[1] - projY) < 0.5) {
+            const pr = proyectarEnSegmento(end, [ax, ay], [bx, by]);
+            if (pr && pr.dist < 0.5) {
               connected = true;
               junctionSegDx = sDx;
               junctionSegDy = sDy;
