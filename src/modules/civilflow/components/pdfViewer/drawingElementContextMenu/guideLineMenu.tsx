@@ -20,14 +20,24 @@ import {
   buildTribFromGuide,
   resolveRamalEndsFromGuide,
   resolveGuideJunctionAccessory,
+  findGuideNearCrossing,
   snapGuideArrivalToHost,
   isGuideRelativeAngleValid,
   debeVoltearRamalDeGuia,
   guidePolylineSide,
   getPadreHostAngles,
 } from './guideOps.ts';
-import { recortarEnPrimerCruce } from '../../../lib/PlanoEngine/intersectionTrim.ts';
+import {
+  anclaTeeEnTronco,
+  candidatosTeeDibujo,
+  clasificarUnionesRci,
+  recortarEnPrimerCruce,
+} from '../../../lib/PlanoEngine/intersectionTrim.ts';
 import { puntoEnCaja } from '../../../lib/PlanoEngine/junctionAutoSplit.ts';
+import { distToPolyline } from '../../../lib/shared/geometry';
+import { mergeExtensionPorExtremoConFallback } from '../../../lib/PlanoEngine/finishRamalMergeExtreme.ts';
+import { ajustarExtremosRci } from '../../../lib/PlanoEngine/rciEndJunction.ts';
+import { aplicarUnionesRci } from '../../../lib/PlanoEngine/rciTeeDecision.ts';
 
 /** Resuelve en vivo la red que la guía cruza (no la activa al dibujarla) para mostrar solo
  *  los botones de ángulo válidos, y arma el resto del menú con esa red efectiva. */
@@ -77,26 +87,77 @@ export function GuideLineMenu() {
           const eng = ctx.engineRef.current;
           if (!eng) return;
           const liveGuide = eng.guideLines.find((g) => g.id === guide.id) || guide;
-          const netDef = NETS.find((n) => n.id === effectiveNet);
-          const pfx = netDef?.lbl || 'R';
-          const cnt = allocNetNumber(eng, effectiveNet, 'ramal', (n) =>
-            eng.ramales.some((r) => r.id === `${pfx}${n}` || r.label === `${pfx}${n}`),
-          );
-          const ramId = `${pfx}${cnt}`;
           // El flujo se dibuja desde pts[0] hacia el último punto (renderRamales.ts) — se
           // orienta el nuevo ramal para que su flujo apunte siempre al ramal sobre el que se
           // dibujó esta guía (el cruce ES la conexión que crea), con el extremo cercano
           // anclado al cruce exacto para que nazca conectado (split + UD + "Convertir en
           // tributario" disponible).
-          const crossing = findGuideCrossing(eng, liveGuide, effectiveNet);
-          let { pts: guidePts } = resolveRamalEndsFromGuide(eng, liveGuide, crossing);
+          /* Sin cruce estricto, la punta/cola a ≤20/zoom px del cuerpo cuenta como llegada
+           * (proyección): sin esto el ramal nacía suelto y el anfitrión no se partía aunque
+           * la guía se ve tocándolo (orig. usuario 2026-12-10). */
+          const piso = String(eng.nivelActual?.n ?? '');
+          const dentroDeCaja = (p: number[]) => puntoEnCaja(eng, p, effectiveNet);
+          // Si el ramal existente termina a mitad de la guía, esta es el tronco de la tee.
+          // Ese contacto divide el tronco al convertirlo y no determina dónde termina la guía.
+          const laterales =
+            effectiveNet === 'rci'
+              ? candidatosTeeDibujo(
+                  { ...liveGuide, net: effectiveNet, tipo: 'ramal', piso },
+                  eng.ramales,
+                  dentroDeCaja,
+                ).filter((c) => c.tronco.id === liveGuide.id)
+              : [];
+          const aproxPunta = Math.max(3, 20 / (eng.zoom || 1));
+          // Un único contacto pegado a la punta puede ser una prolongación con sobrante.
+          const esExcedenteDeLlegada =
+            laterales.length === 1 &&
+            [liveGuide.pts[0], liveGuide.pts.at(-1)!].some(
+              ([x, y]) =>
+                Math.hypot(x - laterales[0].punto[0], y - laterales[0].punto[1]) <= aproxPunta,
+            );
+          const omitirLateral =
+            laterales.length > 0 && !esExcedenteDeLlegada
+              ? (id: string, [x, y]: [number, number]) =>
+                  laterales.some(
+                    ({ rama, punto }) =>
+                      rama.id === id && Math.hypot(x - punto[0], y - punto[1]) < 0.5,
+                  )
+              : undefined;
+          const cruceEstricto = findGuideCrossing(eng, liveGuide, effectiveNet, omitirLateral);
+          const crossing =
+            cruceEstricto ?? findGuideNearCrossing(eng, liveGuide, effectiveNet, omitirLateral);
+          let host = eng.ramales.find((r) => r.id === crossing?.ramalId);
+          let { pts: guidePts } = resolveRamalEndsFromGuide(
+            eng,
+            liveGuide,
+            crossing,
+            !!(cruceEstricto && host && anclaTeeEnTronco(host, cruceEstricto.point)),
+          );
+          if (effectiveNet === 'rci') {
+            /* ROCE de laterales ANTES del recorte (como el dibujo libre): el trazo se
+             * desplaza para pasar EXACTO por las puntas ajenas que lo tocan a mitad de
+             * cuerpo — sin esto el recorte corta en el primer lateral y las demás
+             * uniones ni se clasifican (orig. usuario 2026-12-10). */
+            const tmp = {
+              id: '__guia_rci__',
+              net: effectiveNet,
+              tipo: 'ramal',
+              padre: null,
+              piso,
+              pts: guidePts.map((p) => [p[0], p[1]] as [number, number]),
+              totalL: 0,
+            } as unknown as PlanoRamal;
+            ajustarExtremosRci(eng, tmp, { soloRoce: true });
+            guidePts = tmp.pts.map((p) => [p[0], p[1]] as [number, number]);
+          }
           // RECORTE: si la guía atraviesa un ramal de su red ANTES del cruce elegido, el ramal
           // nuevo se corta en ese primer cruce (mismo criterio que finishRamal: el excedente
           // nunca se rechaza, se recorta y la unión se forma ahí).
           let hostAngOverride: number | null = null;
           {
             const recorte = recortarEnPrimerCruce(guidePts, eng.ramales, effectiveNet, {
-              dentroDeCaja: (p) => puntoEnCaja(eng, p, effectiveNet),
+              piso,
+              dentroDeCaja,
             });
             if (recorte.invalido) {
               eng.triggerAlert(
@@ -107,16 +168,55 @@ export function GuideLineMenu() {
             }
             if (recorte.cortado) {
               guidePts = recorte.pts;
-              const hostCorte = eng.ramales.find((r) => r.id === recorte.cruce?.ramalId);
-              const angs = hostCorte
-                ? getPadreHostAngles(hostCorte, guidePts[guidePts.length - 1])
-                : [];
+              host = eng.ramales.find((r) => r.id === recorte.cruce?.ramalId);
+              const angs = host ? getPadreHostAngles(host, guidePts[guidePts.length - 1]) : [];
               hostAngOverride = angs[0] ?? null;
             }
           }
           // Validación relativa si la guía cruza un ramal (ítem 4): host a 30° + guía a 120° es 90° relativa válida.
           const snapOn = (eng as unknown as { snapMode?: boolean }).snapMode ?? true;
           const hostAng = hostAngOverride ?? (crossing ? crossing.angle : null);
+          const terminarConversion = (ramal: PlanoRamal) => {
+            if (effectiveNet === 'rci') {
+              const uniones = clasificarUnionesRci(
+                ramal,
+                eng.ramales,
+                dentroDeCaja,
+                Math.max(0.5, 20 / (eng.zoom || 1)),
+              ).filter((u) => u.candidatos.some((c) => c.tronco.id === ramal.id));
+              aplicarUnionesRci(eng, ramal, uniones);
+            }
+            eng.guideLines = eng.guideLines.filter((g) => g.id !== guide.id);
+            eng.selId = ramal.id;
+            if (ctx.selElement?.id === guide.id) ctx.setSelElement(null);
+            eng._emitSelect(ramal);
+            eng._markDirty();
+            eng.render();
+            ctx.setContextMenuState(null);
+          };
+          const llegada = guidePts[guidePts.length - 1];
+          // Un extremo libre admite prolongar el mismo ramal, incluso en línea recta.
+          const tocaPunta =
+            host &&
+            [host.pts[0], host.pts.at(-1)!].some(
+              ([x, y]) => Math.hypot(x - llegada[0], y - llegada[1]) < 0.5,
+            );
+          if (
+            effectiveNet === 'rci' &&
+            tocaPunta &&
+            mergeExtensionPorExtremoConFallback(eng, {
+              net: effectiveNet,
+              tipo: 'ramal',
+              padre: null,
+              pts: guidePts,
+              totalL: calculateRamalLength(guidePts, eng),
+            })
+          ) {
+            const extendido = eng.ramales.find((r) => r.id === eng.selId)!;
+            autoSplitJunctionAndSumFlow(eng, extendido);
+            terminarConversion(extendido);
+            return;
+          }
           // Corrección fina de la llegada (±7.5°) antes de validar: una guía freehand llega a
           // 44.3° y la validación exige exactitud — se corrige el desfase en vez de alertar.
           if (hostAng !== null) {
@@ -155,10 +255,11 @@ export function GuideLineMenu() {
             eng.triggerAlert('Ángulo no permitido', guideAngleAlertMessage(effectiveNet, 'ramal'));
             return;
           }
-          // Sin auto-orientación aquí: si la dirección de flujo del ramal creado no coincide con
-          // la del ramal cruzado, autoSplitJunctionAndSumFlow muestra la alerta y bloquea la
-          // unión (item 1). La auto-orientación al crear queda solo para tributarios (item 10).
-          void (crossing as { ramalId?: string } | undefined);
+          const pfx = NETS.find((n) => n.id === effectiveNet)?.lbl || 'R';
+          const cnt = allocNetNumber(eng, effectiveNet, 'ramal', (n) =>
+            eng.ramales.some((r) => r.id === `${pfx}${n}` || r.label === `${pfx}${n}`),
+          );
+          const ramId = `${pfx}${cnt}`;
           const newRamal: PlanoRamal = {
             id: ramId,
             net: effectiveNet,
@@ -169,7 +270,7 @@ export function GuideLineMenu() {
             label: ramId,
             ini: '',
             fin: '',
-            piso: String(eng.nivelActual?.n ?? ''),
+            piso,
             dz: '',
             uc: 0,
             // Ítem 1: etiqueta en el punto medio del trazo REAL [pStart,pEnd] con el ángulo de
@@ -182,10 +283,7 @@ export function GuideLineMenu() {
             labelAngle: _firstSegmentAngle(guidePts),
             // Mismo material que el ramal cruzado por la guía (o el default de la red), igual
             // que finishRamal — sin esto la etiqueta del canvas salía sin material.
-            material:
-              (crossing && eng.ramales.find((r) => r.id === crossing.ramalId)?.material) ||
-              eng._ramalDefaults?.material ||
-              '',
+            material: host?.material || eng._ramalDefaults?.material || '',
             // Red vent: nace en 2" como los trazos dibujados a mano (orig. usuario).
             diametro: effectiveNet === 'vent' ? '2"' : '',
             pendiente: 2,
@@ -216,12 +314,55 @@ export function GuideLineMenu() {
             ctx.setContextMenuState(null);
             return;
           }
+          if (effectiveNet === 'rci') {
+            /* Mismo ajuste de puntas que el dibujo libre (finishRamal): los extremos a
+             * ≤20-40/zoom px del cuerpo se apoyan EXACTOS en él y el roce desplaza este
+             * trazo para pasar por las puntas ajenas que lo tocan a mitad de cuerpo. Sin
+             * esto, clasificar (0,5 px) no veía esas uniones: ni split ni símbolo de tee
+             * (orig. usuario 2026-12-10, caso RRCI9 largo con laterales). */
+            ajustarExtremosRci(eng, newRamal, { soloRoce: true });
+            /* Fusión por extremo: la llegada puede quedar a ≤30/zoom px de una punta libre
+             * cuando el roce desplazó el trazo (laterales exactos, llegada corrida unos px)
+             * — se fusiona si además NO está sobre el cuerpo de ese ramal (una llegada a
+             * 10 px del extremo pero SOBRE el cuerpo es tee interior, no fusión). */
+            const pxPorMG =
+              newRamal.totalL && newRamal.totalL > 0
+                ? newRamal.pts.reduce(
+                    (s, p, i) =>
+                      i === 0
+                        ? 0
+                        : s +
+                          Math.hypot(p[0] - newRamal.pts[i - 1][0], p[1] - newRamal.pts[i - 1][1]),
+                    0,
+                  ) / newRamal.totalL
+                : 0;
+            const tolFinG = Math.max(0.5, 30 / (eng.zoom || 1), 0.3 * pxPorMG);
+            const tocaPuntaExacta = eng.ramales.some(
+              (o) =>
+                o.id !== newRamal.id &&
+                o.net === effectiveNet &&
+                !!o.pts &&
+                o.pts.length >= 2 &&
+                [o.pts[0], o.pts.at(-1)!].some((ep) =>
+                  [newRamal.pts[0], newRamal.pts.at(-1)!].some(
+                    (np) =>
+                      Math.hypot(ep[0] - np[0], ep[1] - np[1]) <= tolFinG &&
+                      distToPolyline(np, o.pts!) > 0.5,
+                  ),
+                ),
+            );
+            if (
+              tocaPuntaExacta &&
+              mergeExtensionPorExtremoConFallback(eng, { ...newRamal, id: '' } as never)
+            ) {
+              const extendido = eng.ramales.find((r) => r.id === eng.selId)!;
+              autoSplitJunctionAndSumFlow(eng, extendido);
+              terminarConversion(extendido);
+              return;
+            }
+          }
           eng.ramales.push(newRamal);
-          // Igual que un ramal terminado a mano (finishRamal): si el extremo cae a mitad del
-          // cuerpo de otro ramal, ese ramal se parte en existing+downstream y el nuevo se suma
-          // como incoming — antes esto solo empujaba el ramal suelto, sin dividir nada, así que
-          // una guía dibujada sobre el cuerpo de un ramal existente dejaba un cruce en T sin
-          // partir de verdad (sin mergesFrom, sin acumulación de UC/UD).
+          // El ramal puede tocar un anfitrión por cada extremo. Procesar ambos puntos.
           (eng as unknown as { _guideTributary: boolean })._guideTributary = true;
           const blocked = autoSplitJunctionAndSumFlow(eng, newRamal);
           (eng as unknown as { _guideTributary: boolean })._guideTributary = false;
@@ -246,16 +387,10 @@ export function GuideLineMenu() {
               return;
             }
           }
-          eng.guideLines = eng.guideLines.filter((g) => g.id !== guide.id);
-          eng.selId = ramId;
-          if (ctx.selElement?.id === guide.id) ctx.setSelElement(null);
-          eng._emitSelect(newRamal);
-          eng.render();
           // Codo de segmentos (arco) en la esquina L del ramal creado desde guía — antes del
           // _markDirty para que el snapshot del historial lo incluya (redo lo restaura).
           resolveGuideJunctionAccessory(eng, newRamal.id);
-          eng._markDirty();
-          ctx.setContextMenuState(null);
+          terminarConversion(newRamal);
         }}
         className="dcm-action-btn"
       >

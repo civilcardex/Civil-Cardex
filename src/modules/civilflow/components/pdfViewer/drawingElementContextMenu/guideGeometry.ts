@@ -2,8 +2,9 @@
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoGuideLine, PlanoRamal } from '../../../lib/PlanoEngine/PlanoState.ts';
 import { ANGLE_EPS, sameNetGroup } from '../../../lib/PlanoEngine/drawingAngles.ts';
-import { distToPolyline } from '../../../lib/shared/geometry';
+import { distToPolyline, proyectarEnSegmento } from '../../../lib/shared/geometry';
 import { snapGuideCrossingToEndpoint } from '../../../lib/PlanoEngine/guideLines.ts';
+import { anclaTeeEnTronco } from '../../../lib/PlanoEngine/intersectionTrim.ts';
 import { REDES_PRESION } from '../../../lib/PlanoEngine/nodos.ts';
 
 /** Punto donde la guía CORTA de verdad al segmento del ramal (los dos parámetros acotados al
@@ -59,6 +60,7 @@ export function findGuideCrossing(
   eng: PlanoEngine,
   guide: PlanoGuideLine,
   net?: string,
+  omitir?: (ramalId: string, punto: [number, number]) => boolean,
 ): { point: [number, number]; angle: number; ramalId: string } | null {
   if (!guide.pts || guide.pts.length < 2) return null;
   const tip = guide.pts[guide.pts.length - 1];
@@ -72,6 +74,7 @@ export function findGuideCrossing(
       for (let i = 0; i < r.pts.length - 1; i++) {
         const hit = intersectGuideWithSegment(a, b, r.pts[i], r.pts[i + 1]);
         if (!hit) continue;
+        if (omitir?.(r.id, [hit.x, hit.y])) continue;
         const dist = Math.hypot(hit.x - tip[0], hit.y - tip[1]);
         if (!best || dist < best.dist) {
           const dx = r.pts[i + 1][0] - r.pts[i][0];
@@ -82,6 +85,46 @@ export function findGuideCrossing(
     }
   }
   return best;
+}
+
+/**
+ * Cruce "casi": la punta o la cola de la guía queda a ≤20/zoom px de un cuerpo SIN cruzarlo
+ * (el dibujo se ve tocándolo, pero no hay intersección estricta). Devuelve el cruce sobre la
+ * proyección del extremo — sin esto el ramal creado desde la guía nacía suelto y el anfitrión
+ * nunca se partía (orig. usuario 2026-12-10, caso RRCI4×RRCI9). Misma tolerancia de llegada
+ * que el snap del editor al dibujar ramales. Ej: punta a 12 px del tronco → cruce en el cuerpo.
+ */
+export function findGuideNearCrossing(
+  eng: PlanoEngine,
+  guide: PlanoGuideLine,
+  net?: string,
+  omitir?: (ramalId: string, punto: [number, number]) => boolean,
+): { point: [number, number]; angle: number; ramalId: string } | null {
+  if (!guide.pts || guide.pts.length < 2) return null;
+  const tol = Math.max(3, 20 / (eng.zoom || 1));
+  const extremos = [guide.pts[guide.pts.length - 1], guide.pts[0]];
+  let best: { point: [number, number]; angle: number; ramalId: string; dist: number } | null = null;
+  for (const pt of extremos) {
+    for (const r of eng.ramales) {
+      if (!r.pts || r.pts.length < 2) continue;
+      if (net && !sameNetGroup(String(r.net || ''), net)) continue;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const a = r.pts[i];
+        const b = r.pts[i + 1];
+        const pr = proyectarEnSegmento(pt, a, b);
+        if (!pr || pr.dist > tol) continue;
+        if ((!best || pr.dist < best.dist) && !omitir?.(r.id, [pr.x, pr.y])) {
+          best = {
+            point: [pr.x, pr.y],
+            angle: Math.atan2(b[1] - a[1], b[0] - a[0]),
+            ramalId: r.id,
+            dist: pr.dist,
+          };
+        }
+      }
+    }
+  }
+  return best ? { point: best.point, angle: best.angle, ramalId: best.ramalId } : null;
 }
 
 /**
@@ -169,6 +212,13 @@ export function isGuideRelativeAngleValid(
   const hostDeg = ((hostAngleRad * 180) / Math.PI) % 360;
   const diffDeg = (((guideDeg - hostDeg) % 360) + 360) % 360;
   const diffMod180 = diffDeg % 180;
+  /* rci: una guía LARGA que continúa en línea recta el trazo anfitrión (0°) es válida —
+   * antes se rechazaba como colineal y el snap la giraba a 45°/90°, doblándola sola en
+   * un punto (orig. usuario 2026-12-10). El resto de redes conserva la regla. */
+  if (net === 'rci') {
+    const rem = diffMod180 % 45;
+    return rem <= ANGLE_EPS || rem >= 45 - ANGLE_EPS;
+  }
   if (diffMod180 <= ANGLE_EPS || diffMod180 >= 180 - ANGLE_EPS) return false;
   // Matriz por red: san/ll SOLO un giro de 45° contra el trazo anfitrión (45° o su espejo 135°;
   // 90° y 180° quedan fuera); presión (af/ac/gas) SOLO 90°; vent es libre después del primer
@@ -192,29 +242,12 @@ function guideEndTouchesNetwork(eng: PlanoEngine, pt: [number, number], net?: st
   return false;
 }
 
-/** ¿El punto aterriza sobre el CUERPO de un ramal de esa red (interior de un segmento, sin contar
- *  las puntas)? Ese aterrizaje es la T de verdad — caer en un vértice es una unión de extremo a
- *  extremo y no se recorta ni se voltea nada.
- *  Ej: (50,100) sobre el tramo (0,100)-(200,100) → true; sobre (0,100) → false. */
+/** Reconoce un aterrizaje en el cuerpo, incluido un vértice recto intermedio. Ej: (50,100)
+ *  sobre el tramo (0,100)-(200,100) admite una unión en T; (0,100) es un extremo. */
 function puntoSobreCuerpoDeRamal(eng: PlanoEngine, pt: [number, number], net: string): boolean {
-  const TOL = 0.6;
-  for (const r of eng.ramales) {
-    if (!r.pts || r.pts.length < 2 || r.net !== net) continue;
-    for (let i = 0; i < r.pts.length - 1; i++) {
-      const [ax, ay] = r.pts[i];
-      const [bx, by] = r.pts[i + 1];
-      const dx = bx - ax;
-      const dy = by - ay;
-      const lenSq = dx * dx + dy * dy;
-      if (lenSq < 0.0001) continue;
-      const t = ((pt[0] - ax) * dx + (pt[1] - ay) * dy) / lenSq;
-      if (t < 0.03 || t > 0.97) continue;
-      const px = ax + t * dx;
-      const py = ay + t * dy;
-      if (Math.hypot(pt[0] - px, pt[1] - py) < TOL) return true;
-    }
-  }
-  return false;
+  return eng.ramales.some(
+    (r) => r.net === net && r.pts?.length >= 2 && anclaTeeEnTronco(r, pt) !== null,
+  );
 }
 
 /** ¿Hay que voltear el ramal que se crea desde una guía? La respuesta depende la red, igual que
@@ -252,15 +285,9 @@ export function getPadreHostAngles(padre: PlanoRamal, crossPt: [number, number])
   for (let i = 0; i < padre.pts.length - 1; i++) {
     const a = padre.pts[i];
     const b = padre.pts[i + 1];
-    const vx = b[0] - a[0];
-    const vy = b[1] - a[1];
-    const len2 = vx * vx + vy * vy;
-    if (len2 < 1e-9) continue;
-    const t = ((crossPt[0] - a[0]) * vx + (crossPt[1] - a[1]) * vy) / len2;
-    const tc = Math.max(0, Math.min(1, t));
-    const d = Math.hypot(crossPt[0] - (a[0] + tc * vx), crossPt[1] - (a[1] + tc * vy));
-    if (d > TOL) continue;
-    const ang = Math.atan2(vy, vx);
+    const pr = proyectarEnSegmento(crossPt, a, b);
+    if (!pr || pr.dist > TOL) continue;
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
     // ¿Ya está ese ángulo? Comparación directa (out tiene 1-3 valores): un `.some` dentro del
     // bucle de puntos sería un foco O(n²) para el guard G8.
     let repetido = false;
@@ -309,7 +336,9 @@ export function snapGuideArrivalToHost(
       ? [45, 135]
       : net === 'af' || net === 'ac' || net === 'gas'
         ? [90]
-        : [45, 90, 135];
+        : /* rci admite 0° (continuación recta): sin esto una guía larga que seguía la
+           * dirección del trazo se giraba sola al 45° más cercano (orig. usuario). */
+          [0, 45, 90, 135];
   let bestRel = cands[0];
   let bestDiff = Infinity;
   for (const c of cands) {
@@ -349,6 +378,7 @@ export function resolveRamalEndsFromGuide(
   eng: PlanoEngine,
   guide: PlanoGuideLine,
   crossing: { point: [number, number]; ramalId: string } | null,
+  respetarCruceDeCuerpo = false,
 ): { pts: [number, number][] } {
   const gpts = (guide.pts || []).map((p) => [p[0], p[1]] as [number, number]);
   if (gpts.length < 2) return { pts: gpts };
@@ -362,7 +392,7 @@ export function resolveRamalEndsFromGuide(
       ([ex, ey]) => Math.hypot(ex - crossing.point[0], ey - crossing.point[1]) < 16 / eng.zoom,
     );
   const snapped =
-    nearTip && !nearHostEnd
+    respetarCruceDeCuerpo || (nearTip && !nearHostEnd)
       ? ([crossing.point[0], crossing.point[1]] as [number, number])
       : snapGuideCrossingToEndpoint(eng, crossing.ramalId, [crossing.point[0], crossing.point[1]]);
   const { sideA, sideB } = guidePolylineSide(gpts, [snapped[0], snapped[1]]);

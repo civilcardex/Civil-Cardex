@@ -17,7 +17,7 @@ import {
   ramalFlowDirectionCheck,
 } from '../../../lib/PlanoEngine/PlanoEngineDrawing.ts';
 import { allocTributaryNumber, rootTributarioLabel } from '../../../lib/PlanoEngine/PlanoState.ts';
-import { distToPolyline } from '../../../lib/shared/geometry';
+import { distToPolyline, proyectarEnSegmento } from '../../../lib/shared/geometry';
 import { snapGuideCrossingToEndpoint } from '../../../lib/PlanoEngine/guideLines.ts';
 import { calculateRamalLength } from '../../../lib/PlanoEngine/ramalMeasure.ts';
 import { asociarRamalABajantes } from '../../../lib/PlanoEngine/drawingUtils.ts';
@@ -60,16 +60,10 @@ export function autoAdjustGuide(
   let bestI = 0;
   let bestD = Infinity;
   for (let i = 0; i < live.pts.length - 1; i++) {
-    const p = live.pts[i];
-    const q = live.pts[i + 1];
-    const dx = q[0] - p[0];
-    const dy = q[1] - p[1];
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq < 1e-12) continue;
-    const t = Math.max(0, Math.min(1, ((C[0] - p[0]) * dx + (C[1] - p[1]) * dy) / lenSq));
-    const d = Math.hypot(C[0] - (p[0] + t * dx), C[1] - (p[1] + t * dy));
-    if (d < bestD) {
-      bestD = d;
+    const pr = proyectarEnSegmento(C, live.pts[i], live.pts[i + 1]);
+    if (!pr) continue;
+    if (pr.dist < bestD) {
+      bestD = pr.dist;
       bestI = i;
     }
   }
