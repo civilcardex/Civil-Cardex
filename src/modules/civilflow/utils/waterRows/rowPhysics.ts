@@ -1,26 +1,23 @@
 import type { Tramo } from '../../context/tramosReducer';
 import { matHazenC } from '../../constants';
-import { calcLeAcces } from '../../utils/fittingsUtils.ts';
-// La ÚNICA copia de la curva vive en utils/hunterCurve.ts — aquí solo el re-export para los
-// consumidores históricos del módulo de agua.
-export { hunterQ } from '../../utils/hunterCurve.ts';
+import { calcLeAcces } from '../fittingsUtils.ts';
 
 /** Entradas de computeDesignRow: caudal del tramo, opciones de diámetro y overrides manuales. */
 export interface DesignRowCalcParams {
   qprob: number;
   diamOpts: Array<{ pulg: number; nominal: string; label?: string; dInt: number }>;
-  diamNomMap: Record<string, string>;
-  diamIntMap: Record<string, number>;
+  diamNomMap?: Record<string, string>;
+  diamIntMap?: Record<string, number>;
   lookupFn: (pulg: number) => number;
 }
 
 /** Física de una fila de la tabla de diseño: diámetro efectivo (override manual → original dibujado → diseñado), velocidad, longitudes y pérdida por fricción Hazen-Williams.
- * Es la única copia del cálculo: la usan la tabla, la memoria y los checkpoints de velocidad. */
+ * Ej: un tramo de 3/4" con 0,116 L/s usa el mismo diámetro interior en la tabla y la memoria. */
 export function computeDesignRow(t: Tramo, p: DesignRowCalcParams) {
   const ownKey = t._key || t.id;
   const disPulg = t.diamDisPulg || 0;
   const getMatchedOption = () => {
-    if (p.diamNomMap[ownKey]) return p.diamOpts.find((o) => o.nominal === p.diamNomMap[ownKey]);
+    if (p.diamNomMap?.[ownKey]) return p.diamOpts.find((o) => o.nominal === p.diamNomMap?.[ownKey]);
     if (t.diametroOriginal) {
       const match = p.diamOpts.find((o) => t.diametroOriginal?.startsWith(o.nominal));
       if (match) return match;
@@ -29,7 +26,7 @@ export function computeDesignRow(t: Tramo, p: DesignRowCalcParams) {
   };
   const matchedOpt = getMatchedOption();
   const internoMm =
-    p.diamIntMap[ownKey] || (matchedOpt ? matchedOpt.dInt : p.lookupFn(disPulg) || 0);
+    p.diamIntMap?.[ownKey] || (matchedOpt ? matchedOpt.dInt : p.lookupFn(disPulg) || 0);
   const Vmms =
     p.qprob > 0 && internoMm > 0
       ? Math.round(((1000000 * p.qprob) / ((Math.PI / 4) * internoMm * internoMm)) * 10) / 10

@@ -3,7 +3,8 @@ import type { Tramo } from '../../context/tramosReducer';
 import { isAf } from '../../utils/waterNetworkRows.ts';
 import { chequeoPresionAparato } from '../../utils/waterRowsShared.ts';
 import { chequeoVelocidadProyecto } from '../../constants/countryStandards';
-import { hunterQ, computeDesignRow } from './rowPhysics.ts';
+import { computeDesignRow } from '../../utils/waterRows/rowPhysics.ts';
+import { hunterQ } from '../../utils/hunterCurve.ts';
 import { loadFromStorage, saveToStorage } from '../../services/storageService.ts';
 import { CHEQUEOS_PRESION_KEY } from '../../constants/storage-keys.ts';
 

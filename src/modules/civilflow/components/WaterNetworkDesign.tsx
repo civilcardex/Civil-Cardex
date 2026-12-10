@@ -10,7 +10,7 @@ import { AF_UC_IDS, AC_UC_IDS } from '../constants';
 import { compareTramosPisoDesc } from '../utils/componentHelpers.tsx';
 import { isAf, isAC1 } from '../utils/waterNetworkRows.ts';
 import { fracAscii } from '../utils/formatUtils.ts';
-import { resolvePressures } from './waterNetworkDesign/pressureResolver.ts';
+import { resolvePressures } from '../utils/waterRows/pressures.ts';
 import { useWaterNetworkGraph } from './waterNetworkDesign/useWaterNetworkGraph.ts';
 import { useAparatosPropagation } from './waterNetworkDesign/useAparatosPropagation.ts';
 import { useTramoLoads } from './waterNetworkDesign/useTramoLoads.ts';
@@ -163,7 +163,7 @@ function WaterNetworkDesign({
       resolvePressures({
         tramosOrden,
         tr2,
-        componentTotalMap,
+        qpropMap,
         Qaco,
         diamNomMap,
         diamIntMap,
@@ -181,7 +181,7 @@ function WaterNetworkDesign({
     [
       tramosOrden,
       tr2,
-      componentTotalMap,
+      qpropMap,
       Qaco,
       diamNomMap,
       diamIntMap,

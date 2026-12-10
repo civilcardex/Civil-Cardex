@@ -5,7 +5,7 @@ import {
   chequeoVelocidadProyecto,
   perfilDe,
 } from '../countryStandards.ts';
-import { computeDesignRow } from '../../components/waterNetworkDesign/rowPhysics.ts';
+import { computeDesignRow } from '../../utils/waterRows/rowPhysics.ts';
 import type { Tramo } from '../../context/tramosReducer.ts';
 
 // Casos mínimos de aceptación del plan normativo 2026-12-01 (Entrega 2, fila "Agua fría

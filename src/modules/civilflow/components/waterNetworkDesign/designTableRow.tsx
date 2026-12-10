@@ -3,7 +3,7 @@ import type { Tramo } from '../../context/tramosReducer';
 import { pisoCorto } from '../../constants';
 import { fmt, sectorDe } from '../../utils/formatUtils.ts';
 import { parseDecimalInput } from '../../utils/parseDecimal.ts';
-import { computeDesignRow } from './rowPhysics.ts';
+import { computeDesignRow } from '../../utils/waterRows/rowPhysics.ts';
 import { chequeoPresionAparato } from '../../utils/waterRowsShared.ts';
 import { chequeoVelocidadProyecto, perfilDe } from '../../constants/countryStandards';
 import { leerHeredadosPresion } from '../../utils/propagation';

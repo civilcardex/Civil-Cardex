@@ -3,7 +3,7 @@ import type { Tramo } from '../../context/tramosReducer';
 import type { LData } from '../supplyConnection/types.ts';
 import { matHazenC } from '../../constants';
 import { calcFila } from '../../utils/waterRows/acometidaCalc.ts';
-import { hunterQ } from './rowPhysics.ts';
+import { hunterQ } from '../../utils/hunterCurve.ts';
 
 type DiamTable = Array<{ pulg: number; nominal: string; label?: string; dInt: number }>;
 

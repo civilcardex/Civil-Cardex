@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { computeWaterNetworkRows, computeHeaterNetworkTotal } from '../waterRows/index.ts';
+import { buildAdjacency } from '../waterRows/connectivity.ts';
+import { resolvePressures } from '../waterRows/pressures.ts';
 import { HEATER_LOSS_FACTOR } from '../waterRowsShared.ts';
 import type { Tramo } from '../../context/tramosReducer.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
@@ -27,6 +29,81 @@ const plan = (id: number, nivel: number): PlanItem =>
   ({ id, file: null, name: `P${id}`, nivel, scale: 1, status: 'ok' }) as unknown as PlanItem;
 const tramo = (over: Partial<Tramo> & { id: string }): Tramo =>
   ({ piso: 1, fixtures: {}, accesorios: {}, ...over }) as Tramo;
+
+describe('Red de agua · conectividad y presión', () => {
+  it('poda el ciclo de una unión simple de tres ramales y conserva la conexión entre ellos', () => {
+    // Cada inicio toca otro ramal dentro de la misma unión de 2 px.
+    const ramales = [
+      {
+        id: 'RAF1',
+        net: 'af',
+        tipo: 'ramal',
+        pts: [
+          [0, 0],
+          [0, 1],
+          [-30, 30],
+        ],
+      },
+      {
+        id: 'RAF2',
+        net: 'af',
+        tipo: 'ramal',
+        pts: [
+          [1, 0],
+          [0, 0],
+          [-30, -30],
+        ],
+      },
+      {
+        id: 'RAF3',
+        net: 'af',
+        tipo: 'ramal',
+        pts: [
+          [0, 1],
+          [1, 0],
+          [30, -30],
+        ],
+      },
+    ];
+    localStorage.setItem('civilflow_trazos_1', JSON.stringify({ ramales, bajantes: [] }));
+    const tramos = ramales.map(({ id }) => tramo({ id, _key: `${id}-1` }));
+
+    const { adj } = buildAdjacency('af', tramos, [plan(1, 1)]);
+
+    expect(Object.keys(adj).sort()).toEqual(['RAF1-1', 'RAF2-1', 'RAF3-1']);
+    expect(
+      Object.values(adj)
+        .map((vecinos) => vecinos.size)
+        .sort(),
+    ).toEqual([1, 1, 2]);
+  });
+
+  it('usa la presión final editada como presión inicial del tramo siguiente', () => {
+    const tuberia = { diamDisPulg: 0.75, totalL: 8, material: 'PVC-S' };
+    const padre = tramo({ ...tuberia, id: 'RAF1', _key: 'RAF1' });
+    const hijo = tramo({ ...tuberia, id: 'RAF2', _key: 'RAF2' });
+
+    const presiones = resolvePressures({
+      tramosOrden: [hijo, padre],
+      tr2: null,
+      qpropMap: { RAF1: 0.116, RAF2: 0.116 },
+      Qaco: 0,
+      diamOpts: DIAMS,
+      lookupFn: lookup,
+      tramoParentOf: { RAF2: 'RAF1' },
+      pressureRootKey: 'RAF1',
+      networkType: 'af',
+      f1Pfin: 20,
+      afHeaterPfin: null,
+      pRed: 20,
+      presFinEdit: new Map([['RAF1', 12.5]]),
+    });
+
+    expect(presiones.RAF1).toEqual({ Pin: 20, Pfin: 12.5 });
+    expect(presiones.RAF2.Pin).toBe(12.5);
+    expect(presiones.RAF2.Pfin).toBeCloseTo(12.44, 2);
+  });
+});
 
 describe('computeWaterNetworkRows · caracterización', () => {
   it('red af sin planos: UC propia/Hunter por tramo aislado y presión por pmax del aparato', () => {

@@ -59,13 +59,13 @@ export interface LoadsResult {
   propiaMap: Record<string, number>;
 }
 
-/** Acumula UC/Q Hunter por tramo y resuelve el árbol de padres y la UD propia de cada clave. */
-export function computeLoads(
+/** Lee la carga propagada y resuelve los padres que alimentan cada tramo. */
+export function computeNetworkLoads(
   tramos: Tramo[],
   adj: Record<string, Set<string>>,
   rootKey: string | null,
   AP: AparatoUc[],
-): LoadsResult {
+): Omit<LoadsResult, 'propiaMap'> {
   // Dirigido (enraizado en la fuente real de suministro), no la componente conectada no dirigida
   // completa — ver connectionGraph.ts. Una rama que alimenta un fixture debe mostrar solo SU
   // total acumulado propio, no la demanda de todo el edificio solo porque hidráulicamente sea
@@ -112,6 +112,17 @@ export function computeLoads(
     if (cur) tramoParentOf[key] = cur;
   }
 
+  return { componentTotalMap, qpropMap, tramoParentOf };
+}
+
+/** Añade la carga propia que muestran las memorias. Ej: total 4 y heredada 2 dan 2 propias. */
+export function computeLoads(
+  tramos: Tramo[],
+  adj: Record<string, Set<string>>,
+  rootKey: string | null,
+  AP: AparatoUc[],
+): LoadsResult {
+  const cargas = computeNetworkLoads(tramos, adj, rootKey, AP);
   // UD PROPIA = carga de la clave − heredada del libro: lo nacido en el tramo más lo
   // plegado por sus tributarios (orig. usuario: lo propagado por tributarios cuenta en
   // propia). El plegado vive DENTRO de la carga y fuera del libro her, así que queda
@@ -124,5 +135,5 @@ export function computeLoads(
     propiaMap[tramoKeyOf(t)] = Math.max(0, calcUCparcial(t, AP, 'uc') - hUc);
   }
 
-  return { componentTotalMap, qpropMap, tramoParentOf, propiaMap };
+  return { ...cargas, propiaMap };
 }

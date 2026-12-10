@@ -1,20 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { hunterQ, computeDesignRow } from '../../components/waterNetworkDesign/rowPhysics.ts';
+import { computeDesignRow } from '../waterRows/rowPhysics.ts';
 import type { Tramo } from '../../context/tramosReducer';
 
 // Spec: curva de Hunter (NTC 1500) y física de fila de la tabla de diseño AF/AC.
-
-describe('hunterQ — caudal probable Hunter simplificado (L/s)', () => {
-  it('rama < 240 UC: 100 UC → 2.758 L/s (curva pura, sin K)', () => {
-    expect(hunterQ(100)).toBe(2.758); // 0.1163·100^0.6875
-  });
-
-  it('cambio de fórmula a 240 UC → 4.522 L/s', () => {
-    expect(hunterQ(240)).toBe(4.522); // 0.074·240^0.7504
-  });
-
-  it('sin UC → 0', () => expect(hunterQ(0)).toBe(0));
-});
+// La curva de Hunter y sus valores de referencia viven en hunterCurve.test.ts (sin duplicar).
 
 describe('computeDesignRow — velocidad y pérdida de la fila', () => {
   const opts = [{ pulg: 0.75, nominal: '3/4"', dInt: 21 }];

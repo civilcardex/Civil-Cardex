@@ -67,17 +67,18 @@ export function computeWaterNetworkRows(
     componentTotalMap,
   });
 
-  const result = resolvePressures(tramosOrden, {
-    rootKey,
+  const result = resolvePressures({
+    tramosOrden,
+    pressureRootKey: rootKey,
     networkType,
     pRed,
     tramoParentOf,
     qpropMap,
     Qaco: aco.Qaco,
     tr2: aco.tr2,
-    f1: aco.f1,
+    f1Pfin: aco.f1.Pfin,
     afHeaterPfin: aco.afHeaterPfin,
-    DIAM_OPTS,
+    diamOpts: DIAM_OPTS,
     lookupFn,
   });
 
