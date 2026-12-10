@@ -27,6 +27,7 @@ export function calcRamal(
   x: RamalCalc,
   ro: Criterios,
   ctx: CalcCtx,
+  entrada?: { nudo: string; Q: number; P: number; z: number },
 ): { rows: TuberiaRow[]; res: RouteResult } {
   const r = x.rEff || x.r,
     /* Sin material elegido se calcula con el del selector (RCI_MATERIAL_DEFECTO): lo que ve el
@@ -58,7 +59,8 @@ export function calcRamal(
     (posConDib as number) >= (posDib as number[])[n - 1];
   const brazoDib = dibOk ? (posConDib as number) - (posDib as number[])[n - 1] : 0;
   x.brazo = dibOk ? brazoDib : brazo;
-  const con = String(r.con || '').trim() || '?';
+  /* Sin nudo de conexión: el detalle muestra un guion (mismo vacío que las tablas), no «?» (ped. usuario 2026-12-09). */
+  const con = String(r.con || '').trim() || '—';
   const build = (dn: string) => {
     const rows: TuberiaRow[] = [];
     for (let j = 0; j < n; j++) {
@@ -97,12 +99,25 @@ export function calcRamal(
             },
       );
     }
+    if (entrada) {
+      rows.unshift({
+        ni: entrada.nudo,
+        nf: String(x.n0),
+        mat,
+        dn,
+        L: dibOk ? posDib[0] : 0,
+        zi: entrada.z,
+        zf: zr,
+      });
+    }
     return rows;
   };
   const sizes = NOM.filter((d) => PIPES[mat] && PIPES[mat][d] && PIPES[mat][d].inch >= 1);
-  let dn = r.dn && r.dn !== 'auto' ? r.dn : suggestDn(n * ro.Q1 * 1.1, mat, ctx.Vmax);
+  const Q0 = entrada?.Q ?? 0;
+  const P0 = entrada?.P ?? ro.Prem;
+  let dn = r.dn && r.dn !== 'auto' ? r.dn : suggestDn(Q0 + n * ro.Q1 * 1.1, mat, ctx.Vmax);
   let rows = build(dn),
-    res = route(rows, ro.Prem, 0, ctx, 'ramal');
+    res = route(rows, P0, Q0, ctx, 'ramal');
   if (!r.dn || r.dn === 'auto') {
     let i = sizes.indexOf(dn);
     while (
@@ -112,7 +127,7 @@ export function calcRamal(
     ) {
       dn = sizes[++i];
       rows = build(dn);
-      res = route(rows, ro.Prem, 0, ctx, 'ramal');
+      res = route(rows, P0, Q0, ctx, 'ramal');
     }
   }
   res.Keq = res.valid && res.Pend > 0 ? res.Qend / Math.sqrt(res.Pend) : 0;
@@ -173,6 +188,28 @@ export function computeRed(
   const nodes: Record<string, NudoCalc> = {},
     node = (nm: string): NudoCalc =>
       (nodes[nm] = nodes[nm] || { nombre: nm, inflows: [], out: null });
+  /* Nombre VISIBLE de un nudo en los mensajes: el nombre propio que el usuario definió en
+   * el dibujo (registro `def`/`nombre`), no la clave automática interna (E, C…) — en el
+   * plano no hay ningún nodo E si él solo definió A, B, C, D (ped. usuario 2026-12-10).
+   * Sin registro definido cae a la clave, como en redes manuales/legado. */
+  const nombreNudoVisible = (clave: string): string => {
+    const reg = red.nodos?.[clave];
+    return reg?.def === true && reg.nombre ? String(reg.nombre) : clave;
+  };
+  /* Nombre VISIBLE del ramal en los mensajes: la etiqueta del trazo en el dibujo (segmento
+   * tras el «|» de `planId|idTrazo`, sufijos de sección retirados) — RRCI1, no el R1 interno
+   * del extractor (ped. usuario 2026-12-09). Sin etiqueta derivable (pieza de tronco
+   * `t1:A-D`, fila manual) cae al nombre de la fila. */
+  const nombreVisibleDe = (x: RamalCalc): string => {
+    const id = String((x.r as { id?: unknown }).id || '');
+    const seg = id.includes('|') ? id.slice(id.indexOf('|') + 1) : '';
+    const limpio = seg
+      .replace(/#s\d+[rt]$/, '')
+      .replace(/#sendt$/, '')
+      .replace(/#\d+$/, '');
+    return /^[A-Za-z][A-Za-z0-9_-]*\d$/.test(limpio) ? limpio : x.nombre;
+  };
+  const conduccionesConRociadores: TramoCalc[] = [];
   rams.forEach((x) => {
     if (x.fl <= 0) return;
     if (porNudo || (!x.r.mat && red!.mat)) {
@@ -183,19 +220,30 @@ export function computeRed(
         zc: porNudo ? zNode(String(x.r.con || '').trim()) : x.r.zc,
       });
     }
+    const con = String(x.r.con || '').trim();
+    const desde = x.r.nudoEntrada?.trim();
+    if (desde && con) {
+      conduccionesConRociadores.push({
+        t: x.r,
+        i: (red!.tramos?.length ?? 0) + conduccionesConRociadores.length,
+        de: desde,
+        a: con,
+        ramal: x,
+      });
+      return;
+    }
     const c = calcRamal(x, ro, ctx);
     x.rows = c.rows;
     x.res = c.res;
-    const con = String(x.r.con || '').trim();
     if (!con) {
       // Fila exportada sin conexión resuelta: no puede calcularse, pero NO invalida el resto
       // del piso. El aviso se muestra sin tumbar la tipología.
-      avisos.push(`${x.nombre}: falta el nudo de conexión.`);
+      avisos.push(`${nombreVisibleDe(x)}: falta el nudo de conexión.`);
       return;
     }
     if (x.brazo !== null && x.brazo < 0) {
       errs.push(
-        `${x.nombre}: la L del ramal (${num(x.r.Lr)} m) no alcanza para ${x.fl} rociadores con flujo a ${(num(x.r.S) || ro.S).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m. Revise la longitud o los rociadores que fluyen.`,
+        `${nombreVisibleDe(x)}: la L del ramal (${num(x.r.Lr)} m) no alcanza para ${x.fl} rociadores con flujo a ${(num(x.r.S) || ro.S).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m. Revise la longitud o los rociadores que fluyen.`,
       );
       x.res!.valid = false;
       return;
@@ -209,7 +257,7 @@ export function computeRed(
           break;
         }
       }
-      errs.push(`${x.nombre}: datos incompletos (${(bad || {}).err || 'revise'}).`);
+      errs.push(`${nombreVisibleDe(x)}: datos incompletos (${(bad || {}).err || 'revise'}).`);
     }
   });
   const tramos: TramoCalc[] = (red.tramos || []).map((t, i) => ({
@@ -218,20 +266,30 @@ export function computeRed(
     de: String(t.de || '').trim(),
     a: String(t.a || '').trim(),
   }));
+  tramos.push(...conduccionesConRociadores);
   tramos.forEach((y) => {
-    if (!y.de || !y.a) errs.push(`Tramo ${y.i + 1}: indique el nudo inicial y el final.`);
+    // Sección entre intersecciones fuera de la red principal: sale en la tabla con su
+    // info del dibujo, sin cálculo y SIN aviso (ped. usuario: no importa que no toque
+    // dos elementos de la red).
+    if (y.t.sinConexion) return;
+    if (!y.de || !y.a)
+      // Tramo exportado sin contactos de red (huérfano del dibujo): sale en la tabla con su
+      // info, pero no entra al árbol — aviso, no error que invalide el resto de la red.
+      avisos.push(
+        `Tramo ${y.t.nombre || `T${y.i + 1}`}: sin nudos de red; se exporta sin cálculo hidráulico.`,
+      );
     else {
       if (node(y.de).out)
         errs.push(
-          `El nudo ${y.de} tiene más de un tramo de salida: la red debe ser ramificada (un solo camino a la bomba).`,
+          `El nudo ${nombreNudoVisible(y.de)} tiene más de un tramo de salida: la red debe ser ramificada (un solo camino a la bomba).`,
         );
       node(y.de).out = y;
       node(y.a);
     }
   });
-  const solve = (nd: NudoCalc): boolean => {
+  const solve = (nd: NudoCalc, pMin = -Infinity): boolean => {
     if (!nd.inflows.length) return false;
-    nd.P = Math.max(...nd.inflows.map((f) => f.P));
+    nd.P = Math.max(pMin, ...nd.inflows.map((f) => f.P));
     nd.inflows.forEach((f) => {
       f.Qb = f.Q * Math.sqrt(nd.P! / f.P);
     });
@@ -240,7 +298,7 @@ export function computeRed(
     nd.solved = true;
     return true;
   };
-  const pend = new Set(tramos.filter((y) => y.de && y.a));
+  const pend = new Set(tramos.filter((y) => y.de && y.a && !y.t.sinConexion));
   let prog = true;
   while (prog && pend.size) {
     prog = false;
@@ -257,8 +315,9 @@ export function computeRed(
       const nd = node(y.de);
       pend.delete(y);
       prog = true;
-      if (!solve(nd)) {
-        errs.push(`Al nudo ${y.de} no llega ningún ramal con flujo.`);
+      const tieneAportes = solve(nd, y.ramal ? ro.Prem : undefined);
+      if (!tieneAportes && !y.ramal) {
+        errs.push(`Al nudo ${nombreNudoVisible(y.de)} no llega ningún ramal con flujo.`);
         y.res = null;
         continue;
       }
@@ -269,32 +328,44 @@ export function computeRed(
         { mat: y.t.mat || red!.mat || RCI_MATERIAL_DEFECTO },
         porNudo ? { zi: zNode(y.de), zf: zNode(y.a) } : {},
       );
-      y.res = route([row], nd.P!, nd.Q!, ctx, 'alim');
+      if (y.ramal) {
+        const calc = calcRamal(y.ramal, ro, ctx, {
+          nudo: y.de,
+          Q: nd.Q ?? 0,
+          P: nd.P ?? ro.Prem,
+          z: zNode(y.de),
+        });
+        y.ramal.rows = calc.rows;
+        y.ramal.res = calc.res;
+        y.res = calc.res;
+      } else {
+        y.res = route([row], nd.P!, nd.Q!, ctx, 'alim');
+      }
       y.row = row;
-      if (y.res.valid) node(y.a).inflows.push({ tipo: 'tramo', y, P: y.res.Pend, Q: nd.Q! });
+      if (y.res.valid) node(y.a).inflows.push({ tipo: 'tramo', y, P: y.res.Pend, Q: y.res.Qend });
       else
         errs.push(
-          `Tramo ${y.de} → ${y.a}: ${((y.res.rows[0] || {}) as { err?: string }).err || 'datos incompletos'}.`,
+          `Tramo ${nombreNudoVisible(y.de)} → ${nombreNudoVisible(y.a)}: ${((y.res.rows[0] || {}) as { err?: string }).err || 'datos incompletos'}.`,
         );
     }
   }
   if (pend.size)
     errs.push(
-      `Tramos sin resolver (${[...pend].map((y) => y.de + '→' + y.a).join(', ')}): revise que no haya ciclos.`,
+      `Tramos sin resolver (${[...pend].map((y) => `${nombreNudoVisible(y.de)}→${nombreNudoVisible(y.a)}`).join(', ')}): revise que no haya ciclos.`,
     );
   if (!root) errs.push('Falta el nudo final de la red del piso.');
   Object.values(nodes).forEach((nd) => {
     if (nd.nombre !== root && !nd.out && nd.inflows.length)
       errs.push(
-        `El nudo ${nd.nombre} no tiene salida: conéctelo con un tramo hacia ${root || 'el nudo de alimentación'}.`,
+        `El nudo ${nombreNudoVisible(nd.nombre)} no tiene salida: conéctelo con un tramo hacia ${root ? nombreNudoVisible(root) : 'el nudo de alimentación'}.`,
       );
   });
   const rt = root ? node(root) : null;
   if (rt && rt.out)
     errs.push(
-      `La derivación ${root} tiene un tramo de salida (${root} → ${rt.out.a}): la red del piso termina en ${root}. Elimine ese tramo o elija otra derivación.`,
+      `La derivación ${nombreNudoVisible(root)} tiene un tramo de salida (${nombreNudoVisible(root)} → ${nombreNudoVisible(rt.out.a)}): la red del piso termina en ${nombreNudoVisible(root)}. Elimine ese tramo o elija otra derivación.`,
     );
-  if (rt && !solve(rt)) errs.push(`Ningún ramal llega al nudo ${root}.`);
+  if (rt && !solve(rt)) errs.push(`Ningún ramal llega al nudo ${nombreNudoVisible(root)}.`);
   /* Equilibrio: presión real en cada nudo y caudal real de cada aporte */
   const push = (nd: NudoCalc, P: number): void => {
     nd.Peq = P;
@@ -306,6 +377,10 @@ export function computeRed(
       } else {
         f.y.Qeq = f.Q * fac;
         const up = node(f.y.de);
+        if (f.y.ramal) {
+          f.y.ramal.Qeq = (f.Q - (up.Q ?? 0)) * fac;
+          f.y.ramal.Peq = P;
+        }
         if (up.solved) push(up, up.P! * fac * fac);
       }
     });
@@ -326,6 +401,6 @@ export function computeRed(
     desc: `${rams.filter((x) => x.fl > 0).length} ramales con flujo (${rams
       .filter((x) => x.fl > 0)
       .map((x) => x.fl)
-      .join(' + ')}) hacia el nudo ${root || '?'}`,
+      .join(' + ')}) hacia el nudo ${root ? nombreNudoVisible(root) : '?'}`,
   };
 }

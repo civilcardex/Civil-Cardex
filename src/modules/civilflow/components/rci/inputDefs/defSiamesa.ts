@@ -2,7 +2,7 @@
  *  entradas, accesorios y distancias. Todas las filas se habilitan si el código exige
  *  montantes (dep local.exigeSP). Ej: sia.h congela el rango NFPA 14 de 0,46 a 1,22 m. */
 import type { DefCampo } from '../RCIGroupTable.tsx';
-import { NOM } from '../../../lib/rci/tables.ts';
+import { NOM, RCI_STANDPIPE_DEFAULT } from '../../../lib/rci/tables.ts';
 import { MATERIALES, SINO } from '../../../utils/rci/RCIRowsModel.ts';
 
 export const GRUPO_SIAMESA: DefCampo[] = [
@@ -55,7 +55,9 @@ export const GRUPO_SIAMESA: DefCampo[] = [
   {
     path: 'sia.dn',
     lbl: 'Diámetro de la tubería de la siamesa',
-    opts: NOM,
+    /* Sin opciones <4″ (ped. usuario 2026-12-10): la tubería de la siamesa alimenta el
+     * montante completo — el mínimo de diseño es el del standpipe. */
+    opts: NOM.slice(NOM.indexOf(RCI_STANDPIPE_DEFAULT)),
     ayu: 'Mínimo 4"',
     dep: 'local.exigeSP',
   },

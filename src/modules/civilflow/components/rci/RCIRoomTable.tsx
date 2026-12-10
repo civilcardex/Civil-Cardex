@@ -11,7 +11,7 @@ import { BTN, IN, NOTA, TDC12, type EditarRci } from './RCIInputTableStyles.ts';
 import { RciInputTableScroll } from './RCIInputTableScroll.tsx';
 import { TH10 } from '../../styles/sharedTableStyles.ts';
 import { MATERIALES } from '../../utils/rci/RCIRowsModel.ts';
-import { NOM } from '../../lib/rci/tables.ts';
+import { NOM, RCI_STANDPIPE_DEFAULT } from '../../lib/rci/tables.ts';
 import { PumpSvg } from './RCISvgSchemas.tsx';
 import type { RciState } from '../../lib/rci/types.ts';
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
@@ -33,6 +33,10 @@ const FC_CUARTO: [string, string][] = [
  *  (pérdidas y presión en la brida) viven en la pestaña Bomba y tanque. */
 /** Fila Base→CB del HTML de referencia (MONT_DEF): SIEMPRE visible aunque el estado aún no
  *  la haya sembrado — su primera edición la crea en el estado (ped. usuario 2026-11-26). */
+/* Ø del cuarto: 'auto' o desde 4″ (ped. usuario 2026-12-10) — este tramo transporta el
+ * caudal completo del montante; un Ø de ramal (<4″) no es opción. */
+const DN_CUARTO: string[] = ['auto', ...NOM.slice(NOM.indexOf(RCI_STANDPIPE_DEFAULT))];
+
 const FILA_BASE: Record<string, unknown> = {
   ni: 'Base',
   nf: 'CB',
@@ -206,9 +210,14 @@ function TablaCuarto({ estado, editar }: { estado: RciState; editar: EditarRci }
                           onChange={(e) => setC(i, 'dn')(e.target.value)}
                           style={{ ...IN, width: 56 }}
                         >
-                          {NOM.map((d) => (
+                          {String(r.dn || '') && !DN_CUARTO.includes(String(r.dn)) ? (
+                            <option value={String(r.dn)} disabled>
+                              {String(r.dn)} (guardado; revisar)
+                            </option>
+                          ) : null}
+                          {DN_CUARTO.map((d) => (
                             <option key={d} value={d}>
-                              {d}
+                              {d === 'auto' ? 'auto' : d}
                             </option>
                           ))}
                         </select>,

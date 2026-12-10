@@ -15,6 +15,7 @@ import { isSi, num, route, suggestDn } from './hydraulics';
 import { criterios } from './criteria';
 import { computeRed } from './network';
 import { normalizarTipo, repDeTipo } from '../../utils/rci/rciTypes.ts';
+import { round2 } from '../../../../utils/round.ts';
 import type {
   CalcCtx,
   Criterios,
@@ -34,7 +35,7 @@ import type {
 /** Redondeo a 2 decimales para las llaves de agrupación (evita que 6.1 vs 6.100001 separe pisos). */
 const r2 = (v: unknown): number | null => {
   const n = num(v);
-  return n === null ? null : Math.round(n * 100) / 100;
+  return n === null ? null : round2(n);
 };
 
 /** Llave de criterios de un piso: riesgo, sistema, techo, QR, construcción, pendiente, ocultos,
@@ -250,10 +251,23 @@ export function clasificar(st: RciState): Tips {
         st.roc.Dmuro,
         st.roc.Pmin,
       );
+    /* Planta de la tipología: la sembrada en la fila… salvo el fallback 'A' de cuando la
+     * fila aún no tenía plano (o una clave sin red): si el planId real de la fila sí tiene
+     * red en el estado, manda él — si no, la tipología queda «Sin red» pese a tener el
+     * dibujo extraído bajo su plano (orig. usuario: Piso 2 completo y chip «Sin red»). */
+    const filaBase = rows[g.base] as PisoRow & { planId?: string };
+    const plantaFila = String(filaBase.planta || '')
+      .trim()
+      .toUpperCase();
+    const planIdFila = String(filaBase.planId || '').trim();
+    /* Solo se cura si la planta sembrada no tiene red Y (es el fallback 'A'/vacía o el
+     * planId real es numérico): una planta explícita de variante ('B' con planId de
+     * ejemplo 'A') se respeta siempre. */
+    const planIdNumerico = /^\d+$/.test(planIdFila);
     g.planta =
-      String(rows[g.base].planta || '')
-        .trim()
-        .toUpperCase() || 'A';
+      planIdFila && !st.redes?.[plantaFila] && (planIdNumerico || !plantaFila || plantaFila === 'A')
+        ? planIdFila
+        : plantaFila || planIdFila || 'A';
     g.sistema = rows[g.base].sistema;
     g.riesgo = rp.riesgo;
   });
@@ -429,6 +443,9 @@ export function edificio(
     spOn ? QreqSP : 0,
   );
   let dnM = M.dn || RCI_STANDPIPE_DEFAULT;
+  /* Un Ø de montante <4″ guardado (sembrado del dibujo) no es opción: cae a auto, que
+   * luego aplica el mínimo de norma (ped. usuario 2026-12-10). */
+  if (dnM !== 'auto' && (PIPES[M.mat]?.[dnM]?.inch ?? 0) < RCI_STANDPIPE_MIN) dnM = 'auto';
   if (dnM === 'auto') {
     const candidato = suggestDn(qMax, M.mat, ctx.Vmax);
     const minIn = Math.max(
@@ -501,6 +518,14 @@ export function edificio(
     gabRows = gabRows.concat(
       cuarto.map((r, k) =>
         Object.assign({}, r, {
+          /* Ø del cuarto <4″ guardado → al mínimo de diseño (sin opciones <4″, ped. usuario). */
+          dn:
+            !r.dn || r.dn === 'auto'
+              ? r.dn || 'auto'
+              : (PIPES[canonicalRciPipeMaterial(String(r.mat || ''))]?.[String(r.dn)]?.inch ?? 0) >=
+                  RCI_STANDPIPE_MIN
+                ? r.dn
+                : RCI_STANDPIPE_DEFAULT,
           salida: false,
           qFijo: '',
           qExtra: k === 0 && extra > 0 ? extra : 0,

@@ -86,12 +86,12 @@ export function RciTramosTable({
               Tramo
             </th>
             <th scope="col" style={TH10}>
-              <InfoPopover texto="Nudo donde empieza el tramo: donde llegan los ramales o el tramo anterior">
+              <InfoPopover texto="Texto de inicio definido por el usuario en el dibujo (ini del trazo); sin definir se muestra '—'. La letra del nudo interno va en el cálculo.">
                 Inicio
               </InfoPopover>
             </th>
             <th scope="col" style={TH10}>
-              <InfoPopover texto="Nudo donde termina el tramo, hacia la derivación del montante">
+              <InfoPopover texto="Texto de fin definido por el usuario en el dibujo (fin del trazo); sin definir se muestra '—'. La letra del nudo interno va en el cálculo.">
                 Fin
               </InfoPopover>
             </th>
@@ -171,13 +171,13 @@ export function RciTramosTable({
                   className="c"
                   style={{ ...TDC, background: 'var(--bg3)', color: 'var(--txt3)' }}
                 >
-                  {f.de || '—'}
+                  {f.iniDibujo || '—'}
                 </td>
                 <td
                   className="c"
                   style={{ ...TDC, background: 'var(--bg3)', color: 'var(--txt3)' }}
                 >
-                  {f.a || '—'}
+                  {f.finDibujo || '—'}
                 </td>
                 <td className="c" style={{ padding: '1px 2px' }}>
                   {celdaEditable(

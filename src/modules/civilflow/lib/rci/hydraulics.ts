@@ -12,6 +12,7 @@ import {
   NOM,
   PIPES,
   PSI_M,
+  RCI_MATERIAL_DEFECTO,
   cfOf,
   type EspAcc,
 } from './tables';
@@ -54,7 +55,8 @@ const nomSizes = (mat: string): string[] => NOM.filter((n) => (PIPES[mat]?.[n]?.
  * @returns el nominal comercial. Ej: 53.92 gpm con Vmax 6 en acero SCH 40 da '1 1/4"'.
  */
 export function suggestDn(Q: number, mat: string | undefined, Vmax: number): string {
-  const clave = canonicalRciPipeMaterial(mat);
+  /* Sin material elegido se sugiere con el del selector (RCI_MATERIAL_DEFECTO), igual que calcRamal. */
+  const clave = canonicalRciPipeMaterial(mat) || RCI_MATERIAL_DEFECTO;
   const sizes = nomSizes(clave);
   for (const n of sizes) {
     const V = (Q * GPM_M3S) / ((Math.PI * Math.pow(PIPES[clave][n].id / 1000, 2)) / 4);
@@ -129,7 +131,10 @@ export function espLoss(
  *  (B→C) del ejemplo da Lt = 15.01 m y Pf = 6.00 psi. */
 export function pipeRow(row: TuberiaRow, P: number, Q: number, ctx: CalcCtx): PipeRowRes {
   const sistema = ctx.sistema;
-  const mat = canonicalRciPipeMaterial(row.mat);
+  /* Sin material elegido se calcula con el del selector (RCI_MATERIAL_DEFECTO), igual que
+   * calcRamal: un desplegable sin tocar muestra la primera opción sin guardarla y la ruta
+   * de gabinetes salía entera «Incompleto» (orig. usuario 2026-12-10). */
+  const mat = canonicalRciPipeMaterial(row.mat) || RCI_MATERIAL_DEFECTO;
   const pipe = PIPES[mat]?.[row.dn!];
   if (!pipe) return { ok: false, err: 'Catálogo: diámetro no disponible para el material' };
   const L = num(row.L);

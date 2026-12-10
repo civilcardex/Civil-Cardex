@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { checks, type DibujoPiso } from '../../../lib/rci/checks.ts';
-import { compute, ejemploVerificacion } from '../../../lib/rci/index.ts';
+import { compute } from '../../../lib/rci/index.ts';
+import { ejemploVerificacion } from '../../../lib/rci/example.ts';
 import type { Verificacion } from '../../../lib/rci/types.ts';
 
 const st = ejemploVerificacion();

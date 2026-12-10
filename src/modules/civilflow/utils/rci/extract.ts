@@ -35,7 +35,6 @@ import type {
   MontCfg,
   MontanteCfg,
   PisoRow,
-  RciGabinete,
   RciState,
   Red,
   TuberiaRow,
@@ -82,9 +81,6 @@ interface GrisRci {
   estado: RciState;
   /** Datos del montante leídos del dibujo (lo ausente queda null y sobrevive lo digitado). */
   montDibujo: MontDibujo;
-  /** Gabinetes GABn leídos del dibujo, por planId de piso. La salida de cada piso y la ruta
-   *  de montantes/gabinetes nacen de aquí (gris). */
-  gabinetes: RciGabinete[];
   /** Avisos para la UI (piso sin montante conectado, tronco ramificado, ramal flotante…). */
   avisos: AvisoRci[];
 }
@@ -118,7 +114,9 @@ export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: Opciones
   const avisos: AvisoRci[] = [];
 
   /* Pisos: uno por plano, ordenados por NPT (el motor los agrupa y calcula en ese orden).
-     La SALIDA es GRIS: 'Sí' si el piso tiene gabinete GAB dibujado, 'Ninguna' si no. */
+     La SALIDA nace 'Ninguna': ninguna info de gabinetes sale del dibujo (ped. usuario
+     2026-12-10) — la define el diseñador en Pisos del edificio; el visor solo avisa en
+     su franja S/L si falta dibujar el gabinete de un piso con salida definida. */
   const filasPiso: (PisoRow & { planId: string })[] = pisos
     .map((p) => ({
       nombre: p.label,
@@ -148,8 +146,6 @@ export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: Opciones
      El montante activo (Fase 1) = el del primer piso con red extraída. */
   const redes: Record<string, Red> = {};
   const montantes: MontanteCfg[] = [];
-  const gabinetes: RciGabinete[] = [];
-  const planesConGab = new Set<string>();
   let mont: MontCfg = {
     mat: '',
     dn: '',
@@ -162,10 +158,6 @@ export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: Opciones
   let montDibujo: MontDibujo = { mat: null, dn: null, altDeriv: null };
   for (const piso of pisos) {
     const rdp = extraerRedDePiso(piso, techo, avisos);
-    for (const gab of rdp.gabinetes) {
-      gabinetes.push({ ...gab, planId: piso.planId });
-      planesConGab.add(piso.planId);
-    }
     if (!rdp.red) continue;
     redes[piso.planId] = rdp.red;
     const idx = idxPorPlanId.get(piso.planId);
@@ -190,13 +182,9 @@ export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: Opciones
       montDibujo = { mat: rdp.matMont || null, dn: rdp.dnMont || null, altDeriv: rdp.altDeriv };
     }
   }
-  /* Salida GRIS por piso: con GAB dibujado = 'Sí'. */
-  for (const f of filasPiso) if (planesConGab.has(f.planId)) f.salida = 'Sí';
-
   return {
-    estado: estadoVacio(filasPiso, redes, montantes, mont, gabinetes),
+    estado: estadoVacio(filasPiso, redes, montantes, mont),
     montDibujo,
-    gabinetes,
     avisos,
   };
 }
@@ -207,7 +195,6 @@ function estadoVacio(
   redes: Record<string, Red>,
   montantes: MontanteCfg[],
   mont: MontCfg,
-  gabinetes: RciGabinete[],
 ): RciState {
   return {
     meta: { proyecto: '', pais: '', ciudad: '', disenador: '', revision: '' },
@@ -287,7 +274,6 @@ function estadoVacio(
     montantes,
     redes,
     mont,
-    gabinetes,
     esp: ESP_DEF(),
     pisos: {
       zBomba: '',
@@ -310,14 +296,21 @@ function siPrev<T>(vPrev: T | undefined, vGris: T): T {
 
 /** Mezcla los nudos de una red: la cota digitada del prev gana en SUS claves (la UI escribe
  *  nodos[raiz].z con "Cota de la derivación") y los nudos nuevos del gris se añaden con la cota
- *  del dibujo (la derivación trae altDeriv; los demás nacen vacíos). Ej: gris {A:{z:''},C:{z:2.5}}
- *  + prev con C=2.9 y sin B → {A:{z:''}, B:{z:''} (nuevo del gris), C:{z:2.9}}. */
+ *  del dibujo (la derivación trae altDeriv; los demás nacen vacíos). Las marcas def/nombre del
+ *  gris se CONSERVAN tal cual (si no, la tabla Nudos no puede filtrar los definidos: el merge
+ *  las descartaba y arrastraba claves viejas del prev —E, F, C90C— que el dibujo ya no trae).
+ *  Ej: gris {B:{z:'',def:true,nombre:'ZONA Z'}} + prev con B=2.9 y E:{z:''} (viejo) →
+ *  {B:{z:2.9,def:true,nombre:'ZONA Z'}} (sin E). */
 function mezclarNodos(grises: Red['nodos'], previos: Red['nodos']): NonNullable<Red['nodos']> {
   const g = grises || {};
   const p = previos || {};
   const sal: NonNullable<Red['nodos']> = {};
-  for (const k of Object.keys(g)) sal[k] = { z: siPrev(p[k]?.z, g[k].z ?? '') };
-  for (const k of Object.keys(p)) if (!(k in sal)) sal[k] = { ...p[k] };
+  for (const k of Object.keys(g))
+    sal[k] = {
+      z: siPrev(p[k]?.z, g[k].z ?? ''),
+      ...(g[k].def !== undefined ? { def: g[k].def } : {}),
+      ...(g[k].nombre ? { nombre: g[k].nombre } : {}),
+    };
   return sal;
 }
 
@@ -355,7 +348,6 @@ export function mezclarOverrides(gris: GrisRci, prev?: RciState | null): MezclaR
     montantes: g.montantes,
     redes: {},
     mont: g.mont,
-    gabinetes: g.gabinetes,
     pisos: { ...g.pisos, rows: [] },
   };
 

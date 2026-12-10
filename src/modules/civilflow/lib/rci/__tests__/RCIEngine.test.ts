@@ -8,8 +8,9 @@
  * types.ts). Tolerancias ±0.05 (o ±0.5 en presiones grandes).
  */
 import { describe, it, expect } from 'vitest';
-import { compute, clasificar, ejemploVerificacion, type PipeCalc } from '../index';
-import { pipeRow } from '../hydraulics.ts';
+import { compute, clasificar, type PipeCalc } from '../index';
+import { ejemploVerificacion } from '../example.ts';
+import { pipeRow, suggestDn } from '../hydraulics.ts';
 import { cOf, PIPES } from '../tables.ts';
 import { diamListPorMaterial } from '../../../constants/engineeringDataMaterials.ts';
 
@@ -50,9 +51,23 @@ it('comparte diámetro CAD y C de catálogo, y cambia el cálculo con el sistema
   ).toMatchObject({ ok: false });
   /* Sistema sin definir = húmedo asumido (ped. usuario 2026-12-03): calcula con el C húmedo. */
   expect(pipeRow(acero, 100, 250, { ...ctx, sistema: '' })).toMatchObject({ ok: true, C: 120 });
+  /* Sin material elegido = el del selector por defecto (orig. usuario 2026-12-10: el
+   * desplegable sin tocar mostraba Acero SCH 40 sin guardar y la ruta de gabinetes
+   * salía entera «Incompleto» por catálogo). */
+  expect(pipeRow({ dn: '4"', L: 6 }, 100, 250, ctx)).toMatchObject({ ok: true, C: 120 });
+  expect(suggestDn(250, '', 6)).toBe('2 1/2"');
   expect(cOf('Acero SCH 40', '')).toBe(120);
   expect(cOf('Acero SCH 10', 'Seco')).toBe(100);
   expect(cOf('CPVC SDR 13,5', 'Seco')).toBeNull();
+});
+
+it('Ø de montante/siamesa <4″ guardado cae al mínimo de diseño (sin opciones <4″)', () => {
+  const next = ejemploVerificacion();
+  next.mont = { ...next.mont, mat: 'Acero SCH 40', dn: '1/2"' };
+  next.sia = { ...next.sia, dn: '1/2"' };
+  const r2 = compute(next, clasificar(next));
+  expect(r2.edif.dnM).toBe('4"');
+  expect(r2.sia?.rows.at(-1)?.dn).toBe('4"');
 });
 
 it('distingue el consumo faltante del cero y conserva la reserva de incendio', () => {

@@ -140,10 +140,12 @@ export function resumenTipologias(tips: Tips, edif: Edificio | null): ResumenTip
 /** Fila de la tabla de ramales del piso activo: gris = nombre/conexión/dibujados, amarillo =
  *  fluyen/diámetro/material/S; los resultados los llena el compute. */
 export interface FilaRamalRci {
+  indiceOrigen: number;
   id: string;
   nombre: string;
   /** Nudo donde conecta (A, B…; la última letra es la derivación del montante). */
   con: string;
+  conNombre?: string;
   iniDibujo?: string;
   finDibujo?: string;
   /** Rociadores dibujados en el plano (gris 🔒). */
@@ -167,7 +169,8 @@ export interface FilaRamalRci {
   P: number | null;
   /** Brazo del ramal: L − (fluyen − 1) × S. */
   brazo: number | null;
-  /** Numeración global de rociadores del ramal: «Roc n0» y «n0–n1» (del compute). */
+  /** Numeración de rociadores del ramal: rango ROC-N DIBUJADO (mín–máx del plano);
+   *  sin numeración en el dibujo, la del cálculo (n0–n1 de los que fluyen). */
   rocIni: number | null;
   rocFin: number | null;
   /** Pérdidas totales del ramal: fricción + accesorios del brazo (psi, suma de sus filas). */
@@ -209,28 +212,37 @@ export function filasRamales(red: Red | undefined, rd: RedResult | null): FilaRa
     const x = porIndice.get(i);
     const res = x?.res;
     const filasOk = res ? res.rows.filter((z) => z.ok) : [];
+    const dnFila = txtDe(r.dn) || 'auto';
+    const con = txtDe(r.con);
     filas.push({
+      indiceOrigen: i,
       id: txtDe((r as TuberiaRow & { id?: string }).id),
       nombre: txtDe(r.nombre) || `R${i + 1}`,
-      con: txtDe(r.con),
+      con,
+      conNombre: red?.nodos?.[con]?.nombre,
       iniDibujo: txtDe(r.iniDibujo),
       finDibujo: txtDe(r.finDibujo),
       dib: num(r.dib),
       fluyen: x ? x.fl : null,
       auto: x ? x.auto : true,
-      dn: txtDe(r.dn) || 'auto',
+      dn: dnFila,
       /* Material: la fila hereda el de la RED (panel «Material de los ramales») cuando ella
        *  no trae propio (ped. usuario 2026-11-21): cambiar el material del piso rellena TODOS
        *  los ramales, creados antes o después del cambio, y el desplegable Ø ofrece sus DN. */
       mat: txtDe(r.mat) || txtDe(red?.mat),
       troc: txtDe((r as { troc?: unknown }).troc) || 'Colgante',
       Lr: num(r.Lr),
-      dnUsado: res?.valid ? (res.dn ?? null) : null,
+      /* Ø usado: el del cálculo si cerró; si no calculó, el ASIGNADO en el dibujo cuando
+       * no es 'auto' (mostrar el definido aunque el tramo/ramal aún no entre al árbol). */
+      dnUsado: (res?.valid ? (res.dn ?? null) : null) ?? (dnFila !== 'auto' ? dnFila : null),
       Q: res?.valid ? res.Qend : null,
       P: res?.valid ? res.Pend : null,
       brazo: x?.brazo ?? null,
-      rocIni: x && x.fl > 0 ? x.n0 : null,
-      rocFin: x && x.fl > 0 ? x.n1 : null,
+      /* Rociadores n.º = numeración DIBUJADA del ramal (ROC-N del plano, rango mín–máx
+       * que trae la fila del extractor); si el dibujo no numera, cae a la numeración
+       * del cálculo (n0–n1 de los que fluyen). */
+      rocIni: num((r as { rocDibIni?: unknown }).rocDibIni) ?? (x && x.fl > 0 ? x.n0 : null),
+      rocFin: num((r as { rocDibFin?: unknown }).rocDibFin) ?? (x && x.fl > 0 ? x.n1 : null),
       Pf: res?.valid ? filasOk.reduce((s, z) => s + z.Pf, 0) : null,
       Pe: res?.valid ? filasOk.reduce((s, z) => s + z.Pe, 0) : null,
       Keq: res?.valid && res.Keq !== undefined ? res.Keq : null,
@@ -250,6 +262,19 @@ export function filasRamales(red: Red | undefined, rd: RedResult | null): FilaRa
       leqOtros: num(r.leqOtros),
     });
   }
+  /* Lista en orden ASCENDENTE por el primer número de rociador del ramal (ped. usuario:
+   * da igual que fluyan o no — el rango dibujado manda); sin número van al final,
+   * desempatando por id natural (RRCI9 antes que RRCI10). */
+  filas.sort((a, b) => {
+    const na = a.rocIni;
+    const nb = b.rocIni;
+    if (na !== null || nb !== null) {
+      if (na === null) return 1;
+      if (nb === null) return -1;
+      if (na !== nb) return na - nb;
+    }
+    return String(a.id).localeCompare(String(b.id), 'es', { numeric: true });
+  });
   return filas;
 }
 
@@ -277,6 +302,10 @@ export interface FilaTramoRci {
   nombre: string;
   de: string;
   a: string;
+  /** Texto de inicio DEFINIDO POR EL USUARIO en el dibujo (vacío = '—' en la tabla). */
+  iniDibujo: string;
+  /** Texto de fin DEFINIDO POR EL USUARIO en el dibujo (vacío = '—' en la tabla). */
+  finDibujo: string;
   mat: string;
   /** Diámetro digitado ('auto' = el motor elige). */
   dn: string;
@@ -327,6 +356,7 @@ export function filasTramos(
     const calc = primera && primera.ok ? primera : null;
     const esLlegada = txtDe(t.a) === raiz;
     const desg = desgloseDeTramo(t, esLlegada, techo, altDeriv);
+    const dnTramo = txtDe(t.dn) || 'auto';
     /* Q propio vs de otros en el nudo de inicio (los aportes que este tramo RECIBE). */
     let qPropio: number | null = null;
     let qOtros: number | null = null;
@@ -346,12 +376,15 @@ export function filasTramos(
       nombre: txtDe(t.nombre) || `T${i + 1}`,
       de: txtDe(t.de),
       a: txtDe(t.a),
+      iniDibujo: txtDe(t.iniDibujo),
+      finDibujo: txtDe(t.finDibujo),
       mat: txtDe(t.mat),
-      dn: txtDe(t.dn) || 'auto',
+      dn: dnTramo,
       L: num(t.L),
       desgPlanta: desg.planta,
       desgBajada: desg.bajada,
-      dnUsado: primera?.dnUsed ?? null,
+      /* Ø usado: el del cálculo si la ruta corrió; si no, el ASIGNADO cuando no es 'auto'. */
+      dnUsado: primera?.dnUsed ?? (dnTramo !== 'auto' ? dnTramo : null),
       Q: calc ? calc.Q : null,
       Pf: calc ? calc.Pf : null,
       Pe: calc ? calc.Pe : null,

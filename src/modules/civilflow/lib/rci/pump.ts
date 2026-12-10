@@ -60,6 +60,8 @@ export function siamesaCalc(st: RciState, R: RciResult, ctx: CalcCtx): SiaResult
     up = E.gabRows.slice(0, nOut);
   const extra = E.gabRows.slice(nOut).reduce((a, r) => a + (r.qExtra || 0), 0);
   const zS = (num(S.npt) ?? 0) - E.zB + (num(S.h) ?? 0.75);
+  /* Ø de la siamesa <4″ guardado → al mínimo de diseño (sin opciones <4″, ped. usuario). */
+  const dnSia = S.dn && (PIPES[S.mat]?.[S.dn]?.inch ?? 0) >= 4 ? S.dn : '4"';
   const row: TuberiaRow = {
     ni: 'Base',
     nf: 'Siamesa',
@@ -68,7 +70,7 @@ export function siamesaCalc(st: RciState, R: RciResult, ctx: CalcCtx): SiaResult
     qExtra: extra,
     /* Siamesa vacía → materiales/diámetro de referencia al calcular (los selects nacen vacíos). */
     mat: S.mat,
-    dn: S.dn || '4"',
+    dn: dnSia,
     L: num(S.L) ?? 0,
     c90: num(S.c90) || 0,
     tee: num(S.tee) || 0,

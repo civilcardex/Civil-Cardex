@@ -57,6 +57,12 @@ export interface TuberiaRow {
    *  otro llega a la red. La tabla lo distingue para mostrar su aviso de derivación; el
    *  extractor garantizó en la fila al menos 1 codo 90° y 1 tee (con o sin dibujo). */
   derivFinal?: boolean;
+  /** Sección entre intersecciones fuera de la red principal (sin camino a la derivación):
+   *  se exporta a la tabla de Tramos con su longitud del dibujo, pero computeRed no la
+   *  cablea al árbol (queda sin cálculo hidráulico). */
+  sinConexion?: boolean;
+  /** Nudo aguas arriba de una sección que también tiene rociadores propios. */
+  nudoEntrada?: string;
   roc?: boolean;
   k?: NumIn;
   /* Solo rutas de alimentación: aportes de ramales equilibrados o caudales fijos */
@@ -273,9 +279,14 @@ export interface MontanteCfg {
 }
 
 /** Cota de un nodo del árbol de la red (z, en m — la misma referencia que zRam). Ej:
- *  nodos:{A:{z:3.5}} fija la altura del nudo A para el perfil de presiones. */
+ *  nodos:{A:{z:3.5}} fija la altura del nudo A para el perfil de presiones. `def`/`nombre`
+ *  los marca el extractor: def=true solo si el usuario definió ese nudo con nombre propio
+ *  en el dibujo (ini/fin digitado real, no código automático); nombre es ese texto, que es
+ *  lo que la tabla Nudos muestra en vez de la clave hidráulica automática. */
 interface NodoCfg {
   z: NumIn;
+  def?: boolean;
+  nombre?: string;
 }
 
 /** Una red de piso (planta arquitectónica): ramales y tramos en árbol hasta la derivación (raiz).
@@ -494,6 +505,7 @@ export interface TramoCalc {
   i: number;
   de: string;
   a: string;
+  ramal?: RamalCalc;
   res?: RouteResult | null;
   row?: TuberiaRow;
   Qeq?: number;

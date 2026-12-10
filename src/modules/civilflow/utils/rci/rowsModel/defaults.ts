@@ -90,15 +90,26 @@ export function sembrarRci(est: RciState, metaProyecto = ''): RciState {
 
   /* Por piso SOLO se siembra la planta (mapeo piso→red, ver doc de arriba) y la DMR (distancia
    * máxima de rociador a muro): los criterios, la salida y la tipología NO se copian — la salida
-   * la fija el dibujo (gabinetes GAB) y lo demás lo digita el diseñador (ped. usuario: nada
-   * fabricado). La DMR nace con la global del proyecto para que los proyectos viejos muestren en
-   * Pisos del edificio el valor que el motor ya aplica. */
+   * la define el diseñador en Pisos del edificio (ninguna info de gabinetes sale del dibujo;
+   * el visor solo avisa si falta dibujar el GAB) y lo demás lo digita el diseñador (ped.
+   * usuario: nada fabricado). La DMR nace con la global del proyecto para que los proyectos
+   * viejos muestren en Pisos del edificio el valor que el motor ya aplica. */
   const rows = est.pisos.rows.map((r) => {
     let fila = r;
-    if (vacio(r.planta)) {
+    /* Planta = planId del plano de la fila. El fallback 'A' de cuando la fila aún no tenía
+     * plano se CALIENTA aquí si ya tiene planId real: con 'A' la tipología no encuentra su
+     * red y el chip queda «Sin red» pese a tener dibujo (orig. usuario). */
+    const planIdRow = String((r as PisoRow & { planId?: string }).planId || '');
+    const plantaRow = String(r.planta || '').trim();
+    if (
+      vacio(r.planta) ||
+      (planIdRow !== '' &&
+        planIdRow !== 'A' &&
+        !est.redes?.[plantaRow.toUpperCase()] &&
+        (/^\d+$/.test(planIdRow) || plantaRow.toUpperCase() === 'A'))
+    ) {
       cambio = true;
-      const planId = String((r as PisoRow & { planId?: string }).planId || '');
-      fila = { ...fila, planta: planId || 'A' };
+      fila = { ...fila, planta: planIdRow || 'A' };
     }
     if (vacio(r.Dmuro) && !vacio(roc.Dmuro)) {
       cambio = true;

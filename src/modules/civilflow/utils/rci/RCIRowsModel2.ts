@@ -155,14 +155,16 @@ export function accionPerfil(o: FilaPerfilPiso, Pc = 175): ChipPerfil[] {
 
 /* ============================ 2. Nudos (equilibrio) ============================ */
 
-/** Un aporte que llega a un nudo: su nombre visible, caudal, presión y caudal ya equilibrado. */
+/** Un aporte que llega a un nudo: su nombre visible, caudal, presión y caudal ya equilibrado.
+ *  Q/P null = ramal conectado en el dibujo pero sin flujo calculado (sin rociadores activos
+ *  o con datos incompletos): se lista para que la conexión se vea, sin valores. */
 interface AporteNudo {
   nombre: string;
   esRamal: boolean;
   /** Caudal propio del aporte (gpm). */
-  Q: number;
+  Q: number | null;
   /** Presión que exige en el nudo (psi). */
-  P: number;
+  P: number | null;
   /** Caudal al elevarlo a la presión que gobierna el nudo, Q = K·√P (gpm). */
   Qb: number | null;
 }
@@ -175,12 +177,13 @@ interface FilaNudo {
   alimenta: AporteNudo[];
   /** Nombre del aporte que gobierna (la mayor presión requerida). */
   gobierna: string;
-  /** Presión requerida en el nudo (psi). */
-  Preq: number;
-  /** Qtotal con los aportes equilibrados (gpm). */
-  Qtotal: number;
-  /** Presión tras el equilibrio global hacia el rociador más remoto (psi). */
-  Pequilibrada: number;
+  /** Presión requerida en el nudo (psi): la del equilibrio global o, sin resolver, la mayor
+   *  entre sus aportes; null solo sin aportes. */
+  Preq: number | null;
+  /** Qtotal con los aportes equilibrados (gpm); mismo criterio local que Preq. */
+  Qtotal: number | null;
+  /** Presión tras el equilibrio global hacia el rociador más remoto (psi); null sin resolver. */
+  Pequilibrada: number | null;
   /** Nudo hacia el que descarga ("Montante" en la raíz). */
   seAlimentaDe: string;
 }
@@ -188,45 +191,135 @@ interface FilaNudo {
 /** Nombre visible de un aporte: "R2" para un ramal, "T1 (A → B)" para un tramo. */
 const nombreAporte = (f: Inflow): string => {
   if (f.tipo === 'ramal') return f.x.nombre;
+  if (f.y.ramal) return f.y.ramal.nombre;
   const nom = f.y.t && f.y.t.nombre ? String(f.y.t.nombre) : `T${f.y.i + 1}`;
   return `${nom} (${f.y.de} → ${f.y.a})`;
 };
 
 /**
  * Tabla de equilibrio de nudos de la red: nudo, aportes con su Q/P/→Q equilibrado, gobierna,
- * Preq, Qtotal, Pequilibrada y se alimenta de. Los no resueltos no se devuelven.
+ * Preq, Qtotal, Pequilibrada y se alimenta de. Los nudos NO resueltos también salen: con
+ * aportes muestran su equilibrio local ('—' solo donde no hubo cálculo ni aportes): la tabla
+ * muestra la info del dibujo aunque la red no cierre.
+ *
+ * Solo salen los nudos DEFINIDOS por el usuario con nombre propio en el dibujo (registro
+ * `def:true`: primero se define el nudo, si no, no se muestra nada — ni las claves
+ * automáticas del extractor ni códigos automáticos estampados en ini/fin). La fila se
+ * titula con ese nombre propio, no con la clave hidráulica interna. Registros sin marcas
+ * `def` (redes manuales/legado) muestran todo como antes.
  * Ej: en el ejemplo el nudo A gobierna R1 con 20.29 psi y R2 se equilibra a 56.51 gpm.
  */
-export function filasNudos(red: RedResult): FilaNudo[] {
-  const resueltos = Object.values(red.nodes).filter((n) => n.solved);
-  resueltos.sort(
+export function filasNudos(
+  red: RedResult,
+  nodosRed?: Record<string, { z?: unknown; def?: unknown; nombre?: unknown }> | null,
+): FilaNudo[] {
+  const registro = nodosRed || {};
+  const hayDefinidos = Object.values(registro).some((v) => !!v && 'def' in v);
+  /** Nombre VISIBLE de una clave de nudo: su nombre propio si está definido; null si el
+   *  registro marca definidos y esta clave no lo está (no se muestra). */
+  const nombreVisibleDe = (clave: string): string | null => {
+    if (!hayDefinidos) return clave;
+    const reg = registro[clave];
+    if (!reg || reg.def !== true) return null;
+    return typeof reg.nombre === 'string' && reg.nombre ? reg.nombre : clave;
+  };
+  const destinoDe = (claveA: string): string => {
+    const vis = nombreVisibleDe(claveA);
+    if (vis) return vis;
+    return claveA === red.root ? 'Montante' : '—';
+  };
+  /* Ramales conectados a este nudo que NO entraron como aporte del solver (sin rociadores
+   * con flujo — sembrados NF sin activar — o con cálculo inválido): se listan sin valores
+   * para que la conexión dibujada se vea en la tabla (orig. usuario: «todos conectados
+   * pero la tabla vacía»). No gobiernan ni suman: el equilibrio local sale solo de los
+   * aportes con flujo. */
+  const aportesSinFlujo = (clave: string, yaPresentes: ReadonlySet<string>): AporteNudo[] => {
+    const out: AporteNudo[] = [];
+    for (const x of red.rams ?? []) {
+      if (String(x.r.con || '').trim() !== clave) continue;
+      if (yaPresentes.has(x.nombre)) continue;
+      out.push({ nombre: x.nombre, esRamal: true, Q: null, P: null, Qb: null });
+    }
+    return out;
+  };
+  const resuelto = new Map<string, boolean>();
+  const clavesVistas = new Set<string>();
+  const todos = Object.values(red.nodes);
+  todos.sort(
     (a, b) =>
       (a.nombre === red.root ? 1 : 0) - (b.nombre === red.root ? 1 : 0) ||
+      Number(b.solved ?? false) - Number(a.solved ?? false) ||
       String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true }),
   );
   const filas: FilaNudo[] = [];
-  for (const n of resueltos) {
+  for (const n of todos) {
+    const visible = nombreVisibleDe(n.nombre);
+    if (!visible) continue;
     const alimenta: AporteNudo[] = [];
     for (const f of n.inflows) {
       alimenta.push({
         nombre: nombreAporte(f),
-        esRamal: f.tipo === 'ramal',
+        esRamal: f.tipo === 'ramal' || !!f.y.ramal,
         Q: f.Q,
         P: f.P,
         Qb: f.Qb ?? null,
       });
     }
+    alimenta.push(
+      ...aportesSinFlujo(n.nombre, new Set(alimenta.filter((a) => a.esRamal).map((a) => a.nombre))),
+    );
+    /* Sin resolver global (sin camino a la derivación) pero CON aportes: se muestra el
+     * equilibrio LOCAL del nudo (gobierna la mayor P entre sus aportes y los demás se
+     * equilibran a ella, Qb = Q·√(Pmax/P)) — es lo que el nudo exige a sus ramales aunque
+     * la red no cierre hasta el montante. Sin aportes queda '—'/null como antes. */
+    const govLocal =
+      n.gov ?? (n.inflows.length ? n.inflows.reduce((a, f) => (f.P > a.P ? f : a)) : null);
+    const pLocal = govLocal ? govLocal.P : null;
+    const qLocal =
+      pLocal !== null && pLocal > 0
+        ? n.inflows.reduce((s, f) => s + (f.P > 0 ? f.Q * Math.sqrt(pLocal / f.P) : f.Q), 0)
+        : null;
     filas.push({
-      nudo: n.nombre,
+      nudo: visible,
       esRaiz: n.nombre === red.root,
       alimenta,
-      gobierna: n.gov ? nombreAporte(n.gov) : '—',
-      Preq: n.P ?? 0,
-      Qtotal: n.Q ?? 0,
-      Pequilibrada: n.Peq ?? n.P ?? 0,
-      seAlimentaDe: n.out ? n.out.a : n.nombre === red.root ? 'Montante' : '—',
+      gobierna: govLocal ? nombreAporte(govLocal) : '—',
+      Preq: n.solved ? (n.P ?? 0) : pLocal,
+      Qtotal: n.solved ? (n.Q ?? 0) : qLocal,
+      Pequilibrada: n.Peq ?? (n.solved ? (n.P ?? 0) : null),
+      seAlimentaDe: n.out ? destinoDe(n.out.a) : n.nombre === red.root ? 'Montante' : '—',
     });
+    clavesVistas.add(n.nombre);
+    resuelto.set(visible, !!n.solved);
   }
+  /* Nudos del registro del dibujo que el solver nunca creó (intersecciones entre trazos
+   * sueltos fuera de la red principal): salen igual, sin cálculo — solo los DEFINIDOS. */
+  for (const letra of Object.keys(registro)) {
+    if (clavesVistas.has(letra)) continue;
+    const visible = nombreVisibleDe(letra);
+    if (!visible) continue;
+    const fila: FilaNudo = {
+      nudo: visible,
+      esRaiz: letra === red.root,
+      alimenta: aportesSinFlujo(letra, new Set()),
+      gobierna: '—',
+      Preq: null,
+      Qtotal: null,
+      Pequilibrada: null,
+      seAlimentaDe: letra === red.root ? 'Montante' : '—',
+    };
+    filas.push(fila);
+    resuelto.set(visible, false);
+  }
+  filas.sort(
+    (a, b) =>
+      Number(b.esRaiz) - Number(a.esRaiz) ||
+      Number(resuelto.get(b.nudo) ?? false) - Number(resuelto.get(a.nudo) ?? false) ||
+      String(a.nudo).localeCompare(String(b.nudo), 'es', { numeric: true }),
+  );
+  /* La derivación va ÚLTIMA (como siempre), aunque no se haya resuelto. */
+  const raizIdx = filas.findIndex((f) => f.esRaiz);
+  if (raizIdx >= 0 && raizIdx !== filas.length - 1) filas.push(...filas.splice(raizIdx, 1));
   return filas;
 }
 

@@ -29,7 +29,6 @@ export {
 } from './hydraulics';
 export { interpPV, siamesaCalc, bombaPerfilCalc, tanqueCalc } from './pump';
 export { checks, type DibujoPiso } from './checks';
-export { ejemploVerificacion } from './example';
 export {
   type RciState,
   type RciResult,

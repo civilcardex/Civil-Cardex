@@ -66,6 +66,15 @@ describe('RCIInputDefs — caracterización', () => {
     expect(total).toBe(75);
   });
 
+  it('Ø de siamesa y de montante sin opciones menores a 4″ (ped. usuario 2026-12-10)', () => {
+    const siaDn = GRUPOS.siamesa.find((c) => c.path === 'sia.dn');
+    expect(siaDn?.opts).not.toContain('1/2"');
+    expect(siaDn?.opts).toContain('4"');
+    const montDn = GRUPOS.montantes.find((c) => c.path === 'mont.dn');
+    expect(montDn?.opts).not.toContain('1/2"');
+    expect(montDn?.opts).toContain('4"');
+  });
+
   it('cada path aparece UNA vez en todo GRUPOS', () => {
     const paths = CATEGORIAS.flatMap((k) => GRUPOS[k].map((c) => c.path));
     expect(new Set(paths).size).toBe(paths.length);

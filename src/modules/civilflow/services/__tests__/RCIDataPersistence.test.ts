@@ -33,7 +33,8 @@ vi.mock('../../../../utils/saveEvents.ts', () => ({
 }));
 
 import { loadRciDatos, saveRciDatos } from '../projectDataService.ts';
-import { ejemploVerificacion } from '../../lib/rci/index.ts';
+import {} from '../../lib/rci/index.ts';
+import { ejemploVerificacion } from '../../lib/rci/example.ts';
 
 type Err = { message: string; code?: string };
 

@@ -85,7 +85,4 @@ export interface RedDePiso {
   dnMont: string;
   /** altDeriv del montante de derivación (null si el dibujo no la trae). */
   altDeriv: number | null;
-  /** Gabinetes GABn dibujados en este piso (código + NPT base), del elemento del motor
-   *  tipo 'gabinete'. Alimenta st.gabinetes (ruta de montantes/gabinetes). */
-  gabinetes: { code: string; npt: number }[];
 }

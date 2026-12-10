@@ -2,7 +2,8 @@
  *  estén en planos distintos; un piso con criterios distintos se separa como variante y usa su
  *  propia red. Ej: P3 (plano A) y P2 (plano B) tipo 'A' → un TT1 con red del plano A. */
 import { describe, expect, it } from 'vitest';
-import { clasificar, ejemploVerificacion } from '../index.ts';
+import { clasificar } from '../index';
+import { ejemploVerificacion } from '../example.ts';
 
 /** Dos pisos del tipo A en planos distintos, con los mismos criterios. */
 function dosTipos(): ReturnType<typeof ejemploVerificacion> {

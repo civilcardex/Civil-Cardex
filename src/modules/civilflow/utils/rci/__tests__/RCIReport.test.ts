@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { construirInformeRci, type RciInforme } from '../RCIReport.ts';
-import { ejemploVerificacion } from '../../../lib/rci/index.ts';
+import {} from '../../../lib/rci/index.ts';
+import { ejemploVerificacion } from '../../../lib/rci/example.ts';
 import type { RciState, ZonaAlmacenamientoRci } from '../../../lib/rci/types.ts';
 
 // El bloque RCI del Informe corre el motor sobre el estado guardado y lo aplana a una tabla
