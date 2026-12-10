@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('el titular recupera el equipo, asigna lectura y ve el efecto de la reducción', async ({
-  page,
-  baseURL,
-}) => {
+test.beforeEach(async ({ page, baseURL }) => {
   const origen = new URL(baseURL!).origin;
   await page.route('**/*', (route) =>
     new URL(route.request().url()).origin === origen ? route.continue() : route.abort(),
@@ -11,6 +8,13 @@ test('el titular recupera el equipo, asigna lectura y ve el efecto de la reducci
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     sessionStorage.setItem('fixture-e2e-sesion', '1');
+  });
+});
+
+test('el titular recupera el equipo, asigna lectura y ve el efecto de la reducción', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
     sessionStorage.setItem('fixture-e2e-error-lectura', '1');
   });
 
@@ -19,11 +23,20 @@ test('el titular recupera el equipo, asigna lectura y ve el efecto de la reducci
   await expect(page.getByText('Aún no hay miembros asignados.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByText('Aún no hay miembros asignados.')).toBeVisible();
+  await expect(
+    page.getByText(/todos tus proyectos de Civil Flow, incluidos los nuevos/),
+  ).toBeVisible();
+  await expect(page.getByText(/1 de 3 puestos en uso · 2 libres/)).toBeVisible();
 
   await expect(page.getByRole('radio', { name: 'Solo lectura' })).toBeChecked();
   await page.getByRole('textbox', { name: 'Correo del miembro' }).fill('ana@example.test');
   await page.getByRole('button', { name: 'Asignar puesto' }).click();
   await expect(page.getByText('Puesto asignado con rol solo lectura.')).toBeVisible();
+  expect(await page.evaluate(() => window.__e2eAsignacionPuesto)).toEqual({
+    p_suscripcion_id: 1,
+    p_email: 'ana@example.test',
+    p_puede_editar: false,
+  });
   await expect(page.getByText(/2 de 3 puestos en uso/)).toBeVisible();
   const rol = page.getByRole('checkbox', { name: /puede editar/i });
   await rol.click();
@@ -42,4 +55,25 @@ test('el titular recupera el equipo, asigna lectura y ve el efecto de la reducci
     'href',
     '/pricing?modulo=flow&tipo=ampliacion',
   );
+});
+
+test('puede asignar edición y conserva el rol si el servidor rechaza el cambio', async ({
+  page,
+}) => {
+  await page.goto('/e2e/purchase.html?fixture=equipo');
+  await page.getByRole('textbox', { name: 'Correo del miembro' }).fill('ana@example.test');
+  await page.getByRole('radio', { name: 'Editor' }).click();
+  await page.getByRole('button', { name: 'Asignar puesto' }).click();
+  const rol = page.getByRole('checkbox', { name: /puede editar/i });
+  await expect(rol).toBeChecked();
+  expect(await page.evaluate(() => window.__e2eAsignacionPuesto)).toEqual({
+    p_suscripcion_id: 1,
+    p_email: 'ana@example.test',
+    p_puede_editar: true,
+  });
+  await rol.click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Solo el titular puede administrar este equipo.',
+  );
+  await expect(rol).toBeChecked();
 });

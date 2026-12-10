@@ -17,11 +17,8 @@ import RciInputs from '../src/modules/civilflow/components/rci/RCIInputs.tsx';
 import { RciTipologias } from '../src/modules/civilflow/components/rci/RCITypologies.tsx';
 import { NavRciProvider, type NavRci } from '../src/modules/civilflow/components/rci/RCIUI.tsx';
 import { focusRciInput } from '../src/modules/civilflow/components/rci/RCIInputTableScroll.tsx';
-import {
-  clasificar,
-  compute,
-  ejemploVerificacion,
-} from '../src/modules/civilflow/lib/rci/index.ts';
+import { clasificar, compute } from '../src/modules/civilflow/lib/rci/index.ts';
+import { ejemploVerificacion } from '../src/modules/civilflow/lib/rci/example.ts';
 import { RUTA_DE } from '../src/modules/civilflow/utils/rci/RCIRowsModelExtras.ts';
 import WorkAreaCivilManager from '../src/modules/civilmanager/WorkAreaCivilManager.tsx';
 import { TOURS } from '../src/components/tour/tourSteps.ts';
@@ -273,7 +270,6 @@ function FlowFixture() {
       <div style={{ minWidth: 0, maxWidth: '100%' }}>
         <RciRamalesTable
           rams={[]}
-          piso="P1"
           rd={null}
           editRam={false}
           setRamal={() => () => {}}

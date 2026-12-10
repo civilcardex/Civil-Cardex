@@ -21,6 +21,7 @@ declare global {
   interface Window {
     __e2ePaddleAbierto?: Record<string, unknown>;
     __e2eCheckoutPedidos?: unknown[];
+    __e2eAsignacionPuesto?: Record<string, unknown>;
     /** H-02: la PRIMERA llamada a crear-checkout responde 409 creacion_en_curso. */
     __e2eCreacionEnCurso?: boolean;
   }
@@ -105,6 +106,7 @@ export async function stubPagosE2e() {
         };
       }
       if (nombre === 'asignar_puesto' && pruebaEquipo) {
+        window.__e2eAsignacionPuesto = args;
         miembros.push({
           user_id: String(miembros.length + 1),
           email: String(args.p_email),
