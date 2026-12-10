@@ -1,7 +1,7 @@
 ﻿/** Migra y barre la asociación entrepisos (marca assocLayout): layout 2 = fantasma + LD_ (ramal desvio entrepisos) abajo. */
 import { loadFromStorage, saveToStorage, trazosDocHasContent } from '../services/storageService.ts';
 import { splitPtr } from './keys.ts';
-import { registrarLdesvioComoAsociado } from './bajanteAssocShared.ts';
+import { registrarLdesvioComoAsociado } from './bajanteAssoc/index.ts';
 import { TRAZOS_PLAN_PREFIX, APARATOS_BY_TRAMO_KEY } from '../constants/storage-keys.ts';
 import { listRawKeys } from '../services/storage/localStorage.ts';
 import type { CrossFloorGhost } from '../lib/shared/crossFloorGhostTypes.ts';

@@ -9,7 +9,7 @@ import {
   copyDrawingFromPlan,
   type CopyOpciones,
   type CopySourceSelection,
-} from '../../utils/copyDrawingFromPlan.ts';
+} from '../../utils/copyPlan/index.ts';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoNet } from '../../lib/PlanoEngine/PlanoState.ts';
 import type { Piso } from '../../lib/shared/projectTypes.ts';

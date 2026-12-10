@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 
 import { aplicarEnDocDePlan } from '../writePlanDoc.ts';
-import { registrarLdesvioComoAsociado } from '../bajanteAssocShared.ts';
+import { registrarLdesvioComoAsociado } from '../bajanteAssoc/index.ts';
 
 const docGuardado = (planId: string) =>
   JSON.parse(mockStorage[`civilflow_trazos_${planId}`] || '{}') as {

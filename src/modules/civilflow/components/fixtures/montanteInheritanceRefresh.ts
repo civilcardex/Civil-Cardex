@@ -1,5 +1,5 @@
-import { adoptarDiametroDelSuperior } from '../../utils/bajanteAssocShared.ts';
-import type { InheritPoolBajante, InheritPoolRamal } from '../../utils/bajanteAssocShared.ts';
+import { adoptarDiametroDelSuperior } from '../../utils/bajanteAssoc/index.ts';
+import type { InheritPoolBajante, InheritPoolRamal } from '../../utils/bajanteAssoc/index.ts';
 import { collectSourceAgg } from '../../utils/bajanteAssociation';
 import { esRedAparatosPresion } from '../../utils/propagation';
 import { ldesvioIdFor } from '../../utils/associateBajanteAcrossFloors';

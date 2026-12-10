@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { copyDrawingFromPlan } from '../../../utils/copyDrawingFromPlan.ts';
+import { copyDrawingFromPlan } from '../../../utils/copyPlan/index.ts';
 import { rebasarEscalaTrazos, type PlanoWorkData } from '../PlanoPersistence.ts';
 
 // Prueba de validación (orig. usuario 2026-09-21): un elemento copiado a varias pisos en la

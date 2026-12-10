@@ -4,7 +4,7 @@ import {
   HYDRO_DATA_STORAGE_KEY,
   GAS_ACC_KEY,
 } from '../../constants/storage-keys.ts';
-import { copyDrawingFromPlan } from '../copyDrawingFromPlan.ts';
+import { copyDrawingFromPlan } from '../copyPlan/index.ts';
 
 // Copiar elementos copia TODO: geometría + estructura remapeada + datos hidráulicos
 // (diámetros, materiales, accesorios, aparatos, fixtures) y conteos remapeados a los ids

@@ -24,7 +24,7 @@ import {
 import { markAssocLayout } from './assocLayoutMigration.ts';
 import { aFrameDe } from './crossFloorStorage.ts';
 import { setBajanteDesplazamientoInStorage } from './bajanteAssociation';
-import { registrarLdesvioComoAsociado } from './bajanteAssocShared.ts';
+import { registrarLdesvioComoAsociado } from './bajanteAssoc/index.ts';
 import { pisoCorto } from '../constants';
 import { pisoLbl } from '../constants';
 import type { PlanoBajante } from '../lib/PlanoEngine/PlanoState.ts';

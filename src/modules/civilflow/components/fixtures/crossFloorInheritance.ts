@@ -2,7 +2,7 @@ import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import {
   adoptarDiametroDelSuperior,
   type InheritPoolRamal,
-} from '../../utils/bajanteAssocShared.ts';
+} from '../../utils/bajanteAssoc/index.ts';
 import type { PaseEspejos } from './fixtureMirrorsTypes.ts';
 import { propioDeClave, stableStringify, syncMirrorKey } from '../fixturesStorage.ts';
 import { collectSourceAgg } from '../../utils/bajanteAssociation';

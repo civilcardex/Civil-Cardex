@@ -7,7 +7,7 @@ import {
 import { applyBajanteAssociation, clearBajanteAssociation } from '../bajanteAssociation';
 import { propagarAparatosPresion } from '../propagation';
 import { buildTramos } from '../buildTramos.ts';
-import { collectSourceAgg } from '../bajanteAssocShared.ts';
+import { collectSourceAgg } from '../bajanteAssoc/index.ts';
 import { handleMontanteDown } from '../../lib/PlanoEngine/creations/montantes.ts';
 import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
 

@@ -1,5 +1,5 @@
 /**
- * Caracterización de las funciones PURAS centrales de bajanteAssocShared (cierre de ramales
+ * Caracterización de las funciones PURAS centrales de bajanteAssoc/graph.ts (cierre de ramales
  * aguas arriba, servidos y alineación): casos congelados que deben sobrevivir intactos al
  * split del monolito en bajanteAssoc/. Si cambian, cambió la lógica — no el archivo.
  * Ej: R1 recibe el bajante, R2 es tributario de R1 → el cierre trae [R1, R2].
@@ -11,7 +11,7 @@ import {
   isAligned,
   upstreamRamalIdsForBajante,
   type InheritPoolRamal,
-} from '../bajanteAssocShared.ts';
+} from '../bajanteAssoc/index.ts';
 
 /** El bajante de pruebas: BAN1 en (200,100), red sanitaria. */
 const BAJ = { net: 'san', bajId: 'BAN1', bajX: 200, bajY: 100 };

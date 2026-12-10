@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import { direccionBajaPermitida, direccionSegura } from '../directionRules.ts';
-import { copyDrawingFromPlan } from '../../../utils/copyDrawingFromPlan.ts';
+import { copyDrawingFromPlan } from '../../../utils/copyPlan/index.ts';
 import { writeSanDrawingSync } from '../../../utils/drawingSync.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 

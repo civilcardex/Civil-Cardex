@@ -38,8 +38,8 @@ import {
   collectSourceAgg,
   registrarLdesvioComoAsociado,
   GEO_TOL_BAJANTE,
-} from './bajanteAssocShared.ts';
-import type { AssocEndpoint, InheritPoolRamal, InheritPoolBajante } from './bajanteAssocShared.ts';
+} from './bajanteAssoc/index.ts';
+import type { AssocEndpoint, InheritPoolRamal, InheritPoolBajante } from './bajanteAssoc/index.ts';
 import { emitAparatosClear, emitSanSync, EV_STORAGE } from './fixtureEvents.ts';
 
 /** Estampa la carga heredada en el fantasma (XFG) del enlace: el marcador guarda y muestra

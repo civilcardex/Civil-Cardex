@@ -24,12 +24,12 @@ import {
   estamparAsocsClearedTs,
   desasociarLdesvioDeBajante,
   GEO_TOL_BAJANTE,
-} from './bajanteAssocShared.ts';
+} from './bajanteAssoc/index.ts';
 import type {
   StoredBajanteDesp,
   InheritPoolRamal,
   InheritPoolBajante,
-} from './bajanteAssocShared.ts';
+} from './bajanteAssoc/index.ts';
 import { emitAparatosClear, emitSanSync, EV_STORAGE } from './fixtureEvents.ts';
 
 /** Anula un puntero de asociación (origenId / descargaEnId) del doc del piso: si el piso está

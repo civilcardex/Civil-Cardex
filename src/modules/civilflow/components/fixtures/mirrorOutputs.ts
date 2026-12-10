@@ -1,5 +1,5 @@
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
-import type { InheritPoolBajante, InheritPoolRamal } from '../../utils/bajanteAssocShared.ts';
+import type { InheritPoolBajante, InheritPoolRamal } from '../../utils/bajanteAssoc/index.ts';
 import type { PaseEspejos } from './fixtureMirrorsTypes.ts';
 import { aggParaEspejoSalida, libroHeredado, syncMirrorKey } from '../fixturesStorage.ts';
 import { loadFromStorage } from '../../services/storageService.ts';

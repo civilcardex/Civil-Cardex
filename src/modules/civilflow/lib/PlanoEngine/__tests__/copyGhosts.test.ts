@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { copyDrawingFromPlan } from '../../../utils/copyDrawingFromPlan.ts';
+import { copyDrawingFromPlan } from '../../../utils/copyPlan/index.ts';
 import { TRAZOS_PREFIX } from '../../../constants/storage-keys.ts';
 
 // Copia entre pisos (definición usuario): el FANTASMA es el MISMO bajante renderizado

@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { copyDrawingFromPlan } from '../../../utils/copyDrawingFromPlan.ts';
+import { copyDrawingFromPlan } from '../../../utils/copyPlan/index.ts';
 import { propagarSanDiametroAguasAbajo } from '../drawingFlow.ts';
 import { writeDiametroToDrawing } from '../../../utils/writeDiameterToDrawing.ts';
 import { diamPulgFromLabel } from '../../../utils/diamInchesFromLabel.ts';

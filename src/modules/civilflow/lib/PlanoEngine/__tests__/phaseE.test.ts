@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { asociarRamalABajantes } from '../drawingUtils.ts';
 import { applyBajanteAssociation } from '../../../utils/bajanteAssociation';
-import { copyDrawingFromPlan } from '../../../utils/copyDrawingFromPlan.ts';
+import { copyDrawingFromPlan } from '../../../utils/copyPlan/index.ts';
 import { updateSelected } from '../PlanoEngineSelection.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 

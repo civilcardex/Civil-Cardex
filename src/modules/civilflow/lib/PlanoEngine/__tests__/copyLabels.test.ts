@@ -1,5 +1,5 @@
 import { it, expect, beforeEach } from 'vitest';
-import { copyDrawingFromPlan } from '../../../utils/copyDrawingFromPlan.ts';
+import { copyDrawingFromPlan } from '../../../utils/copyPlan/index.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 
 // Observación: qué labels llegan al piso destino al copiar bajante+ramal+tributario.

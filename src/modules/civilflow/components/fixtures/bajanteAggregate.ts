@@ -1,7 +1,7 @@
 import { countKey } from '../../utils/keys.ts';
 import { bajanteLocalDe } from '../../utils/bajanteLocal.ts';
 import { leerLibrosPresion, udPropiaDe } from '../../utils/propagation';
-import { idsServidosPorBajante, type InheritPoolRamal } from '../../utils/bajanteAssocShared.ts';
+import { idsServidosPorBajante, type InheritPoolRamal } from '../../utils/bajanteAssoc/index.ts';
 import type { CountsMap } from '../fixturesStorage.ts';
 
 /** Un tramo del panel (lo mínimo que usa el agregado). */

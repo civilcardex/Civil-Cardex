@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { copyDrawingFromPlan } from '../../../utils/copyDrawingFromPlan.ts';
+import { copyDrawingFromPlan } from '../../../utils/copyPlan/index.ts';
 import { TRAZOS_PREFIX, APARATOS_BY_TRAMO_KEY } from '../../../constants/storage-keys.ts';
 import { loadFromStorage } from '../../../services/storageService.ts';
 
