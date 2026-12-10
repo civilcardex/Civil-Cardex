@@ -295,6 +295,16 @@ describe('validateBeforeClose — validación global multi-piso', () => {
     expect(alertas.some((a) => a.title === 'Diámetro no permitido')).toBe(true);
   });
 
+  it('montante RCI sin Ø en el dibujo NO es diámetro pendiente (su Ø vive en Entradas)', () => {
+    setLS('civilflow_trazos_2', {
+      ramales: [{ id: 'RS9', net: 'san', tipo: 'ramal', label: 'RS9', diametro: '4"', uc: 5 }],
+      bajantes: [{ id: 'MRCI9', net: 'rci', tipo: 'montante', code: 'MRCI9' }],
+    });
+    const ok = validateBeforeClose(makeEngine([RS1()]), planos2, onAlert);
+    expect(ok).toBe(true);
+    expect(alertas).toHaveLength(0);
+  });
+
   it('otro piso completo → cierre permitido', () => {
     setLS('civilflow_trazos_2', {
       ramales: [{ id: 'RS9', net: 'san', tipo: 'ramal', label: 'RS9', diametro: '4"', uc: 5 }],
@@ -954,6 +964,72 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(inc[0].limite).toBeCloseTo(1.8, 5);
   });
 
+  it('L con ramal INTERMEDIO entre los dos: el vecino que cuenta es el del medio, no el lejano', () => {
+    // A (y=0) y B (y=4) con L=2 darían 4,00 m, pero C (y=2, corto: x 0..5) está en mitad:
+    // la separación perpendicular A↔C es 2 y A↔B no es de ramales adyacentes. Antes la
+    // proyección del rociador de A (x=10) caía fuera de C y el chequeo saltaba a B.
+    setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '1', L: 2 }] } });
+    const eng = engRci(
+      [
+        RC({
+          id: 'RRCI3',
+          label: 'RRCI3',
+          pts: [
+            [400, 400],
+            [400 + PX(2), 400],
+            [400 + PX(10), 400],
+          ],
+          accesorioInicio: 'rociador',
+          accMed: { accMed1: 'rociador' },
+        }),
+        RC({
+          id: 'RRCI4',
+          label: 'RRCI4',
+          pts: [
+            [400, 400 + PX(2)],
+            [400 + PX(5), 400 + PX(2)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+        RC({
+          id: 'RRCI5',
+          label: 'RRCI5',
+          pts: [
+            [400, 400 + PX(4)],
+            [400 + PX(10), 400 + PX(4)],
+          ],
+          accesorioInicio: 'rociador',
+        }),
+      ],
+      {},
+    );
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc.find((i) => i.regla === 'Separación entre ramales (L)')).toBeUndefined();
+    expect(inc).toHaveLength(0);
+  });
+
+  it('reporta al vecino intermedio sin rociadores cuando su separación supera L', () => {
+    setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '1', L: 3 }] } });
+    const eng = engRci(
+      [0, 4, 8].map((y, i) =>
+        RC({
+          id: `RRCI${i}`,
+          pts: [
+            [400, 400 + PX(y)],
+            [400 + PX(10), 400 + PX(y)],
+          ],
+          ...(i !== 1 ? { accesorioInicio: 'rociador' } : {}),
+        }),
+      ),
+      {},
+    );
+    const incidencias = revisarRciCierre(eng, planos1, 1, onAlert).filter(
+      (i) => i.regla === 'Separación entre ramales (L)',
+    );
+    expect(incidencias).toHaveLength(2);
+    for (const i of incidencias) expect(i.medida).toBeCloseTo(4);
+  });
+
   it('rociador compartido entre ramal y tributario: no reporta S mínimo a 0,00 m', () => {
     // El split en el vértice deja el MISMO rociador en el ramal y en su tributario: no es una
     // pareja de separación mínima (antes salía «RRCI1 ROC ↔ T1RRCI1 ROC» a 0,00 m).
@@ -1079,7 +1155,9 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     const inc = revisarRciCierre(eng, planos1, 1, onAlert);
     expect(inc).toHaveLength(1);
     expect(inc[0].regla).toBe('Separación entre ramales (L)');
-    expect(inc[0].medida).toBeCloseTo(4, 5);
+    // Distancia PERPENDICULAR punto-a-recta del vecino en el arranque (4,00 m en vertical
+    // entra 3,92 m al medirla normal al ramal diagonal que converge).
+    expect(inc[0].medida).toBeCloseTo(3.92, 2);
     expect(inc[0].limite).toBeCloseTo(3, 5);
   });
 

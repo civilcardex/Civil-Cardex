@@ -3,10 +3,11 @@ import type { PlanItem } from '../../context/PlansContext.tsx';
 import { pisoLbl } from '../../constants';
 import { loadFromStorage, type PlanTrazos } from '../../services/storageService.ts';
 import { APARATOS_BY_TRAMO_KEY } from '../../constants/storage-keys.ts';
-import { distToPolyline, MIN_MURO_M } from '../../lib/shared/geometry';
+import { distToPolyline, MIN_MURO_M, proyectarEnSegmento } from '../../lib/shared/geometry';
 import { distPoli, huecoMaxS } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
 import { leerDocDePlan } from '../../utils/readPlanDrawing';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
+import { round2 } from '../../../../utils/round.ts';
 import {
   analizarMurosTrazo,
   numeroRociador,
@@ -363,6 +364,7 @@ type DiamBajantes = Array<{
   id?: string;
   code?: string;
   tipo?: string;
+  net?: string;
   dNominal?: string;
   recibeDeIds?: string[];
 }>;
@@ -384,7 +386,14 @@ function revisarDiametros(ramales: DiamRamales, bajantes: DiamBajantes) {
       .filter((r) => !r.diametro && !r.id?.startsWith('LD_') && !r.esCanalId)
       .map((r) => r.label || r.id || ''),
     ...bajantes
-      .filter((b) => (b.tipo === 'bajante' || b.tipo === 'montante') && !b.dNominal)
+      /* El montante RCI no lleva Ø en el dibujo (vive en Entradas → Montantes, ped.
+       * usuario 2026-12-10): sin dNominal no es un diámetro pendiente. */
+      .filter(
+        (b) =>
+          (b.tipo === 'bajante' || b.tipo === 'montante') &&
+          !b.dNominal &&
+          !(b.net === 'rci' && b.tipo === 'montante'),
+      )
       .map((b) => b.code || b.id || ''),
   ].filter(Boolean);
   const inferior: string[] = [];
@@ -473,25 +482,10 @@ type PisoRciCtx = {
   engineDe: (muros: MuroLike[]) => IPlanoEngineCore;
 };
 
-/** ¿Los primeros tramos de dos polilíneas son paralelos? (mismo criterio de chequeoMurosTrazo: coseno ≥ 0,85). */
-function sonParalelas(a: number[][], b: number[][]): boolean {
-  const unit = (s: number[][]): { x: number; y: number } => {
-    const l = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]) || 1;
-    return { x: Math.abs((s[1][0] - s[0][0]) / l), y: Math.abs((s[1][1] - s[0][1]) / l) };
-  };
-  const ua = unit(a);
-  const ub = unit(b);
-  return ua.x * ub.x + ua.y * ub.y >= 0.85;
-}
-
 /** Punto del segmento AB más cercano a P (proyección acotada al segmento). */
 function puntoEnSegmento(p: number[], a: number[], b: number[]): number[] {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const l2 = dx * dx + dy * dy;
-  if (l2 < 1e-12) return a;
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
-  return [a[0] + t * dx, a[1] + t * dy];
+  const pr = proyectarEnSegmento(p, a, b);
+  return pr ? [pr.x, pr.y] : a;
 }
 
 /** Punto de la polilínea más cercano a P y si la proyección cayó DENTRO del tramo (o en su
@@ -697,10 +691,6 @@ export function peoresParejasBajoMinimo(
 }
 
 /** Redondeo a 2 decimales para mostrar metros en el resumen. */
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
 /** Tolerancia NUMÉRICA de las comparaciones (m): error del cálculo geométrico, no un rango
  *  de aceptación. Lo que se muestra se redondea aparte (round2 en la incidencia). */
 const TOL_M = 1e-6;
@@ -912,13 +902,16 @@ function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
       medida: v.d * mPorPx,
       limite: 1.8,
     });
-  // L como MÁXIMO: por CADA rociador, la ramal PARALELA más cercana a cada LADO; manda el peor
-  // hueco a lo largo del ramal (no solo la distancia mínima entre dos polilíneas). Cubre ambos
-  // lados y varios vecinos: un ramal de en medio no tapa el hueco de la otra banda.
+  // L como MÁXIMO: por CADA rociador, el ramal PARALELO más cercano a cada LADO; manda el peor
+  // hueco a lo largo del ramal. La separación es PERPENDICULAR (componente normal a la dirección
+  // del rociador): si la proyección cae fuera del recorrido del vecino, manda la distancia a su
+  // RECTA, no la diagonal a su punta — y cualquier ramal intermedio más cercano en ese lado
+  // (aunque no tenga rociadores) es el vecino que cuenta, no el de más allá.
   if (ctx.lM != null && ctx.lM > 0) {
     const conRoc = ctx.ramales.filter(
       (r) => centrosRociadorDe(r).length > 0 && !!r.pts && (r.pts as number[][]).length >= 2,
     );
+    const todosRci = ctx.ramales.filter((r) => !!r.pts && (r.pts as number[][]).length >= 2);
     const peorPar = new Map<string, { d: number; a: RamalRciIn; b: RamalRciIn }>();
     for (const a of conRoc) {
       const aPts = a.pts as number[][];
@@ -929,20 +922,21 @@ function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
           izq: null,
           der: null,
         };
-        for (const b of conRoc) {
+        for (const b of todosRci) {
           if (b === a) continue;
           const bPts = b.pts as number[][];
-          if (!sonParalelas(aPts, bPts)) continue;
-          // Solo cuenta la separación PERPENDICULAR: si la proyección del rociador cae fuera
-          // del recorrido del vecino, el punto más cercano es su punta y la distancia sería
-          // una diagonal (un ramal corto bloqueaba el cierre aunque cumpliera L).
-          const { q, dentro } = puntoMasCercanoEnPoli(c.pt, bPts);
-          if (!dentro) continue;
-          const d = Math.hypot(q[0] - c.pt[0], q[1] - c.pt[1]);
-          const cross = dir[0] * (q[1] - c.pt[1]) - dir[1] * (q[0] - c.pt[0]);
+          const { q } = puntoMasCercanoEnPoli(c.pt, bPts);
+          const dirB = direccionEnPunto(bPts, q);
+          if (!dirB) continue;
+          // Paralelo EN ESE PUNTO (no solo en el primer segmento del vecino).
+          if (Math.abs(dirB[0] * dir[0] + dirB[1] * dir[1]) < 0.85) continue;
+          const dx = q[0] - c.pt[0];
+          const dy = q[1] - c.pt[1];
+          const cross = dir[0] * dy - dir[1] * dx;
           if (Math.abs(cross) < 1e-9) continue;
+          const dPerp = Math.abs(cross);
           const lado = cross > 0 ? 'izq' : 'der';
-          if (!mejor[lado] || d < mejor[lado].d) mejor[lado] = { d, b };
+          if (!mejor[lado] || dPerp < mejor[lado].d) mejor[lado] = { d: dPerp, b };
         }
         for (const lado of ['izq', 'der'] as const) {
           const m = mejor[lado];
