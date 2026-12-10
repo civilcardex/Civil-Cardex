@@ -5,7 +5,8 @@
 import { expect, it, vi } from 'vitest';
 import { renderEnJsdom } from '../../../../test/render.tsx';
 import { TablaTipologias } from './RCITypologiesTable.tsx';
-import { clasificar, ejemploVerificacion } from '../../lib/rci/index.ts';
+import { clasificar } from '../../lib/rci/index.ts';
+import { ejemploVerificacion } from '../../lib/rci/example.ts';
 import type { ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
 
 const zonaConArrume = (arrume: string): ZonaAlmacenamientoRci => ({
@@ -54,7 +55,7 @@ it('ayuda del rótulo en Riesgo, S × L, Densidad, Área de diseño, Rociadores 
       expect(r.container.querySelector(`[id="${id}"][role="tooltip"]`)).not.toBeNull();
     }
     const textos = globos.map((g) => g.textContent || '').join(' | ');
-    expect(textos).toContain('redondeando hacia arriba');
+    expect(textos).toContain('redondea hacia arriba');
     expect(textos).toContain('densidad × área de diseño');
     expect(textos).toContain('Separación entre rociadores (S)');
     // La cobertura que se documenta es la EFECTIVA (máx(S o L, 2·Dmuro)), no S × L crudo.

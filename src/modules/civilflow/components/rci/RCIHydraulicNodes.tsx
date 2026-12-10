@@ -26,8 +26,15 @@ const nud = (x: string | undefined): string => (x ? x : '—');
 
 /** Bloque "Nudos: equilibrio de presiones" (SecRci): qué llega a cada nudo, quién gobierna y
  *  con qué presión. Ej: <PanelNudosRci rd={tip.rd} />. */
-export function PanelNudosRci({ rd }: { rd: RedResult }) {
-  const filas = filasNudos(rd);
+export function PanelNudosRci({
+  rd,
+  nodosRed,
+}: {
+  rd: RedResult;
+  /** Registro de nudos del dibujo (red.nodos): letras que el solver no creó igual salen. */
+  nodosRed?: Record<string, { z?: unknown }> | null;
+}) {
+  const filas = filasNudos(rd, nodosRed);
   return (
     <SecRci
       id="nudos"
@@ -36,8 +43,8 @@ export function PanelNudosRci({ rd }: { rd: RedResult }) {
     >
       {!filas.length ? (
         <div style={VACIO}>
-          La tabla de equilibrio aparece cuando la red llega completa a la derivación del montante:
-          revise los avisos de Ramales y Tramos.
+          Sin nudos definidos: escriba el nombre del nudo en Inicio/Final del ramal que llega a él
+          para que aparezca aquí.
         </div>
       ) : (
         <>

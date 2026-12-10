@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import { renderEnJsdom } from '../../../../test/render.tsx';
-import { clasificar, compute, ejemploVerificacion } from '../../lib/rci/index.ts';
+import { clasificar, compute } from '../../lib/rci/index.ts';
+import { ejemploVerificacion } from '../../lib/rci/example.ts';
 import RciGabinetes from './RCICabinets.tsx';
 
 it('muestra un solo diámetro en la ruta del montante sin desalinear los resultados', async () => {

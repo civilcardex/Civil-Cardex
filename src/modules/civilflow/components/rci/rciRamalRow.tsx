@@ -3,7 +3,7 @@
  * el panel de ayuda (o cambiar estado local del padre) no repinta las 21 celdas de cada ramal.
  * Ej: alternar «Ver ayuda» deja intactas las filas R1/R2/R3.
  */
-import { memo, type CSSProperties } from 'react';
+import { memo, useId, type CSSProperties } from 'react';
 import { anchoValor, celdaEditable, TDC, CELDA } from './RCIEditableCell.tsx';
 import type { FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
 import { brazoAccessories } from '../../utils/rci/RCIRowsModel.ts';
@@ -11,36 +11,29 @@ import { fmtEs } from '../../lib/rci/fmtEs.ts';
 import type { EspAcc } from '../../lib/rci/types.ts';
 import { DIAM_BY_MAT, diamListPorMaterial } from '../../constants/engineeringDataMaterials.ts';
 
-/** Botón «acc-btn» de la celda Accesorios del brazo (el del HTML de referencia): borde
- *  DISCONTINUO, alineado a la izquierda y en DOS LÍNEAS — la lista de partes («1 codo 90° ·
- *  1 tee giro») y debajo el Leq en azul acero; vacío → «+ Agregar». */
-const ACC_BTN: CSSProperties = {
+/** Texto de la celda Accesorios del brazo: DOS LÍNEAS de solo lectura — la lista de partes
+ *  («1 codo 90° · 1 tee giro») y debajo la longitud equivalente total. La longitud adicional
+ *  se puede editar por separado. */
+const ACC_TXT: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'flex-start',
   gap: 1,
   width: '100%',
   minHeight: 28,
-  border: '1px dashed var(--line)',
-  background: 'transparent',
   color: 'var(--txt2)',
-  borderRadius: 5,
   fontSize: 10,
   lineHeight: 1.2,
   padding: '2px 5px',
-  cursor: 'pointer',
-  font: 'inherit',
-  fontWeight: 400,
   textAlign: 'left',
 };
 
 /** Nombre EXACTO de la etiqueta del trazo en el dibujo (RRCI1…): vive en f.id tras el «|»
- *  (planId|idTrazo). Sin id estable (fila de ejemplo) cae al nombre calculado R1… */
-const nombreDibujoDe = (f: FilaRamalRci, piso: string): string => {
+ *  (planId|idTrazo). Sin id estable (fila de ejemplo) cae al nombre calculado R1… Sin
+ *  sufijo de piso: el piso ya va en el desplegable de arriba (ped. usuario 2026-12-09). */
+const nombreDibujoDe = (f: FilaRamalRci): string => {
   const id = String(f.id || '');
-  const base = id.includes('|') ? id.slice(id.indexOf('|') + 1) : f.nombre;
-  // Sufijo del piso activo (ped. usuario 2026-11-20): «RRCI5» → «RRCI5-P1».
-  return piso ? `${base}-${piso}` : base;
+  return id.includes('|') ? id.slice(id.indexOf('|') + 1) : f.nombre;
 };
 /** Opciones del desplegable Ø = MISMAS del dibujo (diamListPorMaterial resuelve el alias de
  *  migración rci); material vacío/desconocido → la default rci (Acero SCH 40). 'auto' primero. */
@@ -62,46 +55,33 @@ const TROC_C: Record<string, string> = {
 
 interface RciRamalRowProps {
   f: FilaRamalRci;
-  i: number;
-  /** Etiqueta del piso activo (P1…): sufijo de la columna Ramal. */
-  piso: string;
   editRam: boolean;
-  setRamal: (i: number, k: 'dn' | 'troc') => (v: string) => void;
+  setRamal: (fila: FilaRamalRci, k: 'dn' | 'troc' | 'leqOtros') => (v: string) => void;
   zRamTxt: string;
   /** Sistema del piso activo ('' = húmedo asumido): corrige el Leq (longitud equivalente) de los accesorios del brazo. */
   sistema?: string;
   /** Catálogo de accesorios especiales del proyecto (para el texto esp de la fila). */
   catEsp?: EspAcc[];
-  /** Abrir el detalle de accesorios del brazo de esta fila. */
-  onAccesorios: (i: number) => void;
 }
 
-function RciRamalRow_({
-  f,
-  i,
-  piso,
-  editRam,
-  setRamal,
-  zRamTxt,
-  sistema,
-  catEsp,
-  onAccesorios,
-}: RciRamalRowProps) {
+function RciRamalRow_({ f, editRam, setRamal, zRamTxt, sistema, catEsp }: RciRamalRowProps) {
+  const leqId = useId();
+  const leqTexto = String(f.leqOtros ?? '').replace('.', ',');
   return (
-    <tr key={f.id || i}>
+    <tr>
       <th
         scope="row"
         className="c"
         style={{ ...TDC, background: 'var(--bg3)', color: 'var(--txt3)' }}
         title="Etiqueta del trazo en el dibujo"
       >
-        {nombreDibujoDe(f, piso)}
+        {nombreDibujoDe(f)}
       </th>
       <td className="c" style={{ ...TDC, background: 'var(--bg3)', color: 'var(--txt3)' }}>
         {f.iniDibujo || (f.rocIni !== null ? `ROC-${f.rocIni}` : '—')}
       </td>
       <td className="c" style={{ ...TDC, background: 'var(--bg3)', color: 'var(--txt3)' }}>
-        {f.finDibujo || f.con.toUpperCase() || '—'}
+        {f.finDibujo || f.conNombre || f.con.toUpperCase() || '—'}
       </td>
       <td className="c" style={{ ...TDC, background: 'var(--bg3)', color: 'var(--txt3)' }}>
         {f.dib ?? '—'}
@@ -117,7 +97,7 @@ function RciRamalRow_({
           editRam,
           <select
             value={f.troc}
-            onChange={(e) => setRamal(i, 'troc')(e.target.value)}
+            onChange={(e) => setRamal(f, 'troc')(e.target.value)}
             aria-label={`Tipo de rociador de ${f.nombre}`}
             style={{ ...CELDA, width: 66 }}
           >
@@ -141,7 +121,7 @@ function RciRamalRow_({
           editRam,
           <select
             value={f.dn}
-            onChange={(e) => setRamal(i, 'dn')(e.target.value)}
+            onChange={(e) => setRamal(f, 'dn')(e.target.value)}
             aria-label={`Diámetro del ramal ${f.nombre}`}
             style={{ ...CELDA, width: anchoValor(f.dn) }}
           >
@@ -164,25 +144,39 @@ function RciRamalRow_({
         {(() => {
           const res = brazoAccessories(f, sistema ?? '', catEsp);
           const partes = res.partes
-            .filter((p) => p.n > 0)
             .map((p) => `${Number.isInteger(p.n) ? p.n : fmtEs(p.n)} ${p.nombre}`)
             .join(' · ');
-          return (
-            <button
-              type="button"
-              onClick={() => onAccesorios(i)}
-              title="Ver el detalle de accesorios del brazo (codos, tees y especiales) con sus longitudes equivalentes (Leq)"
-              style={ACC_BTN}
-            >
-              <span>{partes || '+ Agregar'}</span>
-              {partes ? (
-                <span style={{ color: 'var(--acc, #4b9fd8)', fontWeight: 600 }}>
-                  {res.total !== null ? `Leq ${fmtEs(res.total)} m` : 'Leq con el Ø usado'}
-                </span>
-              ) : null}
-            </button>
-          );
+          return !res.vacio ? (
+            <div style={ACC_TXT}>
+              {partes ? <span>{partes}</span> : null}
+              <span style={{ color: '#fff', fontWeight: 700 }}>
+                {res.total !== null ? `Leq ${fmtEs(res.total)} m` : 'Leq con el Ø usado'}
+              </span>
+            </div>
+          ) : null;
         })()}
+        {editRam && (
+          <div style={ACC_TXT}>
+            <label htmlFor={leqId}>Otra longitud equivalente ({f.nombre}, m)</label>
+            {celdaEditable(
+              editRam,
+              <input
+                id={leqId}
+                inputMode="decimal"
+                defaultValue={leqTexto}
+                key={f.leqOtros ?? ''}
+                onBlur={({ currentTarget: input }) => {
+                  const texto = input.value.trim();
+                  const valor = texto.replace(',', '.');
+                  const esDecimal = /^\d+(?:\.\d+)?$/.test(valor) && Number.isFinite(Number(valor));
+                  if (texto === '' || esDecimal) setRamal(f, 'leqOtros')(valor);
+                  else input.value = leqTexto;
+                }}
+                style={{ ...CELDA, width: '8ch' }}
+              />,
+            )}
+          </div>
+        )}
       </td>
       <td className="c" style={{ ...TDC, background: 'var(--bg3)', color: 'var(--txt3)' }}>
         {zRamTxt || '—'}

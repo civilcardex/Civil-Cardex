@@ -4,13 +4,12 @@
  *  equilibrados, estado). Extraída de RCIHydraulics por el guard de líneas (F9).
  *  El estado y los handlers viven en el padre; esta tabla es markup + handlers recibidos.
  *  Ej: <RciRamalesTable rams={rams} ... /> pinta «Ramales del piso». */
-import { useCallback, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { TDC } from './RCIEditableCell.tsx';
 import { RciRamalRow } from './rciRamalRow.tsx';
-import { RciBrazoAccessoriesModal } from './RCIBrazoAccessoriesModal.tsx';
 import { TH } from '../../styles/sharedTableStyles.ts';
-import type { ClaveAccesorioRamal, FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
+import type { FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
 import { ChipEstado } from './RCIUI.tsx';
 import { fmt } from '../../utils/rci/RCIRowsModel2.ts';
 import { ESP_DEF, type EspAcc } from '../../lib/rci/tables.ts';
@@ -113,12 +112,10 @@ const FIN_AYUDA = (
 
 /** Props de la tabla de ramales: los handlers (setRamal/moverRamal) escriben en el estado
  *  del padre vía ctx.editar; los fijos vienen de la red GRIS (candados 🔒 de dibujo).
- *  sistema/catEsp/setAccesorio son OPCIONALES (el consumidor actual no los pasa aún): sin
- *  ellos el brazo se resume como húmedo asumido con el catálogo por defecto y el detalle de
- *  accesorios es de solo lectura. */
+ *  sistema/catEsp son OPCIONALES: sin ellos el brazo se resume como húmedo asumido con el
+ *  catálogo por defecto. La longitud equivalente adicional se edita en la tabla. */
 export function RciRamalesTable({
   rams,
-  piso,
   rd,
   editRam,
   setRamal,
@@ -127,16 +124,13 @@ export function RciRamalesTable({
   roc,
   sistema = '',
   catEsp,
-  setAccesorio,
 }: {
   /** Filas ya calculadas (filasRamales del padre). */
   rams: FilaRamalRci[];
-  /** Etiqueta del piso activo (P1…): sufijo de la columna Ramal (ped. usuario 2026-11-20). */
-  piso: string;
   /** Resultado de la red (totales del footer); null = red sin calcular. */
   rd: Pick<RedResult, 'dibTot' | 'flTot'> | null;
   editRam: boolean;
-  setRamal: (i: number, k: 'dn' | 'troc') => (v: string) => void;
+  setRamal: (fila: FilaRamalRci, k: 'dn' | 'troc' | 'leqOtros') => (v: string) => void;
   /** Cota de los ramales (placeholder de la cota por ramal). */
   zRamTxt: string;
   /** ¿Los rociadores con flujo igualan lo que exige el área? (color del chip). */
@@ -147,16 +141,8 @@ export function RciRamalesTable({
   sistema?: string;
   /** Catálogo de accesorios especiales del proyecto (para el texto esp de cada fila). */
   catEsp?: EspAcc[];
-  /** Escritor de accesorios del brazo (cantidades + otra longitud): sin él el detalle es
-   *  de solo lectura. La retención (ret) no se deja elegir nueva en la UI. */
-  setAccesorio?: (i: number, k: ClaveAccesorioRamal) => (v: string) => void;
 }) {
   const [finAyuda, setFinAyuda] = useState(false);
-  /** Índice de la fila cuyo detalle de accesorios del brazo está abierto (null = cerrado). */
-  const [accIdx, setAccIdx] = useState<number | null>(null);
-  /** Callback estable: las filas están memoizadas y no deben repintar al montar el modal. */
-  const verAccesorios = useCallback((i: number) => setAccIdx(i), []);
-  const filaAcc = accIdx !== null && accIdx < rams.length ? rams[accIdx] : null;
   const cat = catEsp ?? CAT_ESP_DEF;
   return (
     <>
@@ -325,18 +311,15 @@ export function RciRamalesTable({
             </tr>
           </thead>
           <tbody>
-            {rams.map((f, i) => (
+            {rams.map((f) => (
               <RciRamalRow
-                key={f.id || i}
+                key={f.id || f.indiceOrigen}
                 f={f}
-                i={i}
-                piso={piso}
                 editRam={editRam}
                 setRamal={setRamal}
                 zRamTxt={zRamTxt}
                 sistema={sistema}
                 catEsp={cat}
-                onAccesorios={verAccesorios}
               />
             ))}
             {rams.length === 0 && (
@@ -381,18 +364,6 @@ export function RciRamalesTable({
         <RciHelpModal titulo="Conecta en: nudos y tramos" onClose={() => setFinAyuda(false)}>
           {FIN_AYUDA}
         </RciHelpModal>
-      ) : null}
-      {/* Detalle de accesorios del brazo de la fila abierta (botón «acc-btn» de la fila). */}
-      {filaAcc ? (
-        <RciBrazoAccessoriesModal
-          fila={filaAcc}
-          i={accIdx as number}
-          sistema={sistema}
-          catEsp={cat}
-          editRam={editRam}
-          setAccesorio={setAccesorio}
-          onClose={() => setAccIdx(null)}
-        />
       ) : null}
     </>
   );

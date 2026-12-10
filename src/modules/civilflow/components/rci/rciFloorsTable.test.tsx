@@ -258,3 +258,33 @@ it('la columna «H techo (m)» vuelve entre Sistema y Techo y edita piso.htecho 
     await r.unmount();
   }
 });
+
+it('tooltips de columna: InfoPopover compartido (sin title nativo blanco en los th)', async () => {
+  const st = ejemploVerificacion();
+  const r = await montarTabla(
+    ctxStub(st),
+    filasTipologias(st, clasificar(st)),
+    vi.fn(),
+    () => null,
+  );
+  try {
+    const ths = Array.from(r.container.querySelectorAll('thead tr:nth-child(2) th'));
+    /* Ningún th conserva el title nativo (fondo blanco del navegador). */
+    expect(ths.every((th) => !th.hasAttribute('title'))).toBe(true);
+    /* Cada rótulo con ayuda es un disparador .tip-label del InfoPopover compartido; la
+     * segunda línea «Ver ayuda» va SOLO en las columnas con panel (Techo, Pend., Ocultos,
+     * Salidas) — el resto muestra su tooltip al pasar el ratón. */
+    const disparadores = Array.from(r.container.querySelectorAll('thead button.tip-label'));
+    expect(disparadores.length).toBeGreaterThanOrEqual(15);
+    expect(disparadores.filter((b) => (b.textContent || '').includes('Ver ayuda'))).toHaveLength(4);
+    expect(
+      disparadores.some(
+        (b) =>
+          (b.textContent || '').startsWith('QR') && !(b.textContent || '').includes('Ver ayuda'),
+      ),
+    ).toBe(true);
+    expect(r.container.textContent).toContain('Nivel de Piso Terminado. Necesario para el perfil');
+  } finally {
+    await r.unmount();
+  }
+});

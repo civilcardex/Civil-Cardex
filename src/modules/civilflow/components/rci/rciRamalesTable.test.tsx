@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-/** Cabecera agrupada de 21 columnas (el grupo Brazo reúne «Accesorios del brazo» + «Cota»),
- *  el botón-resumen de accesorios con su Leq (longitud equivalente) y el modal de detalle
- *  (modal nativo de ModalShell — sin rol de diálogo a mano, guard G9/G10). */
-import { expect, it } from 'vitest';
+/** Cabecera agrupada de 21 columnas (el grupo Brazo reúne «Accesorios del brazo» + «Cota»)
+ *  y el resumen de solo lectura de accesorios con su Leq en bold blanca (los accesorios se
+ *  leen del dibujo: sin botón «+ Agregar» ni modal de edición). */
+import { expect, it, vi } from 'vitest';
 import { renderEnJsdom } from '../../../../test/render.tsx';
 import { RciRamalesTable } from './RCIRamalesTable.tsx';
 import type { FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
 
 const ramal: FilaRamalRci = {
+  indiceOrigen: 0,
   id: '1|RRCI1',
   nombre: 'R1',
   con: 'A',
@@ -36,14 +37,17 @@ const ramal: FilaRamalRci = {
 /** Ramal con accesorios estándar registrados: 1 codo 90° + 1 tee en 4" (Ø fijo, no auto). */
 const ramalAcc: FilaRamalRci = { ...ramal, dn: '4"', c90: 1, tee: 1 };
 
-function montar(rams: FilaRamalRci[], populated: boolean) {
+function montar(
+  rams: FilaRamalRci[],
+  populated: boolean,
+  guardar?: (fila: FilaRamalRci, campo: string, valor: string) => void,
+) {
   return renderEnJsdom(
     <RciRamalesTable
       rams={rams}
-      piso="P1"
       rd={populated ? { dibTot: 5, flTot: 4 } : null}
-      editRam={false}
-      setRamal={() => () => {}}
+      editRam={!!guardar}
+      setRamal={(fila, campo) => (valor) => guardar?.(fila, campo, valor)}
       zRamTxt="5"
       okN={true}
       roc={{ Nreq: 4, Nramal: 4, Llargo: 14.17 }}
@@ -88,7 +92,7 @@ it.each([false, true])(
           data[6].textContent,
           data[9].textContent,
           data[10].textContent,
-        ]).toEqual(['RRCI1-P1', '1–5', '+ Agregar', '5']);
+        ]).toEqual(['RRCI1', '1–5', '', '5']);
         expect([foot.cells[2].textContent, foot.cells[3].textContent]).toEqual(['5', '4']);
       }
     } finally {
@@ -97,31 +101,29 @@ it.each([false, true])(
   },
 );
 
-it('el botón de accesorios resume cantidades y Leq total; el click abre el detalle nativo', async () => {
+it('accesorios del brazo: solo lectura con Leq en bold blanca; sin botón ni modal', async () => {
   const { container, unmount, flush } = await montar([ramalAcc], true);
   try {
-    /* El botón del HTML de referencia es de DOS líneas: partes arriba, «Leq X m» debajo. */
-    const btn = Array.from(container.querySelectorAll('button')).find(
-      (b) =>
-        (b.textContent || '').includes('1 codo 90° · 1 tee giro') &&
-        (b.textContent || '').includes('Leq 9,15 m'),
+    /* Texto de solo lectura en DOS líneas: partes arriba, «Leq X m» debajo en bold blanca. */
+    const leq = Array.from(container.querySelectorAll('span')).find(
+      (s) => (s.textContent || '').trim() === 'Leq 9,15 m',
     );
-    expect(btn, 'resumen con corrección húmeda (C=120) del 4"').toBeTruthy();
-    btn!.click();
-    await flush();
-    const dlg = container.querySelector('dialog');
-    expect(dlg, 'modal nativo con showModal (guard G9/G10)').toBeTruthy();
-    expect(dlg!.textContent).toContain('Accesorios del brazo — R1');
-    expect(dlg!.textContent).toContain('Válvula de retención (cheque)');
-    expect(dlg!.textContent).toContain('Otra longitud equivalente');
-    expect(dlg!.textContent).toContain('Total');
-    /* Línea de contexto del HTML: material · Ø · C (el C del cálculo). */
-    expect(dlg!.textContent).toContain('C = 120');
-    /* Sin escritor conectado (setAccesorio), el detalle NO monta inputs de cantidad. */
-    expect(dlg!.querySelector('input')).toBeNull();
-    Array.from(dlg!.querySelectorAll('button'))
-      .find((b) => b.textContent?.trim() === '✕')!
-      .click();
+    expect(leq, 'resumen con corrección húmeda (C=120) del 4"').toBeTruthy();
+    expect(leq!.style.fontWeight).toBe('700');
+    expect(leq!.style.color).toMatch(/255|#fff|white/i);
+    expect(container.textContent).toContain('1 codo 90° · 1 tee giro');
+    /* Sin botón «+ Agregar» ni botón alguno en la celda, y ningún modal al hacer click. */
+    expect(
+      Array.from(container.querySelectorAll('button')).some((b) =>
+        (b.textContent || '').includes('Agregar'),
+      ),
+    ).toBe(false);
+    expect(
+      Array.from(container.querySelectorAll('button')).some((b) =>
+        (b.textContent || '').includes('1 codo 90°'),
+      ),
+    ).toBe(false);
+    leq!.click();
     await flush();
     expect(container.querySelector('dialog')).toBeNull();
   } finally {
@@ -134,7 +136,24 @@ it('ramal sin rociadores con flujo (fluyen 0): la celda Brazo muestra «No aplic
   try {
     const data = container.querySelector('table')!.tBodies[0].rows[0].cells;
     expect(data[11].textContent).toBe('No aplica');
-    expect(data[9].textContent).toBe('+ Agregar');
+    expect(data[9].textContent).toBe('');
+  } finally {
+    await unmount();
+  }
+});
+
+it('edita la longitud adicional del ramal mostrado aunque su índice visible cambie', async () => {
+  const guardar = vi.fn();
+  const otraFila = { ...ramalAcc, id: '1|RRCI8', nombre: 'R8', indiceOrigen: 1 };
+  const { container, unmount } = await montar([otraFila, ramal], true, guardar);
+  try {
+    const etiqueta = [...container.querySelectorAll('label')].find((l) =>
+      l.textContent?.includes('Otra longitud equivalente (R8, m)'),
+    );
+    const entrada = etiqueta?.control as HTMLInputElement;
+    entrada.value = '2,5';
+    entrada.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    expect(guardar).toHaveBeenCalledWith(otraFila, 'leqOtros', '2.5');
   } finally {
     await unmount();
   }

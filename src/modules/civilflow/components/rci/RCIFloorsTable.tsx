@@ -5,6 +5,7 @@
  *  <TablaPisos ctx={ctx} filas={filas} ... />. */
 import { useRef, useState, type ReactElement } from 'react';
 import { EditTablaBtn, SecRci, useEditarTabla } from './RCIUI.tsx';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { celdaEditable } from './RCIEditableCell.tsx';
 import type { FilaTipologia } from '../../utils/rci/RCIRowsModel.ts';
@@ -188,7 +189,9 @@ function TablaPisos({
               <tr key={f.i} tabIndex={-1} data-campo={`piso:${f.i}:riesgo`}>
                 <td className="ds-td-13 ds-td-bg3 c" title="Del plano (no editable aquí)">
                   {f.nombre}{' '}
-                  {f.esRep ? <span title="Piso representativo de su tipología">★</span> : null}
+                  {f.esRep ? (
+                    <InfoPopover texto="Piso representativo de su tipología">★</InfoPopover>
+                  ) : null}
                 </td>
                 <td className="ds-td-13 ds-td-bg3 c">{f.npt}</td>
                 <td className="ds-td-13 c">

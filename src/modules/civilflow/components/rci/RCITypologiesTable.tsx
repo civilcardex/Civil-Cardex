@@ -46,7 +46,7 @@ const AYUDA_COLUMNA: Record<string, string> = {
   'Área de diseño (m²)':
     'Área base del riesgo con sus ajustes: sistema seco × 1,3; respuesta rápida hasta −40 % (mínimo 768 ft²); techo inclinado × 1,3; espacios ocultos combustibles mínimo 3000 ft². Sin el dato que exige un ajuste, el área no se da por validada.',
   'Rociadores (n.º)':
-    'Área de diseño ÷ área EFECTIVA por rociador (S_ef × L_ef, con S_ef = máx(S, 2·Dmuro) y L_ef = máx(L, 2·Dmuro)), redondeando hacia arriba: es el número requerido con flujo dentro del área. Sin S y L no se puede exigir un número.',
+    'Cuántos rociadores deben fluir dentro del área de diseño: se divide el área entre el área efectiva que cubre cada rociador (S_ef × L_ef) y el resultado se redondea hacia arriba. Cada lado efectivo vale el mayor entre la separación digitada y el doble de la distancia máxima al muro — S_ef = máx(S, 2·Dmuro), L_ef = máx(L, 2·Dmuro) — porque junto al muro el rociador también cubre hasta la pared. Sin S y L definidos no hay número requerido.',
   'Q teórico (gpm)':
     'Caudal teórico = densidad × área de diseño. El caudal hidráulico (el de la red calculada, con el equilibrio de nudos) suele ser mayor; la verificación exige que no sea menor.',
 };

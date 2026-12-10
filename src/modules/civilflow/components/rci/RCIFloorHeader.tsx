@@ -241,28 +241,57 @@ const PISOS_PHELP: Record<string, { t: string; h: ReactNode }> = {
 export const FLOOR_COLUMN_COUNT = COLS.length;
 export const FLOOR_TYPE_COLUMN = COLS[3].l;
 
-/** Mantiene el orden de las columnas y sus puntos de acceso a la ayuda. El rótulo de las
- *  columnas con panel «Ver ayuda» del HTML (PISOS_PHELP) abre como globo popover ANCHO (ped.
- *  2026-12-04: popover nativo, no modal). */
+/** Mantiene el orden de las columnas y sus puntos de acceso a la ayuda. SOLO las columnas
+ *  con panel «Ver ayuda» del HTML (PISOS_PHELP: Techo, Pend., Ocultos, Salidas) muestran la
+ *  segunda línea «Ver ayuda» y abren como globo popover ANCHO (ped. 2026-12-04: popover
+ *  nativo, no modal); el resto abre el InfoPopover compartido con su tip al pasar el ratón
+ *  (mismo estilo oscuro que las demás tablas — nada de title nativo blanco del navegador). */
 export function RciFloorHeader() {
-  const celdaDe = (c: { l: string; ph?: string }): ReactNode => {
-    if (!c.ph) return c.l;
-    const p = PISOS_PHELP[c.ph];
-    return (
-      <InfoPopover
-        ancha
-        texto={
-          <>
-            <p>
-              <b>{p.t}</b>
-            </p>
-            {p.h}
-          </>
-        }
-      >
-        {c.l}
-      </InfoPopover>
+  const celdaDe = (c: { l: string; tip?: string; ph?: string }): ReactNode => {
+    /* Rótulo en dos líneas SOLO para las columnas con panel: nombre + «Ver ayuda» visible. */
+    const rotuloConAyuda = (
+      <>
+        <span style={{ textTransform: 'uppercase' }}>{c.l}</span>
+        <span
+          style={{
+            display: 'block',
+            fontSize: 9,
+            lineHeight: 1.1,
+            textTransform: 'none',
+            color: 'var(--acc)',
+            marginTop: 1,
+          }}
+        >
+          Ver ayuda
+        </span>
+      </>
     );
+    if (c.ph) {
+      const p = PISOS_PHELP[c.ph];
+      return (
+        <InfoPopover
+          ancha
+          texto={
+            <>
+              <p>
+                <b>{p.t}</b>
+              </p>
+              {p.h}
+            </>
+          }
+        >
+          {rotuloConAyuda}
+        </InfoPopover>
+      );
+    }
+    if (c.tip) {
+      return (
+        <InfoPopover texto={c.tip}>
+          <span style={{ textTransform: 'uppercase' }}>{c.l}</span>
+        </InfoPopover>
+      );
+    }
+    return c.l;
   };
   return (
     <thead>
@@ -283,7 +312,6 @@ export function RciFloorHeader() {
           <th
             key={c.l}
             scope="col"
-            title={c.tip}
             className="ds-th"
             data-col={
               c.l === 'H techo (m)'
