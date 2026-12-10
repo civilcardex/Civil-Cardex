@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
 import {
   geometriaCanalDesdePuntos,
   geometriaCanalAncho,
@@ -21,63 +22,15 @@ import type PlanoEngine from '../PlanoEngine.ts';
 // 8 ítems canal/lluvias: diagonal + base-corta + renumber + etiqueta persistente.
 
 beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => makeCanvas(),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-      devicePixelRatio: 1,
-    };
-  }
-  if (!g.requestAnimationFrame) {
-    g.requestAnimationFrame = () => 0;
-  }
-  if (!g.Image) {
-    g.Image = class {
-      onload: () => void = () => {};
-      onerror: () => void = () => {};
-      set src(_v: string) {
-        this.onerror();
-      }
-    };
-  }
+  installCanvasGlobals();
+  const globals = globalThis as Record<string, unknown>;
+  globals.requestAnimationFrame ??= () => 0;
 });
-
-function makeCanvas() {
-  const ctxStub = new Proxy(
-    {},
-    {
-      get: (_t, k) => {
-        if (k === 'canvas') return null;
-        if (k === 'measureText') return () => ({ width: 10 });
-        return () => {};
-      },
-      set: () => true,
-    },
-  ) as unknown as CanvasRenderingContext2D;
-  return {
-    width: 800,
-    height: 600,
-    style: {},
-    getContext: () => ctxStub,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
-  };
-}
 
 function makeEngine(): PlanoEngine {
   const canv = makeCanvas();
   const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  const eng = new PlanoEngineCtor(cw as never, null, canv as unknown as HTMLCanvasElement);
+  const eng = new PlanoEngineCtor(cw as never, null, canv);
   eng.activeNetworks = new Set(['ll', 'recolectora']);
   eng.nivelActual = { label: 'P1', n: 1, npt: 0 } as never;
   return eng;

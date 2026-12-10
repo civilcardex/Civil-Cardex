@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
 import { finishRamal } from '../finishRamal';
 import { handleBajanteDown } from '../drawingCreations.ts';
 import { deleteSelected } from '../deleteSelected.ts';
@@ -9,61 +10,12 @@ import type PlanoEngine from '../PlanoEngine.ts';
 // Ramal de canal (orig. usuario): la asociación canal↔bajante vive SOLO en ramales que el
 // usuario dibuja desde dentro del canal hacia un bajante. Nada automático por cercanía.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => makeCanvas(),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-      devicePixelRatio: 1,
-    };
-  }
-  if (!g.Image) {
-    g.Image = class {
-      onload: () => void = () => {};
-      onerror: () => void = () => {};
-      set src(_v: string) {
-        this.onerror();
-      }
-    };
-  }
-});
-
-function makeCanvas() {
-  const ctxStub = new Proxy(
-    {},
-    {
-      get: (_t, k) => {
-        if (k === 'canvas') return null;
-        if (k === 'measureText') return () => ({ width: 10 });
-        return () => {};
-      },
-      set: () => true,
-    },
-  ) as unknown as CanvasRenderingContext2D;
-  return {
-    width: 800,
-    height: 600,
-    style: {},
-    getContext: () => ctxStub,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
-  };
-}
+beforeAll(installCanvasGlobals);
 
 function makeEngine(): PlanoEngine {
   const canv = makeCanvas();
   const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  return new PlanoEngineCtor(cw as never, null, canv as unknown as HTMLCanvasElement);
+  return new PlanoEngineCtor(cw as never, null, canv);
 }
 
 /** Canal ll de 200cm x 50cm en (0,0): rect de plano ≈151 x 37.8 px (scaleM 0.5). */

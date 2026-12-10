@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
 import PlanoEngineCtor from '../PlanoEngine.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
 
@@ -6,53 +7,7 @@ import type PlanoEngine from '../PlanoEngine.ts';
 // Regla del usuario: TODOS los tributarios del punto comparten el padre del primer tributario
 // (RS2) — incluido el tramo autocreado por el split (downstream).
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => makeCanvas(),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-      devicePixelRatio: 1,
-    };
-  }
-  if (!g.Image) {
-    g.Image = class {
-      onload: () => void = () => {};
-      onerror: () => void = () => {};
-      set src(_v: string) {
-        this.onerror();
-      }
-    };
-  }
-});
-
-function makeCanvas() {
-  const ctxStub = new Proxy(
-    {},
-    {
-      get: (_t, k) =>
-        k === 'canvas' ? null : k === 'measureText' ? () => ({ width: 10 }) : () => {},
-      set: () => true,
-    },
-  ) as unknown as CanvasRenderingContext2D;
-  return {
-    width: 800,
-    height: 600,
-    style: {},
-    getContext: () => ctxStub,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
-  };
-}
+beforeAll(installCanvasGlobals);
 
 function mk(id: string, label: string, pts: number[][], extra: Record<string, unknown> = {}) {
   return {
@@ -82,7 +37,7 @@ function mk(id: string, label: string, pts: number[][], extra: Record<string, un
 function makeEngine(): PlanoEngine {
   const canv = makeCanvas();
   const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  return new PlanoEngineCtor(cw as never, null, canv as unknown as HTMLCanvasElement);
+  return new PlanoEngineCtor(cw as never, null, canv);
 }
 
 describe('trib-trib por cuerpo — todos comparten el padre del primer tributario', () => {

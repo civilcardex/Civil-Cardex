@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
 import PlanoEngineCtor from '../PlanoEngine.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
 import { saveToStorage, loadFromStorage } from '../../../services/storageService.ts';
@@ -13,50 +14,8 @@ import {
 // redibujado nacía "ya con aparato" y al asignar otro se contaba doble (orig. usuario).
 // Las claves de OTROS pisos con el mismo id NO se tocan.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document)
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => makeCanvas(),
-    };
-  if (!g.window)
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-      devicePixelRatio: 1,
-    };
-  if (!g.Image)
-    g.Image = class {
-      onload = () => {};
-      onerror = () => {};
-      set src(_v: string) {
-        this.onerror();
-      }
-    };
-});
+beforeAll(installCanvasGlobals);
 
-function makeCanvas() {
-  const ctxStub = new Proxy(
-    {},
-    {
-      get: (_t, k) =>
-        k === 'canvas' ? null : k === 'measureText' ? () => ({ width: 10 }) : () => {},
-      set: () => true,
-    },
-  ) as unknown as CanvasRenderingContext2D;
-  return {
-    width: 800,
-    height: 600,
-    style: {},
-    getContext: () => ctxStub,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
-  };
-}
 function mk(id: string, label: string, pts: number[][], extra: Record<string, unknown> = {}) {
   return {
     id,
@@ -84,7 +43,7 @@ function mk(id: string, label: string, pts: number[][], extra: Record<string, un
 function makeEngine(planId: string): PlanoEngine {
   const canv = makeCanvas();
   const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  const eng = new PlanoEngineCtor(cw as never, null, canv as unknown as HTMLCanvasElement);
+  const eng = new PlanoEngineCtor(cw as never, null, canv);
   eng._loadedPlanId = planId;
   return eng;
 }

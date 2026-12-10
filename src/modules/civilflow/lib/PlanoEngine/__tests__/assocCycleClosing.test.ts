@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
 import PlanoEngineCtor from '../PlanoEngine.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
 import { applyBajanteAssociation } from '../../../utils/bajanteAssociation';
@@ -12,61 +13,12 @@ import {
 // motor → cierre (migración + sweep, lo que corre al cerrar/cargar) → recarga de ambos pisos.
 //
 // Mock mínimo de canvas/DOM: el constructor del engine pide getContext('2d') y listeners.
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => makeCanvas(),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-      devicePixelRatio: 1,
-    };
-  }
-  if (!g.Image) {
-    g.Image = class {
-      onload: () => void = () => {};
-      onerror: () => void = () => {};
-      set src(_v: string) {
-        this.onerror();
-      }
-    };
-  }
-});
-
-function makeCanvas() {
-  const ctxStub = new Proxy(
-    {},
-    {
-      get: (_t, k) => {
-        if (k === 'canvas') return null;
-        if (k === 'measureText') return () => ({ width: 10 });
-        return () => {};
-      },
-      set: () => true,
-    },
-  ) as unknown as CanvasRenderingContext2D;
-  return {
-    width: 800,
-    height: 600,
-    style: {},
-    getContext: () => ctxStub,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
-  };
-}
+beforeAll(installCanvasGlobals);
 
 function makeEngine(): PlanoEngine {
   const canv = makeCanvas();
   const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  return new PlanoEngineCtor(cw as never, null, canv as unknown as HTMLCanvasElement);
+  return new PlanoEngineCtor(cw as never, null, canv);
 }
 
 const read = (planId: string) =>

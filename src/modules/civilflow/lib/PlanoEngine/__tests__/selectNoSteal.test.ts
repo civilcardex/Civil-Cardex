@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
 import PlanoEngineCtor from '../PlanoEngine.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
 import { camposAsocManual } from '../PlanoEngineSelectionEdit.ts';
@@ -9,61 +10,12 @@ import { podarReferenciasStaleDeBajantes } from '../PlanoEngineNetwork.ts';
 // final propagaba el EDITADO como nueva selección — el menú/panel cambiaba de elemento y el
 // checkbox quedaba rancio. El emit ahora está gated por selId.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => makeCanvas(),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-      devicePixelRatio: 1,
-    };
-  }
-  if (!g.Image) {
-    g.Image = class {
-      onload: () => void = () => {};
-      onerror: () => void = () => {};
-      set src(_v: string) {
-        this.onerror();
-      }
-    };
-  }
-});
-
-function makeCanvas() {
-  const ctxStub = new Proxy(
-    {},
-    {
-      get: (_t, k) => {
-        if (k === 'canvas') return null;
-        if (k === 'measureText') return () => ({ width: 10 });
-        return () => {};
-      },
-      set: () => true,
-    },
-  ) as unknown as CanvasRenderingContext2D;
-  return {
-    width: 800,
-    height: 600,
-    style: {},
-    getContext: () => ctxStub,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
-  };
-}
+beforeAll(installCanvasGlobals);
 
 function makeEngine(): PlanoEngine {
   const canv = makeCanvas();
   const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  return new PlanoEngineCtor(cw as never, null, canv as unknown as HTMLCanvasElement);
+  return new PlanoEngineCtor(cw as never, null, canv);
 }
 
 function seed(eng: PlanoEngine): {
@@ -111,7 +63,11 @@ describe('updateElementById no roba la selección', () => {
 
     eng.updateElementById(
       mont.id,
-      camposAsocManual(eng.bajantes.find((x) => x.id === mont.id)!, ramal.id, true),
+      camposAsocManual(
+        eng.bajantes.find((x) => x.id === mont.id)!,
+        ramal.id,
+        true,
+      ),
     );
 
     const vivo = eng.bajantes.find((x) => x.id === mont.id);
