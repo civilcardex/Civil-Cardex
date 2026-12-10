@@ -49,6 +49,88 @@ function svgWrap(w: number, h: number, cuerpo: ReactNode[], label: string) {
   );
 }
 
+/** Dibuja el montante, sus gabinetes y la bomba en las cotas de cada corte. */
+function dibujarMontante(
+  cuerpo: ReactNode[],
+  gabs: [number, string][],
+  x1: number,
+  cotas: { yB: number; yMontante: number; yEtiqueta: number; zb: number },
+  radioGabinete: number,
+  c: TemaRci,
+): void {
+  const xr = x1 - 14;
+  const { yB, yMontante, yEtiqueta, zb } = cotas;
+  cuerpo.push(
+    <line
+      key={cuerpo.length}
+      x1={xr}
+      y1={yB + 13}
+      x2={xr}
+      y2={yMontante}
+      style={{ stroke: c.fire, strokeWidth: 3 }}
+    />,
+  );
+  for (const [yy, t] of gabs) {
+    cuerpo.push(gabMark(xr, yy, radioGabinete, `g${cuerpo.length}`));
+    cuerpo.push(
+      <line
+        key={cuerpo.length}
+        x1={xr + 6}
+        y1={yy}
+        x2={x1 + 58}
+        y2={yy}
+        style={{ stroke: c.lineStrong, strokeDasharray: '2 2' }}
+      />,
+    );
+    cuerpo.push(
+      <text key={cuerpo.length} x={x1 + 62} y={yy + 4} style={{ fontSize: 11, fill: c.ink }}>
+        {t}
+      </text>,
+    );
+  }
+  const xb = x1 + 22;
+  cuerpo.push(
+    <path
+      key={cuerpo.length}
+      d={`M${xr} ${yB + 13}H${xb - 12}`}
+      fill="none"
+      style={{ stroke: c.fire, strokeWidth: 3 }}
+    />,
+  );
+  cuerpo.push(
+    <rect
+      key={cuerpo.length}
+      x={xb - 12}
+      y={yB + 4}
+      width={24}
+      height={18}
+      rx={3}
+      fill={c.steel}
+    />,
+  );
+  cuerpo.push(
+    <text
+      key={cuerpo.length}
+      x={xb}
+      y={yB + 17}
+      textAnchor="middle"
+      style={{ fill: c.surf, fontWeight: 600, fontSize: 11 }}
+    >
+      B
+    </text>,
+  );
+  cuerpo.push(
+    <text key={cuerpo.length} x={xb + 18} y={yEtiqueta} style={{ fontSize: 11, fill: c.muted }}>
+      eje bomba {fmtNum(zb)}
+    </text>,
+  );
+  cuerpo.push(
+    <text key={cuerpo.length} x={x1 + 10} y={18} style={{ fontSize: 11, fill: c.muted }}>
+      NPT (m)
+    </text>,
+  );
+}
+
 const VACIO_CSS = {
   padding: 26,
   textAlign: 'center' as const,
@@ -145,8 +227,7 @@ function elevCompact(
     top = 34,
     bot = 46,
     x0 = 128,
-    x1 = 300,
-    xr = x1 - 14;
+    x1 = 300;
   const H = top + bands.reduce((a, b) => a + hb(b), 0) + bot;
   let y = H - bot;
   const marks: [number, number][] = [];
@@ -276,79 +357,13 @@ function elevCompact(
     const [zc, yc] = marks[k + 1] || [za + 3, ya - hb(bands[k])];
     yB = ya + ((yc - ya) * (zb - za)) / (zc - za || 1);
   }
-  cuerpo.push(
-    <line
-      key={cuerpo.length}
-      x1={xr}
-      y1={yB + 13}
-      x2={xr}
-      y2={yTop + 10}
-      style={{ stroke: c.fire, strokeWidth: 3 }}
-    />,
-  );
-  for (const [yy, t] of gabs) {
-    cuerpo.push(gabMark(xr, yy, 5, `g${cuerpo.length}`));
-    cuerpo.push(
-      <line
-        key={cuerpo.length}
-        x1={xr + 6}
-        y1={yy}
-        x2={x1 + 58}
-        y2={yy}
-        style={{ stroke: c.lineStrong, strokeDasharray: '2 2' }}
-      />,
-    );
-    cuerpo.push(
-      <text key={cuerpo.length} x={x1 + 62} y={yy + 4} style={{ fontSize: 11, fill: c.ink }}>
-        {t}
-      </text>,
-    );
-  }
-  const xb = x1 + 22;
-  cuerpo.push(
-    <path
-      key={cuerpo.length}
-      d={`M${xr} ${yB + 13}H${xb - 12}`}
-      fill="none"
-      style={{ stroke: c.fire, strokeWidth: 3 }}
-    />,
-  );
-  cuerpo.push(
-    <rect
-      key={cuerpo.length}
-      x={xb - 12}
-      y={yB + 4}
-      width={24}
-      height={18}
-      rx={3}
-      fill={c.steel}
-    />,
-  );
-  cuerpo.push(
-    <text
-      key={cuerpo.length}
-      x={xb}
-      y={yB + 17}
-      textAnchor="middle"
-      style={{ fill: c.surf, fontWeight: 600, fontSize: 11 }}
-    >
-      B
-    </text>,
-  );
-  cuerpo.push(
-    <text
-      key={cuerpo.length}
-      x={xb + 18}
-      y={Math.min(H - 4, yB + 18)}
-      style={{ fontSize: 11, fill: c.muted }}
-    >
-      eje bomba {fmtNum(zb)}
-    </text>,
-  );
-  cuerpo.push(
-    <text key={cuerpo.length} x={x1 + 10} y={18} style={{ fontSize: 11, fill: c.muted }}>
-      NPT (m)
-    </text>,
+  dibujarMontante(
+    cuerpo,
+    gabs,
+    x1,
+    { yB, yMontante: yTop + 10, yEtiqueta: Math.min(H - 4, yB + 18), zb },
+    5,
+    c,
   );
   cuerpo.push(
     <text key={cuerpo.length} x={10} y={18} style={{ fontSize: 11, fill: c.muted }}>
@@ -449,77 +464,15 @@ function elevScale(
     if (r.p.salida && r.p.salida !== 'Ninguna')
       gabs.push([(y0 + y1) / 2, GABLAB[r.p.salida] || r.p.salida]);
   });
-  const xr = x1 - 14;
   const yB = Y(zb);
-  const yT = gabs.length ? Math.min(...gabs.map((g) => g[0])) : Y(rows[rows.length - 1].z);
-  const xb = x1 + 22;
-  cuerpo.push(
-    <line
-      key={cuerpo.length}
-      x1={xr}
-      y1={yB + 13}
-      x2={xr}
-      y2={yT}
-      style={{ stroke: c.fire, strokeWidth: 3 }}
-    />,
-  );
-  for (const [yy, t] of gabs) {
-    cuerpo.push(gabMark(xr, yy, Math.min(5, slab / 4), `g${cuerpo.length}`));
-    cuerpo.push(
-      <line
-        key={cuerpo.length}
-        x1={xr + 6}
-        y1={yy}
-        x2={x1 + 58}
-        y2={yy}
-        style={{ stroke: c.lineStrong, strokeDasharray: '2 2' }}
-      />,
-    );
-    cuerpo.push(
-      <text key={cuerpo.length} x={x1 + 62} y={yy + 4} style={{ fontSize: 11, fill: c.ink }}>
-        {t}
-      </text>,
-    );
-  }
-  cuerpo.push(
-    <path
-      key={cuerpo.length}
-      d={`M${xr} ${yB + 13}H${xb - 12}`}
-      fill="none"
-      style={{ stroke: c.fire, strokeWidth: 3 }}
-    />,
-  );
-  cuerpo.push(
-    <rect
-      key={cuerpo.length}
-      x={xb - 12}
-      y={yB + 4}
-      width={24}
-      height={18}
-      rx={3}
-      fill={c.steel}
-    />,
-  );
-  cuerpo.push(
-    <text
-      key={cuerpo.length}
-      x={xb}
-      y={yB + 17}
-      textAnchor="middle"
-      style={{ fill: c.surf, fontWeight: 600, fontSize: 11 }}
-    >
-      B
-    </text>,
-  );
-  cuerpo.push(
-    <text key={cuerpo.length} x={xb + 18} y={yB + 18} style={{ fontSize: 11, fill: c.muted }}>
-      eje bomba {fmtNum(zb)}
-    </text>,
-  );
-  cuerpo.push(
-    <text key={cuerpo.length} x={x1 + 10} y={18} style={{ fontSize: 11, fill: c.muted }}>
-      NPT (m)
-    </text>,
+  const yMontante = gabs.length ? Math.min(...gabs.map((g) => g[0])) : Y(rows[rows.length - 1].z);
+  dibujarMontante(
+    cuerpo,
+    gabs,
+    x1,
+    { yB, yMontante, yEtiqueta: yB + 18, zb },
+    Math.min(5, slab / 4),
+    c,
   );
   return svgWrap(W, H, cuerpo, 'Corte esquemático del edificio por tipologías');
 }

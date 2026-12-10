@@ -162,8 +162,11 @@ function SelectDiametroBajante(props: PropsDiametroBajante) {
   );
 }
 
-/** Selector "Diámetro" del bajante real: valida contra los ramales conectados y la regla entre pisos. */
+/** Selector "Diámetro" del bajante real: valida contra los ramales conectados y la regla entre pisos.
+ *  El montante RCI no lleva selector en el dibujo (ped. usuario 2026-12-10): su Ø vive en
+ *  Entradas → Montantes (mínimo 4″) y el del trazo solo sembraba valores de ramal. */
 export function DiameterSelect(props: PropsDiametroBajante) {
+  if (props.element.tipo === 'montante' && props.element.net === 'rci') return null;
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
       <div className="dcm-section-label-row">Diámetro</div>
@@ -172,8 +175,10 @@ export function DiameterSelect(props: PropsDiametroBajante) {
   );
 }
 
-/** Selector "Diámetro" del fantasma entrepisos (XFG): escribe el Ø en el ghostData del piso destino. */
+/** Selector "Diámetro" del fantasma entrepisos (XFG): escribe el Ø en el ghostData del piso destino.
+ *  El fantasma de un montante RCI tampoco lleva selector (mismo criterio que el real). */
 export function GhostDiameterSection(props: PropsDiametroBajante) {
+  if (props.element.tipo === 'montante' && props.element.net === 'rci') return null;
   return (
     <div style={{ marginTop: 4, padding: '4px 8px', borderTop: '1px solid #3a494a' }}>
       <div className="dcm-section-label-row">Diámetro</div>

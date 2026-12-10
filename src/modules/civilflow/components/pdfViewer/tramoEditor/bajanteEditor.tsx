@@ -55,6 +55,9 @@ export function BajanteEditor({
       : null;
   // H (m) solo en montantes AF/AC/gas (orig. usuario) — el resto de redes no lo usa.
   const mostrarH = activeNet === 'af' || activeNet === 'ac' || activeNet === 'gas';
+  /* El montante RCI no lleva selector de Ø en el dibujo (ped. usuario 2026-12-10): su
+   * diámetro se define en Entradas → Montantes (mínimo 4″). */
+  const esMontanteRci = selElement.tipo === 'montante' && selElement.net === 'rci';
   const mostrarArea = (engineRef.current?.areas || []).some((a) => a.net === selElement.net);
   if (isGhostSel) {
     return (
@@ -142,109 +145,111 @@ export function BajanteEditor({
               />
             </div>
           )}
-          <div style={{ flex: 1 }}>
-            <div
-              style={{
-                fontSize: 12,
-                color: '#9BA8AA',
-                fontFamily: "'Geist',monospace",
-                marginBottom: 2,
-                textTransform: 'uppercase',
-                letterSpacing: 1,
-              }}
-            >
-              Diámetro
-            </div>
-            <select
-              value={
-                selElement.dNominal !== undefined &&
-                selElement.dNominal !== '0' &&
-                selElement.dNominal !== ''
-                  ? selElement.dNominal
-                  : ''
-              }
-              aria-label="Diámetro"
-              onChange={(e) => {
-                const val = e.target.value;
-                if (selElement.net === 'vent') {
-                  const opt = entradaPor(DIAM_VENT, 'nom', val);
-                  if (opt && opt.pulg > 2) {
-                    engineRef.current?.triggerAlert(
-                      'Diámetro no permitido',
-                      'Los ramales de ventilación no pueden superar 2" de diámetro.',
-                    );
-                    return;
-                  }
-                }
-                // Regla montante≥ramal (orig. usuario, espejo de la san/ll): el montante
-                // nunca queda con menor diámetro que sus ramales conectados — alerta modal
-                // y no se permite (se revierte al valor previo).
-                if (
-                  val &&
-                  selElement.tipo === 'montante' &&
-                  (selElement.net === 'af' || selElement.net === 'ac') &&
-                  engineRef.current
-                ) {
-                  const monIn = diamPulgFromLabel(val.replace(/-/g, ' '));
-                  if (monIn > 0) {
-                    const idsRamales = [
-                      ...(selElement.recibeDeIds ?? []),
-                      ...(selElement.alimentaIds ?? []),
-                    ];
-                    for (const rid of idsRamales) {
-                      const ram = engineRef.current.ramales.find((r) => r.id === rid);
-                      if (!ram || !ram.diametro) continue;
-                      const ramIn = diamPulgFromLabel(ram.diametro.replace(/-/g, ' '));
-                      if (ramIn > 0 && ramIn > monIn) {
-                        engineRef.current.triggerAlert(
-                          'Diámetro no permitido',
-                          `Diámetro del montante no puede ser menor al del ramal conectado (${ram.diametro})`,
-                        );
-                        e.target.value =
-                          selElement.dNominal !== undefined &&
-                          selElement.dNominal !== '0' &&
-                          selElement.dNominal !== ''
-                            ? selElement.dNominal
-                            : '';
-                        return;
-                      }
-                    }
-                  }
-                }
-                handleUpdateSel('dNominal', val);
-              }}
-              style={SELECT_STYLE}
-            >
-              <option value="">—</option>
-              {(() => {
-                // El valor legacy (formato viejo) se conserva visible para no perder el
-                // dato ya guardado.
-                const lista = opcionesDiametroElemento(selElement);
-                const cur =
+          {!esMontanteRci && (
+            <div style={{ flex: 1 }}>
+              <div
+                style={{
+                  fontSize: 12,
+                  color: '#9BA8AA',
+                  fontFamily: "'Geist',monospace",
+                  marginBottom: 2,
+                  textTransform: 'uppercase',
+                  letterSpacing: 1,
+                }}
+              >
+                Diámetro
+              </div>
+              <select
+                value={
                   selElement.dNominal !== undefined &&
                   selElement.dNominal !== '0' &&
                   selElement.dNominal !== ''
                     ? selElement.dNominal
-                    : '';
-                const sinCur =
-                  cur !== '' && !lista.some((d) => d.nom === cur) ? (
-                    <option key="cur" value={cur}>
-                      {normalizeDnLabel(cur)}
-                    </option>
-                  ) : null;
-                return (
-                  <>
-                    {sinCur}
-                    {lista.map((d) => (
-                      <option key={`${d.pulg}-${d.nom}`} value={d.nom}>
-                        {normalizeDnLabel(d.nom)}
+                    : ''
+                }
+                aria-label="Diámetro"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (selElement.net === 'vent') {
+                    const opt = entradaPor(DIAM_VENT, 'nom', val);
+                    if (opt && opt.pulg > 2) {
+                      engineRef.current?.triggerAlert(
+                        'Diámetro no permitido',
+                        'Los ramales de ventilación no pueden superar 2" de diámetro.',
+                      );
+                      return;
+                    }
+                  }
+                  // Regla montante≥ramal (orig. usuario, espejo de la san/ll): el montante
+                  // nunca queda con menor diámetro que sus ramales conectados — alerta modal
+                  // y no se permite (se revierte al valor previo).
+                  if (
+                    val &&
+                    selElement.tipo === 'montante' &&
+                    (selElement.net === 'af' || selElement.net === 'ac') &&
+                    engineRef.current
+                  ) {
+                    const monIn = diamPulgFromLabel(val.replace(/-/g, ' '));
+                    if (monIn > 0) {
+                      const idsRamales = [
+                        ...(selElement.recibeDeIds ?? []),
+                        ...(selElement.alimentaIds ?? []),
+                      ];
+                      for (const rid of idsRamales) {
+                        const ram = engineRef.current.ramales.find((r) => r.id === rid);
+                        if (!ram || !ram.diametro) continue;
+                        const ramIn = diamPulgFromLabel(ram.diametro.replace(/-/g, ' '));
+                        if (ramIn > 0 && ramIn > monIn) {
+                          engineRef.current.triggerAlert(
+                            'Diámetro no permitido',
+                            `Diámetro del montante no puede ser menor al del ramal conectado (${ram.diametro})`,
+                          );
+                          e.target.value =
+                            selElement.dNominal !== undefined &&
+                            selElement.dNominal !== '0' &&
+                            selElement.dNominal !== ''
+                              ? selElement.dNominal
+                              : '';
+                          return;
+                        }
+                      }
+                    }
+                  }
+                  handleUpdateSel('dNominal', val);
+                }}
+                style={SELECT_STYLE}
+              >
+                <option value="">—</option>
+                {(() => {
+                  // El valor legacy (formato viejo) se conserva visible para no perder el
+                  // dato ya guardado.
+                  const lista = opcionesDiametroElemento(selElement);
+                  const cur =
+                    selElement.dNominal !== undefined &&
+                    selElement.dNominal !== '0' &&
+                    selElement.dNominal !== ''
+                      ? selElement.dNominal
+                      : '';
+                  const sinCur =
+                    cur !== '' && !lista.some((d) => d.nom === cur) ? (
+                      <option key="cur" value={cur}>
+                        {normalizeDnLabel(cur)}
                       </option>
-                    ))}
-                  </>
-                );
-              })()}
-            </select>
-          </div>
+                    ) : null;
+                  return (
+                    <>
+                      {sinCur}
+                      {lista.map((d) => (
+                        <option key={`${d.pulg}-${d.nom}`} value={d.nom}>
+                          {normalizeDnLabel(d.nom)}
+                        </option>
+                      ))}
+                    </>
+                  );
+                })()}
+              </select>
+            </div>
+          )}
           {!mostrarH && (
             <div style={{ flex: 1 }}>
               <div

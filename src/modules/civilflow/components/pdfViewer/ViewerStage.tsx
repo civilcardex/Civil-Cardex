@@ -28,6 +28,7 @@ import {
 import { loadRciDatos } from '../../services/projectDataService.ts';
 import {
   escribirSl,
+  faltaGabineteDibujado,
   fusionarEspejoRci,
   leerEstadoRci,
   type RciStripLectura,
@@ -315,7 +316,11 @@ export function ViewerStage(props: ViewerStageProps) {
    * relee en EV_RCI_VIVO_SAVED y al cambiar de piso; los conteos de rociadores releen
    * también en cada autosave de trazos (sembrar/toggle NF pasan por ahí). ── */
   const [rciLectura, setRciLectura] = useState<RciStripLectura | null>(null);
-  const [rocCuenta, setRocCuenta] = useState<RocCuenta>({ dibujados: 0, enFlujo: 0 });
+  const [rocCuenta, setRocCuenta] = useState<RocCuenta>({
+    dibujados: 0,
+    enFlujo: 0,
+    gabDibujado: false,
+  });
   /** Pisos cuyo espejo ya se intentó sembrar desde la copia persistida (una vez por piso). */
   const rciSembrado = useRef(new Set<string>());
 
@@ -388,7 +393,16 @@ export function ViewerStage(props: ViewerStageProps) {
         cuenta(r.accesorioFin);
         for (const v of Object.values(r.accMed || {})) cuenta(v);
       }
-      setRocCuenta({ dibujados, enFlujo });
+      /* Gabinete dibujado en este plano (solo para avisar en la franja: ninguna info de
+       * gabinetes sale del dibujo al estado, ped. usuario 2026-12-10). */
+      const bajantes =
+        (
+          engineRef.current as {
+            bajantes?: Array<{ net?: string; tipo?: string }>;
+          } | null
+        )?.bajantes ?? [];
+      const gabDibujado = bajantes.some((b) => b.net === 'rci' && b.tipo === 'gabinete');
+      setRocCuenta({ dibujados, enFlujo, gabDibujado });
     },
     [engineRef, planIdActivo, planos],
   );
@@ -781,6 +795,8 @@ export function ViewerStage(props: ViewerStageProps) {
 interface RocCuenta {
   dibujados: number;
   enFlujo: number;
+  /** Hay al menos un gabinete (GAB) dibujado en este plano (solo para el aviso de la franja). */
+  gabDibujado: boolean;
 }
 
 /** Inputs S/L + contadores dentro de la franja del visor: escribe en la TIPOLOGÍA BASE vía
@@ -849,6 +865,14 @@ function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuenta: Roc
       <div className="rci-strip-badge">
         Dibujados <b>{cuenta.dibujados}</b> · En flujo <b>{cuenta.enFlujo}</b>
       </div>
+      {faltaGabineteDibujado(lectura.fila, cuenta.gabDibujado) ? (
+        <div
+          className="rci-strip-badge rci-strip-warn"
+          title="Este piso tiene salida definida en Pisos del edificio, pero no hay gabinete dibujado en este plano. Dibújelo con la herramienta Gabinete (tecla J)."
+        >
+          ⚠ Falta dibujar el gabinete
+        </div>
+      ) : null}
     </>
   );
 }

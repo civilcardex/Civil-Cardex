@@ -113,6 +113,14 @@ export function leerEstadoRci(
   };
 }
 
+/** Aviso de la franja: el piso tiene salida de manguera definida pero ningún gabinete
+ *  (GAB) dibujado en este plano — ninguna info sale del dibujo, solo se avisa (ped. usuario
+ *  2026-12-10). Ej: salida='2½"' y gabDibujado=false → true. */
+export function faltaGabineteDibujado(fila: { salida?: unknown }, gabDibujado: boolean): boolean {
+  const salida = String(fila?.salida || '').trim();
+  return salida !== '' && salida !== 'Ninguna' && !gabDibujado;
+}
+
 /**
  * Fusiona la copia de BD en el espejo vivo conservando las filas del proyecto abierto: las
  * ediciones locales recientes mandan y solo se añaden los pisos que falten. Las filas de otro

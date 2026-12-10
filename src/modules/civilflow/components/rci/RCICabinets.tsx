@@ -60,11 +60,11 @@ export default function RciGabinetes({ ctx }: { ctx: RciCtx }) {
   const activa = navGab.sub ?? 'ruta';
   const spOn = estado.local.exigeSP === 'Sí';
 
-  /* Sin gabinetes dibujados NI salidas marcadas — aviso en vez de filas fabricadas. El
-     desplegable de Salidas es editable (ped. usuario): si marcó alguna, sí hay ruta.
-     La siamesa sigue visible (es del diseñador). */
+  /* Sin salidas marcadas en Pisos del edificio — aviso en vez de filas fabricadas. Ninguna
+     info de gabinetes sale del dibujo (ped. usuario 2026-12-10): la ruta nace de la columna
+     Salidas; el dibujo solo se avisa en la franja S/L si falta el GAB. */
   const haySalida = (estado.pisos?.rows || []).some((r) => r.salida && r.salida !== 'Ninguna');
-  if (spOn && !(estado.gabinetes || []).length && !haySalida) {
+  if (spOn && !haySalida) {
     return (
       <section className="card">
         <div
@@ -79,8 +79,9 @@ export default function RciGabinetes({ ctx }: { ctx: RciCtx }) {
           }}
         >
           <span>
-            Sin gabinetes dibujados: la ruta de montantes y gabinetes nace del plano. Use la
-            herramienta Gabinete (tecla J) en la red RCI y confirme el dibujo.
+            Sin salidas de manguera marcadas: defina la salida de cada piso que lleve gabinete en
+            Pisos del edificio (columna Salidas) y dibuje el gabinete en el plano de ese piso con la
+            herramienta Gabinete (tecla J).
           </span>
           <button type="button" onClick={() => irA('hidraulica', 'ramales')} style={BTN}>
             Ir a Hidráulica

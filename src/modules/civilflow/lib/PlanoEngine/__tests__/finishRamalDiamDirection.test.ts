@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
 import { finishRamal } from '../finishRamal';
 import { handleBajanteDown } from '../drawingCreations.ts';
 import PlanoEngineCtor from '../PlanoEngine.ts';
@@ -8,61 +9,12 @@ import type PlanoEngine from '../PlanoEngine.ts';
 // alimentadores (quien descarga sobre él) y nunca empuja de vuelta al que alimenta.
 // El máximo ciego creaba 4"/2" fantasma en trazos que entregan (deben nacer vacíos).
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => makeCanvas(),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-      devicePixelRatio: 1,
-    };
-  }
-  if (!g.Image) {
-    g.Image = class {
-      onload: () => void = () => {};
-      onerror: () => void = () => {};
-      set src(_v: string) {
-        this.onerror();
-      }
-    };
-  }
-});
-
-function makeCanvas() {
-  const ctxStub = new Proxy(
-    {},
-    {
-      get: (_t, k) => {
-        if (k === 'canvas') return null;
-        if (k === 'measureText') return () => ({ width: 10 });
-        return () => {};
-      },
-      set: () => true,
-    },
-  ) as unknown as CanvasRenderingContext2D;
-  return {
-    width: 800,
-    height: 600,
-    style: {},
-    getContext: () => ctxStub,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
-  };
-}
+beforeAll(installCanvasGlobals);
 
 function makeEngine(): PlanoEngine {
   const canv = makeCanvas();
   const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  return new PlanoEngineCtor(cw as never, null, canv as unknown as HTMLCanvasElement);
+  return new PlanoEngineCtor(cw as never, null, canv);
 }
 
 function seedTrunk(eng: PlanoEngine, id: string, pts: number[][], diametro: string, net = 'san') {

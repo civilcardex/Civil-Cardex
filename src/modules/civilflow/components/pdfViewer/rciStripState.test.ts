@@ -7,7 +7,13 @@ import {
   setActiveProyectoId,
 } from '../../services/storageService.ts';
 import type { RciState } from '../../lib/rci/types.ts';
-import { escribirSl, fusionarEspejoRci, leerEstadoRci, rangoSl } from './rciStripState.ts';
+import {
+  escribirSl,
+  faltaGabineteDibujado,
+  fusionarEspejoRci,
+  leerEstadoRci,
+  rangoSl,
+} from './rciStripState.ts';
 
 /* Mock del respaldo BD: la cadena projectDataService→supabase exige env al importar y aquí
  * solo interesa afirmar que el fire-and-forget salió (con qué proyecto y qué estado). */
@@ -148,6 +154,14 @@ describe('rciStripState', () => {
     expect(filaDe(est as RciState, 'P3')?.L).toBe(2.5); // BASE del grupo automático
     expect(filaDe(est as RciState, 'P2')?.L).toBe(2.5); // MIEMBRO
     expect(filaDe(est as RciState, 'P2')?.S).toBe(4.3); // S sin tocar
+  });
+
+  it('faltaGabineteDibujado: aviso solo con salida definida y sin GAB en el plano', () => {
+    expect(faltaGabineteDibujado({ salida: '2½"' }, false)).toBe(true);
+    expect(faltaGabineteDibujado({ salida: '2½"' }, true)).toBe(false);
+    expect(faltaGabineteDibujado({ salida: 'Ninguna' }, false)).toBe(false);
+    expect(faltaGabineteDibujado({ salida: '' }, false)).toBe(false);
+    expect(faltaGabineteDibujado({}, false)).toBe(false);
   });
 
   it('rangoSl replica los límites de HZ con fallback a riesgo leve', () => {
