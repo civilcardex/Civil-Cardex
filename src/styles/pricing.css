@@ -1,4 +1,4 @@
-/* Pricing: transiciones de tarjeta/CTA (antes <style> en PricingPage.tsx). */
+/* Pricing: transiciones de tarjeta/CTA (antes \3c style> en PricingPage.tsx). */
 .pr-card {
   transition:
     border-color 0.15s,
@@ -105,14 +105,6 @@
 }
 
 /* Cintas de norma del hero marketing. */
-.pricing-badge {
-  border: 1px solid #1d4ed8;
-  color: #3b82f6;
-  padding: 3px 10px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-family: 'Geist', monospace;
-}
 
 /* Tarjetas de plan marketing (colores por plan). */
 .pricing-plan {

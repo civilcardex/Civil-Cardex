@@ -59,7 +59,7 @@
 }
 
 /* Pesta�as de normativa: el acorde�n crece y el scroll queda en el contenedor.
-   Antes viv�a como <style>{localCSS}</style> en Regulations.tsx. */
+   Antes viv�a como \3c style>{localCSS}\3c /style> en Regulations.tsx. */
 .norm-tab {
   overflow-y: auto !important;
   flex: 1 !important;
@@ -97,12 +97,6 @@
   font-size: 15px;
   color: var(--txt);
 }
-.norm-fs-11-block {
-  display: block;
-  font-size: 12px;
-  font-weight: 500;
-  margin-bottom: 2px;
-}
 .norm-block-12 {
   display: block;
   font-size: 12px;
@@ -114,14 +108,6 @@
   flex-wrap: wrap;
   align-items: center;
   padding-bottom: 10px;
-}
-.norm-spacer {
-  flex: 1;
-  min-width: 8px;
-}
-.norm-btn-sm {
-  padding: 5px 12px;
-  font-size: 12px;
 }
 .norm-col {
   display: flex;
@@ -144,75 +130,6 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-.norm-grid-4col {
-  display: grid;
-  grid-template-columns: 1fr auto auto auto;
-  gap: 8px;
-  padding: 10px 14px;
-  align-items: center;
-  border-bottom: 1px solid var(--line);
-}
-.norm-grid-2col {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding: 10px 14px;
-}
-.norm-input-pad {
-  padding: 3px 10px;
-  font-size: 12px;
-}
-.norm-input-left {
-  width: 100%;
-  text-align: left;
-}
-.norm-input-left-600 {
-  width: 100%;
-  text-align: left;
-  font-weight: 600;
-  font-size: 12px;
-}
-.norm-input-left-sm {
-  width: 100%;
-  text-align: left;
-  font-size: 12px;
-}
-.norm-input-italic {
-  width: 100%;
-  text-align: left;
-  font-size: 12px;
-  font-style: italic;
-}
-.norm-flex-1-left {
-  flex: 1;
-  text-align: left;
-  font-size: 12px;
-}
-.norm-w75 {
-  width: 75px;
-  font-weight: 700;
-  font-size: 12px;
-}
-.norm-w75-center {
-  width: 75px;
-  text-align: center;
-  font-size: 12px;
-}
-.norm-w56 {
-  width: 56px;
-  font-size: 12px;
-}
-.norm-gap5 {
-  display: flex;
-  gap: 5px;
-}
-.norm-mb0 {
-  margin-bottom: 0;
-}
-.norm-mb0-span {
-  margin-bottom: 0;
-  grid-column: 1 / -1;
 }
 .norm-top-border {
   border-top: 1px solid var(--line);

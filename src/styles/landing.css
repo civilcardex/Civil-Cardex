@@ -98,10 +98,6 @@ html:has(.landing-root)::-webkit-scrollbar-track {
   border-style: solid;
   border-color: var(--mod-color) transparent transparent transparent;
 }
-
-.hero-logo-glow {
-  animation: logoPulse 4s ease-in-out infinite;
-}
 @keyframes logoPulse {
   0%,
   100% {
@@ -130,7 +126,7 @@ html:has(.landing-root)::-webkit-scrollbar-track {
   margin: 0;
 }
 
-/* Scroll-snap del landing: solo cuando la landing está montada (antes el <style>
+/* Scroll-snap del landing: solo cuando la landing está montada (antes el \3c style>
            se inyectaba únicamente con la página, así que no debe afectar a otras rutas). */
 html:has(.landing-root) {
   scroll-snap-type: y proximity;
@@ -306,7 +302,7 @@ html:has(.landing-root) {
   }
 }
 
-/* Hero aurora (antes <style> en HeroAurora.tsx) */
+/* Hero aurora (antes \3c style> en HeroAurora.tsx) */
 @keyframes aurora1 {
   0%,
   100% {
@@ -360,7 +356,7 @@ html:has(.landing-root) {
   }
 }
 
-/* Topography background (antes <style> en TopographyBackground.tsx) */
+/* Topography background (antes \3c style> en TopographyBackground.tsx) */
 @keyframes topoBreath {
   0%,
   100% {
@@ -705,16 +701,6 @@ html:has(.landing-root) {
   font-weight: 700;
   font-family: 'Geist', monospace;
   color: #6a8e8e;
-}
-
-.site-footer-email {
-  font-size: 12px;
-  font-weight: 700;
-  font-family: 'Geist', monospace;
-  color: #6a8e8e;
-  background: none;
-  border: none;
-  padding: 0;
 }
 
 .site-footer-copy {
