@@ -93,6 +93,27 @@ export function dragLabel(engine: IPlanoEngineCore, x: number, y: number): void 
       const ramal = el as PlanoRamal;
       if (!ramal.extremosEtiquetas) ramal.extremosEtiquetas = {};
       ramal.extremosEtiquetas[engine.lblDrag!.slot === 'ini' ? 'ini' : 'fin'] = [p.x, p.y];
+      /* La etiqueta es del NUDO, no de este ramal: la misma posición absoluta se copia a
+       * todo extremo de la misma red que cae en el mismo punto (<0,5 px de plano, el mismo
+       * criterio del render). Así la posición no depende de qué ramal se seleccione ni se
+       * pierde al borrar el ramal que la traía (ped. usuario 2026-12-09). */
+      const ptDrag =
+        engine.lblDrag!.slot === 'ini' ? ramal.pts[0] : ramal.pts[ramal.pts.length - 1];
+      if (ptDrag) {
+        for (const o of engine.ramales) {
+          if (o === ramal || o.net !== ramal.net || !o.pts || o.pts.length < 2) continue;
+          const slotsO: Array<{ slot: 'ini' | 'fin'; pt: number[] }> = [
+            { slot: 'ini', pt: o.pts[0] },
+            { slot: 'fin', pt: o.pts[o.pts.length - 1] },
+          ];
+          for (const s of slotsO) {
+            if (Math.hypot(s.pt[0] - ptDrag[0], s.pt[1] - ptDrag[1]) < 0.5) {
+              if (!o.extremosEtiquetas) o.extremosEtiquetas = {};
+              o.extremosEtiquetas[s.slot] = [p.x, p.y];
+            }
+          }
+        }
+      }
     } else if (engine.lblDrag!.slot && !isBajante(el)) {
       const ramal = el as PlanoRamal;
       if (engine.lblDrag!.slot === 'ini') ramal.sifonLabelIni = [p.x, p.y];
@@ -106,13 +127,17 @@ export function dragLabel(engine: IPlanoEngineCore, x: number, y: number): void 
       baj.ghostData[lbl].labelY = p.y;
     } else {
       const moved = el as PlanoRamal | PlanoBajante | PlanoArea;
+      /* Ángulo: solo la etiqueta NUNCA movida lo auto-ajusta al segmento en su primer
+       * arrastre (para que la flecha siga el trazo). Una etiqueta ya manual —rotada con
+       * ↻ o arrastrada antes— conserva su ángulo: sobrescribirlo en cada mousemove
+       * borraba la rotación del usuario y desplazaba la caja pintada (el gap rota con
+       * el ángulo), de modo que la posición tampoco se mantenía al desplazarla. */
+      const eraManual = !!moved.labelMoved;
       moved.labelX = p.x;
       moved.labelY = p.y;
       // El usuario movió la etiqueta a mano: el auto-orden ya no la toca.
       moved.labelMoved = true;
-      // Etiqueta de ramal: actualizar también su ángulo para que la flecha siga
-      // el segmento donde cae la etiqueta, manteniendo el mismo sentido
-      if ('pts' in el && Array.isArray((el as PlanoRamal).pts)) {
+      if (!eraManual && 'pts' in el && Array.isArray((el as PlanoRamal).pts)) {
         const ramal = el as PlanoRamal;
         if (ramal.pts && ramal.pts.length >= 2) {
           ramal.labelAngle = angleAtPosition(ramal.pts, p.x, p.y);

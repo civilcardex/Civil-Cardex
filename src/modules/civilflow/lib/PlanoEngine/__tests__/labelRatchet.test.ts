@@ -167,3 +167,203 @@ describe('des-tapado de etiquetas: no desterra al trazo', () => {
     expect(r.labelY).toBe(5000);
   });
 });
+
+describe('etiquetas de extremo en un nudo compartido: una sola por punto', () => {
+  const ramalRci = (id: string, pts: number[][], extra: Record<string, unknown> = {}): PlanoRamal =>
+    ({
+      id,
+      net: 'rci',
+      tipo: 'ramal',
+      label: id,
+      pts,
+      labelX: (pts[0][0] + pts[pts.length - 1][0]) / 2,
+      labelY: (pts[0][1] + pts[pts.length - 1][1]) / 2,
+      labelAngle: 0,
+      material: 'Acero SCH 40',
+      diametro: '2"',
+      ...extra,
+    }) as unknown as PlanoRamal;
+
+  function ctxQueRegistra(textos: string[]): CanvasRenderingContext2D {
+    return new Proxy(
+      {},
+      {
+        get: (_t, k) => {
+          if (k === 'fillText')
+            return (t: string) => {
+              textos.push(String(t));
+            };
+          if (k === 'measureText') return () => ({ width: 10 });
+          return () => {};
+        },
+        set: () => true,
+      },
+    ) as unknown as CanvasRenderingContext2D;
+  }
+
+  it('tres extremos en el mismo punto con el mismo texto: se dibuja UNA etiqueta', () => {
+    const arriba = ramalRci(
+      'RRCI1',
+      [
+        [200, 0],
+        [200, 200],
+      ],
+      { fin: 'NODO' },
+    );
+    const abajo = ramalRci(
+      'RRCI2',
+      [
+        [200, 200],
+        [200, 400],
+      ],
+      { ini: 'NODO' },
+    );
+    const rama = ramalRci(
+      'RRCI3',
+      [
+        [0, 200],
+        [200, 200],
+      ],
+      { fin: 'NODO' },
+    );
+    const eng = makeEngine([arriba, abajo, rama]);
+    const textos: string[] = [];
+    renderRamales(ctxQueRegistra(textos), eng);
+    expect(textos.filter((t) => t === 'NODO')).toHaveLength(1);
+    const conCaja = [arriba, abajo, rama].filter((r) => r._etiquetaBoxIni || r._etiquetaBoxFin);
+    expect(conCaja).toHaveLength(1);
+  });
+
+  it('si el ramal seleccionado trae otro texto en el punto, gana el suyo (una sola)', () => {
+    const arriba = ramalRci(
+      'RRCI1',
+      [
+        [200, 0],
+        [200, 200],
+      ],
+      { fin: 'NODO' },
+    );
+    const rama = ramalRci(
+      'RRCI3',
+      [
+        [0, 200],
+        [200, 200],
+      ],
+      { fin: 'OTRO' },
+    );
+    const eng = makeEngine([arriba, rama]);
+    (eng as unknown as { selId: string | null }).selId = 'RRCI3';
+    const textos: string[] = [];
+    renderRamales(ctxQueRegistra(textos), eng);
+    expect(textos.filter((t) => t === 'OTRO')).toHaveLength(1);
+    expect(textos.filter((t) => t === 'NODO')).toHaveLength(0);
+    expect(rama._etiquetaBoxFin).toBeDefined();
+    expect(arriba._etiquetaBoxFin).toBeUndefined();
+  });
+
+  function ctxQueRegistraPosiciones(
+    marcas: { txt: string; x: number; y: number }[],
+  ): CanvasRenderingContext2D {
+    return new Proxy(
+      {},
+      {
+        get: (_t, k) => {
+          if (k === 'fillText')
+            return (t: string, x: number, y: number) => {
+              marcas.push({ txt: String(t), x, y });
+            };
+          if (k === 'measureText') return () => ({ width: 10 });
+          return () => {};
+        },
+        set: () => true,
+      },
+    ) as unknown as CanvasRenderingContext2D;
+  }
+
+  it('la POSICIÓN del nodo es absoluta: seleccionar otro ramal del punto no la mueve', () => {
+    /* Orig. usuario: la etiqueta del nodo permanece donde se definió (arrastrada a
+     * [260,180] en RRCI1) aunque se seleccione RRCI3, cuyo extremo cae en el mismo punto
+     * y traería su propio desplazamiento automático [213,200]. */
+    const arriba = ramalRci(
+      'RRCI1',
+      [
+        [200, 0],
+        [200, 200],
+      ],
+      {
+        fin: 'NODO',
+        extremosEtiquetas: { fin: [260, 180] },
+      },
+    );
+    const rama = ramalRci(
+      'RRCI3',
+      [
+        [0, 200],
+        [200, 200],
+      ],
+      { fin: 'NODO' },
+    );
+    const eng = makeEngine([arriba, rama]);
+
+    (eng as unknown as { selId: string | null }).selId = 'RRCI1';
+    const marcas1: { txt: string; x: number; y: number }[] = [];
+    renderRamales(ctxQueRegistraPosiciones(marcas1), eng);
+    (eng as unknown as { selId: string | null }).selId = 'RRCI3';
+    const marcas2: { txt: string; x: number; y: number }[] = [];
+    renderRamales(ctxQueRegistraPosiciones(marcas2), eng);
+
+    const pos1 = marcas1.filter((m) => m.txt === 'NODO');
+    const pos2 = marcas2.filter((m) => m.txt === 'NODO');
+    expect(pos1).toHaveLength(1);
+    expect(pos2).toEqual(pos1);
+    expect(pos1[0]).toMatchObject({ x: 260, y: 180 });
+    // Backfill: la posición del nudo quedó copiada en el extremo de RRCI3 (sobrevive al
+    // borrado de RRCI1).
+    expect(rama.extremosEtiquetas).toEqual({ fin: [260, 180] });
+  });
+
+  it('sin posición arrastrada: el sitio automático tampoco depende de la selección', () => {
+    const arriba = ramalRci(
+      'RRCI1',
+      [
+        [200, 0],
+        [200, 200],
+      ],
+      { fin: 'NODO' },
+    );
+    const rama = ramalRci(
+      'RRCI3',
+      [
+        [0, 200],
+        [200, 200],
+      ],
+      { fin: 'NODO' },
+    );
+    const eng = makeEngine([arriba, rama]);
+
+    (eng as unknown as { selId: string | null }).selId = 'RRCI3';
+    const marcas: { txt: string; x: number; y: number }[] = [];
+    renderRamales(ctxQueRegistraPosiciones(marcas), eng);
+
+    // El primero en orden de dibujo (vertical): auto = punta + 13·zoom en su dirección.
+    expect(marcas.filter((m) => m.txt === 'NODO')).toEqual([{ txt: 'NODO', x: 200, y: 213 }]);
+  });
+
+  it('quiebre fusionado rci: el codo interior NO dibuja el círculo «C90» (solo el arco)', () => {
+    /* El accesorio codo90rc queda en accMed para el conteo, pero su glifo de disco+texto
+     * estorbaba la esquina fusionada: el arco del quiebre ES el codo (orig. usuario). */
+    const fusionado = ramalRci(
+      'RRCI1',
+      [
+        [0, 0],
+        [200, 0],
+        [200, -150],
+      ],
+      { accMed: { accMed1: 'codo90rc' } },
+    );
+    const eng = makeEngine([fusionado]);
+    const textos: string[] = [];
+    renderRamales(ctxQueRegistra(textos), eng);
+    expect(textos.filter((t) => t.includes('C90'))).toHaveLength(0);
+  });
+});

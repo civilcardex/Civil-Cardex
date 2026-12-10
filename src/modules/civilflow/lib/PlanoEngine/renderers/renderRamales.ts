@@ -47,6 +47,17 @@ function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEng
   // Códigos de bajante/montante (MRCI1…): el texto de extremo que repite un código vertical
   // ya se lee en su propio glifo — mismo criterio con que se excluyen nombres de otros ramales.
   const codigosBajante = new Set(engine.bajantes.map((b) => String(b.code || b.id).toUpperCase()));
+  interface CandidatoTexto {
+    r: PlanoRamal;
+    idx: number;
+    slot: 'ini' | 'fin';
+    txt: string;
+    pt: number[];
+    x: number;
+    y: number;
+    guardada?: [number, number];
+  }
+  const candidatos: CandidatoTexto[] = [];
   for (const r of engine.ramales) {
     // Cajas del frame anterior: si el texto ya no se pinta, el golpe de mouse no debe seguir
     // activo sobre un sitio vacío (ped. usuario: arrastrar Inicio/Final).
@@ -73,18 +84,70 @@ function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEng
       const anchor = guardada ? engine.toCvs(guardada[0], guardada[1]) : null;
       const x = anchor ? anchor.x : c.x + nx * 13 * engine.zoom;
       const y = anchor ? anchor.y : c.y + ny * 13 * engine.zoom;
-      ctx.textAlign = x - c.x > 2 ? 'left' : x - c.x < -2 ? 'right' : 'center';
-      ctx.strokeText(txt, x, y);
-      ctx.fillText(txt, x, y);
-      // Caja de golpe para arrastrar el texto sin mover el ramal (misma mecánica del sifón).
-      const tw = ctx.measureText(txt).width;
-      const boxW = tw + 4 * engine.zoom;
-      const boxH = fs + 4 * engine.zoom;
-      const { corners, minX, minY, maxX, maxY } = rotatedRectCorners(x, y, boxW, boxH, 0, 2);
-      const box = { cx: x, cy: y, w: boxW, h: boxH, angle: 0, minX, minY, maxX, maxY, corners };
-      if (slot === 'ini') r._etiquetaBoxIni = box;
-      else r._etiquetaBoxFin = box;
+      candidatos.push({ r, idx, slot, txt, pt, x, y, guardada });
     }
+  }
+  /* UNA etiqueta por NUDO (ped. usuario 2026-12-09): en un punto compartido (tee/codo entre
+   * ramales) varios extremos traen el mismo texto — se dibuja una sola vez para todo el nudo.
+   * El TEXTO gana el del ramal SELECCIONADO si está en el punto (es el que el usuario está
+   * definiendo); si no, el primero. La POSICIÓN es ABSOLUTA e independiente de la selección
+   * (ped. usuario 2026-12-09: «no debe cambiar su posición cuando se seleccione algún ramal;
+   * debe permanecer absoluta como la definió el usuario»): sale del primer extremo con
+   * posición arrastrada guardada, o del primero en orden de dibujo si ninguno la tiene.
+   * Esa posición guardada se copia a todos los extremos del nudo (backfill al pintar: cura
+   * docs viejos donde solo el portador la traía y sobrevive si ese ramal se borra). */
+  const gruposNudo: {
+    pt: number[];
+    miembros: CandidatoTexto[];
+    ganador: CandidatoTexto;
+    posX: number;
+    posY: number;
+  }[] = [];
+  for (const cand of candidatos) {
+    const g = gruposNudo.find((g) => Math.hypot(g.pt[0] - cand.pt[0], g.pt[1] - cand.pt[1]) < 0.5);
+    if (!g)
+      gruposNudo.push({ pt: cand.pt, miembros: [cand], ganador: cand, posX: cand.x, posY: cand.y });
+    else {
+      g.miembros.push(cand);
+      if (cand.r.id === engine.selId && g.ganador.r.id !== engine.selId) g.ganador = cand;
+    }
+  }
+  for (const g of gruposNudo) {
+    const fuentePos = g.miembros.find((m) => m.guardada) ?? g.miembros[0];
+    if (fuentePos.guardada) {
+      const [gx, gy] = fuentePos.guardada;
+      const cvsPos = engine.toCvs(gx, gy);
+      g.posX = cvsPos.x;
+      g.posY = cvsPos.y;
+      for (const m of g.miembros) {
+        const actual = m.r.extremosEtiquetas?.[m.slot];
+        if (!actual || actual[0] !== gx || actual[1] !== gy) {
+          if (!m.r.extremosEtiquetas) m.r.extremosEtiquetas = {};
+          m.r.extremosEtiquetas[m.slot] = [gx, gy];
+        }
+      }
+    } else {
+      g.posX = fuentePos.x;
+      g.posY = fuentePos.y;
+    }
+  }
+  for (const g of gruposNudo) {
+    const cand = g.ganador;
+    const { r, slot, txt, pt } = cand;
+    const x = g.posX;
+    const y = g.posY;
+    const c = engine.toCvs(pt[0], pt[1]);
+    ctx.textAlign = x - c.x > 2 ? 'left' : x - c.x < -2 ? 'right' : 'center';
+    ctx.strokeText(txt, x, y);
+    ctx.fillText(txt, x, y);
+    // Caja de golpe para arrastrar el texto sin mover el ramal (misma mecánica del sifón).
+    const tw = ctx.measureText(txt).width;
+    const boxW = tw + 4 * engine.zoom;
+    const boxH = fs + 4 * engine.zoom;
+    const { corners, minX, minY, maxX, maxY } = rotatedRectCorners(x, y, boxW, boxH, 0, 2);
+    const box = { cx: x, cy: y, w: boxW, h: boxH, angle: 0, minX, minY, maxX, maxY, corners };
+    if (slot === 'ini') r._etiquetaBoxIni = box;
+    else r._etiquetaBoxFin = box;
   }
   ctx.restore();
 }
@@ -284,9 +347,10 @@ export function renderRamales(ctx: CanvasRenderingContext2D, engine: IPlanoEngin
       if (idx <= 0 || idx >= r.pts.length - 1) continue;
       const accType = r.accMed[key];
       if (!accType) continue;
-      // En AF/AC/gas/vent los glifos de codo ya no se dibujan (codo90rc/rm/rl, sube/baja,
+      // En AF/AC/gas/vent/rci los glifos de codo de plano ya no se dibujan (codo90rc/rm/rl, sube/baja,
       // codo45rc, codos_90_std): el arco que dibuja drawRamalPath en cada quiebre ES el codo — el
-      // círculo "C90"/"C45" al lado solo reduce (REV se dibujaba mal: arco + disco encima = mancha).
+      // círculo "C90"/"C45" al lado solo reduce (REV se dibujaba mal: arco + disco encima = mancha;
+      // en rci el quiebre fusionado se veía con el círculo C90 estorbando la esquina, orig. usuario).
       if (
         // codo90rm (orig. usuario) SÍ dibuja glifo: en línea recta no hay quiebre que lo
         // represente y el usuario espera ver el símbolo. Los demás codos de presión siguen
@@ -295,7 +359,7 @@ export function renderRamales(ctx: CanvasRenderingContext2D, engine: IPlanoEngin
         (accType.startsWith('codo90') ||
           accType.startsWith('codo45') ||
           accType.startsWith('codos_90')) &&
-        (r.net === 'af' || r.net === 'ac' || r.net === 'gas' || r.net === 'vent')
+        (r.net === 'af' || r.net === 'ac' || r.net === 'gas' || r.net === 'vent' || r.net === 'rci')
       ) {
         continue;
       }

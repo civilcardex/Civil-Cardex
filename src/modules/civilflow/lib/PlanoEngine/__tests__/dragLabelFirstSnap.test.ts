@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dragLabel } from '../drags/dragAnnotations.ts';
+import { resetLabel, rotateLabelSnap } from '../PlanoEngineSelectionEdit.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 
 /** Ramal san horizontal con etiqueta NUNCA movida: ancla en el punto medio (100,0),
@@ -139,5 +140,95 @@ describe('dragLabel · primer agarre de etiqueta des-tapada', () => {
       [200, 0],
     ]);
     expect(r.sifonLabelFin).toBeUndefined();
+  });
+
+  /** La etiqueta de extremo es del NUDO: arrastrarla copia la posición absoluta a todo
+   *  extremo de la misma red en el mismo punto (orig. usuario: no debe cambiar al
+   *  seleccionar otro ramal ni perderse al borrar el portador). */
+  it('etiqueta de extremo en nudo compartido: el arrastre se propaga a todo el punto', () => {
+    const r = ramalConCajaDesplazada();
+    r.net = 'rci';
+    const vecino = {
+      ...ramalConCajaDesplazada(),
+      id: 'RS2',
+      net: 'rci',
+      pts: [
+        [200, 0],
+        [200, 100],
+      ],
+    } as unknown as PlanoRamal;
+    const lejos = {
+      ...ramalConCajaDesplazada(),
+      id: 'RS3',
+      net: 'rci',
+      pts: [
+        [500, 500],
+        [600, 500],
+      ],
+    } as unknown as PlanoRamal;
+    const eng = motor(r, 55, -65);
+    (eng as unknown as { ramales: PlanoRamal[] }).ramales = [r, vecino, lejos];
+    eng.lblDrag!.slot = 'fin';
+    eng.lblDrag!.extremo = true;
+    dragLabel(eng, 195, -55);
+    expect(r.extremosEtiquetas).toEqual({ fin: [140, 10] });
+    expect(vecino.extremosEtiquetas).toEqual({ ini: [140, 10] });
+    expect(lejos.extremosEtiquetas).toBeUndefined();
+  });
+
+  /** Etiqueta ROTADA a mano (↻ deja labelMoved): arrastrarla para desplazarla persiste la
+   *  posición NUEVA sin borrar el ángulo — antes el drag sobrescribía labelAngle con el
+   *  del segmento en cada mousemove y la caja saltaba (orig. usuario). */
+  it('etiqueta rotada: el arrastre conserva el ángulo y persiste la posición', () => {
+    const r = ramalConCajaDesplazada(true);
+    r.labelAngle = 45;
+    const eng = motor(r, 55, -65);
+    dragLabel(eng, 195, -55);
+    expect(r.labelAngle).toBe(45);
+    expect(r.labelX).toBe(140);
+    expect(r.labelY).toBe(10);
+    dragLabel(eng, 215, -45);
+    expect(r.labelAngle).toBe(45);
+    expect(r.labelX).toBe(160);
+    expect(r.labelY).toBe(20);
+  });
+});
+
+/** Rotar con ↻ es colocación manual: marca labelMoved (el JSDoc ya lo prometía) para que
+ *  des-tapado, re-anclaje y auto-ángulos no la recolocen; Restablecer devuelve lo automático. */
+describe('rotateLabelSnap/resetLabel · marca manual de la etiqueta', () => {
+  function motorSel(r: PlanoRamal) {
+    return {
+      selId: r.id,
+      ramales: [r],
+      bajantes: [],
+      textAnnots: [],
+      areas: [],
+      dims: [],
+      guideLines: [],
+      _emitSelect: () => {},
+      render: () => {},
+      _markDirty: () => {},
+    } as unknown as IPlanoEngineCore;
+  }
+
+  it('rotar deja labelMoved=true y el siguiente ángulo de regla', () => {
+    const r = ramalConCajaDesplazada();
+    r.labelAngle = 0;
+    rotateLabelSnap(motorSel(r));
+    expect(r.labelAngle).toBe(45);
+    expect(r.labelMoved).toBe(true);
+  });
+
+  it('restablecer quita la marca y recentra en el punto medio', () => {
+    const r = ramalConCajaDesplazada(true);
+    r.labelAngle = 90;
+    r.labelX = 140;
+    r.labelY = 10;
+    resetLabel(motorSel(r));
+    expect(r.labelAngle).toBe(0);
+    expect(r.labelMoved).toBe(false);
+    expect(r.labelX).toBe(100);
+    expect(r.labelY).toBe(0);
   });
 });

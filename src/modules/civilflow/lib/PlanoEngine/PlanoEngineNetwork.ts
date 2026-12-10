@@ -381,10 +381,44 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
   const aparatoPorId = new Map<string, (typeof APARATOS_DEF)[number]>();
   for (const def of APARATOS_DEF) if (!aparatoPorId.has(def.id)) aparatoPorId.set(def.id, def);
 
+  // Nombres PROPIOS ya definidos en puntos del plano (ini/fin digitados por el usuario en
+  // OTRO ramal, nunca los autoescritos por esta detección ni etiquetas de ramal/bajante):
+  // un extremo nuevo que cae en ese punto ADOPTA ese nombre («A ya estaba definido y los
+  // dos ramales de la imagen deben asignarse A y B», orig. usuario) en vez de la etiqueta
+  // del vecino. El digitado del propio ramal manda vía el resolver de abajo.
+  const abbrsAuto = new Set(Object.values(ACC_LABELS).map((v) => String(v).toUpperCase()));
+  const etiquetasRamal = new Set<string>();
+  for (const o of engine.ramales) {
+    if (o.label) etiquetasRamal.add(o.label);
+    if (o.id) etiquetasRamal.add(o.id);
+  }
+  const nombresDefinidos: { x: number; y: number; nombre: string; ref: PlanoRamal }[] = [];
+  for (const o of engine.ramales) {
+    if (!o.pts || o.pts.length < 2) continue;
+    const autoPrev = autoAsignado.get(o) ?? {};
+    const slots: Array<{ slot: 'ini' | 'fin'; txt: string | undefined; pt: number[] }> = [
+      { slot: 'ini', txt: o.ini, pt: o.pts[0] },
+      { slot: 'fin', txt: o.fin, pt: o.pts[o.pts.length - 1] },
+    ];
+    for (const s of slots) {
+      const txt = String(s.txt || '').trim();
+      if (!txt || txt === autoPrev[s.slot]) continue;
+      if (abbrsAuto.has(txt.toUpperCase())) continue;
+      if (etiquetasRamal.has(txt)) continue;
+      if (engine.bajantes.some((b) => (b.code || b.id) === txt)) continue;
+      nombresDefinidos.push({ x: s.pt[0], y: s.pt[1], nombre: txt, ref: o });
+    }
+  }
+
   const findEndpointTarget = (
     r: PlanoRamal,
     pt: number[],
-  ): { code: string; isAcc: boolean; ref: PlanoBajante | PlanoRamal | null } | null => {
+  ): {
+    code: string;
+    isAcc: boolean;
+    esDefinido?: boolean;
+    ref: PlanoBajante | PlanoRamal | null;
+  } | null => {
     // Bajante más cercano de la MISMA red entre los vecinos de celda. El desempate por orden
     // reproduce el barrido completo (se quedaba con el primero de la lista).
     let bestBaj: PlanoBajante | null = null;
@@ -406,6 +440,14 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
     if (bestBaj && bestBajDist <= 0.5) {
       const code = bestBaj.code || bestBaj.id;
       return { code, isAcc: false, ref: bestBaj };
+    }
+
+    /* Nodo ya definido en este punto por otro ramal: se adopta su nombre propio. */
+    for (const def of nombresDefinidos) {
+      if (def.ref === r || def.ref.net !== r.net) continue;
+      if (Math.hypot(pt[0] - def.x, pt[1] - def.y) <= 0.5) {
+        return { code: def.nombre, isAcc: false, esDefinido: true, ref: def.ref };
+      }
     }
 
     let bestRam: PlanoRamal | null = null;
@@ -513,10 +555,13 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
       r.ini = ini;
       r.fin = fin;
     }
-    // Se recuerda SOLO lo que coincide con lo calculado (lo demás es del usuario).
+    // Se recuerda SOLO lo que coincide con lo calculado (lo demás es del usuario). El nombre
+    // ADOPTADO de un nodo definido (esDefinido) NO se anota como auto: queda como propio en
+    // todos los ramales del punto y sobrevive aunque se borre el ramal que lo traía
+    // primero (orig. usuario: borrar un ramal no borra la etiqueta del nodo definido).
     autoAsignado.set(r, {
-      ini: r.ini === newIni ? newIni : undefined,
-      fin: r.fin === newFin ? newFin : undefined,
+      ini: !tStart?.esDefinido && r.ini === newIni ? newIni : undefined,
+      fin: !tEnd?.esDefinido && r.fin === newFin ? newFin : undefined,
     });
   }
 }
