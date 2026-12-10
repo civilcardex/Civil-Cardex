@@ -23,27 +23,6 @@ export {
   type Periodo,
 };
 
-type PreciosCompat = {
-  precioMensualCentavos: number;
-  precioSemestralCentavos: number;
-  precioAnualCentavos: number;
-};
-
-/** Nombre anterior del catálogo server, conservado por compatibilidad; los montos salen de la fuente única. */
-function deLista(id: ModuloId): PreciosCompat {
-  const p = CATALOGO_LISTA[id];
-  return {
-    precioMensualCentavos: p.mensual,
-    precioSemestralCentavos: p.semestral,
-    precioAnualCentavos: p.anual,
-  };
-}
-
-export const CATALOGO: Record<ModuloId, PreciosCompat> = {
-  flow: deLista('flow'),
-  manage: deLista('manage'),
-};
-
 /** Puestos licenciados del módulo `id`: sanea el valor del cliente
  *  (ausente, no finito o <1 → 1, el mínimo vendible; decimales → piso). */
 export function puestosDe(puestos: Record<string, number> | undefined, id: ModuloId): number {
@@ -61,29 +40,11 @@ export function descuentoPorPuestos(totalPuestos: number): number | null {
 }
 
 /** Precios vigentes de un módulo leídos de app_precios (la verdad en BD). Ausente o
- *  incompleto en un campo = ese periodo cae al literal de CATALOGO (fallback bootstrap). */
+ *  incompleto en un campo = ese periodo cae al literal de CATALOGO_LISTA (fallback bootstrap). */
 export interface PreciosBd {
   mensual: number;
   semestral: number;
   anual: number;
-}
-
-export function calcularTotalCentavos(
-  modulos: ModuloId[],
-  periodo: Periodo,
-  puestos?: Record<string, number>,
-  preciosBd?: Partial<Record<ModuloId, PreciosBd>>,
-): number {
-  const unicos = [...new Set(modulos)];
-  const bruto = unicos.reduce(
-    (s, id) => s + precioVigente(id, periodo, preciosBd) * puestosDe(puestos, id),
-    0,
-  );
-  const n = unicos.length;
-  const dtoBase = Math.min(1, DESCUENTO_BASE[periodo] + Math.max(0, n - 1) * DESCUENTO_POR_MODULO);
-  const totalPuestos = unicos.reduce((s, id) => s + puestosDe(puestos, id), 0);
-  const dtoVolumen = descuentoPorPuestos(totalPuestos) ?? 0;
-  return Math.round(bruto * (1 - dtoBase) * (1 - dtoVolumen));
 }
 
 /** Precio unitario VIGENTE del módulo en el periodo: la fila de app_precios si trae un valor
@@ -94,12 +55,8 @@ function precioVigente(
   periodo: Periodo,
   preciosBd?: Partial<Record<ModuloId, PreciosBd>>,
 ): number {
-  const m = CATALOGO[id];
-  const pb = preciosBd?.[id];
-  if (periodo === 'anual') return pb && pb.anual > 0 ? pb.anual : m.precioAnualCentavos;
-  if (periodo === 'semestral')
-    return pb && pb.semestral > 0 ? pb.semestral : m.precioSemestralCentavos;
-  return pb && pb.mensual > 0 ? pb.mensual : m.precioMensualCentavos;
+  const precio = preciosBd?.[id]?.[periodo];
+  return precio !== undefined && precio > 0 ? precio : CATALOGO_LISTA[id][periodo];
 }
 
 /** Días nominales de cada período de venta (base para el prorrateo de ampliaciones: 30, 180 y 365 días). */
@@ -187,47 +144,6 @@ function verificarImporteEsperado(
         Math.round(importeEsperadoCentavos) === totalCentavos;
 }
 
-/** Calcula el total REAL (server-side, desde app_precios) y verifica el importe que el cliente
- *  cree estar pagando (importeEsperadoCentavos del body — valor crudo, se sanea aquí).
- *  Difieren → el edge responde 409 precio_cambiado SIN crear transacción ni fila de pago.
- *  Ej: calcularTotalConVerificacion(['flow'], 'mensual', {}, {}, 2500).importeConfirmado → true. */
-export function calcularTotalConVerificacion(
-  modulos: ModuloId[],
-  periodo: Periodo,
-  puestos: Record<string, number> | undefined,
-  preciosBd: Partial<Record<ModuloId, PreciosBd>>,
-  importeEsperadoCentavos: unknown,
-): TotalVerificado {
-  const totalCentavos = calcularTotalCentavos(modulos, periodo, puestos, preciosBd);
-  const unicos = [...new Set(modulos)];
-  const desglose: DesgloseOrden = {
-    modulos: unicos.map((id) => {
-      const unitario = precioVigente(id, periodo, preciosBd);
-      const p = puestosDe(puestos, id);
-      return {
-        modulo: id,
-        puestos: p,
-        precioUnitarioCentavos: unitario,
-        subtotalCentavos: unitario * p,
-      };
-    }),
-    descuentoBasePct: Math.round(
-      Math.min(1, DESCUENTO_BASE[periodo] + Math.max(0, unicos.length - 1) * DESCUENTO_POR_MODULO) *
-        100,
-    ),
-    descuentoVolumenPct: Math.round(
-      (descuentoPorPuestos(unicos.reduce((s, id) => s + puestosDe(puestos, id), 0)) ?? 0) * 100,
-    ),
-    totalCentavos,
-    moneda: 'USD',
-  };
-  return {
-    totalCentavos,
-    desglose,
-    importeConfirmado: verificarImporteEsperado(importeEsperadoCentavos, totalCentavos),
-  };
-}
-
 /**
  * Calcula el total real de una orden que puede mezclar módulos en ampliación (solo puestos adicionales
  * prorrateados hasta el fin del tramo base) con módulos de período completo (compra/renovación/cambio de plan),
@@ -252,16 +168,6 @@ export function calcularTotalOrdenConVerificacion(
   ahoraISO: string = new Date().toISOString(),
 ): TotalVerificado {
   const unicos = [...new Set(modulos)];
-  const hayAmpliacion = Boolean(ampliaciones && unicos.some((id) => ampliaciones[id]));
-  if (!hayAmpliacion) {
-    return calcularTotalConVerificacion(
-      unicos,
-      periodo,
-      puestos,
-      preciosBd,
-      importeEsperadoCentavos,
-    );
-  }
   const items: DesgloseOrden['modulos'] = unicos.map((id) => {
     const unitarioPeriodo = precioVigente(id, periodo, preciosBd);
     const pTotal = puestosDe(puestos, id);

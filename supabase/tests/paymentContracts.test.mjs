@@ -8,8 +8,7 @@ import {
   DESCUENTO_POR_MODULO,
   DESCUENTO_POR_PUESTOS,
   PUESTOS_TOPE_AUTOMATICO,
-  calcularTotalCentavos,
-  calcularTotalConVerificacion,
+  calcularTotalOrdenConVerificacion,
 } from '../functions/_shared/pricing.ts';
 import * as datosPrecios from '../functions/_shared/precios-data.ts';
 
@@ -21,16 +20,23 @@ test('pricing.ts re-exporta la fuente única y conserva la matemática de totale
   assert.equal(DESCUENTO_POR_MODULO, datosPrecios.DESCUENTO_POR_MODULO);
   assert.deepEqual(DESCUENTO_POR_PUESTOS, datosPrecios.DESCUENTO_POR_PUESTOS);
   assert.equal(PUESTOS_TOPE_AUTOMATICO, datosPrecios.PUESTOS_TOPE_AUTOMATICO);
-  assert.equal(calcularTotalCentavos(['flow'], 'mensual'), 2500);
-  assert.equal(calcularTotalCentavos(['flow', 'manage'], 'anual'), 40500);
+  assert.equal(
+    calcularTotalOrdenConVerificacion(['flow'], 'mensual', undefined, {}, null).totalCentavos,
+    2500,
+  );
+  assert.equal(
+    calcularTotalOrdenConVerificacion(['flow', 'manage'], 'anual', undefined, {}, null)
+      .totalCentavos,
+    40500,
+  );
 });
 
 // ── Contrato 409 precio_cambiado de crear-checkout: verificación del importe esperado ─────
-// El edge llama calcularTotalConVerificacion(precios, …) ANTES de registrar la fila de pago:
+// El edge llama calcularTotalOrdenConVerificacion(precios, …) ANTES de registrar la fila de pago:
 // coincide → sigue; difiere → 409 SIN crear nada; sin importe/basura → null (compatibilidad).
 
-test('calcularTotalConVerificacion: importe correcto confirma (true) con desglose completo', () => {
-  const r = calcularTotalConVerificacion(['flow'], 'mensual', {}, {}, 2500);
+test('calcularTotalOrdenConVerificacion: importe correcto confirma (true) con desglose completo', () => {
+  const r = calcularTotalOrdenConVerificacion(['flow'], 'mensual', {}, {}, 2500);
   assert.equal(r.importeConfirmado, true);
   assert.equal(r.totalCentavos, 2500);
   assert.equal(r.desglose.moneda, 'USD');
@@ -41,32 +47,32 @@ test('calcularTotalConVerificacion: importe correcto confirma (true) con desglos
   assert.equal(r.desglose.descuentoVolumenPct, 0);
 });
 
-test('calcularTotalConVerificacion: importe distinto del total server → false (edge responde 409)', () => {
+test('calcularTotalOrdenConVerificacion: importe distinto del total server → false (edge responde 409)', () => {
   // 2 puestos: bruto 5000, volumen −10% → 4500; el cliente vio 2500 (precio viejo).
-  const r = calcularTotalConVerificacion(['flow'], 'mensual', { flow: 2 }, {}, 2500);
+  const r = calcularTotalOrdenConVerificacion(['flow'], 'mensual', { flow: 2 }, {}, 2500);
   assert.equal(r.importeConfirmado, false);
   assert.equal(r.totalCentavos, 4500);
   assert.equal(r.desglose.descuentoVolumenPct, 10);
 });
 
-test('calcularTotalConVerificacion: ausente (undefined/null) → null (compatibilidad); basura → false (409)', () => {
+test('calcularTotalOrdenConVerificacion: ausente (undefined/null) → null (compatibilidad); basura → false (409)', () => {
   const precios = { flow: { mensual: 2500, semestral: 15000, anual: 30000 } };
   for (const ausente of [undefined, null]) {
-    const r = calcularTotalConVerificacion(['flow'], 'mensual', {}, precios, ausente);
+    const r = calcularTotalOrdenConVerificacion(['flow'], 'mensual', {}, precios, ausente);
     assert.equal(r.importeConfirmado, null, `importeEsperado=${String(ausente)}`);
     assert.equal(r.totalCentavos, 2500);
   }
   for (const invalido of ['2500', NaN, -5, 0]) {
-    const r = calcularTotalConVerificacion(['flow'], 'mensual', {}, precios, invalido);
+    const r = calcularTotalOrdenConVerificacion(['flow'], 'mensual', {}, precios, invalido);
     assert.equal(r.importeConfirmado, false, `importeEsperado=${String(invalido)}`);
     assert.equal(r.totalCentavos, 2500);
   }
 });
 
-test('calcularTotalConVerificacion: redondeo de decimales del cliente y precios de BD', () => {
+test('calcularTotalOrdenConVerificacion: redondeo de decimales del cliente y precios de BD', () => {
   // BD con precio distinto al literal; cliente manda 2549.9 → se redondea a 2550 y coincide.
   const precios = { flow: { mensual: 2550, semestral: 15000, anual: 30000 } };
-  const r = calcularTotalConVerificacion(['flow'], 'mensual', {}, precios, 2549.9);
+  const r = calcularTotalOrdenConVerificacion(['flow'], 'mensual', {}, precios, 2549.9);
   assert.equal(r.importeConfirmado, true);
   assert.equal(r.totalCentavos, 2550);
   assert.equal(r.desglose.modulos[0].precioUnitarioCentavos, 2550); // usa app_precios, no el literal
@@ -109,7 +115,10 @@ test('orden reutilizable: un intento distinto (monto/periodo/puestos/módulos) c
   assert.equal(elegirOrdenAbierta(candidatas, { ...base, montoCentavos: 2500 }), 'ref-vieja');
   // Cambió el precio en BD entre intentos → NO reutiliza (pagaría a ciegas otro monto).
   assert.equal(elegirOrdenAbierta(candidatas, { ...base, montoCentavos: 2550 }), null);
-  assert.equal(elegirOrdenAbierta(candidatas, { ...base, periodo: 'anual', montoCentavos: 27000 }), null);
+  assert.equal(
+    elegirOrdenAbierta(candidatas, { ...base, periodo: 'anual', montoCentavos: 27000 }),
+    null,
+  );
   assert.equal(
     elegirOrdenAbierta(candidatas, { ...base, puestosPorModulo: { flow: 2 }, montoCentavos: 4500 }),
     null,
@@ -267,6 +276,9 @@ test('un evento firmado no relacionado con nuestra orden no activa', async () =>
     await processPaymentEvent({ eventType: 'transaction.created' }, f.store),
     'ignored:tipo_no_pago',
   );
-  assert.equal(await processPaymentEvent({ eventType: 'transaction.paid' }, f.store), 'ignored:tipo_no_pago');
+  assert.equal(
+    await processPaymentEvent({ eventType: 'transaction.paid' }, f.store),
+    'ignored:tipo_no_pago',
+  );
   assert.equal(f.calls, 0);
 });

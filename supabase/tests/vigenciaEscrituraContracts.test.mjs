@@ -8,13 +8,15 @@
 // Base desechable PGlite, sin servicios externos.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRequire } from 'node:module';
+import {
+  PGlite,
+  bootstrapSubscriptions,
+  migrationRunner,
+  replaySubscriptionBase,
+  migrationsDir,
+} from './subscriptionFixtures.mjs';
 import { readdirSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 
-const { PGlite } = createRequire(import.meta.url)('@electric-sql/pglite');
-const migrationsDir = fileURLToPath(new URL('../migrations/', import.meta.url));
 
 test('Vigencia de suscripción en escrituras de contenido (dueño, miembro, ajeno, flag)', async () => {
   const db = new PGlite();
@@ -25,74 +27,24 @@ test('Vigencia de suscripción en escrituras de contenido (dueño, miembro, ajen
   const cmProyecto = '20000000-0000-4000-8000-000000000002'; // proyecto manage del owner
   const pdfVigente = `${owner}/vigencia-activo.pdf`;
 
-  const apply = async (name) => {
-    const sql = await readFile(`${migrationsDir}${name}.sql`, 'utf8');
-    try {
-      await db.exec(sql.replace('create extension if not exists pgcrypto;', ''));
-    } catch (error) {
-      throw new Error(`${name}: ${error.message}`, { cause: error });
-    }
-  };
+  const apply = migrationRunner(db);
 
   try {
     // ── Bootstrap sintético (roles, auth, storage) + tablas cf mínimas ────────────────
     // El esquema cf completo vive en migraciones previas a producción; los cuerpos bajo
     // test solo validan/leen estas dos tablas (mismo recurso de saveContracts.mjs).
+    await bootstrapSubscriptions(db);
     await db.exec(`
-      create role anon; create role authenticated; create role service_role;
-      create schema auth;
-      create table auth.users(id uuid primary key, email text);
-      create function auth.uid() returns uuid stable language sql as
-        $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-      grant usage on schema auth to authenticated, anon;
-      create schema storage;
-      create table storage.buckets(id text primary key, name text, public boolean);
-      create table storage.objects(bucket_id text, name text primary key);
-      alter table storage.objects enable row level security;
-      create function storage.foldername(text) returns text[] language sql immutable as
-        $$ select string_to_array($1, '/') $$;
-      grant usage on schema storage to authenticated, anon;
-      grant select, insert, update, delete on storage.objects to authenticated, anon;
-      create table public.cf_proyectos (
-        id uuid primary key default gen_random_uuid(), user_id uuid not null,
-        codigo text unique not null, nombre text not null
-      );
-      create table public.cf_proyecto_general (
-        proyecto_id uuid primary key references public.cf_proyectos(id) on delete cascade,
-        user_id uuid not null, nombre text, pais text, pais_codigo text, uso text
-      );
       insert into auth.users values
         ('${owner}', 'owner@test.local'),
         ('${editor}', 'editor@test.local'),
         ('${stranger}', 'stranger@test.local');
       insert into public.cf_proyectos (id, user_id, codigo, nombre)
         values ('${cfProyecto}', '${owner}', 'P1', 'Prueba');
-      -- Simula los permisos predeterminados de Supabase para tablas y funciones creadas
-      -- por migraciones (el hardening 20261005000020 revoca PUBLIC de empresa_* y las
-      -- policies las invocan como authenticated, igual que en producción).
-      alter default privileges in schema public grant all on tables to anon, authenticated;
-      alter default privileges in schema public grant all on functions
-        to anon, authenticated, service_role;
     `);
 
     // ── Replay REAL en orden de despliegue (acceso_modulo y empresa_* REALES) ─────────
-    await apply('20260730000002_civilflow_storage');
-    await apply('20260814000001_cm_schema');
-    await db.exec(`
-      alter table public.cm_config add column if not exists config_listas jsonb default '{}'::jsonb;
-      alter table public.cm_config add column if not exists categorias_apu jsonb default '[]'::jsonb;
-    `);
-    await apply('20260903000000_cm_presupuesto_snaps');
-    await apply('20260924000000_suscripciones');
-    await apply('20260928000003_precios_bd_y_cota');
-    await apply('20260928000004_rename_familia_suscripciones');
-    await apply('20261001000000_semestral_descuentos');
-    await apply('20261004000000_suscripciones_empresa');
-    await apply('20261005000020_hardening_uuid_seguro_y_anon');
-    await apply('20261118000000_cm_doctrina_fixes');
-    await apply('20261123000000_cm_save_integrity');
-    await apply('20261123000001_cm_read_scope');
-    await apply('20261127000000_cm_save_parcial_y_cierre');
+    await replaySubscriptionBase(db, apply, false);
     await apply('20261201000000_cf_aps_copia_proyecto');
     await apply('20261201000001_cf_aparatos_proyecto_read_only');
     await apply('20261202000000_pais_codigo_normativo');

@@ -11,13 +11,15 @@
 //      6/7 argumentos intacta. Base desechable, sin servicios.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRequire } from 'node:module';
+import {
+  PGlite,
+  bootstrapSubscriptions,
+  migrationRunner,
+  replaySubscriptionBase,
+  migrationsDir,
+} from './subscriptionFixtures.mjs';
 import { readdirSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 
-const { PGlite } = createRequire(import.meta.url)('@electric-sql/pglite');
-const migrationsDir = fileURLToPath(new URL('../migrations/', import.meta.url));
 
 // ── Bloque A: unitarios de pricing/purchaseType/ordenAbierta ─────────────────────────────
 const { cotizarAmpliacion, calcularTotalOrdenConVerificacion } = await import(
@@ -96,10 +98,6 @@ test('calcularTotalOrdenConVerificacion: el 409 sigue vivo con ampliaciones (imp
     enDias(ahora, 0),
   );
   assert.equal(r.importeConfirmado, false);
-  // Sin ampliaciones DELEGA en calcularTotalConVerificacion (4 tests del 409 intactos).
-  const simple = calcularTotalOrdenConVerificacion(['flow'], 'mensual', {}, precios, 2500);
-  assert.equal(simple.importeConfirmado, true);
-  assert.equal(simple.totalCentavos, 2500);
 });
 
 test('clasificarCompra: compra, renovación, ampliación (+delta) y cambio_plan explícito válido', () => {
@@ -274,14 +272,7 @@ test('registrar_intencion_pago con modo/tipo persiste y los tramos salen con el 
   const member = '20000000-0000-4000-8000-000000000002';
   const email = (uid) => `${uid.slice(-12)}@test.local`;
 
-  const apply = async (name) => {
-    const sql = await readFile(`${migrationsDir}${name}.sql`, 'utf8');
-    try {
-      await db.exec(sql.replace('create extension if not exists pgcrypto;', ''));
-    } catch (error) {
-      throw new Error(`${name}: ${error.message}`, { cause: error });
-    }
-  };
+  const apply = migrationRunner(db);
   const filas = async (sql, params = []) => (await db.query(sql, params)).rows;
   const entero = async (sql, params = []) => (await filas(sql, params))[0].n;
   const rechaza = async (promesa, patron) =>
@@ -292,64 +283,15 @@ test('registrar_intencion_pago con modo/tipo persiste y los tramos salen con el 
 
   try {
     // Bootstrap sintético idéntico al de vigenciaTramosContracts (roles, auth, storage).
+    await bootstrapSubscriptions(db);
     await db.exec(`
-      create role anon; create role authenticated; create role service_role;
-      create schema auth;
-      create table auth.users(id uuid primary key, email text);
-      create function auth.uid() returns uuid stable language sql as
-        $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-      grant usage on schema auth to authenticated, anon;
-      create schema storage;
-      create table storage.buckets(id text primary key, name text, public boolean);
-      create table storage.objects(bucket_id text, name text primary key);
-      alter table storage.objects enable row level security;
-      create function storage.foldername(text) returns text[] language sql immutable as
-        $$ select string_to_array($1, '/') $$;
-      grant usage on schema storage to authenticated, anon;
-      grant select, insert, update, delete on storage.objects to authenticated, anon;
-      create table public.cf_proyectos (
-        id uuid primary key default gen_random_uuid(), user_id uuid not null,
-        codigo text unique not null, nombre text not null
-      );
-      create table public.cf_proyecto_general (
-        proyecto_id uuid primary key references public.cf_proyectos(id) on delete cascade,
-        user_id uuid not null, nombre text, pais text, pais_codigo text, uso text
-      );
       insert into auth.users (id, email) values
         ('${owner}', '${email(owner)}'),
         ('${member}', '${email(member)}');
-      alter default privileges in schema public grant all on tables to anon, authenticated;
-      alter default privileges in schema public grant all on functions
-        to anon, authenticated, service_role;
     `);
 
     // Replay REAL mínimo del dominio de pagos (igual selección que vigenciaTramosContracts).
-    await apply('20260730000002_civilflow_storage');
-    await apply('20260814000001_cm_schema');
-    await db.exec(`
-      alter table public.cm_config add column if not exists config_listas jsonb default '{}'::jsonb;
-      alter table public.cm_config add column if not exists categorias_apu jsonb default '[]'::jsonb;
-    `);
-    await apply('20260903000000_cm_presupuesto_snaps');
-    await apply('20260924000000_suscripciones');
-    await apply('20260928000003_precios_bd_y_cota');
-    await apply('20260928000004_rename_familia_suscripciones');
-    await apply('20261001000000_semestral_descuentos');
-    await apply('20261002000001_usd_lemon');
-    await apply('20261004000000_suscripciones_empresa');
-    await apply('20261005000020_hardening_uuid_seguro_y_anon');
-    await apply('20261118000000_cm_doctrina_fixes');
-    await apply('20261123000000_cm_save_integrity');
-    await apply('20261123000001_cm_read_scope');
-    await apply('20261127000000_cm_save_parcial_y_cierre');
-    await apply('20261124000001_paddle_fulfillment');
-    await apply('20261124000002_paddle_state');
-    await apply('20261124000003_subscription_emails');
-    await apply('20261125000000_failed_payment_emails');
-    await apply('20261125000001_failed_payment_email_expiry');
-    await apply('20261203000001_catalogo_publico');
-    await apply('20261203000002_candado_vigencia');
-    await apply('20261203000003_ordenes_recuperables');
+    await replaySubscriptionBase(db, apply);
     await apply('20261203000004_vigencia_tramos');
     // 00005 es del agente paralelo (puede NO existir aún cuando corre este test): glob condicional.
     const presentes = readdirSync(migrationsDir)

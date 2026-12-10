@@ -8,12 +8,13 @@
 // backfill informativo de tramos históricos. Base desechable PGlite, sin servicios.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRequire } from 'node:module';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import {
+  PGlite,
+  bootstrapSubscriptions,
+  migrationRunner,
+  replaySubscriptionBase,
+} from './subscriptionFixtures.mjs';
 
-const { PGlite } = createRequire(import.meta.url)('@electric-sql/pglite');
-const migrationsDir = fileURLToPath(new URL('../migrations/', import.meta.url));
 
 test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo y entorno', async () => {
   const db = new PGlite();
@@ -31,14 +32,7 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
   const strangers = [memberB, memberC, extra1, extra2, extra3, extra4];
   const email = (uid) => `${uid.slice(-12)}@test.local`; // sufijo único por usuario
 
-  const apply = async (name) => {
-    const sql = await readFile(`${migrationsDir}${name}.sql`, 'utf8');
-    try {
-      await db.exec(sql.replace('create extension if not exists pgcrypto;', ''));
-    } catch (error) {
-      throw new Error(`${name}: ${error.message}`, { cause: error });
-    }
-  };
+  const apply = migrationRunner(db);
   const filas = async (sql, params = []) => (await db.query(sql, params)).rows;
   const entero = async (sql, params = []) => (await filas(sql, params))[0].n;
   const rechaza = async (promesa, patron) =>
@@ -50,29 +44,8 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
   try {
     // ── Bootstrap sintético (roles, auth, storage) + tablas cf mínimas ────────────────
     // Igual al de vigenciaEscrituraContracts: los cuerpos bajo test solo tocan app_*.
+    await bootstrapSubscriptions(db);
     await db.exec(`
-      create role anon; create role authenticated; create role service_role;
-      create schema auth;
-      create table auth.users(id uuid primary key, email text);
-      create function auth.uid() returns uuid stable language sql as
-        $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-      grant usage on schema auth to authenticated, anon;
-      create schema storage;
-      create table storage.buckets(id text primary key, name text, public boolean);
-      create table storage.objects(bucket_id text, name text primary key);
-      alter table storage.objects enable row level security;
-      create function storage.foldername(text) returns text[] language sql immutable as
-        $$ select string_to_array($1, '/') $$;
-      grant usage on schema storage to authenticated, anon;
-      grant select, insert, update, delete on storage.objects to authenticated, anon;
-      create table public.cf_proyectos (
-        id uuid primary key default gen_random_uuid(), user_id uuid not null,
-        codigo text unique not null, nombre text not null
-      );
-      create table public.cf_proyecto_general (
-        proyecto_id uuid primary key references public.cf_proyectos(id) on delete cascade,
-        user_id uuid not null, nombre text, pais text, pais_codigo text, uso text
-      );
       insert into auth.users (id, email) values
         ('${owner}', '${email(owner)}'),
         ('${memberA}', '${email(memberA)}'),
@@ -85,39 +58,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
         ('${extra2}', '${email(extra2)}'),
         ('${extra3}', '${email(extra3)}'),
         ('${extra4}', '${email(extra4)}');
-      -- Permisos predeterminados de Supabase para tablas y funciones creadas por migraciones.
-      alter default privileges in schema public grant all on tables to anon, authenticated;
-      alter default privileges in schema public grant all on functions
-        to anon, authenticated, service_role;
     `);
 
     // ── Replay REAL en orden de despliegue (solo lo que el dominio de pago necesita) ──
-    await apply('20260730000002_civilflow_storage');
-    await apply('20260814000001_cm_schema');
-    await db.exec(`
-      alter table public.cm_config add column if not exists config_listas jsonb default '{}'::jsonb;
-      alter table public.cm_config add column if not exists categorias_apu jsonb default '[]'::jsonb;
-    `);
-    await apply('20260903000000_cm_presupuesto_snaps');
-    await apply('20260924000000_suscripciones');
-    await apply('20260928000003_precios_bd_y_cota');
-    await apply('20260928000004_rename_familia_suscripciones');
-    await apply('20261001000000_semestral_descuentos');
-    await apply('20261002000001_usd_lemon'); // txn_id (el nombre genérico de la transacción)
-    await apply('20261004000000_suscripciones_empresa');
-    await apply('20261005000020_hardening_uuid_seguro_y_anon');
-    await apply('20261118000000_cm_doctrina_fixes');
-    await apply('20261123000000_cm_save_integrity');
-    await apply('20261123000001_cm_read_scope');
-    await apply('20261127000000_cm_save_parcial_y_cierre');
-    await apply('20261124000001_paddle_fulfillment'); // app_pagos.paddle_customer_id
-    await apply('20261124000002_paddle_state'); // app_paddle_customers / _subscriptions
-    await apply('20261124000003_subscription_emails'); // app_subscription_emails + paddle_entorno
-    await apply('20261125000000_failed_payment_emails');
-    await apply('20261125000001_failed_payment_email_expiry');
-    await apply('20261203000001_catalogo_publico');
-    await apply('20261203000002_candado_vigencia');
-    await apply('20261203000003_ordenes_recuperables');
+    await replaySubscriptionBase(db, apply);
 
     // ── Pago HISTÓRICO antes de la migración: el backfill de 00004 debe convertirlo ──
     await db.exec(`
