@@ -7,6 +7,7 @@ import {
   trazosDocHasContent,
 } from '../../services/storageService.ts';
 import { markPlanTrazosFresh, planContentLoaded } from '../../utils/drawingSync.ts';
+import { registrarDocEnMemoria } from '../../utils/readPlanDrawing.ts';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { emitTrazosSaved, trazosDe } from '../../utils/fixtureEvents.ts';
 import { journalTrazos } from '../../services/storage/strokesJournal.ts';
@@ -76,6 +77,8 @@ export function persistTrazosSnapshot(
     if (pulg > 0) b.diamPulg = pulg;
   }
   work.ts = Date.now();
+  // Overlay en memoria: las tablas leen el doc vivo aunque el espejo local falle (cuota).
+  registrarDocEnMemoria(String(id), work);
   // Blindaje anti-borrado de asociación (incidente persistente): si el doc en storage tiene
   // ramales LD_ / bajantes con ANILLO (desplazamientos) que el snapshot del engine no trae,
   // se FUSIONAN al work — ningún autosave puede borrar de la asociación por un engine a
@@ -150,6 +153,7 @@ export function guardarAlDesmontar(
   }
   const work = eng.saveWork();
   work.ts = Date.now();
+  registrarDocEnMemoria(String(id), work);
   // Caja negra (DEV): id real vs fallback (plano nunca asignado) — la firma del piso perdido.
   journalTrazos('cleanup', id, work, `loadedPlanId=${String(eng._loadedPlanId)}`);
   saveToStorage(TRAZOS_PREFIX + id, work, { sinDiario: true });
@@ -169,6 +173,7 @@ export function guardarSnapshotDelPanel(eng: {
   const work = eng.saveWork();
   if (!trazosDocHasContent(work) && trazosDocHasContent(loadFromStorage(clave, null))) return;
   work.ts = Date.now();
+  registrarDocEnMemoria(String(eng._loadedPlanId), work);
   saveToStorage(clave, work);
 }
 

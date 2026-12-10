@@ -12,17 +12,10 @@ import { focusRciInput } from './RCIInputTableScroll.tsx';
 import { usePlans } from '../../context/PlansContext.tsx';
 import { useProject } from '../../context/ProjectContext.tsx';
 import { perfilRciDe } from '../../constants/rciCountryStandards.ts';
-import {
-  loadFromStorage,
-  saveToStorage,
-  getActiveProyectoId,
-} from '../../services/storageService.ts';
+import { saveToStorage, getActiveProyectoId } from '../../services/storageService.ts';
+import { leerDocDePlan } from '../../utils/readPlanDrawing.ts';
 import { loadRciDatos, saveRciDatos } from '../../services/projectDataService.ts';
-import {
-  TRAZOS_PREFIX,
-  RCI_ESTADO_VIVO_KEY,
-  VISOR_ACTIVE_PLAN_ID_KEY,
-} from '../../constants/storage-keys.ts';
+import { RCI_ESTADO_VIVO_KEY, VISOR_ACTIVE_PLAN_ID_KEY } from '../../constants/storage-keys.ts';
 import {
   EV_TRAZOS_SAVED,
   EV_PLAN_LOADED,
@@ -194,7 +187,7 @@ function RciDesign() {
       plans,
       pisos,
       cacheFuentes,
-      (planId) => loadFromStorage<DrawingData | null>(TRAZOS_PREFIX + planId, null),
+      (planId) => leerDocDePlan<DrawingData>(planId),
       proyecto,
     );
     // trazosTick es la dependencia viva (EV_TRAZOS_SAVED del autosave del visor) — sin él,
@@ -292,10 +285,7 @@ function RciDesign() {
    *  escala del doc. Sin piso activo no hay verificación de muros. */
   const dibujo = useMemo<DibujoPiso | null>(() => {
     if (!planIdActivo) return null;
-    const doc = loadFromStorage<DrawingData | null>(
-      TRAZOS_PREFIX + planIdActivo,
-      null,
-    ) as unknown as {
+    const doc = leerDocDePlan(planIdActivo) as unknown as {
       ramales?: Array<{
         id?: string;
         net?: string;
@@ -351,10 +341,7 @@ function RciDesign() {
    *  dentro (ray casting). Presente solo si el usuario lo marcó en el dibujo. */
   const rectFuego = useMemo<NonNullable<RciCtx['rectFuego']> | null>(() => {
     if (!planIdActivo) return null;
-    const doc = loadFromStorage<DrawingData | null>(
-      TRAZOS_PREFIX + planIdActivo,
-      null,
-    ) as unknown as {
+    const doc = leerDocDePlan(planIdActivo) as unknown as {
       ramales?: Array<{
         id?: string;
         net?: string;
@@ -420,14 +407,6 @@ function RciDesign() {
   }, [estado]);
 
   const idxActivo = planIdActivo ? idxPorPlanId.get(planIdActivo) : undefined;
-  /** Abrevia el nombre de piso para las etiquetas de ramal: «Piso 1» → «P1», «Sótano 1» → «S1». */
-  const sufijoDePiso = (nom: string): string => {
-    const m = /^Piso (\d+)$/.exec(nom);
-    if (m) return `P${m[1]}`;
-    const so = /^Sótano (\d+)$/.exec(nom);
-    if (so) return `S${so[1]}`;
-    return nom === 'Cubierta' ? 'C' : nom;
-  };
   /* La tipología activa es UNA sola para Criterios, Rectángulo e Hidráulica (ped. plan
    *  2026-11-27): sale de pisos.activa, no del piso del visor. Hidráulica calcula sobre el
    *  piso REPRESENTATIVO de esa tipología (su red es la que se pinta y edita). */
@@ -438,9 +417,6 @@ function RciDesign() {
   const usaTip = !!(tipActivo && estado?.redes[tipActivo.g.planta]);
   const planCalculo = usaTip ? tipActivo!.g.planta : planIdActivo;
   const idxCalculo = usaTip ? tipActivo!.g.rep : (idxActivo ?? null);
-  const pisoSufijo = sufijoDePiso(
-    idxCalculo != null ? String(estado?.pisos.rows[idxCalculo]?.nombre ?? '') : '',
-  );
   const redActiva = planCalculo && estado ? estado.redes[planCalculo] : undefined;
   const grisRed = planCalculo ? gris.estado.redes[planCalculo] : undefined;
   const pisoNombre =
@@ -680,7 +656,6 @@ function RciDesign() {
             <RciHidraulica
               ctx={ctx}
               planId={planCalculo || null}
-              pisoLbl={pisoSufijo}
               tip={tipActivo}
               red={redActiva}
               grisRed={grisRed}

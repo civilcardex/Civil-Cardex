@@ -70,13 +70,27 @@ export function firmaFuente(
   return `${proyecto}|${plano.nivel}|${plano.name}|${piso?.n}|${piso?.npt}`;
 }
 
+/** Versión de un doc de trazos para decidir si la fuente cacheada sigue vigente: el `ts`
+ *  fresco que estampa todo guardado local (o `updatedAt` de docs viejos). Sin marca no se
+ *  puede probar que el doc no cambió → null (re-leer siempre). */
+function versionDeDoc(doc: DrawingData | null): number | null {
+  if (!doc) return null;
+  const ts = (doc as { ts?: unknown }).ts;
+  if (typeof ts === 'number' && ts > 0) return ts;
+  const ua = (doc as { updatedAt?: unknown }).updatedAt;
+  return typeof ua === 'number' && ua > 0 ? ua : null;
+}
+
 /** Selecciona las fuentes de los planos CONFIRMADOS: reutiliza la caché (clave
- *  `${proyecto}|${id}`) mientras la firma no cambie y el plano no esté marcado; con
- *  invalidarTodas re-lee TODAS. Cada re-lectura pasa por leerDoc (el consumidor inyecta su
- *  loadFromStorage — aquí no se toca storage) y actualiza la caché; al final poda las claves
- *  de planos ya inexistentes (poda por clave COMPLETA: con dos proyectos no borra la del otro
- *  por id coincidente). Ej: eventos de 3 y 7 → leerDoc se llama para 3 y 7, el resto sale de
- *  caché con la MISMA referencia de fuente. */
+ *  `${proyecto}|${id}`) mientras la firma no cambie, el plano no esté marcado y la
+ *  VERSIÓN del doc en storage no haya cambiado (la lectura es barata y local; sin chequeo
+ *  de versión, un evento de guardado perdido con la pestaña desmontada dejaba la fuente
+ *  rancia para siempre — rociadores sembrados que la tabla no veía, orig. usuario).
+ *  Con `invalidarTodas` re-lee TODAS. Cada re-lectura pasa por leerDoc (el consumidor
+ *  inyecta su loadFromStorage — aquí no se toca storage) y actualiza la caché; al final
+ *  poda las claves de planos ya inexistentes (poda por clave COMPLETA: con dos proyectos
+ *  no borra la del otro por id coincidente). Ej: eventos de 3 y 7 → leerDoc se llama para
+ *  3 y 7 y el resto sale de caché con la MISMA referencia si su versión no cambió. */
 export function seleccionarFuentes(
   acumulador: AcumuladorTrazos,
   planes: readonly PlanoRciEntrada[],
@@ -97,7 +111,18 @@ export function seleccionarFuentes(
     const firma = firmaFuente(plano, piso, proyectoActivo);
     const previa = cacheFuentes.get(clave);
     const marcado = acumulador.invalidarTodas || acumulador.cambiados.has(String(plano.id));
-    if (previa && previa.firma === firma && !marcado) {
+    /* Siempre se lee el doc (barato, local) para conocer su versión: la caché solo se
+     * reutiliza si firma, marca y versión coinciden — un guardado sin evento (pestaña
+     * desmontada) ya no deja la fuente rancia. */
+    const docNuevo = leerDoc(plano.id);
+    const versionNueva = versionDeDoc(docNuevo);
+    if (
+      previa &&
+      previa.firma === firma &&
+      !marcado &&
+      versionNueva !== null &&
+      versionNueva === versionDeDoc(previa.fuente.doc)
+    ) {
       out.push(previa.fuente);
       continue;
     }
@@ -105,7 +130,7 @@ export function seleccionarFuentes(
       planId: String(plano.id),
       label: piso ? pisoLbl(piso.n) : plano.name,
       npt: Number(piso?.npt) || 0,
-      doc: leerDoc(plano.id),
+      doc: docNuevo,
     };
     cacheFuentes.set(clave, { firma, fuente });
     out.push(fuente);

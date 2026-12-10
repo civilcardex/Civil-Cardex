@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { clearLocalWorkspace } from '../workspaceReset.ts';
 import { resetStorage, seedTrazos, trazosDe } from '../../../../test/storageHarness.ts';
+import { leerDocDePlan, registrarDocEnMemoria } from '../../utils/readPlanDrawing.ts';
 
 // RESET DEL WORKSPACE: qué sobrevive al abrir/cambiar de proyecto.
 //
@@ -81,5 +82,20 @@ describe('clearLocalWorkspace', () => {
     clearLocalWorkspace({ planosVigentes: ['roto'] });
 
     expect(lsGet('civilflow_trazos_roto')).toBe('{esto no es json');
+  });
+
+  it('retirar el espejo invalida también el overlay en memoria del plano retirado (el vigente sobrevive)', () => {
+    seedTrazos('101', { ts: 1, ramales: [{ id: 'VIGENTE' }] });
+    seedTrazos('202', { ts: 1, ramales: [{ id: 'AJENO' }] });
+    registrarDocEnMemoria('101', { ts: 2, ramales: [{ id: 'VIGENTE-MEM' }] });
+    registrarDocEnMemoria('202', { ts: 2, ramales: [{ id: 'AJENO-MEM' }] });
+
+    clearLocalWorkspace({ planosVigentes: [101] });
+
+    // El retirado ya no se lee ni del espejo ni de la memoria.
+    expect(leerDocDePlan('202')).toBeNull();
+    // El vigente conserva su lectura (overlay incluido).
+    const vigente = leerDocDePlan<{ ramales: Array<{ id: string }> }>('101');
+    expect(vigente?.ramales[0].id).toBe('VIGENTE-MEM');
   });
 });

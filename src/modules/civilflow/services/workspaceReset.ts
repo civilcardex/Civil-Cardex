@@ -29,6 +29,7 @@ import { TRAZOS_PLAN_PREFIX, ACTIVE_NETS_KEY, PLANS_META_KEY } from '../constant
 import { journalTrazos } from './storage/strokesJournal.ts';
 import { saveToStorage } from './storageService.ts';
 import { invalidarLecturaProyecto, leerProyectoUnaVez } from './projectOpen.ts';
+import { invalidarDocDePlan } from '../utils/readPlanDrawing.ts';
 import { clearAllPDFs } from './idbStorage.ts';
 import { PROY_DEFAULTS, type Proyecto } from '../context/ProjectContext.tsx';
 import type { Piso, PlanMeta } from '../lib/shared/projectTypes.ts';
@@ -77,6 +78,9 @@ export function clearLocalWorkspace(opts: ClearLocalWorkspaceOptions = {}): void
   for (const k of lsKeys) {
     if (k.startsWith(TRAZOS_PLAN_PREFIX)) {
       journalTrazos('wipe', k.slice(TRAZOS_PLAN_PREFIX.length), undefined, 'borrado');
+      // El overlay en memoria de ese plano muere con su espejo: sin esto las tablas
+      // seguirían leyendo el dibujo anterior para un plano ya retirado.
+      invalidarDocDePlan(k.slice(TRAZOS_PLAN_PREFIX.length));
     }
     try {
       localStorage.removeItem(k);

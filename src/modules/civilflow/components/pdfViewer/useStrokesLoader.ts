@@ -29,6 +29,7 @@ import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import { invalidarIndiceGeometria } from '../../lib/PlanoEngine/renderers/frameIndex.ts';
 import { emitSanSync, emitHidroSync, EV_STORAGE } from '../../utils/fixtureEvents.ts';
 import { journalTrazos, resumenTrazos } from '../../services/storage/strokesJournal.ts';
+import { registrarDocEnMemoria } from '../../utils/readPlanDrawing.ts';
 
 interface UseTrazosLoaderParams {
   plansRef: React.RefObject<PlanItem[]>;
@@ -173,6 +174,7 @@ export function useTrazosLoader({
           if (docScale) setScaleM(String(docScale));
           setActiveNet(eng.activeNet || activeNetRef.current || 'af');
           saveTrazosLocales(resolvedId, borrador as Record<string, unknown>);
+          registrarDocEnMemoria(resolvedId, borrador);
           reEncuadrar();
           initiallyLoaded = true;
         }
@@ -229,6 +231,7 @@ export function useTrazosLoader({
               resolvedId,
               (restauradas ? merged : dbData) as Record<string, unknown>,
             );
+            registrarDocEnMemoria(resolvedId, restauradas ? merged : dbData);
             reEncuadrar();
             initiallyLoaded = true;
             const loadedNet = eng.activeNet || activeNetRef.current || 'af';

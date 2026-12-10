@@ -70,10 +70,12 @@ describe('registrarEvento (acumulación de eventos agrupados)', () => {
     expect(m2.leidos).toEqual([1, 2]);
     consumir(acc);
 
-    // Tras consumir (efecto post-render), la siguiente selección vuelve a reutilizar.
+    // Tras consumir (efecto post-render), la siguiente selección vuelve a reutilizar la
+    // MISMA fuente si la versión del doc no cambió (se lee para comprobarlo, no se rehace).
     const m3 = mockLectura();
-    seleccionarFuentes(acc, [A, B], pisos, cache, m3.leerDoc, PROY);
-    expect(m3.leidos).toEqual([]);
+    const fuentes3 = seleccionarFuentes(acc, [A, B], pisos, cache, m3.leerDoc, PROY);
+    expect(m3.leidos).toEqual([1, 2]);
+    expect(fuentes3[0].doc?.updatedAt).toBe(1);
   });
 
   it('evento SIN identidad (detalle null) → invalida TODAS (prevalece sobre la lista)', () => {
@@ -106,12 +108,12 @@ describe('registrarEvento (acumulación de eventos agrupados)', () => {
     expect(acc.invalidarTodas).toBe(false);
     const m2 = mockLectura();
     seleccionarFuentes(acc, [A], pisos, cache, m2.leerDoc, PROY);
-    expect(m2.leidos).toEqual([]);
+    expect(m2.leidos).toEqual([1]); // se lee para comprobar la versión; la fuente se reutiliza
   });
 });
 
 describe('seleccionarFuentes (reutilización, re-lectura y poda)', () => {
-  it('sin eventos y firma estable → reutiliza: misma referencia de fuente y cero lecturas', () => {
+  it('sin eventos, firma y versión estables → reutiliza la misma referencia de fuente', () => {
     const A = plano(1);
     const B = plano(2);
     const pisos = [piso(1)];
@@ -121,8 +123,31 @@ describe('seleccionarFuentes (reutilización, re-lectura y poda)', () => {
 
     const m2 = mockLectura();
     const segunda = seleccionarFuentes(nuevoAcumulador(), [A, B], pisos, cache, m2.leerDoc, PROY);
-    expect(m2.leidos).toEqual([]);
+    expect(m2.leidos).toEqual([1, 2]); // se lee el doc para conocer su versión
     expect(segunda[0]).toBe(primera[0]);
+    expect(segunda[1]).toBe(primera[1]);
+  });
+
+  it('versión del doc cambia SIN evento (guardado perdido) → re-lee ese plano y no reutiliza', () => {
+    /* Orig. usuario: rociadores sembrados con la pestaña desmontada no llegaban a la tabla
+     * (dibujados 0) porque la caché reutilizaba el doc anterior para siempre. */
+    const A = plano(1);
+    const B = plano(2);
+    const pisos = [piso(1)];
+    const cache = new Map<string, EntradaFuenteRci>();
+    const versiones = new Map<number, number>([
+      [1, 100],
+      [2, 100],
+    ]);
+    const leerDoc = (planId: number): DrawingData => ({
+      ramales: [],
+      updatedAt: versiones.get(planId) ?? 0,
+    });
+    const primera = seleccionarFuentes(nuevoAcumulador(), [A, B], pisos, cache, leerDoc, PROY);
+    versiones.set(1, 200);
+    const segunda = seleccionarFuentes(nuevoAcumulador(), [A, B], pisos, cache, leerDoc, PROY);
+    expect(segunda[0]).not.toBe(primera[0]);
+    expect(segunda[0].doc?.updatedAt).toBe(200);
     expect(segunda[1]).toBe(primera[1]);
   });
 
@@ -136,7 +161,7 @@ describe('seleccionarFuentes (reutilización, re-lectura y poda)', () => {
     const A2 = plano(1, { nivel: 2 });
     const m2 = mockLectura();
     const fuentes = seleccionarFuentes(nuevoAcumulador(), [A2, B], pisos, cache, m2.leerDoc, PROY);
-    expect(m2.leidos).toEqual([1]);
+    expect(m2.leidos).toEqual([1, 2]); // se lee todo para la versión; solo A se rehace
     expect(fuentes[0].doc).not.toBe(primera[0].doc);
     expect(fuentes[1]).toBe(primera[1]);
   });
