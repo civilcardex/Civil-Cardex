@@ -1,4 +1,4 @@
-import type { EngineFull } from '../engineFull.ts';
+import type PlanoEngine from '../PlanoEngine.ts';
 import { NETS } from '../PlanoState.ts';
 import { TOOL_DOWN } from '../planoToolDispatch.ts';
 import { hitTestRightClick, hitTestBajanteLabelForDrag } from '../PlanoEngineHitTesting.ts';
@@ -10,7 +10,7 @@ import { handleSelectDown } from '../handleMouseDown.ts';
  * de PlanoEngine._onDownHandler — el método de la clase solo delega. Ej: clic derecho con ramal
  * a medias → finishRamal() y retorna.
  */
-export function handlePointerDown(engine: EngineFull, e: MouseEvent | TouchEvent): void {
+export function handlePointerDown(engine: PlanoEngine, e: MouseEvent | TouchEvent): void {
   // Congelado (cambio de piso en vuelo): el motor aún muestra el piso ANTERIOR — dibujar
   // o arrastrar aquí crea trazos que loadWork destruirá al aterrizar la BD (y el undo
   // los revivirían como fotocopia cross-piso). Pan y rueda siguen vivos (solo mirar).

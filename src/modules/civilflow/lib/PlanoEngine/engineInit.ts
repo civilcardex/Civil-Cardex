@@ -4,46 +4,15 @@
  * atados con bind y listeners del canvas colgados. La clase PlanoEngine delega aquí en 1 línea.
  * Ej: initEngineState(engine, cw, pdfWrap, canv) deja el motor listo con zoom 1 y red 'af'.
  */
-import type { EngineFull } from './engineFull.ts';
-import type { SelectCallback, StatusCallback, UpdateCallback } from './PlanoState.ts';
+import type PlanoEngine from './PlanoEngine.ts';
 import { initNetCounts } from './PlanoState.ts';
 import { PlanoHistory } from './PlanoHistory.ts';
 import { setupCanvasEvents } from './events/canvasSetup.ts';
 
-/** Vista del motor que necesita la inicialización: EngineFull más los callbacks que el
- *  constructor deja en null (los métodos on* los llenan después) y los handlers crudos que
- *  ata con bind antes de colgarlos en el canvas. Ej: _onDownHandler se atará a _onDown. */
-interface EngineInitView extends EngineFull {
-  _onSelectCb: SelectCallback | null;
-  _onStatusCb: StatusCallback | null;
-  _onUpdateCb: UpdateCallback | null;
-  _onDeleteCb: ((ids: string[]) => void) | null;
-  _onActiveNetChangeCb: ((net: string) => void) | null;
-  _onAlertCb: ((title: string, msg: string) => void) | null;
-  _onAccesorioModalCb:
-    | ((data: {
-        ramalId: string;
-        angleDeg: number;
-        junctionIndex: number;
-        point: number[];
-        net: string;
-        isTee?: boolean;
-      }) => void)
-    | null;
-  _onTeeDecisionCb: ((data: { punto: number[]; opciones: string[] }) => void) | null;
-  _lastRightClickTime: number;
-  _onDownHandler: (e: MouseEvent | TouchEvent) => void;
-  _onMouseMoveHandler: (e: MouseEvent | TouchEvent) => void;
-  _onMouseUpHandler: (e: MouseEvent | TouchEvent) => void;
-  _onDblClickHandler: (e: MouseEvent) => void;
-  _onWheelHandler: (e: WheelEvent) => void;
-  _onKeyDownHandler: (e: KeyboardEvent) => void;
-}
-
 /** Deja listo (zoom, posición y tamaño) el lienzo donde se va a dibujar: estado de arranque,
  *  historial nuevo y listeners del canvas. Ej: tras llamarla, engine.activeNet === 'af'. */
 export function initEngineState(
-  engine: EngineInitView,
+  engine: PlanoEngine,
   cw: HTMLElement,
   pdfWrap: HTMLElement | null,
   canv: HTMLCanvasElement,

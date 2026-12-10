@@ -10,7 +10,7 @@ import {
 import { markDirty } from '../dirtyPipeline.ts';
 import { setNetHidden, clearNet } from '../PlanoEngineNetwork.ts';
 import { loadWorkCommand } from '../commands/loadWork.ts';
-import type { EngineFull } from '../engineFull.ts';
+import type PlanoEngine from '../PlanoEngine.ts';
 import { PlanoHistory, captureDragGeometry } from '../PlanoHistory.ts';
 import { dragUpGhost } from '../drags/dragUpBajante.ts';
 import { handleDragMove } from '../handleDragMove.ts';
@@ -254,7 +254,7 @@ describe('índice 2D — rutas de reemplazo sin markDirty', () => {
   it('loadWork (carga de piso) reconstruye el índice', () => {
     const eng = crearEnginePrueba();
     loadWorkCommand(
-      eng as unknown as EngineFull,
+      eng as unknown as PlanoEngine,
       workData([
         ramalData('L1', [
           [0, 0],
@@ -264,7 +264,7 @@ describe('índice 2D — rutas de reemplazo sin markDirty', () => {
     );
     exigirParidad(eng, () => {
       loadWorkCommand(
-        eng as unknown as EngineFull,
+        eng as unknown as PlanoEngine,
         workData([
           ramalData('L2', [
             [400, 400],
@@ -278,7 +278,7 @@ describe('índice 2D — rutas de reemplazo sin markDirty', () => {
   it('caso de aceptación: piso B tras piso A NO ofrece conexiones de A', () => {
     const eng = crearEnginePrueba();
     loadWorkCommand(
-      eng as unknown as EngineFull,
+      eng as unknown as PlanoEngine,
       workData([
         ramalData('A1', [
           [0, 0],
@@ -293,7 +293,7 @@ describe('índice 2D — rutas de reemplazo sin markDirty', () => {
     terminarFrame();
     // Mismo motor, otro piso SIN puntos en común.
     loadWorkCommand(
-      eng as unknown as EngineFull,
+      eng as unknown as PlanoEngine,
       workData([
         ramalData('B1', [
           [500, 500],

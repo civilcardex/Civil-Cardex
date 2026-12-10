@@ -3,7 +3,7 @@
  *  (_onDown = _onDownHandler.bind(this)); aquí solo se cuelgan y se descuelgan, con los de
  *  touch envueltos en preventDefault (el canvas no debe scrollear la página).
  *  Ej: el constructor llama setupCanvasEvents(this) y destroy() llama teardownCanvasEvents(this). */
-import type { EngineFull } from '../engineFull.ts';
+import type PlanoEngine from '../PlanoEngine.ts';
 import { captureDragGeometry } from '../PlanoHistory.ts';
 import { invalidarIndiceGeometria } from '../renderers/frameIndex.ts';
 
@@ -26,13 +26,13 @@ const DRAG_KEYS = [
 ] as const;
 
 /** Cuelga los listeners del canvas (mouse/rueda/touch) y el keydown del documento. */
-export function setupCanvasEvents(engine: EngineFull): void {
+export function setupCanvasEvents(engine: PlanoEngine): void {
   let started = false;
   let interrupted = false;
-  let pending: { x: number; y: number; tool: string; planId: EngineFull['_loadedPlanId'] } | null =
+  let pending: { x: number; y: number; tool: string; planId: PlanoEngine['_loadedPlanId'] } | null =
     null;
   let rollback: (() => void) | null = null;
-  let dragPlanId: EngineFull['_loadedPlanId'];
+  let dragPlanId: PlanoEngine['_loadedPlanId'];
   /** Último toque sintetizado: dos toques rápidos en el mismo punto = doble toque táctil
    *  (el equivalente al doble clic con que se cierra el trazado en escritorio). */
   let lastTap: { t: number; x: number; y: number } | null = null;
@@ -159,7 +159,7 @@ export function setupCanvasEvents(engine: EngineFull): void {
 }
 
 /** Retira exactamente lo que colgó setupCanvasEvents (espejo 1:1). */
-export function teardownCanvasEvents(engine: EngineFull): void {
+export function teardownCanvasEvents(engine: PlanoEngine): void {
   engine.canv.removeEventListener('mousedown', engine._onDown);
   engine.canv.removeEventListener('mousemove', engine._onMove);
   engine.canv.removeEventListener('mouseup', engine._onUp);

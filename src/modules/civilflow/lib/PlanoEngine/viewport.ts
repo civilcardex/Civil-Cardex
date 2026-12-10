@@ -2,7 +2,7 @@
  *  líneas): re-encuadre del dibujo tras cargar, ajuste de la hoja a la vista, re-medición del
  *  lienzo al área visible y vigilancia del contenedor con ResizeObserver.
  *  Ej: tras aterrizar un piso, loadWork dispara reEncuadrarContenido(engine) para centrar. */
-import type { EngineFull } from './engineFull.ts';
+import type PlanoEngine from './PlanoEngine.ts';
 import { encuadrarDibujo, ptsDeDibujoConDims, tamanoLienzoDibujo } from './planoCamera.ts';
 
 /** Re-encuadra el DIBUJO (no la lámina) tras un loadWork: contenido nuevo → bbox nuevo →
@@ -10,7 +10,7 @@ import { encuadrarDibujo, ptsDeDibujoConDims, tamanoLienzoDibujo } from './plano
  *  después del raster no puede mover los elementos a la vista (orig. usuario: «salto
  *  residual mientras se acomodan»). Sin dibujo cae a la hoja completa. Cámara quieta si el
  *  bbox y la lámina no cambiaron (mismo resultado, cero renders extra). */
-export function reEncuadrarContenido(engine: EngineFull): void {
+export function reEncuadrarContenido(engine: PlanoEngine): void {
   const bbox = ptsDeDibujoConDims(engine);
   if (!bbox) {
     fitPage(engine);
@@ -66,7 +66,7 @@ export function fitPage(engine: FitPageEngine): void {
  *  que trababa el paneo (hasta ~50 MP por frame, orig. usuario).
  *  En un motor DESACOPLADO (exportación de planos: contenedor fuera del DOM) no manda el
  *  viewport: ahí el tamaño lo fija `resizeCanvas` explícitamente. */
-export function ensureCanvasSize(engine: EngineFull): void {
+export function ensureCanvasSize(engine: PlanoEngine): void {
   if (!engine.cw || !engine.cw.isConnected) return;
   const t = tamanoLienzoDibujo({
     visW: engine.cw.clientWidth || 0,
@@ -83,7 +83,7 @@ export function ensureCanvasSize(engine: EngineFull): void {
 }
 
 /** Empieza a vigilar el tamaño del contenedor visible. */
-export function watchContainerSize(engine: EngineFull): void {
+export function watchContainerSize(engine: PlanoEngine): void {
   if (engine._observarResize || !engine.cw || typeof ResizeObserver === 'undefined') return;
   engine._observarResize = new ResizeObserver(() => {
     // El observer dispara también con el cambio de tamaño del lienzo (que cuelga del
@@ -96,7 +96,7 @@ export function watchContainerSize(engine: EngineFull): void {
 }
 
 /** Deja de vigilar el contenedor (destroy). */
-export function stopWatchingContainerSize(engine: EngineFull): void {
+export function stopWatchingContainerSize(engine: PlanoEngine): void {
   engine._observarResize?.disconnect();
   engine._observarResize = null;
 }

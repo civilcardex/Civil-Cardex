@@ -1,7 +1,7 @@
 // Cronometraje solo en DEV: en prod los 4 performance.now() por frame son puro costo.
 const DEV = import.meta.env.DEV;
 
-import type { EngineFull } from '../engineFull.ts';
+import type PlanoEngine from '../PlanoEngine.ts';
 import { renderDims, renderDimGhost } from '../renderers/renderDimensions.ts';
 import { renderGuideLines, renderGuideGhost } from '../renderers/renderGuideLines.ts';
 import { renderTexts } from '../renderers/renderTextAnnotations.ts';
@@ -23,7 +23,7 @@ import { iniciarFrame, terminarFrame } from '../renderers/frameIndex.ts';
  * bajantes y fantasmas XFG (fantasma entrepisos)). Movido tal cual de PlanoEngine.render — el
  * método de la clase solo delega; el índice geométrico del frame lo comparten los renderers.
  */
-export function renderFrame(engine: EngineFull): void {
+export function renderFrame(engine: PlanoEngine): void {
   engine.ensureCanvasSize();
   const ctx = engine.ctx;
   const w = engine.canv.width,

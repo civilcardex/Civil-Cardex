@@ -1,4 +1,4 @@
-import type { EngineFull } from '../engineFull.ts';
+import type PlanoEngine from '../PlanoEngine.ts';
 import { zoomAnclado } from '../planoCamera.ts';
 import { handleDragMove } from '../handleDragMove.ts';
 import { handleDrawingMouseMove } from '../PlanoEngineDrawing.ts';
@@ -8,7 +8,7 @@ import { handleDrawingMouseMove } from '../PlanoEngineDrawing.ts';
  * arrastre activo (ramalDrag, bajDrag, multiDrag…), marquee de selección o preview del trazo en
  * curso. Movido tal cual de PlanoEngine._onMouseMoveHandler — el método de la clase solo delega.
  */
-export function handlePointerMove(engine: EngineFull, e: MouseEvent | TouchEvent): void {
+export function handlePointerMove(engine: PlanoEngine, e: MouseEvent | TouchEvent): void {
   // PINCH (≥2 dedos): zoom anclado al punto medio — modo consulta móvil/tablet. Con varios
   // dedos no se dibuja ni se arrastra nada; el estado de drag queda congelado hasta levantar.
   if (e instanceof TouchEvent && e.touches.length >= 2) {

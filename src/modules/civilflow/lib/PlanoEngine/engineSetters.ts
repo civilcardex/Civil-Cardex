@@ -5,7 +5,7 @@
  * Ej: setActiveNet(engine, 'san') hace que el próximo ramal se llame RS3.
  */
 import type { IPlanoEngineCore, TramoType, PlanoBajante } from './PlanoState.ts';
-import type { EngineFull } from './engineFull.ts';
+import type PlanoEngine from './PlanoEngine.ts';
 import type { CrossFloorGhost } from '../../utils/associateBajanteAcrossFloors';
 import { setScaleM as _setScaleM } from './PlanoEngineDrawing.ts';
 
@@ -66,7 +66,7 @@ export function getSelectedGhost(engine: IPlanoEngineCore): CrossFloorGhost | nu
 }
 
 /** Reporte legible del último render para la consola (`__cfPerf()`). */
-export function reportePerf(engine: EngineFull): Record<string, unknown> {
+export function reportePerf(engine: PlanoEngine): Record<string, unknown> {
   const c = engine._perf.capas;
   const ms = (n: number) => Math.round((n || 0) * 10) / 10;
   return {

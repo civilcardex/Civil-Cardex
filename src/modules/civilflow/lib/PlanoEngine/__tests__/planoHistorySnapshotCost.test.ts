@@ -97,7 +97,6 @@ describe('costo del registro de historial por tamaño de dibujo', () => {
       }
       const mib = process.memoryUsage().heapUsed / (1024 * 1024);
       console.log(`[ronda 0] ${cantidad} ramales — heap tras 50 capturas: ${mib.toFixed(1)} MiB`);
-      expect(mib).toBeGreaterThan(0);
     });
   }
 });

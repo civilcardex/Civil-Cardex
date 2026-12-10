@@ -6,36 +6,26 @@
  * Ej: scheduleRender(engine) agrupa una ráfaga de N llamadas del ResizeObserver en UN solo
  * repaint por cuadro.
  */
-import type { EngineFull } from '../engineFull.ts';
+import type PlanoEngine from '../PlanoEngine.ts';
 import type { Point } from '../PlanoState.ts';
 import { zoomAnclado } from '../planoCamera.ts';
 
-/** Vista del motor para el ciclo de render: EngineFull más los campos privados de la clase
- *  (flag de repaint pedido, id del rAF pendiente y caché del rect). Ej: scheduleRender usa
- *  _needsRender/_rafId para coalescer ráfagas en un solo cuadro. */
-interface EngineLifecycleView extends EngineFull {
-  _needsRender: boolean;
-  _rafId: number | null;
-  _rectCache: { rect: DOMRect; t: number } | null;
-}
-
 /** Cancela los cuadros pendientes (repaint programado y flush de rueda): lo llama destroy()
  *  para que nada dispare un render sobre el canvas ya desmontado. */
-export function cancelPendingFrames(engine: EngineFull): void {
-  const eng = engine as EngineLifecycleView;
-  if (eng._rafId !== null) {
-    cancelAnimationFrame(eng._rafId);
-    eng._rafId = null;
+export function cancelPendingFrames(engine: PlanoEngine): void {
+  if (engine._rafId !== null) {
+    cancelAnimationFrame(engine._rafId);
+    engine._rafId = null;
   }
-  if (eng._wheelRaf) {
-    cancelAnimationFrame(eng._wheelRaf);
-    eng._wheelRaf = 0;
-    eng._wheelAccum = 0;
+  if (engine._wheelRaf) {
+    cancelAnimationFrame(engine._wheelRaf);
+    engine._wheelRaf = 0;
+    engine._wheelAccum = 0;
   }
 }
 
 /** Re-mide el canvas (width/height + transform DPR) a un tamaño explícito (export). */
-export function resizeCanvas(engine: EngineFull, w: number, h: number): void {
+export function resizeCanvas(engine: PlanoEngine, w: number, h: number): void {
   const dpr = engine.dpr || 1;
   engine.canv.width = Math.floor(w * dpr);
   engine.canv.height = Math.floor(h * dpr);
@@ -45,20 +35,19 @@ export function resizeCanvas(engine: EngineFull, w: number, h: number): void {
   // Registrar el dpr del backing store: ensureCanvasSize fuerza un resize si el dpr real
   // cambió después (raster del PDF lo actualiza) — sin esto el guard de tamaño saltaba el
   // re-backing y los trazos vivían con coordenadas del dpr viejo.
-  (engine as EngineLifecycleView)._canvasDpr = dpr;
+  engine._canvasDpr = dpr;
   engine.render();
 }
 
 /** Programa UN repaint en el próximo cuadro: si ya hay uno pedido no hace nada — la ráfaga
  *  de llamadas (ResizeObserver, rueda) pinta una sola vez por frame. */
-export function scheduleRender(engine: EngineFull): void {
-  const eng = engine as EngineLifecycleView;
-  if (eng._needsRender) return;
-  eng._needsRender = true;
-  eng._rafId = requestAnimationFrame(() => {
-    eng._rafId = null;
-    eng._needsRender = false;
-    eng.render();
+export function scheduleRender(engine: PlanoEngine): void {
+  if (engine._needsRender) return;
+  engine._needsRender = true;
+  engine._rafId = requestAnimationFrame(() => {
+    engine._rafId = null;
+    engine._needsRender = false;
+    engine.render();
   });
 }
 
@@ -70,7 +59,7 @@ export function wrapTouch(fn: (e: TouchEvent) => void): (e: TouchEvent) => void 
   };
 }
 
-export function getPos(engine: EngineFull, e: MouseEvent | TouchEvent): Point {
+export function getPos(engine: PlanoEngine, e: MouseEvent | TouchEvent): Point {
   const r = engine._cachedRect();
   const t = e instanceof TouchEvent ? (e as TouchEvent).touches[0] : (e as MouseEvent);
   /* Corrección de ESCALA (ped. usuario: en ciertos tamaños el cursor no seguía el trazo):
@@ -83,18 +72,17 @@ export function getPos(engine: EngineFull, e: MouseEvent | TouchEvent): Point {
 }
 
 /** Rect del canvas con caché de 32ms: rueda/pinch/mousemove lo piden 60-120/s. */
-export function cachedRect(engine: EngineFull): DOMRect {
-  const eng = engine as EngineLifecycleView;
+export function cachedRect(engine: PlanoEngine): DOMRect {
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const c = eng._rectCache;
+  const c = engine._rectCache;
   if (c && now - c.t < 32) return c.rect;
   const rect = engine.canv.getBoundingClientRect();
-  eng._rectCache = { rect, t: now };
+  engine._rectCache = { rect, t: now };
   return rect;
 }
 
 /** Zoom por botones (modo consulta móvil/tablet): escala alrededor del centro del canvas. */
-export function zoomStep(engine: EngineFull, factor: number): void {
+export function zoomStep(engine: PlanoEngine, factor: number): void {
   if (!Number.isFinite(factor) || factor <= 0) return;
   const rect = engine.canv.getBoundingClientRect();
   zoomAnclado(engine, engine.zoom * factor, rect.width / 2, rect.height / 2);

@@ -1,4 +1,4 @@
-import type { EngineFull } from '../engineFull.ts';
+import type PlanoEngine from '../PlanoEngine.ts';
 import { zoomAnclado } from '../planoCamera.ts';
 
 /**
@@ -6,7 +6,7 @@ import { zoomAnclado } from '../planoCamera.ts';
  * para que una ráfaga de 60-120 eventos/s no se vea como tirón. Movido tal cual de
  * PlanoEngine._onWheelHandler — el método de la clase solo delega.
  */
-export function handleWheel(engine: EngineFull, e: WheelEvent): void {
+export function handleWheel(engine: PlanoEngine, e: WheelEvent): void {
   e.preventDefault();
   // Normaliza deltaMode: 0 = px, 1 = líneas (~16px), 2 = páginas (~800px).
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 800 : 1;
