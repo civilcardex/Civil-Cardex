@@ -68,6 +68,8 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   const { rows, loading, errorFilas, reintentar } = useSuscripciones();
   const location = useLocation();
   const navigate = useNavigate();
+  /** ?modulo / ?tipo / ?ref: se parsea UNA vez por cambio de URL en vez de 7 veces por render. */
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   // Borrador de compra (pedido pendiente): se lee UNA vez de forma síncrona al montar y
   // siembra el estado inicial con prioridad sobre el URL (evita cascada de setState en effect
   // y parpadeo de tarjetas vacías). Se limpia SOLO cuando el checkout abre con éxito.
@@ -75,7 +77,7 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   const [periodo, setPeriodo] = useState<Periodo>(() => borradorInicial?.periodo ?? 'mensual');
   const [seleccion, setSeleccion] = useState<Set<ModuloId>>(() => {
     if (borradorInicial) return new Set(borradorInicial.modulos);
-    const q = new URLSearchParams(location.search).get('modulo');
+    const q = searchParams.get('modulo');
     const inicial = new Set<ModuloId>();
     if (q && CATALOGO.some((m) => m.id === q)) inicial.add(q as ModuloId);
     return inicial;
@@ -85,15 +87,15 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   // (desde "Ver planes" con otro módulo) — el useState inicial no corre de nuevo. Derivado
   // en render (patrón repo: setState en effect dispara cascada).
   const seleccionMemo = useMemo(() => {
-    const q = new URLSearchParams(location.search).get('modulo');
+    const q = searchParams.get('modulo');
     if (q && CATALOGO.some((m) => m.id === q)) return new Set([q as ModuloId]);
     return null;
-  }, [location.search]);
+  }, [searchParams]);
   // ?tipo=renovacion: los enlaces "Renovar" (toolbar del visor) y el chip de vencimiento del
   // perfil llegan aquí con el módulo a renovar; siembra módulo + período actual (de la fila
   // activa o, si ya venció, de la fila del módulo) y marca el pedido como renovación.
   const renovacionMemo = useMemo(() => {
-    const q = new URLSearchParams(location.search);
+    const q = searchParams;
     if (q.get('tipo') !== 'renovacion') return null;
     const modulo = q.get('modulo');
     if (!modulo || !CATALOGO.some((m) => m.id === modulo)) return null;
@@ -105,8 +107,8 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
         ? (fila.periodo as Periodo)
         : null;
     return { modulo: modulo as ModuloId, periodo: periodoFila };
-  }, [location.search, rows]);
-  const solicitudAmpliar = new URLSearchParams(location.search).get('tipo') === 'ampliacion';
+  }, [searchParams, rows]);
+  const solicitudAmpliar = searchParams.get('tipo') === 'ampliacion';
   const moduloAmpliar =
     solicitudAmpliar && !ignoraUrl && !borradorInicial
       ? seleccionMemo?.values().next().value
@@ -217,7 +219,7 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   // ?? nada; esta última nace de la orden guardada en localStorage al ABRIR el checkout, y es
   // la que hace que el banner sobreviva recargas y cierres. Verificar-pago comprueba en el
   // servidor que la orden sea del usuario que pregunta: la clave local no necesita userId.
-  const refUrl = new URLSearchParams(location.search).get('ref');
+  const refUrl = searchParams.get('ref');
   const [ordenActual, setOrdenActual] = useState<PagoGuardado | null>(() => leerPagoPendiente());
   const [refSinUrl, setRefSinUrl] = useState<string | null>(
     () => leerPagoPendiente()?.referencia ?? null,
@@ -253,7 +255,7 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   const alResolverOrden = (_estado: EstadoPagoResuelto) => {
     limpiarPagoPendiente();
     setRefSinUrl(refPagoActiva);
-    if (new URLSearchParams(location.search).has('ref')) {
+    if (searchParams.has('ref')) {
       navigate('/pricing', { replace: true });
     }
   };
@@ -264,7 +266,7 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
     limpiarPagoPendiente();
     setOrdenActual(null);
     setRefSinUrl(null);
-    if (new URLSearchParams(location.search).has('ref')) {
+    if (searchParams.has('ref')) {
       navigate('/pricing', { replace: true });
     }
   };
