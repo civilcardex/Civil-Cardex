@@ -187,7 +187,6 @@ function crearCanalGlifo(
     labelAngle: 0,
     labelX: _cxLbl,
     labelY: _maxYLbl + 20,
-    bajR: 7 / 24,
     base,
     altura,
     longitud,

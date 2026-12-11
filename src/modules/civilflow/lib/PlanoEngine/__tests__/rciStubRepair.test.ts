@@ -87,7 +87,9 @@ describe('reabsorción de muñones rci al cargar', () => {
     expect(rr4.mergesFrom).toEqual(['RRCI4', 'RRCI8']);
   });
 
-  it('con un tercer ramal en el extremo del muñón: no conserva el codo (es tee)', () => {
+  it('con UNA sola continuación en el extremo del muñón: son 2 brazos (codo) y conserva el accesorio', () => {
+    // H-01 (auditoría 2026-12-11): un único ramal vecino NO es una tee. El corte admite
+    // guardar el accesorio en el extremo del muñón y antes se perdía al abrir.
     const eng = makeEngine();
     loadWorkCommand(eng, {
       scaleM: 0.5,
@@ -128,8 +130,229 @@ describe('reabsorción de muñones rci al cargar', () => {
       guideLines: [],
     });
     const rr4 = eng.ramales.find((r) => r.id === 'RRCI4')!;
-    expect(rr4.accesorioFin || '').toBe('');
+    expect(eng.ramales).toHaveLength(2); // el muñón desapareció; quedan RRCI4 + RRCI26
+    expect(rr4.accesorioFin).toBe('codo90rc');
     expect(rr4.pts.at(-1)).toEqual([1310.5, 1123.7333]);
+  });
+
+  it('tee REAL (dos continuaciones en el punto): no conserva el símbolo de unión, pero sí el resto de datos', () => {
+    const eng = makeEngine();
+    loadWorkCommand(eng, {
+      scaleM: 0.5,
+      ramales: [
+        ramal(
+          'RRCI4',
+          [
+            [800, 1100],
+            [1310, 1123.7333],
+          ],
+          { fin: 'RRCI9' },
+        ),
+        ramal(
+          'RRCI9',
+          [
+            [1310.0, 1123.7333],
+            [1310.5, 1123.7333],
+          ],
+          {
+            totalL: 0.013,
+            fin: 'C90C',
+            bloqueado: true,
+            accesorioFin: 'codo90rc',
+            aparatoFin: 'AP-FIN',
+            diametroFin: '1/2"',
+            extremosEtiquetas: { fin: [7, 8] },
+            mergesFrom: ['RRCI4', 'RRCI8'],
+          },
+        ),
+        ramal('RRCI26', [
+          [1000, 1200],
+          [1310.5, 1123.7333],
+        ]),
+        ramal('RRCI27', [
+          [1200, 1000],
+          [1310.5, 1123.7333],
+        ]),
+      ],
+      bajantes: [],
+      dims: [],
+      textAnnots: [],
+      areas: [],
+      nptLevels: [],
+      crossFloorGhosts: [],
+      guideLines: [],
+    });
+    const rr4 = eng.ramales.find((r) => r.id === 'RRCI4')!;
+    expect(rr4.accesorioFin || '').toBe(''); // el símbolo lo dibuja la unión de 3 brazos
+    expect(rr4.aparatoFin).toBe('AP-FIN');
+    expect(rr4.diametroFin).toBe('1/2"');
+    expect(rr4.extremosEtiquetas?.fin).toEqual([7, 8]);
+  });
+
+  it('A-01: tee real con ROCIADOR en la punta lejana: se omite la reparación y nada se pierde', () => {
+    const eng = makeEngine();
+    loadWorkCommand(eng, {
+      scaleM: 0.5,
+      ramales: [
+        ramal(
+          'RRCI4',
+          [
+            [800, 1100],
+            [1310, 1123.7333],
+          ],
+          { fin: 'RRCI9' },
+        ),
+        ramal(
+          'RRCI9',
+          [
+            [1310.0, 1123.7333],
+            [1310.5, 1123.7333],
+          ],
+          {
+            totalL: 0.013,
+            fin: 'C90C',
+            bloqueado: true,
+            accesorioFin: 'rociador#7',
+            mergesFrom: ['RRCI4', 'RRCI8'],
+          },
+        ),
+        ramal('RRCI26', [
+          [1000, 1200],
+          [1310.5, 1123.7333],
+        ]),
+        ramal('RRCI27', [
+          [1200, 1000],
+          [1310.5, 1123.7333],
+        ]),
+      ],
+      bajantes: [],
+      dims: [],
+      textAnnots: [],
+      areas: [],
+      nptLevels: [],
+      crossFloorGhosts: [],
+      guideLines: [],
+    });
+    // El muñón sigue ahí con su rociador: no se reabsorbe una pieza cuya punta perdería datos.
+    const mun = eng.ramales.find((r) => r.id === 'RRCI9')!;
+    expect(mun).toBeTruthy();
+    expect(mun.accesorioFin).toBe('rociador#7');
+    expect(eng.ramales.find((r) => r.id === 'RRCI4')!.pts).toEqual([
+      [800, 1100],
+      [1310, 1123.7333],
+    ]);
+  });
+
+  it('H-12: tee real con rociador en el extremo destino del entrante: se omite la reparación', () => {
+    const eng = makeEngine();
+    loadWorkCommand(eng, {
+      scaleM: 0.5,
+      ramales: [
+        ramal(
+          'RRCI4',
+          [
+            [800, 1100],
+            [1310, 1123.7333],
+          ],
+          { fin: 'RRCI9', accesorioFin: 'rociador#7' },
+        ),
+        ramal(
+          'RRCI9',
+          [
+            [1310.0, 1123.7333],
+            [1310.5, 1123.7333],
+          ],
+          {
+            totalL: 0.013,
+            fin: 'C90C',
+            bloqueado: true,
+            accesorioFin: 'codo90rc',
+            mergesFrom: ['RRCI4', 'RRCI8'],
+          },
+        ),
+        ramal('RRCI26', [
+          [1000, 1200],
+          [1310.5, 1123.7333],
+        ]),
+        ramal('RRCI27', [
+          [1200, 1000],
+          [1310.5, 1123.7333],
+        ]),
+      ],
+      bajantes: [],
+      dims: [],
+      textAnnots: [],
+      areas: [],
+      nptLevels: [],
+      crossFloorGhosts: [],
+      guideLines: [],
+    });
+    // reparados=0: el muñón sigue y el rociador del entrante no se sobrescribe con ''.
+    const ent = eng.ramales.find((r) => r.id === 'RRCI4')!;
+    expect(eng.ramales).toHaveLength(4);
+    expect(ent.accesorioFin).toBe('rociador#7');
+    expect(ent.pts).toEqual([
+      [800, 1100],
+      [1310, 1123.7333],
+    ]);
+    expect(eng.ramales.find((r) => r.id === 'RRCI9')!.accesorioFin).toBe('codo90rc');
+  });
+
+  it('H-12: tee real con rociador en accMed del lado unión del muñón: se omite la reparación', () => {
+    const eng = makeEngine();
+    loadWorkCommand(eng, {
+      scaleM: 0.5,
+      ramales: [
+        ramal(
+          'RRCI4',
+          [
+            [800, 1100],
+            [1310, 1123.7333],
+          ],
+          { fin: 'RRCI9' },
+        ),
+        ramal(
+          'RRCI9',
+          [
+            [1310.0, 1123.7333],
+            [1310.5, 1123.7333],
+          ],
+          {
+            totalL: 0.013,
+            fin: 'C90C',
+            bloqueado: true,
+            accesorioFin: 'codo90rc',
+            // La unión cae en pts[0] del muñón (el lejano es el fin): idxUnionMun = 0.
+            accMed: { accMed0: 'rociador#7' },
+            mergesFrom: ['RRCI4', 'RRCI8'],
+          },
+        ),
+        ramal('RRCI26', [
+          [1000, 1200],
+          [1310.5, 1123.7333],
+        ]),
+        ramal('RRCI27', [
+          [1200, 1000],
+          [1310.5, 1123.7333],
+        ]),
+      ],
+      bajantes: [],
+      dims: [],
+      textAnnots: [],
+      areas: [],
+      nptLevels: [],
+      crossFloorGhosts: [],
+      guideLines: [],
+    });
+    // reparados=0: borrar el muñón perdería su accMed de unión no regenerable.
+    const mun = eng.ramales.find((r) => r.id === 'RRCI9')!;
+    expect(eng.ramales).toHaveLength(4);
+    expect(mun.accMed?.accMed0).toBe('rociador#7');
+    expect(mun.accesorioFin).toBe('codo90rc');
+    expect(eng.ramales.find((r) => r.id === 'RRCI4')!.pts).toEqual([
+      [800, 1100],
+      [1310, 1123.7333],
+    ]);
   });
 
   it('caso REAL: RRCI9 (2,011 m) es pieza legítima de split — NO se reabsorbe al recargar', () => {

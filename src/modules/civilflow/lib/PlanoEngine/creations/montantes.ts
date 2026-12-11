@@ -2,7 +2,7 @@ import { MONTANTE_NETS } from './cajaBajante';
 // Creación de montantes (gas/ac/af), calentadores y stubs de tee a mitad de cuerpo.
 import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
-import { calculateRamalLength, _statusMsg } from '../ramalMeasure.ts';
+import { calculateRamalLength } from '../ramalMeasure.ts';
 import { maxDiametroLabel } from '../PlanoEngineDrawing.ts';
 import { flowEndsAt, flowStartsAt } from '../flowChecks.ts';
 import {
@@ -86,7 +86,8 @@ export function handleMontanteDown(engine: IPlanoEngineCore, px: number, py: num
     const sube = flowStartsAt(r, [px, py], TOL);
     const baja = !sube && flowEndsAt(r, [px, py], TOL);
     // Ni sube ni baja (geometría ambigua): el default del codo es sube, como siempre fue.
-    codoPorRamal.set(rid, baja ? 'codo90rmBaja' : 'codo90rmSube');
+    /* Montante RCI: siempre sube — codo y dirección fijos (ped. usuario). */
+    codoPorRamal.set(rid, engine.activeNet === 'rci' || !baja ? 'codo90rmSube' : 'codo90rmBaja');
     if (!direccionDetectada && (sube || baja)) direccionDetectada = sube ? 'sube' : 'baja';
   }
   let defDNominal = '';
@@ -105,8 +106,8 @@ export function handleMontanteDown(engine: IPlanoEngineCore, px: number, py: num
     code: code,
     // Dirección AUTO-DETECTADA del ramal al que se conectó (sube = el ramal le entrega,
     // baja = el montante le entrega al ramal); sin conexión sigue sin dirección y el
-    // usuario la elige en BajanteDirectionSelector.
-    direccion: direccionDetectada ?? undefined,
+    // usuario la elige en BajanteDirectionSelector. EXCEPCIÓN rci: siempre 'sube'.
+    direccion: engine.activeNet === 'rci' ? 'sube' : (direccionDetectada ?? undefined),
     x: px,
     y: py,
     pisoBase: engine.nivelActual?.label ?? '',
@@ -138,7 +139,6 @@ export function handleMontanteDown(engine: IPlanoEngineCore, px: number, py: num
     labelAngle: 0,
     labelX: px,
     labelY: py + 20,
-    bajR: 7 / 24,
   });
   // Auto-rellenar ini/fin en los ramales asociados — y auto-contar el codo que un montante en
   // un extremo siempre implica, con la VARIANTE detectada por ramal (sube/baja según la
@@ -229,7 +229,9 @@ export function handleCreateMontanteMidBody(
     id: monId,
     net: r.net,
     tipo: 'montante',
-    // Sin dirección por defecto — el usuario debe elegir Sube/Baja/Continua
+    // Montante RCI: siempre 'sube' (fijo, no editable). Resto de redes: sin dirección
+    // por defecto — el usuario debe elegir Sube/Baja/Continua.
+    ...(r.net === 'rci' ? { direccion: 'sube' as const } : {}),
     code,
     x,
     y,
@@ -263,7 +265,6 @@ export function handleCreateMontanteMidBody(
     labelAngle: 0,
     labelX: x,
     labelY: y + 20,
-    bajR: 7 / 24,
   });
   engine._renumberMontantes();
   const newlyCreated = engine.bajantes.find((b) => b.id === monId);
@@ -354,7 +355,6 @@ function pushCalentadorBajante(engine: IPlanoEngineCore, x: number, y: number): 
     labelAngle: 0,
     labelX: x - 25,
     labelY: y,
-    bajR: 7 / 24,
   });
   engine.selId = calentId;
   engine._emitSelect(engine.bajantes[engine.bajantes.length - 1]);
@@ -413,7 +413,6 @@ export function handleCalentadorDown(engine: IPlanoEngineCore, px: number, py: n
     labelAngle: 0,
     labelX: px - 25,
     labelY: py,
-    bajR: 7 / 24,
   });
   engine.selId = calentId;
   engine.render();

@@ -164,3 +164,26 @@ describe('montante af: diámetro ligado al ramal conectado', () => {
     expect(alertas.length).toBeGreaterThan(0);
   });
 });
+
+describe('montante RCI: dirección siempre sube (no editable)', () => {
+  it('updateElementById fuerza sube aunque pidan baja/continua', () => {
+    const { engine } = makeEngine([], [M({ net: 'rci', tipo: 'montante', direccion: 'sube' })]);
+    updateElementById(engine, 'MON1', { direccion: 'baja' });
+    expect(engine.bajantes[0].direccion).toBe('sube');
+    updateElementById(engine, 'MON1', { direccion: 'continua' });
+    expect(engine.bajantes[0].direccion).toBe('sube');
+  });
+
+  it('updateSelected fuerza sube (panel derecho)', () => {
+    const { engine } = makeEngine([], [M({ net: 'rci', tipo: 'montante', direccion: 'sube' })]);
+    (engine as unknown as { selId: string }).selId = 'MON1';
+    updateSelected(engine, { direccion: 'baja' });
+    expect(engine.bajantes[0].direccion).toBe('sube');
+  });
+
+  it('un montante af SÍ puede quedar en baja (la regla es solo rci)', () => {
+    const { engine } = makeEngine([], [M({ net: 'af', tipo: 'montante', direccion: 'sube' })]);
+    updateElementById(engine, 'MON1', { direccion: 'baja' });
+    expect(engine.bajantes[0].direccion).toBe('baja');
+  });
+});

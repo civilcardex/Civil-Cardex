@@ -1,7 +1,6 @@
 // Creación de red pública y contadores.
 import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
-import { _statusMsg } from '../ramalMeasure.ts';
 
 // El bajante solo pertenece a san/vent/ll, el montante solo a gas/ac/af — misma regla que
 // aplican la barra de herramientas (isToolDisabledForNet en PdfViewerToolbar.tsx) y los atajos
@@ -45,7 +44,6 @@ export function handleRedPublicaDown(engine: IPlanoEngineCore, px: number, py: n
     labelAngle: 0,
     labelX: px,
     labelY: py + 20,
-    bajR: 7 / 24,
   });
   engine.selId = rpId;
   engine._isGhostSel = false;
@@ -95,7 +93,6 @@ export function handleContadorDown(engine: IPlanoEngineCore, px: number, py: num
     labelAngle: 0,
     labelX: px - 25,
     labelY: py,
-    bajR: 7 / 24,
   });
   engine.selId = cntId;
   engine._isGhostSel = false;

@@ -63,7 +63,6 @@ export function handleGabineteDown(engine: IPlanoEngineCore, px: number, py: num
     labelAngle: 0,
     labelX: px,
     labelY: py + 20,
-    bajR: 7 / 24,
   });
   engine.selId = gabId;
   engine._isGhostSel = false;

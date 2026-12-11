@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { puedeConectarRamalABajante, asociadosDeBajante } from '../bajanteRules.ts';
+import { puedeConectarRamalABajante, asociadosDeBajante, bajanteLleno } from '../bajanteRules.ts';
 import { finishRamal } from '../finishRamal';
+import { asociarRamalABajantes } from '../drawingUtils.ts';
 import type { IPlanoEngineCore, PlanoBajante, PlanoRamal } from '../PlanoState.ts';
 
 function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[] = []): IPlanoEngineCore {
@@ -124,6 +125,32 @@ describe('bajanteRules — tope de asociaciones (ítems 1/9)', () => {
     );
   });
 
+  it('gabinete: asociación automática sin tope (ramales ilimitados, ambos sentidos)', () => {
+    const gab = B({
+      tipo: 'gabinete',
+      net: 'rci',
+      code: 'GAB1',
+      id: 'GAB1',
+      recibeDeIds: ['RRCI1', 'RRCI2'],
+      alimentaIds: ['RRCI3'],
+    });
+    expect(puedeConectarRamalABajante(gab, R({ id: 'RRCI4', net: 'rci' }), 'recibe').ok).toBe(true);
+    expect(puedeConectarRamalABajante(gab, R({ id: 'RRCI5', net: 'rci' }), 'alimenta').ok).toBe(
+      true,
+    );
+    expect(bajanteLleno(gab)).toBe(false);
+    // Pero tributarios siguen fuera y otra red no entra.
+    expect(
+      puedeConectarRamalABajante(gab, R({ id: 'T1', net: 'rci', tipo: 'tributario' }), 'recibe').ok,
+    ).toBe(false);
+    expect(puedeConectarRamalABajante(gab, R({ id: 'RS1', net: 'san' }), 'recibe').ok).toBe(false);
+    // Y un canal nunca es candidato de asociación.
+    const canal = B({ tipo: 'canal', net: 'll', code: 'CNL1', id: 'CNL1' });
+    expect(puedeConectarRamalABajante(canal, R({ id: 'RALL1', net: 'll' }), 'recibe').ok).toBe(
+      false,
+    );
+  });
+
   it('un tributario NO puede llegar ni salir del bajante (regla solo-ramales)', () => {
     const baj = B({});
     const check = puedeConectarRamalABajante(baj, R({ id: 'T1RS1', tipo: 'tributario' }));
@@ -152,6 +179,48 @@ describe('bajanteRules — tope de asociaciones (ítems 1/9)', () => {
     expect(r.ini).toBe('BAN1');
     expect(baj.recibeDeIds).not.toContain(r.id);
     expect(r.fin).toBe('');
+  });
+
+  it('asociación AUTOMÁTICA a gabinete: asocia sin tope y sin tocar diámetros', () => {
+    const gab = B({
+      tipo: 'gabinete',
+      net: 'rci',
+      code: 'GAB1',
+      id: 'GAB1',
+      x: 100,
+      y: 0,
+      dNominal: '4"',
+    });
+    const r1 = R({
+      id: 'RRCI1',
+      net: 'rci',
+      diametro: '',
+      pts: [
+        [0, 0],
+        [100, 0],
+      ],
+    });
+    const r2 = R({
+      id: 'RRCI2',
+      net: 'rci',
+      diametro: '1/2"',
+      pts: [
+        [0, 10],
+        [100, 0],
+      ],
+    });
+    const eng = makeEngine([r1, r2], [gab]);
+    const a1 = asociarRamalABajantes(eng, r1, false);
+    const a2 = asociarRamalABajantes(eng, r2, false);
+    expect(a1.rejected).toBe(false);
+    expect(a2.rejected).toBe(false);
+    expect(gab.recibeDeIds).toEqual(['RRCI1', 'RRCI2']);
+    expect(r1.fin).toBe('GAB1');
+    expect(r2.fin).toBe('GAB1');
+    // Sin adopción/empuje: cada ramal conserva su Ø y el gabinete no se toca.
+    expect(r1.diametro).toBe('');
+    expect(r2.diametro).toBe('1/2"');
+    expect(gab.dNominal).toBe('4"');
   });
 
   it('asociadosDeBajante une ambos sentidos sin duplicados', () => {

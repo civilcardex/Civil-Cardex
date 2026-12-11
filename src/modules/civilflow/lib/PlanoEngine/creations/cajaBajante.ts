@@ -1,7 +1,6 @@
 // Creación de cajas (CAN/CALL) y bajantes (san/vent/ll) sobre el plano.
 import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
-import { _statusMsg } from '../ramalMeasure.ts';
 import { resolveAndClampToCanal } from '../channelAssociation';
 import { distToPolyline } from '../../shared/geometry';
 import { maxDiametroLabel } from '../PlanoEngineDrawing.ts';
@@ -62,7 +61,6 @@ export function handleCajaDown(engine: IPlanoEngineCore, px: number, py: number)
     labelAngle: 0,
     labelX: px,
     labelY: py + 20,
-    bajR: 7 / 24,
   });
   engine.selId = cajaId;
   engine._isGhostSel = false;

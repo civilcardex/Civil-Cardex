@@ -18,29 +18,30 @@ const TOL_UNION = 2;
 /** Longitud máxima del muñón degenerado: por encima es una pieza de split legítima. */
 const LONGITUD_MAX_M = 0.05;
 
-/** ¿Hay otro ramal (distinto del entrante y del muñón) con extremo en este punto?
- *  Con el muñón reabsorbido ese extremo tiene 3 brazos → la unión es tee, no codo. */
-function hayTercerBrazo(engine: IPlanoEngineCore, punto: number[], excluir: string[]): boolean {
-  return engine.ramales.some(
-    (r) =>
-      !excluir.includes(r.id) &&
-      r.net === 'rci' &&
-      r.pts?.length >= 2 &&
+/** Cuenta cuántos ramales DISTINTOS del muñón y del entrante terminan en este punto: al
+ *  reabsorber, los brazos que quedan son 1 (este conteo) + el entrante. 1 = codo, 2+ = tee
+ *  (antes bastaba UN ramal para declarar tee y se perdía el accesorio de un codo real). */
+function contarOtrosBrazos(engine: IPlanoEngineCore, punto: number[], excluir: string[]): number {
+  const ids = new Set<string>();
+  for (const r of engine.ramales) {
+    if (excluir.includes(r.id) || ids.has(r.id)) continue;
+    if (r.net !== 'rci' || !r.pts || r.pts.length < 2) continue;
+    if (
       [r.pts[0], r.pts[r.pts.length - 1]].some(
         (p) => Math.hypot(p[0] - punto[0], p[1] - punto[1]) <= TOL_PUNTO * 2,
-      ),
-  );
+      )
+    ) {
+      ids.add(r.id);
+    }
+  }
+  return ids.size;
 }
 
 /**
- * Reabsorbe los muñones rci degenerados en el ramal que llega a su punta: ese ramal
- * se extiende hasta el extremo lejano del muñón y hereda los datos (accesorio,
- * diámetro, aparato, etiqueta) del extremo lejano — en el lado que corresponda según
- * la orientación de AMBOS ramales (el entrante puede recibir por su inicio o su fin,
- * y el muñón puede entregar por el suyo). Si algún dato no se pudiera conservar
- * (p. ej. el extremo de unión ya trae accesorio y el lejano también), la reparación
- * se OMITE y el muñón queda intacto: perder datos al abrir es peor que dejar el muñón.
- * Devuelve cuántos se repararon (para el log/tests).
+ * Al abrir un plano, reabsorbe los muñones rci (Red Contra Incendio) degenerados en el
+ * ramal que llega a su punta, para que el corte se vea como un solo trazo. Transfiere
+ * el accesorio y demás datos del extremo lejano; si algo no se puede conservar, omite
+ * la reparación. Ej: muñón de 0,013 m con codo → el ramal queda continuo con su codo.
  */
 export function reabsorberMuonesRci(engine: IPlanoEngineCore): number {
   const muones = engine.ramales.filter(
@@ -103,17 +104,23 @@ export function reabsorberMuonesRci(engine: IPlanoEngineCore): number {
     }
     if (!entrante || !cabo) continue;
     const fin = cabo.lejano;
-    // 3+ brazos en el extremo lejano = tee: el accesorio de fin del muñón era un codo
-    // del split y ya no aplica (lo dibuja la unión). Con 2 brazos sí se conserva.
-    const esTee = hayTercerBrazo(engine, fin, [mun.id, entrante.id]);
+    /* Brazos REALES en el extremo lejano tras reabsorber: 1 vecino = codo (se conserva el
+     * accesorio), 2+ = tee (el símbolo lo dibuja la unión, pero el resto de datos del
+     * extremo se preserva igual). Antes un solo vecino ya declaraba tee y se perdía el
+     * accesorio de un codo. */
+    const esTee = contarOtrosBrazos(engine, fin, [mun.id, entrante.id]) >= 2;
     /* Orientaciones: el extremo LEJANO del muñón es su fin si la unión cayó en su
      * inicio (alFinMun=false) y su inicio en caso contrario. Ese extremo pasa a ser
      * el fin del entrante si este recibió por su fin (alFin) o su inicio si recibió
      * por ahí. La transferencia va de ese lado del muñón a ese lado del entrante —
-     * antes solo se transfiría fin→fin y las otras tres combinaciones perdían el
+     * antes solo se transfería fin→fin y las otras tres combinaciones perdían el
      * accesorio lejano al abrir el plano. */
     const munLejanoEsFin = !cabo.alFinMun;
     const destEsFin = alFin;
+    const idxUnionMun = munLejanoEsFin ? 0 : 1;
+    const idxFarMun = 1 - idxUnionMun;
+    const idxUnionEntrante = destEsFin ? entrante.pts.length - 1 : 0;
+    const accFarMun = mun.accMed?.[`accMed${idxFarMun}`];
     const farMun = {
       accesorio: munLejanoEsFin ? mun.accesorioFin : mun.accesorioInicio,
       diametro: munLejanoEsFin ? mun.diametroFin : mun.diametroInicio,
@@ -122,40 +129,48 @@ export function reabsorberMuonesRci(engine: IPlanoEngineCore): number {
       conn: munLejanoEsFin ? mun.fin : mun.ini,
       etiqueta: mun.extremosEtiquetas?.[munLejanoEsFin ? 'fin' : 'ini'],
     };
-    if (!esTee) {
-      // Datos en conflicto o en riesgo de perderse con la fusión → omitir la reparación.
-      const unionMunAcc = munLejanoEsFin ? mun.accesorioInicio : mun.accesorioFin;
-      const unionMunAp = munLejanoEsFin ? mun.aparatoInicio : mun.aparatoFin;
-      const destAcc = destEsFin ? entrante.accesorioFin : entrante.accesorioInicio;
-      const destAp = destEsFin ? entrante.aparatoFin : entrante.aparatoInicio;
-      const destDiam = destEsFin ? entrante.diametroFin : entrante.diametroInicio;
-      const destConn = destEsFin ? entrante.fin : entrante.ini;
-      const idxUnionMun = munLejanoEsFin ? 0 : 1;
-      const idxFarMun = 1 - idxUnionMun;
-      const idxUnionEntrante = destEsFin ? entrante.pts.length - 1 : 0;
-      const accFarMun = mun.accMed?.[`accMed${idxFarMun}`];
-      if (
-        unionMunAcc ||
-        unionMunAp ||
-        mun.accMed?.[`accMed${idxUnionMun}`] ||
-        entrante.accMed?.[`accMed${idxUnionEntrante}`] ||
-        destAcc ||
-        destAp ||
-        destDiam ||
-        (accFarMun && farMun.accesorio) ||
-        (destConn && destConn !== mun.id && destConn !== mun.label)
-      ) {
-        continue;
-      }
+    // Datos en conflicto o en riesgo de perderse con la fusión → omitir la reparación
+    // (conservar la pieza es preferible a perder datos al abrir).
+    const unionMunAcc = munLejanoEsFin ? mun.accesorioInicio : mun.accesorioFin;
+    const unionMunAp = munLejanoEsFin ? mun.aparatoInicio : mun.aparatoFin;
+    const destAcc = destEsFin ? entrante.accesorioFin : entrante.accesorioInicio;
+    const destAp = destEsFin ? entrante.aparatoFin : entrante.aparatoInicio;
+    const destDiam = destEsFin ? entrante.diametroFin : entrante.diametroInicio;
+    const destConn = destEsFin ? entrante.fin : entrante.ini;
+    // En tee el accesorio del extremo lejano es el símbolo de la unión (un codo del
+    // split): no se transfiere ni bloquea. Un accesorio de unión que NO es codo (p. ej.
+    // un rociador) sí sería una pérdida y bloquea.
+    const simboloDeUnion = /codo|tee/i;
+    /* En tee real el símbolo de la unión (codo/tee del split) lo redibuja la unión y no se
+     * transfiere. Pero un accesorio NO regenerable en la punta lejana (rociador, válvula…),
+     * propio o en accMed, se perdería al eliminar la pieza: en ese caso se OMITE la
+     * reparación (conservar la pieza es preferible a perder datos al abrir, R/A-01). */
+    const farNoRegenerable =
+      esTee &&
+      ((!!farMun.accesorio && !simboloDeUnion.test(farMun.accesorio)) ||
+        (!!accFarMun && !simboloDeUnion.test(accFarMun)));
+    const unionMunAccMed = mun.accMed?.[`accMed${idxUnionMun}`];
+    if (
+      unionMunAp ||
+      (unionMunAcc && (esTee ? !simboloDeUnion.test(unionMunAcc) : true)) ||
+      (unionMunAccMed && (esTee ? !simboloDeUnion.test(unionMunAccMed) : true)) ||
+      entrante.accMed?.[`accMed${idxUnionEntrante}`] ||
+      (destAcc && (esTee ? !simboloDeUnion.test(destAcc) : true)) ||
+      (!esTee && accFarMun && farMun.accesorio) ||
+      farNoRegenerable ||
+      destAp ||
+      destDiam ||
+      (destConn && destConn !== mun.id && destConn !== mun.label)
+    ) {
+      continue;
     }
     entrante.pts = alFin ? [...entrante.pts.slice(0, -1), fin] : [fin, ...entrante.pts.slice(1)];
     entrante.totalL = calculateRamalLength(entrante.pts, engine);
     const [mx, my] = _midpoint(entrante.pts);
     entrante.labelX = mx;
     entrante.labelY = my;
-    if (!esTee) {
-      const accFarMun = mun.accMed?.[`accMed${munLejanoEsFin ? 1 : 0}`];
-      const accesorioFar = farMun.accesorio || accFarMun || '';
+    {
+      const accesorioFar = esTee ? '' : farMun.accesorio || accFarMun || '';
       const etiquetaFar = farMun.etiqueta;
       if (destEsFin) {
         entrante.accesorioFin = accesorioFar;

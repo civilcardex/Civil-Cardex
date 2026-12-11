@@ -1,6 +1,5 @@
 // Creación de bomba sobre caja.
 import type { IPlanoEngineCore, PlanoBajante } from '../PlanoState.ts';
-import { _statusMsg } from '../ramalMeasure.ts';
 import { pisoCorto } from '../../../constants';
 
 // El bajante solo pertenece a san/vent/ll, el montante solo a gas/ac/af — misma regla que
@@ -65,7 +64,6 @@ export function handleCreateBomba(engine: IPlanoEngineCore, caja: PlanoBajante):
       labelAngle: 0,
       labelX: x,
       labelY: caja.y + 20,
-      bajR: 7 / 24,
     };
     engine.bajantes.push(bomba);
     engine.selId = code;
