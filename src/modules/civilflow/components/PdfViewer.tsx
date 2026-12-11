@@ -157,6 +157,10 @@ function PdfViewer_({
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Mensajes del motor (ancla del cursor por teclado, resultado de un trazo) en una región
+  // viva: antes onStatus era noop y un usuario de lector de pantalla no recibía nada (H-04).
+  const [mensajeMotor, setMensajeMotor] = useState('');
+  const onStatusMotor = useCallback((msg: string) => setMensajeMotor(msg), []);
   // El overlay de página espera a este aviso: el spinner vive hasta que el visor pintó de verdad.
   const onLoadingChangeRef = useRef(onLoadingChange);
   onLoadingChangeRef.current = onLoadingChange;
@@ -282,27 +286,26 @@ function PdfViewer_({
     });
 
   // ── Puente motor↔React: handlers que el motor invoca + syncEngine (elecciones UI → motor).
-  const { onDeleteHandler, noopStatus, onSelectHandler, onAlertHandler, syncEngine } =
-    useEngineBridge({
-      engineRef,
-      syncDrawings,
-      suprimirPorBorrado,
-      setSelElement,
-      tool,
-      activeNet,
-      tipoTramo,
-      snapOn,
-      gridOn,
-      mats,
-      diamSel,
-      materialProyecto:
-        proy[
-          (activeNet === 'vent' ? 'mat_ven' : `mat_${activeNet}`) as keyof typeof proy
-        ]?.toString(),
-      selectedNivel,
-      pisos,
-      puedeEditar,
-    });
+  const { onDeleteHandler, onSelectHandler, onAlertHandler, syncEngine } = useEngineBridge({
+    engineRef,
+    syncDrawings,
+    suprimirPorBorrado,
+    setSelElement,
+    tool,
+    activeNet,
+    tipoTramo,
+    snapOn,
+    gridOn,
+    mats,
+    diamSel,
+    materialProyecto:
+      proy[
+        (activeNet === 'vent' ? 'mat_ven' : `mat_${activeNet}`) as keyof typeof proy
+      ]?.toString(),
+    selectedNivel,
+    pisos,
+    puedeEditar,
+  });
 
   const onRequestTextCb = useCallback((x: number, y: number, cb: (text: string) => void) => {
     setTextOverlay({ x, y, value: '', cb });
@@ -349,7 +352,7 @@ function PdfViewer_({
     cwRef,
     drawCanvasRef,
     pdfCanvasRef,
-    onStatus: noopStatus,
+    onStatus: onStatusMotor,
     onDirty: onDirtyHandler,
     onSelect: onSelectHandler,
     onDelete: onDeleteHandler,
@@ -377,7 +380,7 @@ function PdfViewer_({
       if (updated && typeof window !== 'undefined') {
         // Refrescar la barra lateral
         emitAparatosClear();
-        setSelElement({ ...updated });
+        setSelElement({ ...updated } as never);
       }
     },
     [onAlertHandler],
@@ -568,6 +571,9 @@ function PdfViewer_({
 
   return (
     <>
+      <div className="sr-only" role="status" aria-live="polite">
+        {mensajeMotor}
+      </div>
       <ViewerStage
         finalVisibleNets={finalVisibleNets}
         activeNet={activeNet}

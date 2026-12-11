@@ -7,33 +7,11 @@ import type {
   SetStateAction,
 } from 'react';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../../../../hooks/useMediaQuery.ts';
 import { hitDelSeleccionado } from './drawingElementContextMenu/menuHit.ts';
-import { rociadorFluye } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
-import {
-  EV_PLAN_LOADED,
-  EV_RCI_VIVO_SAVED,
-  EV_STORAGE,
-  EV_TRAZOS_SAVED,
-  emitRciVivoSaved,
-  trazosSavedDe,
-} from '../../utils/fixtureEvents.ts';
-import { RCI_ESTADO_VIVO_KEY, VISOR_ACTIVE_PLAN_ID_KEY } from '../../constants/storage-keys.ts';
-import {
-  getActiveProyectoId,
-  loadFromStorage,
-  saveToStorage,
-} from '../../services/storageService.ts';
-import { loadRciDatos } from '../../services/projectDataService.ts';
-import {
-  escribirSl,
-  faltaGabineteDibujado,
-  fusionarEspejoRci,
-  leerEstadoRci,
-  type RciStripLectura,
-} from './rciStripState.ts';
-import type { RciState } from '../../lib/rci/types.ts';
+import { escribirSl, faltaGabineteDibujado, type RciStripLectura } from './rciStripState.ts';
+import { useRciStripSync, type RocCuenta } from './useRciStripSync.ts';
 import { ViewerDrawingActions } from './ViewerDrawingActions.tsx';
 import type { ElementItem } from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoElement, PlanoNet } from '../../lib/PlanoEngine/PlanoState.ts';
@@ -311,122 +289,13 @@ export function ViewerStage(props: ViewerStageProps) {
     drawnElements,
   } = props;
 
-  /* ── Franja RCI: S/L del piso activo (solo si el plano es una planta RCI del espejo).
-   * El espejo cambia por fuera (pestaña RCI, otra pestaña del navegador, guardado) → se
-   * relee en EV_RCI_VIVO_SAVED y al cambiar de piso; los conteos de rociadores releen
-   * también en cada autosave de trazos (sembrar/toggle NF pasan por ahí). ── */
-  const [rciLectura, setRciLectura] = useState<RciStripLectura | null>(null);
-  const [rocCuenta, setRocCuenta] = useState<RocCuenta>({
-    dibujados: 0,
-    enFlujo: 0,
-    gabDibujado: false,
+  /* ── Franja RCI: S/L del piso activo y conteo de rociadores (useRciStripSync, M-06). ── */
+  const { rciLectura, rocCuenta } = useRciStripSync({
+    engineRef,
+    currentId,
+    currentIdRef,
+    planos,
   });
-  /** Pisos cuyo espejo ya se intentó sembrar desde la copia persistida (una vez por piso). */
-  const rciSembrado = useRef(new Set<string>());
-
-  const planIdActivo = useCallback((): string => {
-    const eng = engineRef.current as { _loadedPlanId?: string | number | null } | null;
-    const p = eng?._loadedPlanId ?? currentIdRef.current;
-    return p != null && String(p) !== ''
-      ? String(p)
-      : (localStorage.getItem(VISOR_ACTIVE_PLAN_ID_KEY) ?? '');
-  }, [engineRef, currentIdRef]);
-
-  const refrescarRci = useCallback(
-    (pid?: string) => {
-      const planId = pid ?? planIdActivo();
-      const lectura = leerEstadoRci(planId);
-      setRciLectura(lectura);
-      /* Sin fila en el espejo local (proyecto recién abierto, espejo de otro proyecto…) se trae
-       * UNA vez la copia persistida y se siembra el espejo: la franja S/L y su edición siguen
-       * disponibles. El evento rehace la lectura ya con el espejo escrito. */
-      if (!lectura && planId && !rciSembrado.current.has(planId)) {
-        const proyectoId = String(getActiveProyectoId() ?? '');
-        if (proyectoId) {
-          // Reserva mientras carga; si falla se libera para reintentar en el próximo refresco
-          // (antes quedaba marcado para siempre y la franja se quedaba sin datos).
-          rciSembrado.current.add(planId);
-          void loadRciDatos(proyectoId)
-            .then((st) => {
-              if (!st) {
-                rciSembrado.current.delete(planId);
-                return;
-              }
-              // FUSIÓN, no reemplazo: el espejo local puede tener S/L más frescos que la BD
-              // (su guardado falló en silencio); solo se añaden los pisos que falten.
-              const fusion = fusionarEspejoRci(
-                loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null),
-                st as RciState,
-                new Set(planos.map((pl) => String(pl.id))),
-              );
-              saveToStorage(RCI_ESTADO_VIVO_KEY, fusion, { sinDiario: true });
-              emitRciVivoSaved();
-            })
-            .catch(() => {
-              rciSembrado.current.delete(planId);
-            });
-        }
-      }
-      /* Conteo vivo del piso: extremos (inicio/fin) + intermedios (accMed) que matcheen
-       * «rociador»; «en flujo» excluye los marcados NF (no participan en el cálculo). */
-      const ramales =
-        (
-          engineRef.current as {
-            ramales?: Array<{
-              net?: string;
-              accesorioInicio?: string;
-              accesorioFin?: string;
-              accMed?: Record<string, string>;
-            }>;
-          } | null
-        )?.ramales ?? [];
-      let dibujados = 0;
-      let enFlujo = 0;
-      const cuenta = (v: string | undefined): void => {
-        if (!v || !/rociador/i.test(v)) return;
-        dibujados += 1;
-        if (rociadorFluye(v)) enFlujo += 1;
-      };
-      for (const r of ramales) {
-        if (r.net !== 'rci') continue;
-        cuenta(r.accesorioInicio);
-        cuenta(r.accesorioFin);
-        for (const v of Object.values(r.accMed || {})) cuenta(v);
-      }
-      /* Gabinete dibujado en este plano (solo para avisar en la franja: ninguna info de
-       * gabinetes sale del dibujo al estado, ped. usuario 2026-12-10). */
-      const bajantes =
-        (
-          engineRef.current as {
-            bajantes?: Array<{ net?: string; tipo?: string }>;
-          } | null
-        )?.bajantes ?? [];
-      const gabDibujado = bajantes.some((b) => b.net === 'rci' && b.tipo === 'gabinete');
-      setRocCuenta({ dibujados, enFlujo, gabDibujado });
-    },
-    [engineRef, planIdActivo, planos],
-  );
-
-  useEffect(() => {
-    const onVivo = (): void => refrescarRci();
-    const onTrazos = (e: Event): void => {
-      const d = trazosSavedDe(e);
-      /* Sin detalle (emisor antiguo) se invalida amplio; con detalle, solo si es ESTE piso. */
-      if (d && String(d.planoId) !== planIdActivo()) return;
-      refrescarRci();
-    };
-    refrescarRci(currentId != null ? String(currentId) : undefined);
-    window.addEventListener(EV_RCI_VIVO_SAVED, onVivo);
-    window.addEventListener(EV_PLAN_LOADED, onVivo);
-    window.addEventListener(EV_STORAGE, onVivo);
-    window.addEventListener(EV_TRAZOS_SAVED, onTrazos);
-    return () => {
-      window.removeEventListener(EV_RCI_VIVO_SAVED, onVivo);
-      window.removeEventListener(EV_PLAN_LOADED, onVivo);
-      window.removeEventListener(EV_STORAGE, onVivo);
-      window.removeEventListener(EV_TRAZOS_SAVED, onTrazos);
-    };
-  }, [refrescarRci, planIdActivo, currentId]);
 
   function openSelectedOptions(button: HTMLButtonElement) {
     const engine = engineRef.current;
@@ -670,7 +539,7 @@ export function ViewerStage(props: ViewerStageProps) {
           pisos={pisos}
           engineRef={engineRef}
           selElement={selElement as PlanoElement | null}
-          setSelElement={setSelElement}
+          setSelElement={setSelElement as unknown as (el: PlanoElement | null) => void}
           lowerFloorsRamales={lowerFloorsRamales}
           upperFloorGroup={upperFloorGroup}
           planosCtx={planosCtx}
@@ -791,34 +660,49 @@ export function ViewerStage(props: ViewerStageProps) {
 /* Estilos de la franja S/L movidos a controls.css (.rci-strip-*): pills, foco azul RCI,
  * separador degradado — la estética del resto del visor (ped. usuario 2026-12-04). */
 
-/** Conteo de rociadores del piso activo leído del engine vivo. Ej: {dibujados: 12, enFlujo: 9}. */
-interface RocCuenta {
-  dibujados: number;
-  enFlujo: number;
-  /** Hay al menos un gabinete (GAB) dibujado en este plano (solo para el aviso de la franja). */
-  gabDibujado: boolean;
-}
-
 /** Inputs S/L + contadores dentro de la franja del visor: escribe en la TIPOLOGÍA BASE vía
  *  escribirSl (commit al salir del campo o con Enter; acepta coma decimal). Sin tipología
  *  (piso que no calcula rociadores) los inputs se deshabilitan con title explicativo. */
-function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuenta: RocCuenta }) {
+export function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuenta: RocCuenta }) {
   const [borrador, setBorrador] = useState<{ k: 'S' | 'L'; val: string } | null>(null);
   const [error, setError] = useState<{ k: 'S' | 'L'; msg: string } | null>(null);
+  /** R-07: salida ya resuelta (Enter confirmó / Escape canceló). El blur que provocamos a
+   *  continuación NO debe volver a confirmar con el borrador del render anterior. Se limpia
+   *  al ENTRAR al campo (onFocus) y al cambiar de piso: una marca vieja jamás puede tragarse
+   *  el primer blur de la sesión siguiente. */
+  const salidaRef = useRef<'enter' | 'escape' | null>(null);
+  /* Cambiar de piso descarta el borrador inválido pendiente: el aviso pertenece al piso anterior. */
+  useEffect(() => {
+    setBorrador(null);
+    setError(null);
+    salidaRef.current = null;
+  }, [lectura.planId]);
   const conTipo = !!lectura.tipologia;
   const valorDe = (k: 'S' | 'L'): string => {
     if (borrador && borrador.k === k) return borrador.val;
     const v = lectura.fila[k];
     return v === undefined || v === null || v === '' ? '' : String(v);
   };
-  const comprometer = (k: 'S' | 'L'): void => {
-    if (!borrador || borrador.k !== k) return;
-    setBorrador(null);
+  /** Confirma el borrador de S/L. Devuelve false si quedó fuera de rango: NO se guarda y el
+   *  error queda visible (Escape cancela y restaura el valor vigente). */
+  const comprometer = (k: 'S' | 'L'): boolean => {
+    if (!borrador || borrador.k !== k) return true;
     const txt = borrador.val.trim();
-    if (txt === '') return; /* vacío = sin cambio (el placeholder ya muestra la global) */
+    if (txt === '') {
+      /* vacío = sin cambio (el placeholder ya muestra la global) */
+      setBorrador(null);
+      setError(null);
+      return true;
+    }
     const res = escribirSl(lectura.planId, k, txt);
-    setError(res.ok ? null : { k, msg: res.motivo });
+    if (!res.ok) {
+      setError({ k, msg: res.motivo });
+      return false;
+    }
+    setBorrador(null);
+    setError(null);
     /* El EV_RCI_VIVO_SAVED que escribirSl emite relee el espejo en ViewerStage. */
+    return true;
   };
   const input = (k: 'S' | 'L') => {
     const etiqueta =
@@ -836,13 +720,35 @@ function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuenta: Roc
         aria-label={`${etiqueta} — ${conTipo ? lectura.nombreTipologia : 'sin tipología'}`}
         title={errK ? `${titleTip} · ${errK}` : titleTip}
         disabled={!conTipo}
+        onFocus={() => {
+          salidaRef.current = null;
+        }}
         onChange={(e) => {
           setBorrador({ k, val: e.target.value });
           setError(null);
         }}
-        onBlur={() => comprometer(k)}
+        onBlur={() => {
+          if (salidaRef.current) {
+            salidaRef.current = null;
+            return;
+          }
+          /* Sin re-enfocar al fallar (trampa de teclado, WCAG 2.1.2): el error queda
+           * visible y el usuario sale del campo cuando quiera; el borrador no se guardó. */
+          comprometer(k);
+        }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (comprometer(k)) {
+              salidaRef.current = 'enter';
+              e.currentTarget.blur();
+            }
+          } else if (e.key === 'Escape') {
+            salidaRef.current = 'escape';
+            setBorrador(null);
+            setError(null);
+            e.currentTarget.blur();
+          }
         }}
         className={errK ? 'rci-strip-input rci-strip-err' : 'rci-strip-input'}
       />
@@ -856,6 +762,13 @@ function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuenta: Roc
         <div className="rci-strip-sep" aria-hidden="true" />
         <span className="rci-strip-label">L (m)</span>
         {input('L')}
+        {/* Aviso VISIBLE del rango (no solo el borde rojo/tooltip): el valor no se guarda
+            hasta que entre en el rango del riesgo o se cancele con Escape. */}
+        {error ? (
+          <span role="alert" className="rci-strip-msg-err">
+            {error.msg}
+          </span>
+        ) : null}
       </div>
       {lectura.tipologia ? (
         <div className="rci-strip-badge" title={`Tipología: ${lectura.nombreTipologia}`}>

@@ -72,7 +72,6 @@ export function useEngineBridge(args: {
     [syncDrawings, suprimirPorBorrado, engineRef],
   );
 
-  const noopStatus = useCallback(() => {}, []);
   // Setter estable (identidad fija por contrato de React): listarlo no añade corridas.
   const onSelectHandler = useCallback(
     (el: Record<string, unknown> | null) => {
@@ -129,5 +128,5 @@ export function useEngineBridge(args: {
     puedeEditar,
   ]);
 
-  return { onDeleteHandler, noopStatus, onSelectHandler, onAlertHandler, syncEngine };
+  return { onDeleteHandler, onSelectHandler, onAlertHandler, syncEngine };
 }

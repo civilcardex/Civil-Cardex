@@ -39,8 +39,10 @@ export function ViewerDrawingActions({
           onClick={() => {
             const engine = engineRef.current;
             if ((engine?.activeRamal?.pts.length ?? 0) < 2) return;
-            engine?.finishRamal();
-            setMessage('Trazado finalizado.');
+            // El anuncio sale del resultado REAL del motor: una unión rechazada limpia el
+            // trazado igual, y antes el botón decía «finalizado» aunque no se creara nada.
+            const ok = engine?.finishRamal();
+            setMessage(ok ? 'Trazado finalizado.' : 'El trazado no se pudo finalizar.');
           }}
         >
           <span>Terminar</span>
@@ -78,6 +80,7 @@ export function ViewerDrawingActions({
             type="button"
             className="viewer-coarse-action"
             disabled={disabled}
+            onKeyDown={mantenerEnterEnBoton}
             onClick={onUndo}
           >
             Deshacer
@@ -86,6 +89,7 @@ export function ViewerDrawingActions({
             type="button"
             className="viewer-coarse-action"
             disabled={disabled}
+            onKeyDown={mantenerEnterEnBoton}
             onClick={onSave}
           >
             Guardar

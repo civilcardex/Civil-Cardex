@@ -182,6 +182,7 @@ function PdfCanvas({
         </div>
         <canvas
           ref={drawCanvasRef}
+          tabIndex={0}
           aria-label="Lienzo de trazado de redes"
           style={{
             position: 'absolute',
