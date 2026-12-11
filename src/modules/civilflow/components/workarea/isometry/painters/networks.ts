@@ -19,91 +19,13 @@ import {
   type CodoPrep,
 } from '../elbowTrim.ts';
 import { project, ISO_SCALE, type IsoRamal, type IsoBajante } from '../geometry';
+import { resuelveDestinoBajante } from './bajanteTarget.ts';
 import { drawIsoCuboid } from '../isoDrawUtils.ts';
 import type { IsoSegment } from '../useIsometryInteraction.ts';
 import type { PlanItem } from '../../../../context/PlansContext.tsx';
 import type { VistaIso } from './isoView.ts';
 
-/** Resuelve a dónde cae una bajante/montante con asociación entre pisos: el z del destino y el
- * elemento destino (ramal o bajante real). Primero la BOMBA asociada (bombaEnId), luego el
- * fantasma cross-floor (targetBajanteId), y como respaldo el descargaEnId crudo. Ej: un montante
- * de ac (Agua Caliente) con descargaEnId al piso 1 devuelve el z del P1 y el bajante de abajo. */
-function resuelveDestinoBajante(
-  b: IsoBajante,
-  netData: { ramales: IsoRamal[]; bajantes: IsoBajante[] },
-  nptMap: Record<number, number>,
-): {
-  targetZ: number;
-  targetRamal: IsoRamal | null | undefined;
-  targetBajante: IsoBajante | null;
-} {
-  let targetZ = nptMap[b.planNivel] || 0;
-  // Resuelve el bajante destino REAL para una asociación bajante-a-bajante a través de su
-  // CrossFloorGhost (applyBajanteAssociation siempre crea uno, en el propio piso del
-  // destino, registrando ghost.targetBajanteId) — el (x,y) PROPIO del ghost refleja las
-  // coordenadas crudas del ORIGEN y aquí solo sirve para localizar a qué piso/bajante
-  // apunta, nunca como ancla del conector: los dos extremos de abajo se fuerzan sobre el
-  // (x,y) del bajante destino REAL, produciendo un recorrido vertical único y recto (mismo
-  // x,y en todo el tramo, solo cambia z) que cae exactamente sobre la posición dibujada del
-  // destino, como debe leerse un diagrama de bajante sin importar el desfase incidental en
-  // las coordenadas crudas del plano de origen. Los bajantes `_isCrossFloorGhost` nunca
-  // resuelven aquí su propio descargaEnId inverso — eso dibujaría esta misma conexión una
-  // segunda vez, desde el otro extremo.
-  let targetRamal = null;
-  let targetBajante = null;
-  // BOMBA asociada (orig. usuario): `bombaEnId` en la bajante superior resuelve a la
-  // bomba del piso inferior — la columna de la bajante baja hasta el piso de la bomba
-  // (alineados: unión vertical continua en el mismo x,y; desalineados: dos columnas y el
-  // desvío lo cubre el ramal LD_ del piso de la bomba, que ya se dibuja como ramal).
-  if (b.bombaEnId?.includes('|') && !b._isCrossFloorGhost) {
-    const [pPlan, pId] = splitPtr(b.bombaEnId, '');
-    targetBajante =
-      netData.bajantes.find(
-        (bb) => !bb._isCrossFloorGhost && bb.id === pId && String(bb.planId) === pPlan,
-      ) || null;
-    if (targetBajante) {
-      targetZ = nptMap[targetBajante.planNivel] || 0;
-    }
-  } else if (b.descargaEnId && !b._isCrossFloorGhost) {
-    const ownRef = `${b.planId}|${b.id}`;
-    const ghost = netData.bajantes.find(
-      (bb) => bb._isCrossFloorGhost && bb.descargaEnId === ownRef,
-    );
-    if (ghost?.targetBajanteId) {
-      targetBajante =
-        netData.bajantes.find(
-          (bb) =>
-            !bb._isCrossFloorGhost && bb.id === ghost.targetBajanteId && bb.planId === ghost.planId,
-        ) || null;
-    }
-    if (targetBajante) {
-      targetZ = nptMap[targetBajante.planNivel] || 0;
-    } else {
-      // Respaldo defensivo para datos incompletos/desactualizados que no tienen ghost.
-      const parts = splitPtr(b.descargaEnId, b.planId);
-      const targetPlanId = parts[0];
-      const targetId = parts[1];
-      targetRamal = netData.ramales.find(
-        (rr) => rr.id === targetId && String(rr.planId) === String(targetPlanId),
-      );
-      if (targetRamal) {
-        targetZ = nptMap[targetRamal.planNivel] || 0;
-      } else {
-        targetBajante =
-          netData.bajantes.find(
-            (bb) =>
-              !bb._isCrossFloorGhost &&
-              bb.id === targetId &&
-              String(bb.planId) === String(targetPlanId),
-          ) || null;
-        if (targetBajante) {
-          targetZ = nptMap[targetBajante.planNivel] || 0;
-        }
-      }
-    }
-  }
-  return { targetZ, targetRamal, targetBajante };
-}
+/* El resolver de destino entre pisos vive en bajanteTarget.ts (revisión 2026-12-11). */
 
 /** ¿Se dibuja esta bajante/montante con el filtro de pisos activo? Una bajante de un piso
  *  oculto se dibuja igual si su descarga cae en un piso visible (la tubería cruza).

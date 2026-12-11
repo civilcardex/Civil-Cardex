@@ -9,6 +9,12 @@ import {
   useAyudaContext,
   type AyudaContexto,
 } from '../../../../../components/help/helpContext.ts';
+import {
+  esquinasDeRect,
+  normalizarRect,
+  puntoPaginaNormalizado,
+  zoomAcotado,
+} from './planCropGeometry.ts';
 
 const hintChipStyle: React.CSSProperties = {
   display: 'flex',
@@ -160,14 +166,7 @@ export function PlanCropModal({
     rerender();
   }, [pageCanvas]);
 
-  const rectNorm = rect
-    ? {
-        x: Math.min(rect.x0, rect.x1),
-        y: Math.min(rect.y0, rect.y1),
-        w: Math.abs(rect.x1 - rect.x0),
-        h: Math.abs(rect.y1 - rect.y0),
-      }
-    : null;
+  const rectNorm = normalizarRect(rect);
 
   // Redibuja la página y el recorte superpuesto ante cualquier cambio relevante.
   useEffect(() => {
@@ -283,10 +282,15 @@ export function PlanCropModal({
       const sx = clientX - c.left,
         sy = clientY - c.top;
       const { zoom, offX, offY } = viewRef.current;
-      return {
-        x: Math.min(1, Math.max(0, (sx - offX) / (pageCanvas.width * zoom))),
-        y: Math.min(1, Math.max(0, (sy - offY) / (pageCanvas.height * zoom))),
-      };
+      return puntoPaginaNormalizado({
+        sx,
+        sy,
+        zoom,
+        offX,
+        offY,
+        pageW: pageCanvas.width,
+        pageH: pageCanvas.height,
+      });
     },
     [pageCanvas],
   );
@@ -306,12 +310,7 @@ export function PlanCropModal({
 
   const CORNER_HIT_PX = 10;
   const rectCorners = useCallback(
-    (rn: { x: number; y: number; w: number; h: number }) => [
-      { x: rn.x, y: rn.y, opp: { x: rn.x + rn.w, y: rn.y + rn.h } },
-      { x: rn.x + rn.w, y: rn.y, opp: { x: rn.x, y: rn.y + rn.h } },
-      { x: rn.x, y: rn.y + rn.h, opp: { x: rn.x + rn.w, y: rn.y } },
-      { x: rn.x + rn.w, y: rn.y + rn.h, opp: { x: rn.x, y: rn.y } },
-    ],
+    (rn: { x: number; y: number; w: number; h: number }) => [...esquinasDeRect(rn)],
     [],
   );
 
@@ -324,7 +323,7 @@ export function PlanCropModal({
         my = e.clientY - c.top;
       const { zoom, offX, offY } = viewRef.current;
       const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-      const newZoom = Math.min(10, Math.max(0.2, zoom * factor));
+      const newZoom = zoomAcotado(zoom * factor);
       const pageX = (mx - offX) / zoom,
         pageY = (my - offY) / zoom;
       viewRef.current = { zoom: newZoom, offX: mx - pageX * newZoom, offY: my - pageY * newZoom };
