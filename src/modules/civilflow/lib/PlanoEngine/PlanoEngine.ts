@@ -707,8 +707,8 @@ export default class PlanoEngine implements IPlanoEngineCore {
     eraseRamalAt(this, r as Parameters<typeof eraseRamalAt>[1], x, y);
   }
 
-  finishRamal(): void {
-    _finishRamal(this);
+  finishRamal(): boolean {
+    return _finishRamal(this);
   }
   cancelRamal(): void {
     _cancelRamal(this);

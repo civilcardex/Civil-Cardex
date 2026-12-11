@@ -1,5 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
-import { handleKeyDown } from '../handleKeyDown.ts';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
+import PlanoEngineCtor from '../PlanoEngine.ts';
+import { handleKeyDown, moverCursorTeclado } from '../handleKeyDown.ts';
+import { TOOL_DOWN } from '../planoToolDispatch.ts';
 import { zoomAnclado } from '../planoCamera.ts';
 import { snapAngle } from '../planoCoords.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
@@ -38,15 +41,27 @@ function makeEngine(): IPlanoEngineCore & { setTool: ReturnType<typeof vi.fn> } 
 
 function key(
   k: string,
-  opts: Partial<{ ctrl: boolean; alt: boolean; meta: boolean; tag: string }> = {},
+  opts: Partial<{ ctrl: boolean; alt: boolean; meta: boolean; shift: boolean; tag: string }> = {},
 ): KeyboardEvent {
   return {
     key: k,
     ctrlKey: opts.ctrl ?? false,
     metaKey: opts.meta ?? false,
     altKey: opts.alt ?? false,
-    shiftKey: false,
+    shiftKey: opts.shift ?? false,
     target: { tagName: opts.tag ?? 'CANVAS' },
+    preventDefault: vi.fn(),
+  } as unknown as KeyboardEvent;
+}
+
+function keyConTarget(k: string, target: unknown): KeyboardEvent {
+  return {
+    key: k,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    shiftKey: false,
+    target,
     preventDefault: vi.fn(),
   } as unknown as KeyboardEvent;
 }
@@ -74,6 +89,186 @@ describe('handleKeyDown — guard de foco y modificadores', () => {
     const eng = makeEngine();
     handleKeyDown(eng, key('z', { ctrl: true, tag: 'SELECT' }));
     expect(eng.undoLast).toHaveBeenCalled();
+  });
+
+  it('H-14: con un dialog abierto (closest en el target) ninguna tecla muta el plano', () => {
+    const eng = makeEngine();
+    const target = {
+      tagName: 'BUTTON',
+      closest: (sel: string) => (sel.includes('dialog') ? {} : null),
+    };
+    handleKeyDown(eng, keyConTarget('s', target));
+    expect(eng.setTool).not.toHaveBeenCalled();
+  });
+
+  it('H-14: Space y Delete sobre un BUTTON son del botón, no del motor', () => {
+    const eng = makeEngine();
+    eng.selId = 'RS1';
+    handleKeyDown(eng, key(' ', { tag: 'BUTTON' }));
+    expect(eng.setTool).not.toHaveBeenCalled();
+    handleKeyDown(eng, key('delete', { tag: 'BUTTON' }));
+    expect(eng.deleteSelected).not.toHaveBeenCalled();
+  });
+
+  it('H-14: Space sobre [role=button] y Delete en contenteditable tampoco se interceptan', () => {
+    const eng = makeEngine();
+    eng.selId = 'RS1';
+    const rolBoton = {
+      tagName: 'DIV',
+      closest: (sel: string) => (sel.includes('[role="button"]') ? {} : null),
+    };
+    handleKeyDown(eng, keyConTarget(' ', rolBoton));
+    expect(eng.setTool).not.toHaveBeenCalled();
+    handleKeyDown(eng, keyConTarget('delete', { tagName: 'DIV', isContentEditable: true }));
+    expect(eng.deleteSelected).not.toHaveBeenCalled();
+  });
+
+  it('H-14: Escape cancela el área en curso aunque el foco no esté en el lienzo', () => {
+    const eng = makeEngine();
+    eng.activeArea = { pts: [[0, 0]] } as never;
+    handleKeyDown(eng, key('escape', { tag: 'BUTTON' }));
+    expect(eng.cancelArea).toHaveBeenCalled();
+    expect(eng.setTool).not.toHaveBeenCalled();
+  });
+});
+
+describe('H-04 · cursor virtual y colocación por teclado', () => {
+  function cursorEngine(over: Record<string, unknown> = {}) {
+    const eng = {
+      ...makeEngine(),
+      tool: 'line',
+      mouseX: 100,
+      mouseY: 100,
+      bajantes: [{ id: 'B1', code: 'BAJ1', x: 0, y: 0 }],
+      ramales: [
+        {
+          id: 'R1',
+          label: 'RS1',
+          pts: [
+            [200, 200],
+            [300, 300],
+          ],
+        },
+      ],
+      scheduleRender: vi.fn(),
+      _emitStatus: vi.fn(),
+      toPlane: (x: number, y: number) => ({ x, y }),
+      ...over,
+    };
+    return eng as unknown as IPlanoEngineCore & { _emitStatus: ReturnType<typeof vi.fn> };
+  }
+
+  it('moverCursorTeclado: mueve el cursor el paso indicado sin ancla cercana', () => {
+    const eng = cursorEngine();
+    expect(moverCursorTeclado(eng, 10, -10)).toEqual({ x: 110, y: 90, ancla: null });
+    expect(eng.mouseX).toBe(110);
+  });
+
+  it('moverCursorTeclado: mover no engancha (anuncia el ancla cercana); colocar sí engancha', () => {
+    const eng = cursorEngine({ mouseX: 0, mouseY: 5 });
+    expect(moverCursorTeclado(eng, 0, -10)).toEqual({ x: 0, y: -5, ancla: 'BAJ1' });
+    expect(moverCursorTeclado(eng, 0, 0, true)).toEqual({ x: 0, y: 0, ancla: 'BAJ1' });
+    const eng2 = cursorEngine({ mouseX: 296, mouseY: 303 });
+    expect(moverCursorTeclado(eng2, 10, 0, true).ancla).toBe('RS1');
+  });
+
+  it('H-14: al enganchar, la mejor ancla se elige midiendo desde el origen del paso (sin mutarlo)', () => {
+    const eng = cursorEngine({
+      mouseX: 100,
+      mouseY: 100,
+      _hiddenNets: new Set<string>(),
+      bajantes: [
+        { id: 'A', code: 'AAA', x: 106, y: 100, net: 'af' },
+        { id: 'B', code: 'BBB', x: 111, y: 100, net: 'af' },
+      ],
+      ramales: [],
+    });
+    // Destino (110,100): BBB dista 1 y AAA 4. Si el primer match moviera la medida, ganaría AAA.
+    expect(moverCursorTeclado(eng, 10, 0, true)).toEqual({ x: 111, y: 100, ancla: 'BBB' });
+  });
+
+  it('H-14: las anclas de redes ocultas (_hiddenNets) no se anuncian ni enganchan', () => {
+    const eng = cursorEngine({
+      mouseX: 0,
+      mouseY: 5,
+      _hiddenNets: new Set(['san']),
+      bajantes: [{ id: 'B1', code: 'BAJ1', x: 0, y: 0, net: 'san' }],
+      ramales: [
+        {
+          id: 'R1',
+          label: 'RS1',
+          net: 'san',
+          pts: [
+            [0, 0],
+            [50, 50],
+          ],
+        },
+      ],
+    });
+    expect(moverCursorTeclado(eng, 0, -10, true)).toEqual({ x: 0, y: -5, ancla: null });
+  });
+
+  it('flechas: anuncian cursor y ancla en la región de estado sin enganchar el cursor', () => {
+    const eng = cursorEngine({ mouseX: 0, mouseY: 5 });
+    handleKeyDown(eng, key('arrowup'));
+    expect(eng.mouseY).toBe(-5);
+    expect(eng._emitStatus).toHaveBeenCalledWith(expect.stringContaining('ancla BAJ1'));
+    expect(eng.scheduleRender).toHaveBeenCalled();
+  });
+
+  it('Enter sin trazo en curso coloca el primer punto con la herramienta en el cursor', () => {
+    const eng = cursorEngine();
+    const espia = vi.spyOn(TOOL_DOWN, 'line').mockImplementation(() => {});
+    try {
+      handleKeyDown(eng, key('enter'));
+      expect(espia).toHaveBeenCalledWith(eng, 100, 100, 100, 100);
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  it('Shift+Enter con trazo activo añade un vértice sin cerrar; Enter solo cierra', () => {
+    const finishRamal = vi.fn();
+    const eng = cursorEngine({ activeRamal: { pts: [[0, 0]] }, finishRamal });
+    const espia = vi.spyOn(TOOL_DOWN, 'line').mockImplementation(() => {});
+    try {
+      handleKeyDown(eng, key('enter', { shift: true }));
+      expect(espia).toHaveBeenCalledTimes(1);
+      expect(finishRamal).not.toHaveBeenCalled();
+      handleKeyDown(eng, key('enter'));
+      expect(finishRamal).toHaveBeenCalledTimes(1);
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  it('en una herramienta sin cursor (sel) las flechas no mueven nada', () => {
+    const eng = cursorEngine({ tool: 'sel' });
+    handleKeyDown(eng, key('arrowright'));
+    expect(eng.mouseX).toBe(100);
+    expect(eng._emitStatus).not.toHaveBeenCalled();
+  });
+
+  it('R-01: con el foco en un BOTÓN, Enter no dispara el despacho de dibujo (no borra)', () => {
+    const espia = vi.spyOn(TOOL_DOWN, 'erase').mockImplementation(() => {});
+    try {
+      const eng = cursorEngine({ tool: 'erase' });
+      handleKeyDown(eng, key('enter', { tag: 'BUTTON' }));
+      expect(espia).not.toHaveBeenCalled();
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  it('R-01: Enter sobre el lienzo sigue colocando el punto', () => {
+    const espia = vi.spyOn(TOOL_DOWN, 'line').mockImplementation(() => {});
+    try {
+      const eng = cursorEngine({ tool: 'line' });
+      handleKeyDown(eng, key('enter'));
+      expect(espia).toHaveBeenCalledTimes(1);
+    } finally {
+      espia.mockRestore();
+    }
   });
 });
 
@@ -119,5 +314,41 @@ describe('snapAngle (puro)', () => {
     const af = snapAngle(0, 0, 100, Math.tan((60 * Math.PI) / 180) * 100, 'af', 'tributario');
     expect(af.x).toBeCloseTo(0, 6);
     expect(af.y).toBeCloseTo(200, 6);
+  });
+});
+
+describe('H-07 · PlanoEngine.finishRamal (instancia real) devuelve el boolean del motor', () => {
+  beforeAll(installCanvasGlobals);
+
+  function makeRealEngine() {
+    const canv = makeCanvas();
+    const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
+    return new PlanoEngineCtor(cw as never, null, canv);
+  }
+
+  it('sin trazo en curso devuelve false (el mock de ViewerDrawingActions lo ocultaba)', () => {
+    const eng = makeRealEngine();
+    expect(eng.finishRamal()).toBe(false);
+  });
+
+  it('con un trazo de 2 puntos devuelve true y crea el ramal', () => {
+    const eng = makeRealEngine();
+    eng.activeNet = 'af';
+    eng.activeRamal = {
+      net: 'af',
+      tipo: 'ramal',
+      padre: null,
+      pts: [
+        [0, 0],
+        [100, 0],
+      ],
+      totalL: 0,
+    };
+    expect(eng.finishRamal()).toBe(true);
+    expect(eng.ramales).toHaveLength(1);
+    expect(eng.ramales[0]?.pts).toEqual([
+      [0, 0],
+      [100, 0],
+    ]);
   });
 });

@@ -11,15 +11,16 @@ import { clasificarUnionesRci } from './intersectionTrim.ts';
 import { aplicarUnionesRci } from './rciTeeDecision.ts';
 
 /** Cierra la tubería que venías dibujando: revisa que sea válida, la crea, parte las uniones en T
- *  que toque y la engancha a los bajantes cercanos. */
-export function finishRamal(engine: IPlanoEngineCore): void {
+ *  que toque y la engancha a los bajantes cercanos.
+ *  @returns true si el trazado se creó/fusionó/editó; false si se rechazó o no había nada. */
+export function finishRamal(engine: IPlanoEngineCore): boolean {
   engine._yeeFlashKey = null;
-  if (!engine.activeRamal || engine.activeRamal.pts.length < 1) return;
+  if (!engine.activeRamal || engine.activeRamal.pts.length < 1) return false;
   if (engine.activeRamal.pts.length < 2) {
     engine.activeRamal = null;
     engine._emitStatus(_statusMsg(engine));
     engine.render();
-    return;
+    return false;
   }
   if (engine.activeRamal.id) {
     const existing = engine.ramales.find((r) => r.id === engine.activeRamal!.id);
@@ -40,7 +41,7 @@ export function finishRamal(engine: IPlanoEngineCore): void {
           engine.activeRamal = null;
           engine._markDirty();
           engine.render();
-          return;
+          return false;
         }
       }
       // Conexión bloqueada (ramal sobre tributario): revertir la edición como el caso de flujo
@@ -51,7 +52,7 @@ export function finishRamal(engine: IPlanoEngineCore): void {
         engine.activeRamal = null;
         engine._markDirty();
         engine.render();
-        return;
+        return false;
       }
       engine.activeRamal = null;
       engine.selId = existing.id;
@@ -59,7 +60,7 @@ export function finishRamal(engine: IPlanoEngineCore): void {
       engine._emitStatus(_statusMsg(engine));
       engine.render();
       engine._markDirty();
-      return;
+      return true;
     }
   }
 
@@ -90,16 +91,16 @@ export function finishRamal(engine: IPlanoEngineCore): void {
     }
     engine._markDirty();
     engine.render();
-    return;
+    return true;
   }
-  if (!engine.activeRamal) return;
+  if (!engine.activeRamal) return false;
 
   const { r, isTrib, canalOrigenId, diametroBornDefault } = prepararRamalNuevo(
     engine,
     engine.activeRamal,
   );
-  if (!validarYUnirRamal(engine, r, isTrib, canalOrigenId)) return;
-  if (!completarConexionesRamal(engine, r, canalOrigenId, diametroBornDefault)) return;
+  if (!validarYUnirRamal(engine, r, isTrib, canalOrigenId)) return false;
+  if (!completarConexionesRamal(engine, r, canalOrigenId, diametroBornDefault)) return false;
 
   // Correr _markDirty ANTES de revisar el modal para que autoDetectRamalConnections tenga
   // oportunidad de detectar cualquier unión nueva que el usuario acaba de crear al terminar
@@ -122,6 +123,7 @@ export function finishRamal(engine: IPlanoEngineCore): void {
     const trigger = detectAccesorioTrigger(engine, r.id);
     if (trigger) engine.triggerAccesorioModal(trigger);
   }
+  return true;
 }
 
 /** Revisa que el trazo nuevo no atraviese otra tubería: en san (Sanitaria) y ll (Lluvias) solo se

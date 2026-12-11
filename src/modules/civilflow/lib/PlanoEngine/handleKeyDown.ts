@@ -3,12 +3,95 @@
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { commitOpenGuide, eraseRamalAt } from './PlanoEngineDrawing.ts';
 import { commitCanalAncho } from './drawingCreations.ts';
+import { TOOL_DOWN } from './planoToolDispatch.ts';
+
+/** Paso del cursor virtual por teclado (px de canvas); con Shift, 1 px. */
+const PASO_CURSOR = 10;
+/** Radio de enganche al ancla más cercana (px de canvas). */
+const TOL_ANCLA = 12;
+
+/**
+ * Mueve el cursor virtual del teclado (H-04): actualiza `mouseX/Y` para que el preview
+ * del trazo siga al cursor y reporta el ancla más cercana dentro de la tolerancia.
+ * Mover NO engancha (el cursor debe poder alejarse del ancla); colocar (`enganchar`)
+ * sí lo lleva exacto al ancla elegida.
+ * Ej: `moverCursorTeclado(engine, 10, 0)` desde (0,0) → `{ x: 10, y: 0, ancla: 'MRCI1' }`.
+ */
+export function moverCursorTeclado(
+  engine: IPlanoEngineCore,
+  dx: number,
+  dy: number,
+  enganchar = false,
+): { x: number; y: number; ancla: string | null } {
+  /* Origen INMUTABLE del paso: las distancias se miden siempre desde aquí. Aplicar el
+   * ancla en mitad del barrido movía el punto de medida y elegía mal la mejor ancla. */
+  const x0 = (engine.mouseX ?? 0) + dx;
+  const y0 = (engine.mouseY ?? 0) + dy;
+  let ancla: string | null = null;
+  let mejor = TOL_ANCLA;
+  let bestX = x0;
+  let bestY = y0;
+  const hidden = engine._hiddenNets;
+  const probar = (px: number, py: number, etiqueta: string) => {
+    const c = engine.toCvs(px, py);
+    const d = Math.hypot(c.x - x0, c.y - y0);
+    if (d < mejor) {
+      mejor = d;
+      ancla = etiqueta;
+      bestX = c.x;
+      bestY = c.y;
+    }
+  };
+  for (const b of engine.bajantes) {
+    if (b.net && hidden?.has(b.net)) continue;
+    probar(b.x, b.y, b.code || b.id);
+  }
+  for (const r of engine.ramales) {
+    if (r.net && hidden?.has(r.net)) continue;
+    const pts = r.pts;
+    if (!pts || pts.length < 1) continue;
+    probar(pts[0][0], pts[0][1], r.label || r.id);
+    const ult = pts[pts.length - 1];
+    probar(ult[0], ult[1], r.label || r.id);
+  }
+  const x = enganchar && ancla ? bestX : x0;
+  const y = enganchar && ancla ? bestY : y0;
+  engine.mouseX = x;
+  engine.mouseY = y;
+  return { x, y, ancla };
+}
+
+/** ¿El blanco de la tecla es un control interactivo (botón, enlace, opción de listbox o
+ *  editable)? Ahí Space activa el control y Delete/Backspace son suyas: el motor no los
+ *  intercepta. Ej: foco en «Guardar» + Space → clic en Guardar, no cambio a pan. */
+function esControlInteractivo(target: unknown): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const t = target as {
+    tagName?: string;
+    isContentEditable?: boolean;
+    closest?: (sel: string) => unknown;
+  };
+  if (t.tagName === 'BUTTON' || t.tagName === 'A') return true;
+  if (t.isContentEditable) return true;
+  return !!t.closest?.(
+    'button, a, [role="button"], [role="option"], [contenteditable="true"], [contenteditable=""]',
+  );
+}
 
 /** Lo que hace cada tecla sobre el dibujo: cambiar de herramienta, terminar o cancelar el trazo
  *  en curso (Enter/Esc) y borrar lo seleccionado (Supr/Backspace). */
 export function handleKeyDown(engine: IPlanoEngineCore, e: KeyboardEvent): void {
   const tag = (e.target as HTMLElement).tagName;
   const k = e.key.toLowerCase();
+  /* Con un diálogo abierto las teclas son del diálogo (Escape lo cierra el navegador,
+   * Enter confirma su botón…): el motor no muta el plano por debajo del modal. */
+  if (typeof document !== 'undefined' && document.querySelector?.('dialog[open]')) return;
+  if (
+    e.target &&
+    typeof (e.target as HTMLElement).closest === 'function' &&
+    (e.target as HTMLElement).closest('dialog[open]')
+  )
+    return;
   // Solo lectura (H-03): ninguna tecla muta el dibujo. Escape solo cancela el estado en
   // curso/suelta la selección, igual que hoy, para que el visor no quede atrapado.
   if (engine._soloLectura) {
@@ -45,6 +128,19 @@ export function handleKeyDown(engine: IPlanoEngineCore, e: KeyboardEvent): void 
     return;
   }
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  /* Space/Delete/Backspace sobre un control interactivo (botón, enlace, opción,
+   * editable) son del control: no cambian herramienta ni borran lo seleccionado. */
+  if ((k === ' ' || k === 'delete' || k === 'backspace') && esControlInteractivo(e.target)) return;
+  /* R-01 (revisión 2026-12-11): el dibujo por teclado solo muta el plano con el foco en el
+   * lienzo (o sin foco interactivo). Con el foco en un botón, Enter lo activa — no debe
+   * colocar puntos ni disparar TOOL_DOWN (con «erase» activo borraba el ramal bajo el cursor
+   * al pulsar Guardar). Los atajos de herramienta siguen funcionando. */
+  const focoEnLienzo =
+    tag === 'CANVAS' ||
+    (typeof document !== 'undefined' &&
+      (e.target === document.body ||
+        e.target === document.documentElement ||
+        (e.target as HTMLElement | null)?.id === 'pdfWrap'));
   if (e.ctrlKey && k === 's') {
     e.preventDefault();
     return;
@@ -89,13 +185,6 @@ export function handleKeyDown(engine: IPlanoEngineCore, e: KeyboardEvent): void 
       engine.setTool('canal');
       e.preventDefault();
     }
-  } else if (k === 'd') {
-    engine.setTool('dim');
-    e.preventDefault();
-  } else if (k === 'u') {
-    // 'G' colisionaba con el atajo mostrado para Snap — U (de "gUía") queda libre.
-    engine.setTool('guide');
-    e.preventDefault();
   }
   // Bajante solo en san/vent/ll, montante solo en gas/ac/af/rci — misma regla que PdfViewerToolbar.tsx
   // aplica en sus botones (isToolDisabledForNet); duplicada aquí como chequeo plano en vez de
@@ -113,21 +202,61 @@ export function handleKeyDown(engine: IPlanoEngineCore, e: KeyboardEvent): void 
   } else if (k === ' ') {
     engine.setTool(engine.tool === 'pan' ? 'sel' : 'pan');
     e.preventDefault();
+  } else if (
+    focoEnLienzo &&
+    TOOL_DOWN[engine.tool] &&
+    (k === 'arrowleft' || k === 'arrowright' || k === 'arrowup' || k === 'arrowdown')
+  ) {
+    /* Cursor virtual del teclado (H-04): flechas mueven el cursor (Shift = 1 px), se
+     * engancha al ancla más cercana y la anuncia; Enter coloca el punto ahí. */
+    const ux = k === 'arrowleft' ? -1 : k === 'arrowright' ? 1 : 0;
+    const uy = k === 'arrowup' ? -1 : k === 'arrowdown' ? 1 : 0;
+    const paso = e.shiftKey ? 1 : PASO_CURSOR;
+    const c = moverCursorTeclado(engine, ux * paso, uy * paso);
+    engine.scheduleRender();
+    engine._emitStatus(
+      `Cursor ${Math.round(c.x)}, ${Math.round(c.y)}${c.ancla ? ` · ancla ${c.ancla}` : ''}`,
+    );
+    e.preventDefault();
   } else if (k === 'enter') {
-    if (engine.activeRamal) {
-      engine.finishRamal();
+    if (focoEnLienzo && engine.activeRamal) {
+      if (e.shiftKey) {
+        // Shift+Enter: añade un vértice en el cursor (engachado al ancla) sin cerrar.
+        const c = moverCursorTeclado(engine, 0, 0, true);
+        engine._emitStatus(
+          `Cursor ${Math.round(c.x)}, ${Math.round(c.y)}${c.ancla ? ` · ancla ${c.ancla}` : ''}`,
+        );
+        const pp = engine.toPlane(engine.mouseX, engine.mouseY);
+        TOOL_DOWN[engine.tool]?.(engine, pp.x, pp.y, engine.mouseX, engine.mouseY);
+      } else {
+        engine.finishRamal();
+      }
       e.preventDefault();
-    } else if (engine.activeArea) {
+    } else if (focoEnLienzo && engine.activeArea) {
       engine.finishArea();
       e.preventDefault();
-    } else if ((engine.tool === 'guide' || engine.tool === 'muro') && engine._guideStart) {
+    } else if (
+      focoEnLienzo &&
+      (engine.tool === 'guide' || engine.tool === 'muro') &&
+      engine._guideStart
+    ) {
       // Ítem 2: Enter también cierra (commitea) la guía/muro en construcción.
       commitOpenGuide(engine);
       e.preventDefault();
-    } else if (engine.tool === 'canal' && engine._canalEje) {
+    } else if (focoEnLienzo && engine.tool === 'canal' && engine._canalEje) {
       // Fase de ancho del canal (3er clic): Enter commitea con el ancho bajo el cursor.
       const mp = engine.toPlane(engine.mouseX, engine.mouseY);
       commitCanalAncho(engine, mp.x, mp.y);
+      e.preventDefault();
+    } else if (focoEnLienzo && TOOL_DOWN[engine.tool]) {
+      // Sin trazo en curso: Enter coloca el primer punto en el cursor del teclado
+      // (engachado al ancla más cercana, H-04).
+      const c = moverCursorTeclado(engine, 0, 0, true);
+      engine._emitStatus(
+        `Cursor ${Math.round(c.x)}, ${Math.round(c.y)}${c.ancla ? ` · ancla ${c.ancla}` : ''}`,
+      );
+      const pp = engine.toPlane(engine.mouseX, engine.mouseY);
+      TOOL_DOWN[engine.tool](engine, pp.x, pp.y, engine.mouseX, engine.mouseY);
       e.preventDefault();
     }
   } else if (k === 'escape') {

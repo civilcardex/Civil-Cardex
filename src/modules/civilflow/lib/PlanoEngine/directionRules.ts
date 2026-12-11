@@ -36,3 +36,35 @@ export function direccionSegura(
   if (direccion === 'baja' && !direccionBajaPermitida(engine, baj)) return 'continua';
   return direccion || undefined;
 }
+
+/** Montante RCI (Red Contra Incendio): su dirección de flujo es SIEMPRE 'sube' (ped.
+ *  usuario): nace así, la asociación entre pisos no la voltea y el usuario no la edita. */
+export function esMontanteRci(b: { tipo?: string; net?: string } | null | undefined): boolean {
+  return b?.tipo === 'montante' && b?.net === 'rci';
+}
+
+/** Sanea unos `fields` destinados a un montante RCI: la `direccion` (y la de cada fantasma
+ *  en ghostData) queda 'sube'. Devuelve un objeto nuevo solo si hubo que corregirlo. */
+export function forzarSubeMontanteRci(
+  fields: Record<string, unknown>,
+  b: { tipo?: string; net?: string } | null | undefined,
+): Record<string, unknown> {
+  if (!esMontanteRci(b)) return fields;
+  let out = fields;
+  if (fields.direccion !== undefined && fields.direccion !== 'sube')
+    out = { ...out, direccion: 'sube' };
+  const gd0 = fields.ghostData;
+  if (gd0 && typeof gd0 === 'object') {
+    const gd = gd0 as Record<string, Record<string, unknown>>;
+    let cambio = false;
+    const ngd: Record<string, Record<string, unknown>> = {};
+    for (const [lvl, cd] of Object.entries(gd)) {
+      if (cd && typeof cd === 'object' && cd.direccion !== undefined && cd.direccion !== 'sube') {
+        ngd[lvl] = { ...cd, direccion: 'sube' };
+        cambio = true;
+      } else ngd[lvl] = cd;
+    }
+    if (cambio) out = { ...out, ghostData: ngd };
+  }
+  return out;
+}

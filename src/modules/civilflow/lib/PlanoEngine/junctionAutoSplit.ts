@@ -24,6 +24,7 @@ import {
   normalizeTribPadresAtPoint,
 } from './tribParentNormalize';
 import { proyectarEnSegmento } from '../shared/geometry.ts';
+import { calcularDatosCorte } from './splitJunctionData.ts';
 
 // Cuando el extremo de un ramal recién terminado (o arrastrado) cae a mitad del cuerpo de un
 // ramal EXISTENTE — una tee T/Y de verdad, no una unión extremo-con-extremo — se divide ese
@@ -40,6 +41,55 @@ import { proyectarEnSegmento } from '../shared/geometry.ts';
 // guardias de dibujo para que una unión del mismo padre nunca se bloquee y una de padre
 // distinto siempre alerte.
 
+/** Tolerancia de contacto de las uniones (px de plano). */
+const TOL = 0.5;
+
+/** Resuelve el ancla de una tee ya clasificada (rci): proyecta el vértice del split sobre
+ *  el cuerpo del tronco (vértice exacto si lo hay, si no la proyección al segmento) y
+ *  apoya la punta del entrante ahí SOLO si quedó corrida de verdad (>0,5 px) y estaba a
+ *  ≤ tolSnap del punto clasificado. Devuelve los extremos que evalúa el split.
+ *  Ej: tronco (0,0)-(100,0), tee en (50,2) → punta (50,2) pasa a (50,0). */
+export function anclarPuntaDeTee(
+  engine: IPlanoEngineCore,
+  incoming: PlanoRamal,
+  tee: { tronco: { id: string }; punto: number[]; vertice: number | null; segmento: number },
+): number[][] {
+  const troncoRam = engine.ramales.find((r) => r.id === tee.tronco.id);
+  const tolSnap = Math.max(TOL, 20 / (engine.zoom || 1));
+  let q: number[] | null = null;
+  if (troncoRam?.pts) {
+    if (tee.vertice != null && troncoRam.pts[tee.vertice]) {
+      q = [...troncoRam.pts[tee.vertice]];
+    } else {
+      const a = troncoRam.pts[tee.segmento];
+      const b = troncoRam.pts[tee.segmento + 1];
+      if (a && b) {
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq > 1e-12) {
+          const t = Math.max(
+            0,
+            Math.min(1, ((tee.punto[0] - a[0]) * dx + (tee.punto[1] - a[1]) * dy) / lenSq),
+          );
+          q = [a[0] + t * dx, a[1] + t * dy];
+        }
+      }
+    }
+  }
+  if (!q) return [tee.punto];
+  /* Solo se apoya la punta cuando quedó corrida de verdad (>0,5 px): una punta ya
+   * a <0,5 px del vértice/proyección NO se mueve (doctrina ROCE: el tronco se
+   * desplazó para pasar por ella, no al revés). */
+  for (const iEnd of [0, incoming.pts.length - 1]) {
+    const pEnd = incoming.pts[iEnd];
+    const dQ = Math.hypot(pEnd[0] - q[0], pEnd[1] - q[1]);
+    const dPunto = Math.hypot(pEnd[0] - tee.punto[0], pEnd[1] - tee.punto[1]);
+    if (dQ > TOL && dPunto <= tolSnap) incoming.pts[iEnd] = [...q];
+  }
+  return [q];
+}
+
 /** Cuando una tubería nueva aterriza en el MEDIO de otra, la parte en dos: la pieza de aguas abajo
  *  se queda con el caudal y el diámetro acumulados (así los cálculos no pierden lo que venía de
  *  atrás). */
@@ -49,54 +99,15 @@ export function autoSplitJunctionAndSumFlow(
   tee?: { tronco: { id: string }; punto: number[]; vertice: number | null; segmento: number },
 ): boolean {
   if (!incoming.pts || incoming.pts.length < 2) return false;
-  const TOL = 0.5;
   const vieneDeGuia = !!(engine as unknown as { _guideTributary?: boolean })._guideTributary;
   const admitirVerticeRecto = incoming.net === 'rci' || (vieneDeGuia && incoming.tipo === 'ramal');
   // San + vent comparten uniones como una sola subred — permitir también la detección de
   // extremos entre redes aquí.
   const sameNetGroup = (a: string, b: string) =>
     a === b || ((a === 'san' || a === 'vent') && (b === 'san' || b === 'vent'));
-  let endpoints = tee ? [tee.punto] : [incoming.pts[0], incoming.pts[incoming.pts.length - 1]];
-  /* Con ancla tee (clasificación rci): el vértice del split va PROYECTADO sobre el cuerpo
-   * del tronco, no en la punta corrida del lateral — insertarlo en la punta torcía el
-   * anfitrión unos px (orig. usuario 2026-12-10). La punta del entrante se apoya ahí. */
-  if (tee) {
-    const troncoRam = engine.ramales.find((r) => r.id === tee.tronco.id);
-    const tolSnap = Math.max(TOL, 20 / (engine.zoom || 1));
-    let q: number[] | null = null;
-    if (troncoRam?.pts) {
-      if (tee.vertice != null && troncoRam.pts[tee.vertice]) {
-        q = [...troncoRam.pts[tee.vertice]];
-      } else {
-        const a = troncoRam.pts[tee.segmento];
-        const b = troncoRam.pts[tee.segmento + 1];
-        if (a && b) {
-          const dx = b[0] - a[0];
-          const dy = b[1] - a[1];
-          const lenSq = dx * dx + dy * dy;
-          if (lenSq > 1e-12) {
-            const t = Math.max(
-              0,
-              Math.min(1, ((tee.punto[0] - a[0]) * dx + (tee.punto[1] - a[1]) * dy) / lenSq),
-            );
-            q = [a[0] + t * dx, a[1] + t * dy];
-          }
-        }
-      }
-    }
-    if (q) {
-      /* Solo se apoya la punta cuando quedó corrida de verdad (>0,5 px): una punta ya
-       * a <0,5 px del vértice/proyección NO se mueve (doctrina ROCE: el tronco se
-       * desplazó para pasar por ella, no al revés). */
-      for (const iEnd of [0, incoming.pts.length - 1]) {
-        const pEnd = incoming.pts[iEnd];
-        const dQ = Math.hypot(pEnd[0] - q[0], pEnd[1] - q[1]);
-        const dPunto = Math.hypot(pEnd[0] - tee.punto[0], pEnd[1] - tee.punto[1]);
-        if (dQ > TOL && dPunto <= tolSnap) incoming.pts[iEnd] = [...q];
-      }
-      endpoints = [q];
-    }
-  }
+  const endpoints = tee
+    ? anclarPuntaDeTee(engine, incoming, tee)
+    : [incoming.pts[0], incoming.pts[incoming.pts.length - 1]];
   for (const ep of endpoints) {
     // ¿El punto coincide TAMBIÉN con el vértice de un ramal normal? Entonces la
     // conexión real es ramal-a-ramal; un tributario que comparte ese vértice (p.ej.
@@ -327,16 +338,9 @@ export function autoSplitJunctionAndSumFlow(
           incoming.net === 'san' || incoming.net === 'll' ? epIsStart : !epIsStart;
       }
 
-      const inicioContinuacion = segIdx + 1;
-      const upstreamPts = [...existing.pts.slice(0, vertice ?? inicioContinuacion), ep];
-      const downstreamPts = [ep, ...existing.pts.slice(inicioContinuacion)];
-      const accDown: Record<string, string> = {};
-      const accUp: Record<string, string> = {};
-      for (const [key, val] of Object.entries(existing.accMed || {})) {
-        const idx = Number(/^accMed(\d+)$/.exec(key)?.[1]);
-        if (idx >= inicioContinuacion) accDown[`accMed${idx - inicioContinuacion + 1}`] = val;
-        else accUp[key] = val;
-      }
+      const corte = calcularDatosCorte(existing, ep, vertice, segIdx);
+      const { upstreamPts, accUp, far } = corte;
+      const downstreamPts = corte.downstreamPts;
       existing.accMed = accUp;
       existing.pts = upstreamPts;
       existing.totalL = calculateRamalLength(existing.pts, engine);
@@ -364,30 +368,21 @@ export function autoSplitJunctionAndSumFlow(
       const preSplitExistingUc = existing.uc || 0;
       const preSplitIncomingUc = incoming.uc || 0;
 
-      // El accesorio del extremo lejano de `existing` pre-división (si había uno) pertenecía al
-      // punto que solía ser su último vértice — tras el truncado ese punto ya no es el extremo
-      // de existing, es el de downstream. Dejado en su lugar, seguía renderizándose en el
-      // extremo NUEVO (truncado) de existing, o sea justo en la unión — "saltando" visualmente
-      // ahí aunque nada del accesorio hubiera cambiado. Se mueve a `downstream`, que ahora sí
-      // termina en ese punto.
-      const farAccesorio = existing.accesorioFin;
-      const farDiametro = existing.diametroFin;
-      const farAparato = existing.aparatoFin;
-      const farSifonLabel = existing.sifonLabelFin;
+      const farAccesorio = far.accesorio;
+      const farDiametro = far.diametro;
+      const farAparato = far.aparato;
+      const farSifonLabel = far.sifonLabel;
       // Igual que el sifón: la etiqueta Inicio/Final arrastrada por el usuario pertenece al
       // extremo lejano, así que viaja con el tramo aguas abajo al partir la unión.
-      const farEtiquetaFin = existing.extremosEtiquetas?.fin;
-      const farFin = existing.fin;
-      const keyUnion = `accMed${vertice}`;
-      existing.accesorioFin = vertice === null ? '' : accUp[keyUnion] || '';
-      if (vertice !== null) delete accUp[keyUnion];
+      const farEtiquetaFin = far.etiquetaFin;
+      const farFin = far.fin;
+      const accDown = corte.accDown;
+      existing.accesorioFin = corte.accesorioFinUnion;
       existing.fin = '';
       existing.diametroFin = '';
       existing.aparatoFin = '';
       existing.sifonLabelFin = undefined;
-      existing.extremosEtiquetas = existing.extremosEtiquetas?.ini
-        ? { ini: existing.extremosEtiquetas.ini }
-        : undefined;
+      existing.extremosEtiquetas = corte.extremosEtiquetasRestantes;
 
       const netDef = NETS.find((n) => n.id === existing.net);
       const pfx = netDef ? netDef.lbl : 'R';

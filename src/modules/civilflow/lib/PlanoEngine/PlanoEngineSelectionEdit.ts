@@ -12,6 +12,7 @@ import { updateCrossFloorGhostFieldBySource } from '../../utils/associateBajante
 import { bajanteLocalDe } from '../../utils/bajanteLocal.ts';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
 import { checkVentDiameterLimits, syncVentBajanteDiameters } from './ventDiameters';
+import { forzarSubeMontanteRci } from './directionRules.ts';
 
 // Mutaciones de selección/edición del motor: update de tramos por engine/id, guard de diámetro
 // de nodo, propagación a bajantes conectados y snaps de etiqueta. Extraído verbatim de
@@ -68,6 +69,8 @@ export function updateSelected(engine: IPlanoEngineCore, fields: Record<string, 
       fields = rest;
     }
   }
+  /* Montante RCI: la dirección es siempre 'sube' (fija, no editable por ningún camino). */
+  if (el) fields = forzarSubeMontanteRci(fields, el as { tipo?: string; net?: string });
   // Diámetro previo para el seguimiento del bajante (follow en ambas direcciones).
   const prevRamDiam =
     el && fields.diametro !== undefined && (el as PlanoRamal).pts
@@ -299,6 +302,8 @@ export function updateElementById(
     bajanteLocalDe(engine, id) ||
     engine.textAnnots.find((t) => t.id === id) ||
     engine.areas.find((a) => a.id === id);
+  /* Montante RCI: la dirección es siempre 'sube' (fija, no editable por ningún camino). */
+  if (el) fields = forzarSubeMontanteRci(fields, el as { tipo?: string; net?: string });
   // Diámetro previo para el seguimiento del bajante (follow en ambas direcciones).
   const prevRamDiam =
     el && fields.diametro !== undefined && (el as PlanoRamal).pts

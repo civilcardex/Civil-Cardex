@@ -5,6 +5,8 @@ import {
   cerrarPorProximidad,
   validarAngulosTrazo,
 } from '../lineTool.ts';
+import { handleKeyDown } from '../handleKeyDown.ts';
+import { finishRamal as terminarRamal } from '../finishRamal.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 
 // Caracterización de handleLineDown (punto 2 de la Ronda 5): fija la conducta ACTUAL de las
@@ -79,6 +81,7 @@ function makeEngine(ramales: PlanoRamal[], net = 'af') {
     _renumberMontantes: () => {},
     _renumberAreas: () => {},
     _emitDelete: () => {},
+    scheduleRender: () => {},
   } as unknown as IPlanoEngineCore;
   return { engine, status, alerts };
 }
@@ -177,5 +180,61 @@ describe('etapas extraídas · prueba directa', () => {
     expect(validarAngulosTrazo(engine, { x: 200, y: 0 }, false, false)).toBe(false);
     expect(validarAngulosTrazo(engine, { x: 100, y: 100 }, false, false)).toBe(true);
     expect(alerts.join('\n')).toContain('Ángulo no recomendado');
+  });
+});
+
+describe('H-04 · trazado completo por teclado: montante → vértices → cerrar', () => {
+  function tecla(k: string, shiftKey = false): KeyboardEvent {
+    return {
+      key: k,
+      shiftKey,
+      target: { tagName: 'CANVAS' },
+      preventDefault: () => {},
+    } as unknown as KeyboardEvent;
+  }
+
+  it('sin puntero: ancla en el montante, añade vértices con Shift+Flecha y cierra con Enter', () => {
+    const { engine, status } = makeEngine(
+      [
+        mkRamal('RRCI1', 'rci', [
+          [400, 0],
+          [400, 100],
+        ]),
+      ],
+      'rci',
+    );
+    (engine as unknown as { bajantes: unknown[] }).bajantes = [
+      { id: 'B1', code: 'MRCI1', net: 'rci', x: 0, y: 0, recibeDeIds: [], alimentaIds: [] },
+    ];
+    const eng = engine as unknown as {
+      mouseX: number;
+      mouseY: number;
+      finishRamal: () => boolean;
+      scheduleRender: () => void;
+    };
+    eng.mouseX = 0;
+    eng.mouseY = 5;
+    eng.finishRamal = () => terminarRamal(engine);
+    eng.scheduleRender = () => {};
+
+    // Enter sin trazo: primer punto enganchado en el montante.
+    handleKeyDown(engine, tecla('enter'));
+    expect(engine.activeRamal?.pts[0]).toEqual([0, 0]);
+
+    // Shift+Enter: vértices sucesivos en el cursor (flecha = 10 px por paso; a 30 px
+    // del montante el snap de colocación ya no lo alcanza, igual que con el ratón).
+    for (let i = 0; i < 3; i++) handleKeyDown(engine, tecla('arrowright'));
+    handleKeyDown(engine, tecla('enter', true));
+    expect(engine.activeRamal?.pts.at(-1)).toEqual([30, 0]);
+    for (let i = 0; i < 3; i++) handleKeyDown(engine, tecla('arrowdown'));
+    handleKeyDown(engine, tecla('enter', true));
+    expect(engine.activeRamal?.pts.at(-1)).toEqual([30, 30]);
+
+    // Enter: cierra creando el ramal.
+    handleKeyDown(engine, tecla('enter'));
+    expect(engine.activeRamal).toBeNull();
+    expect(engine.ramales.some((r) => r.id !== 'RRCI1')).toBe(true);
+    // El ancla se anunció por la región de estado.
+    expect(status.join(' ')).toContain('ancla MRCI1');
   });
 });

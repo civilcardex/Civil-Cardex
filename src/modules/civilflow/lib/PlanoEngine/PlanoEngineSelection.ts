@@ -384,7 +384,6 @@ export function selectById(engine: IPlanoEngineCore, id: string): void {
   }
 }
 
-/** El elemento actualmente seleccionado (buscado en todas las colecciones), o null si no hay nada. */
 export function getSelected(
   engine: IPlanoEngineCore,
 ):

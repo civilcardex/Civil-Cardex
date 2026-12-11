@@ -36,9 +36,9 @@ describe('acciones de trazado del ramal', () => {
     }
   });
 
-  it('Terminar sigue exigiendo dos puntos', async () => {
+  it('Terminar sigue exigiendo dos puntos y anuncia el resultado real del motor', async () => {
     const pts = [[100, 120]];
-    const finishRamal = vi.fn();
+    const finishRamal = vi.fn(() => true);
     const engine = { activeRamal: { pts }, finishRamal } as unknown as PlanoEngine;
     const { container, unmount, flush } = await renderEnJsdom(
       <ViewerDrawingActions
@@ -63,6 +63,41 @@ describe('acciones de trazado del ramal', () => {
       await flush();
       expect(finishRamal).toHaveBeenCalledOnce();
       expect(container.querySelector('output')?.textContent).toContain('Trazado finalizado');
+    } finally {
+      await unmount();
+      await flush();
+    }
+  });
+
+  it('H-06: si el motor rechaza el trazado, el anuncio NO dice que se finalizó', async () => {
+    const finishRamal = vi.fn(() => false);
+    const engine = {
+      activeRamal: {
+        pts: [
+          [100, 120],
+          [300, 120],
+        ],
+      },
+      finishRamal,
+    } as unknown as PlanoEngine;
+    const { container, unmount, flush } = await renderEnJsdom(
+      <ViewerDrawingActions
+        engineRef={{ current: engine }}
+        drawing
+        disabled={false}
+        onSave={() => {}}
+        onUndo={() => {}}
+      />,
+    );
+    try {
+      const terminar = Array.from(container.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Terminar',
+      )!;
+      terminar.click();
+      await flush();
+      const anuncio = container.querySelector('output')?.textContent ?? '';
+      expect(anuncio).not.toContain('Trazado finalizado');
+      expect(anuncio).toContain('no se pudo finalizar');
     } finally {
       await unmount();
       await flush();

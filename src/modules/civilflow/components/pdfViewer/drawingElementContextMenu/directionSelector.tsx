@@ -46,6 +46,8 @@ export function BajanteDirectionSelector({
       ? gd.direccion
       : oppositeParentDir
     : element.direccion;
+  /* Montante RCI: dirección FIJA 'sube' — solo Sube activa, el resto deshabilitado. */
+  const esMontanteRci = element.tipo === 'montante' && element.net === 'rci';
 
   const updateGhostField = (field: string, val: string) => {
     if (!engineRef.current) return;
@@ -58,7 +60,7 @@ export function BajanteDirectionSelector({
     if (fresh) {
       setContextMenuState((prev) => (prev ? { ...prev, element: { ...fresh } } : null));
       if (selElement?.id === element.id) {
-        setSelElement({ ...selElement, ghostData: gd2 });
+        setSelElement({ ...selElement, ghostData: gd2 } as never);
       }
     }
   };
@@ -68,13 +70,15 @@ export function BajanteDirectionSelector({
       <div className="dcm-section-label">Dirección de flujo</div>
       <div className="dcm-dir-grid">
         {['Sube', 'Baja', 'Continua'].map((opt) => {
-          const isActive = ghostDir === opt.toLowerCase();
+          const isActive = esMontanteRci ? opt === 'Sube' : ghostDir === opt.toLowerCase();
           return (
             <button
               type="button"
               key={opt}
+              disabled={esMontanteRci && opt !== 'Sube'}
               onClick={() => {
                 if (!engineRef.current) return;
+                if (esMontanteRci) return;
                 if (isGhostClick) {
                   updateGhostField('direccion', opt.toLowerCase());
                   engineRef.current?.render();
@@ -257,6 +261,11 @@ export function BajanteDirectionSelector({
           );
         })}
       </div>
+      {esMontanteRci ? (
+        <div style={{ fontSize: 11, color: '#9BA8AA', padding: '2px 0 6px' }}>
+          Dirección fija: el montante RCI siempre sube.
+        </div>
+      ) : null}
       {!isGhostClick && (
         <button
           type="button"

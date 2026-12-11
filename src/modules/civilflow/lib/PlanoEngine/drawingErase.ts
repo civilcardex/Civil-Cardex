@@ -19,7 +19,7 @@ export function handleEraseDown(engine: IPlanoEngineCore, cx: number, cy: number
   const isText = engine.textAnnots.some((t) => t.id === selId);
   const isArea = engine.areas.some((a) => a.id === selId);
   const isGuide = engine.guideLines.some((g) => g.id === selId);
-  const tipo = (sel as Partial<PlanoBajante & PlanoRamal>).tipo;
+  const tipo: string | undefined = (sel as Partial<PlanoBajante & PlanoRamal>).tipo;
 
   if (
     tipo === 'bajante' ||
