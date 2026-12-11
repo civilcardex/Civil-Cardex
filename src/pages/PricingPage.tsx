@@ -29,19 +29,14 @@ import {
   limpiarPedidoPendiente,
   type PedidoPendiente,
 } from '../lib/subscriptions/pendingOrder.ts';
-import {
-  guardarPagoPendiente,
-  leerPagoPendiente,
-  limpiarPagoPendiente,
-  type PagoGuardado,
-} from '../lib/subscriptions/pendingPayment.ts';
 import { estaActiva, fechaVencimiento } from '../lib/subscriptions/subscriptionsService.ts';
-import EstadoPago, { type EstadoPagoResuelto } from '../components/subscriptions/EstadoPago.tsx';
+import EstadoPago from '../components/subscriptions/EstadoPago.tsx';
 import { useSuscripciones } from '../hooks/useSubscriptions.ts';
 import { plans, FAQ_JSONLD, PRODUCT_JSONLD } from './pricingData.ts';
 import PricingHero from './pricing/PricingHero.tsx';
 import { PricingPlans, PricingResumen } from './pricing/PricingPlans.tsx';
 import PricingFaq from './pricing/PricingFaq.tsx';
+import { usePaymentRecovery } from './pricing/usePaymentRecovery.ts';
 import {
   ampliacionesDe,
   clasificarCompra,
@@ -49,6 +44,21 @@ import {
 } from '../../supabase/functions/_shared/purchaseType.ts';
 import { precioUnitarioOrden } from '../lib/subscriptions/cotizacionCliente.ts';
 import { leerEquipo, type EquipoSuscripcion } from '../lib/subscriptions/companyService.ts';
+import type { PagoGuardado } from '../lib/subscriptions/pendingPayment.ts';
+
+/** ¿La orden guardada trae los datos CONFIABLES para reintentar sin teclear nada? Individual
+ *  basta con su modalidad; empresarial exige puestos válidos en TODOS sus módulos (una orden
+ *  vieja sin `modo`, o empresarial sin `puestos`, reabriría el checkout por 1 puesto: fuera).
+ *  Ej: {modo:'empresarial', puestos:{flow:3}} → true; {modo:'empresarial'} → false. */
+function ordenConDatosConfiables(datos: PagoGuardado): boolean {
+  if (datos.modulos.length === 0) return false;
+  if (datos.modo === 'individual') return true;
+  if (datos.modo !== 'empresarial') return false;
+  return datos.modulos.every((m) => {
+    const n = datos.puestos?.[m];
+    return typeof n === 'number' && Number.isFinite(n) && Math.floor(n) >= 1;
+  });
+}
 
 /** Contenido real de /pricing cuando las suscripciones están activas: selección de módulos y
  *  puestos (con descuentos), el banner del ESTADO del pago (EstadoPago: verifica ?ref= o la
@@ -64,7 +74,7 @@ import { leerEquipo, type EquipoSuscripcion } from '../lib/subscriptions/company
  *  muestra el mismo banner sin ?ref=. */
 function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   usePageMeta(metaDeRuta('/pricing')?.title, metaDeRuta('/pricing')?.description);
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { rows, loading, errorFilas, reintentar } = useSuscripciones();
   const location = useLocation();
   const navigate = useNavigate();
@@ -215,91 +225,62 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   }, []);
 
   // ── Orden de pago viva (recuperación tras recarga / cierre de pestaña / ?ref=) ──
-  // La referencia EFECTIVA = ?ref= (vuelta de Paddle) ?? la referencia sin URL en el estado
-  // ?? nada; esta última nace de la orden guardada en localStorage al ABRIR el checkout, y es
-  // la que hace que el banner sobreviva recargas y cierres. Verificar-pago comprueba en el
-  // servidor que la orden sea del usuario que pregunta: la clave local no necesita userId.
-  const refUrl = searchParams.get('ref');
-  const [ordenActual, setOrdenActual] = useState<PagoGuardado | null>(() => leerPagoPendiente());
-  const [refSinUrl, setRefSinUrl] = useState<string | null>(
-    () => leerPagoPendiente()?.referencia ?? null,
-  );
-  const refPagoActiva = refUrl ?? refSinUrl;
-  // Adopción de ?ref=: una referencia nueva (misma u otra pestaña) se persiste como orden
-  // local con lo que se sepa de la compra (borrador vivo u orden previa). Sin setState
-  // síncrono en el effect (regla react-hooks): todo tras el primer await.
-  useEffect(() => {
-    if (!refUrl || ordenActual?.referencia === refUrl) return;
-    let ignorar = false;
-    void (async () => {
-      const borrador = leerPedidoPendiente();
-      await Promise.resolve();
-      if (ignorar) return;
-      guardarPagoPendiente({
-        referencia: refUrl,
-        modulos: borrador?.modulos ?? ordenActual?.modulos ?? [],
-        periodo: borrador?.periodo ?? ordenActual?.periodo ?? 'mensual',
-      });
-      setOrdenActual(leerPagoPendiente());
-    })();
-    return () => {
-      ignorar = true;
-    };
-  }, [refUrl, ordenActual]);
+  // Identidad y adopción de referencia en usePaymentRecovery (M-07): una referencia nueva
+  // no hereda módulos/período de otra orden de la misma cuenta.
+  const { refPagoActiva, ordenActual, alAbrirCheckout, alResolverOrden, alDescartarOrden } =
+    usePaymentRecovery(searchParams, user?.id ?? null, authLoading);
 
-  /** Al RESOLVER la orden (aprobado/revisión/anulada): se limpia la orden local y el ?ref= del
-   *  URL; `ordenActual` SIGUE en memoria (el mensaje aprobado nombra sus módulos y «Intentar
-   *  de nuevo» de una anulada la reusa). El banner resuelto sigue visible porque la referencia
-   *  se conserva en `refSinUrl` — se pierde solo al desmontar (navegar fuera), igual que
-   *  cualquier aviso de resultado. */
-  const alResolverOrden = (_estado: EstadoPagoResuelto) => {
-    limpiarPagoPendiente();
-    setRefSinUrl(refPagoActiva);
-    if (searchParams.has('ref')) {
-      navigate('/pricing', { replace: true });
-    }
-  };
-
-  /** Descarte manual del banner (solo se ofrece pasadas 24 h sin resolver): quita la orden
-   *  local y el banner; la fila real sigue en app_pagos visible en «Mis pagos» del perfil. */
-  const alDescartarOrden = () => {
-    limpiarPagoPendiente();
-    setOrdenActual(null);
-    setRefSinUrl(null);
-    if (searchParams.has('ref')) {
-      navigate('/pricing', { replace: true });
-    }
-  };
-
-  /** «Intentar de nuevo» del estado anulada: relanza el checkout con el borrador vivo o, en
-   *  su defecto, con los módulos de la orden anulada (crear-checkout reutiliza la orden
-   *  abierta del mismo intento). Sin datos de la compra no hay CTA posible. */
-  const reintentarPagoAnulado = () => {
-    const borrador = leerPedidoPendiente();
-    const modulos = borrador?.modulos ?? ordenActual?.modulos ?? [];
-    const periodoBorrador = borrador?.periodo ?? ordenActual?.periodo ?? null;
-    if (!user || modulos.length === 0 || !periodoBorrador) return;
-    if (borrador) {
-      setIgnoraUrl(true);
-      setSeleccion(new Set(borrador.modulos));
-      setPeriodo(borrador.periodo);
-      setModo(borrador.modo);
-      if (borrador.puestos) setPuestos((pr) => ({ ...pr, ...borrador.puestos }));
-    }
-    const modulosPedidos = borrador?.modulos ?? ordenActual?.modulos ?? modulos;
-    const puestosPedidos = borrador?.puestos;
-    const modoPedidos = borrador?.modo ?? modo;
-    const clasificacion = clasificarCompra({
-      modulos: modulosPedidos,
-      modoSolicitado: modoPedidos,
-      puestos: puestosPedidos as Record<string, number> | undefined,
-      suscripciones: rows,
+  /** Clasifica la orden ANULADA con SUS propios modo/puestos guardados (no los de la página),
+   *  enriqueciendo las filas con el equipo leído igual que la clasificación normal de abajo.
+   *  H-09: antes se pasaba `modo` actual + `puestos: undefined` y una orden empresarial se
+   *  reabría por 1 puesto saltándose la confirmación de reducción. */
+  const clasificarOrdenAnulada = (datos: PagoGuardado): ClasificacionCompra => {
+    const suscripciones = rows.map((fila) => {
+      const equipo = equipos?.equipos[fila.modulo];
+      if (!equipo) return fila;
+      return { ...fila, puestos: equipo.cupo, fecha_fin: equipo.fin_ampliacion ?? fila.fecha_fin };
     });
+    const entrada = {
+      modulos: datos.modulos,
+      modoSolicitado: datos.modo,
+      puestos: datos.modo === 'empresarial' ? (datos.puestos as Record<string, number>) : undefined,
+      suscripciones,
+    } as const;
+    const base = clasificarCompra(entrada);
+    return base.esCambioPlan
+      ? clasificarCompra({ ...entrada, tipoSolicitado: 'cambio_plan' })
+      : base;
+  };
+
+  const datosOrdenActiva =
+    ordenActual && ordenActual.referencia === refPagoActiva ? ordenActual : null;
+  const clasificacionOrden =
+    datosOrdenActiva && ordenConDatosConfiables(datosOrdenActiva)
+      ? clasificarOrdenAnulada(datosOrdenActiva)
+      : null;
+  // CTA solo con datos confiables Y sin reducción pendiente de confirmación: una reducción
+  // exige el checkbox de la página, así que aquí no hay atajo (se reselecciona el pedido).
+  const puedeReintentarAnulada = Boolean(
+    clasificacionOrden &&
+    !clasificacionOrden.requiereConfirmacionReduccion &&
+    !clasificacionOrden.cambioPlanInvalido,
+  );
+
+  /** «Intentar de nuevo» del estado anulada: relanza el checkout SOLO con los datos de la
+   *  orden que corresponde a la referencia activa (crear-checkout reutiliza la orden abierta
+   *  del mismo intento). El borrador vivo puede ser de otra compra y no se reutiliza; sin
+   *  datos confiables no hay CTA: hay que volver a seleccionar el pedido. */
+  const reintentarPagoAnulado = () => {
+    const datos = ordenActual && ordenActual.referencia === refPagoActiva ? ordenActual : null;
+    if (!user || !datos || !ordenConDatosConfiables(datos)) return;
+    const clasificacion = clasificarOrdenAnulada(datos);
+    if (clasificacion.requiereConfirmacionReduccion || clasificacion.cambioPlanInvalido) return;
+    const puestosOrden = datos.modo === 'empresarial' ? datos.puestos : undefined;
     setPedido({
-      modulos,
-      periodo: periodoBorrador,
-      puestos: puestosPedidos,
-      importeEsperadoCentavos: calcularTotalCentavos(modulos, periodoBorrador, puestosPedidos),
+      modulos: datos.modulos,
+      periodo: datos.periodo,
+      puestos: puestosOrden,
+      importeEsperadoCentavos: calcularTotalCentavos(datos.modulos, datos.periodo, puestosOrden),
       modo: clasificacion.modo,
       tipoCompra: clasificacion.tipoCompra,
     });
@@ -558,7 +539,10 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
             orden={ordenActual?.referencia === refPagoActiva ? ordenActual : null}
             onResuelta={alResolverOrden}
             onDescartar={alDescartarOrden}
-            onReintentar={reintentarPagoAnulado}
+            /* Reintento SOLO con datos confiables de la orden activa (modo/puestos guardados,
+               sin reducción por confirmar): con módulos desconocidos o datos viejos no hay
+               CTA y se pide reseleccionar el pedido en la página. */
+            onReintentar={puedeReintentarAnulada ? reintentarPagoAnulado : undefined}
           />
         )}
         {/* Borrador de compra restaurado tras volver de login/registro. */}
@@ -656,13 +640,16 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
             onExitoso={({ referencia }) => {
               // El checkout ABRIÓ: la orden queda registrada localmente (el banner sobrevive
               // recargas/cierres) y el borrador deja de ser necesario.
-              guardarPagoPendiente({
+              alAbrirCheckout({
                 referencia,
-                modulos: [...seleccionEfectiva],
-                periodo: periodoEfectivo,
+                // H-09: se persiste lo que el checkout ABRIÓ (`pedido`: en un reintento la
+                // selección viva de la página puede ser de otra compra), con su modo/puestos
+                // para que un reintentar posterior conserve la orden empresarial intacta.
+                modulos: pedido?.modulos ?? [...seleccionEfectiva],
+                periodo: pedido?.periodo ?? periodoEfectivo,
+                modo: pedido?.modo ?? modo,
+                ...(pedido?.puestos ? { puestos: pedido.puestos } : {}),
               });
-              setOrdenActual(leerPagoPendiente());
-              setRefSinUrl(referencia);
               limpiarPedidoPendiente();
               setAvisoRecuperacion('');
             }}

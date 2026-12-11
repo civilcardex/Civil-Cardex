@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLAVE_PAGO_PENDIENTE,
   DESCARTABLE_DESDE_MS,
@@ -19,6 +19,8 @@ const BASE = {
 };
 
 beforeEach(() => {
+  limpiarPagoPendiente('u-1');
+  limpiarPagoPendiente('u-2');
   limpiarPagoPendiente();
 });
 
@@ -126,5 +128,86 @@ describe('sePuedeDescartar (24 h sin resolver)', () => {
     expect(sePuedeDescartar({ guardadoEn: ahora - 60_000 }, ahora)).toBe(false);
     expect(sePuedeDescartar({ guardadoEn: ahora - DESCARTABLE_DESDE_MS }, ahora)).toBe(true);
     expect(sePuedeDescartar({ guardadoEn: ahora - DESCARTABLE_DESDE_MS - 1 }, ahora)).toBe(true);
+  });
+});
+
+describe('A-03 · orden local aislada por cuenta', () => {
+  it('la orden de una cuenta no se lee desde otra, y la clave histórica se migra una vez', () => {
+    expect(guardarPagoPendiente(BASE, 'u-1')).toBe(true);
+    expect(leerPagoPendiente(Date.now(), 'u-1')?.referencia).toBe('REF-42');
+    expect(leerPagoPendiente(Date.now(), 'u-2')).toBeNull();
+    localStorage.removeItem(CLAVE_PAGO_PENDIENTE + '_u-1');
+    // Clave vieja sin cuenta: la primera lectura con cuenta la adopta y la retira.
+    expect(guardarPagoPendiente(BASE)).toBe(true);
+    expect(leerPagoPendiente(Date.now(), 'u-2')?.referencia).toBe('REF-42');
+    expect(leerPagoPendiente()).toBeNull();
+  });
+});
+
+describe('H-10 · migración del legado sin reiniciar la antigüedad', () => {
+  it('al migrar conserva el guardadoEn heredado (y modo/puestos), no uno nuevo', () => {
+    const ahora = Date.now();
+    const heredadoEn = ahora - 25 * 60 * 60 * 1000; // ya descartable (>24 h)
+    localStorage.setItem(
+      CLAVE_PAGO_PENDIENTE,
+      JSON.stringify({
+        referencia: 'REF-VIEJA',
+        modulos: ['flow'],
+        periodo: 'anual',
+        modo: 'empresarial',
+        puestos: { flow: 3 },
+        guardadoEn: heredadoEn,
+      }),
+    );
+
+    const migrada = leerPagoPendiente(ahora, 'u-1');
+    expect(migrada?.referencia).toBe('REF-VIEJA');
+    expect(migrada?.guardadoEn).toBe(heredadoEn); // si se regenerara, sería ~ahora
+    expect(migrada?.modo).toBe('empresarial');
+    expect(migrada?.puestos).toEqual({ flow: 3 });
+    expect(sePuedeDescartar(migrada!, ahora)).toBe(true);
+    // La clave vieja se retiró y la de la cuenta conserva la misma antigüedad.
+    expect(localStorage.getItem(CLAVE_PAGO_PENDIENTE)).toBeNull();
+    expect(leerPagoPendiente(ahora, 'u-1')?.guardadoEn).toBe(heredadoEn);
+  });
+
+  it('si la escritura por cuenta falla (cuota), devuelve lo heredado SIN borrar el legado', () => {
+    const ahora = Date.now();
+    const heredadoEn = ahora - 60_000;
+    localStorage.setItem(CLAVE_PAGO_PENDIENTE, JSON.stringify({ ...BASE, guardadoEn: heredadoEn }));
+    const original = localStorage.setItem.bind(localStorage);
+    const espia = vi.spyOn(localStorage, 'setItem').mockImplementation((clave, valor) => {
+      if (clave === `${CLAVE_PAGO_PENDIENTE}_u-1`) throw new Error('QuotaExceededError');
+      original(clave, valor);
+    });
+    try {
+      const leida = leerPagoPendiente(ahora, 'u-1');
+      expect(leida?.referencia).toBe('REF-42');
+      expect(leida?.guardadoEn).toBe(heredadoEn);
+      // Sin escritura por cuenta NO se borra la clave vieja: la orden sigue ahí.
+      expect(localStorage.getItem(CLAVE_PAGO_PENDIENTE)).not.toBeNull();
+      expect(localStorage.getItem(`${CLAVE_PAGO_PENDIENTE}_u-1`)).toBeNull();
+    } finally {
+      espia.mockRestore();
+    }
+    // Con la cuota libre, la siguiente lectura sí migra y retira el legado.
+    expect(leerPagoPendiente(ahora, 'u-1')?.referencia).toBe('REF-42');
+    expect(localStorage.getItem(CLAVE_PAGO_PENDIENTE)).toBeNull();
+  });
+
+  it('modo/puestos inválidos se descartan sin invalidar la orden', () => {
+    localStorage.setItem(
+      CLAVE_PAGO_PENDIENTE,
+      JSON.stringify({
+        ...BASE,
+        modo: 'pirata',
+        puestos: { flow: 0, manage: 3, hack: 2 },
+        guardadoEn: Date.now(),
+      }),
+    );
+    const leida = leerPagoPendiente();
+    expect(leida?.referencia).toBe('REF-42');
+    expect(leida?.modo).toBeUndefined();
+    expect(leida?.puestos).toEqual({ manage: 3 });
   });
 });

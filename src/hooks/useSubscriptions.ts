@@ -29,6 +29,21 @@ interface AlcanceAcceso {
   pausarEscritura?: () => void;
 }
 
+/**
+ * Última verificación CONFIRMADA por alcance (usuario+módulo+proyecto) en esta pestaña.
+ * Al volver a entrar al mismo módulo/proyecto (área de trabajo ↔ dibujo, que montan
+ * RequireModule por separado) la vista abre sin el spinner de «Verificando
+ * suscripción…» y revalida en silencio: la verificación a pantalla completa es solo al
+ * abrir el módulo/proyecto por primera vez. Ej: salir del dibujo a la raíz y volver no
+ * re-verifica a pantalla completa; el vencimiento se sigue detectando en segundo plano.
+ */
+const cacheAcceso = new Map<string, ConsultaAcceso>();
+
+/** Vacía la caché de accesos (tests). */
+export function resetCacheAccesoParaTest(): void {
+  cacheAcceso.clear();
+}
+
 /** Solicita revalidar los accesos y planes cargados en esta pestaña. Ej: al pulsar «Reintentar» después de un fallo de red. */
 function reintentar(): void {
   window.dispatchEvent(new Event(EV_SUSCRIPCIONES));
@@ -42,7 +57,20 @@ export function useAccesoSuscripcion({
   pausarEscritura,
 }: AlcanceAcceso) {
   const clave = JSON.stringify([userId, modulo, proyectoId]);
-  const [consulta, setConsulta] = useState<ConsultaAcceso | null>(null);
+  const [consulta, setConsulta] = useState<ConsultaAcceso | null>(() => {
+    const exacta = cacheAcceso.get(clave);
+    if (exacta) return exacta;
+    // Salir del dibujo a la RAÍZ del módulo (sin proyecto en la clave): el acceso del
+    // módulo ya se confirmó al abrir el proyecto — se siembra desde esa clave y se
+    // revalida en silencio, sin spinner.
+    if (!proyectoId && userId && modulo) {
+      for (const [k, v] of cacheAcceso) {
+        const [u, m] = JSON.parse(k) as [string, ModuloId];
+        if (u === userId && m === modulo) return { ...v, clave };
+      }
+    }
+    return null;
+  });
   const vigente = consulta?.clave === clave ? consulta : null;
 
   useEffect(() => {
@@ -72,11 +100,27 @@ export function useAccesoSuscripcion({
           : detalle.sistema_activo && modulo && !detalle.modulos[modulo]?.acceso)
       )
         pausarEscritura?.();
-      setConsulta((previa) => ({
-        clave,
-        estado: detalle ? 'verificado' : 'no_disponible',
-        detalle: detalle ?? (previa?.clave === clave ? previa.detalle : null),
-      }));
+      setConsulta((previa) => {
+        const next: ConsultaAcceso = {
+          clave,
+          estado: detalle ? 'verificado' : 'no_disponible',
+          detalle: detalle ?? (previa?.clave === clave ? previa.detalle : null),
+        };
+        /* R-05 (revisión 2026-12-11): solo se cachea un acceso PERMITIDO. Una denegación
+         * restaurada en otro montaje podía redirigir a precios aunque la licencia se hubiera
+         * renovado mientras tanto; sin caché, la nueva entrada revalida antes de decidir. */
+        const permitido =
+          !!detalle &&
+          (detalle.sistema_activo === false ||
+            (proyectoId
+              ? detalle.proyecto?.puede_leer === true && detalle.proyecto?.puede_editar === true
+              : modulo
+                ? detalle.modulos[modulo]?.acceso === true
+                : true));
+        if (permitido) cacheAcceso.set(clave, next);
+        else cacheAcceso.delete(clave);
+        return next;
+      });
       window.clearTimeout(temporizador);
       const demora = detalle ? demoraHastaCambio(detalle) : null;
       if (demora !== null) {

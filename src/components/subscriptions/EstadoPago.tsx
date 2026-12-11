@@ -59,8 +59,11 @@ async function lineasAprobado(
 ): Promise<LineaActiva[]> {
   const filas = await fetchSuscripciones();
   if (cancelado()) return [];
+  /* Sin modulos de la orden (referencia de otro navegador): aprobacion generica. Nunca se
+   * listan vencimientos de suscripciones que la compra no incluye (A-03). */
   const pedidos = orden?.modulos.length ? orden.modulos : null;
-  const relevantes = filas.filter((r) => estaActiva(r) && (!pedidos || pedidos.includes(r.modulo)));
+  if (!pedidos) return [];
+  const relevantes = filas.filter((r) => estaActiva(r) && pedidos.includes(r.modulo));
   // Un módulo puede tener varias filas (compras repetidas): queda la fecha más lejana.
   const porModulo = new Map<ModuloId, string>();
   for (const r of relevantes) {

@@ -11,6 +11,7 @@ import {
 } from '../../lib/subscriptions/writeAccess.ts';
 import { dispararRefetchSuscripciones } from '../../lib/subscriptions/subscriptionsService.ts';
 import { renderEnJsdom } from '../render.tsx';
+import { resetCacheAccesoParaTest } from '../../hooks/useSubscriptions.ts';
 
 const { rpc, auth } = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -62,7 +63,10 @@ async function abrir(children: React.ReactNode = <button type="button">Editar pl
 }
 
 describe('vigencia de la suscripción en un proyecto abierto', () => {
-  beforeEach(() => rpc.mockReset());
+  beforeEach(() => {
+    rpc.mockReset();
+    resetCacheAccesoParaTest();
+  });
   afterEach(() => vi.useRealTimers());
 
   it('revalida al vencer y retira un proyecto que pierde el asiento', async () => {
@@ -171,6 +175,57 @@ describe('vigencia de la suscripción en un proyecto abierto', () => {
       expect(getWorkspaceWriteAccess(scope)).toBe('denied');
     } finally {
       await ui.unmount();
+    }
+  });
+
+  it('al VOLVER a entrar (desmontar y remontar el mismo módulo/proyecto) no reaparece el spinner de verificación', async () => {
+    rpc.mockResolvedValue(respuesta());
+    const ui = await abrir();
+    try {
+      expect(ui.container.textContent).toContain('Editar plano');
+    } finally {
+      await ui.unmount();
+    }
+    // La revalidación de fondo queda EN VUELO durante la segunda entrada: aun así abre
+    // con el acceso ya confirmado, sin «Verificando suscripción…» a pantalla completa.
+    // (Diferida y resuelta al final: una promesa eterna dejaría su entrada en el dedupe
+    // en vuelo de accessState para los tests siguientes.)
+    let resolver: (v: ReturnType<typeof respuesta>) => void = () => {};
+    rpc.mockImplementation(
+      () =>
+        new Promise((res) => {
+          resolver = res;
+        }),
+    );
+    const ui2 = await abrir();
+    try {
+      expect(ui2.container.textContent).toContain('Editar plano');
+      expect(ui2.container.textContent).not.toContain('Verificando suscripción');
+    } finally {
+      await ui2.unmount();
+      resolver(respuesta());
+    }
+  });
+
+  it('R-05: una denegación NO se cachea; al renovar, la nueva entrada abre el módulo', async () => {
+    rpc.mockResolvedValueOnce(
+      respuesta({ permiso: 'vencido', acceso: false, puedeEditar: false, puedeLeer: false }),
+    );
+    const ui = await abrir();
+    try {
+      expect(ui.container.textContent).toContain('Tu acceso a este módulo venció');
+    } finally {
+      await ui.unmount();
+    }
+    // Renovación en otra pestaña: el servidor ya concede acceso. Sin caché de la denegación,
+    // la reentrada verifica de nuevo y termina en el módulo (no con el aviso de vencimiento).
+    rpc.mockResolvedValueOnce(respuesta());
+    const ui2 = await abrir();
+    try {
+      expect(ui2.container.textContent).toContain('Editar plano');
+      expect(ui2.container.textContent).not.toContain('venció');
+    } finally {
+      await ui2.unmount();
     }
   });
 
