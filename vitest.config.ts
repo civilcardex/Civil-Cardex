@@ -5,6 +5,12 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     setupFiles: ['./vitest.setup.ts'],
+    // Los tests jsdom con import dinámico (p. ej. las suites de /pricing, que remontan la
+    // página con resetModules) tardan <1 s en local pero superaban el default de 5 s con la
+    // máquina sobresuscrita (corridas fallidas solo bajo carga, 2026-12-11). 20 s da aire
+    // sin ocultar cuelgues reales (un test colgado se nota igual).
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
     // Solo la app: los .test.cjs de .agents/skills son scripts de validación del tooling,
     // no suites de vitest ("No test suite found" en cada run).
     include: ['src/**/*.{test,spec}.{ts,tsx}'],

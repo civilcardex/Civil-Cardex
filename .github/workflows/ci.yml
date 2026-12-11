@@ -32,8 +32,16 @@ jobs:
           node-version: '22'
           cache: npm
 
+      # T-05: cada segmento mide su duración (segundos) y la deja en el step summary
+      # del job (tabla compartida creada por el primer paso cronometrado). El trap
+      # EXIT escribe la fila incluso si el paso falla, sin cambiar su exit code.
       - name: Install dependencies
-        run: npm ci
+        shell: bash
+        run: |
+          SEG_START=$(date +%s)
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| npm ci | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento npm ci: $(date -Is)"
+          npm ci
 
       - name: Typecheck
         run: |
@@ -41,47 +49,58 @@ jobs:
           npm run typecheck:e2e
 
       - name: Lint
-        run: npm run lint
+        shell: bash
+        run: |
+          SEG_START=$(date +%s)
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Lint | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento Lint: $(date -Is)"
+          npm run lint
 
-      # Tests: en PR solo los relacionados con lo modificado (vitest related, rápido para
-      # iterar). En push a main corre la SUITE COMPLETA: un push a main despliega a
-      # producción (job deploy) = pre-release, y AGENTS.md reserva la suite entera para eso.
-      - name: Tests (related en PR, completos en main)
+      # Tests (TF-2/T-02): UNA sola pasada de Vitest por PR. El script
+      # scripts/selectVitestTests.mjs calcula el diff contra el SHA base del PR
+      # (github.event.pull_request.base.sha, con fetch-depth: 0 en Checkout), une los
+      # archivos de src/** cambiados con sus tests relacionados, deduplica y ejecuta
+      # Vitest una sola vez; si el diff toca vitest.config.*/vitest.setup.*,
+      # package.json/lockfile, la config de Playwright o hay eliminaciones/renombrados
+      # en src/**, corre la SUITE COMPLETA (fallback fail-safe dentro del script).
+      # En push a main se conserva la suite completa CON cobertura: un push a main
+      # despliega a producción (job deploy) = pre-release, y AGENTS.md reserva la
+      # suite entera para eso. Playwright no se trocea y no se borra ninguna prueba.
+      - name: Tests (una pasada en PR, completos en main)
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          SEG_START=$(date +%s)
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Vitest | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento Vitest: $(date -Is)"
           if [ "$EVENT_NAME" = "push" ]; then
             echo "Push a main: suite completa (pre-release) con cobertura — los thresholds de vitest.config.ts (ratchet) solo aplican cuando corre coverage."
             npx vitest run --coverage.enabled
           else
-            DIFF=$(git diff --name-only --diff-filter=ACMR origin/main...HEAD -- 'src/**')
-            mapfile -t SPECS < <(printf '%s\n' "$DIFF" | grep -E '\.(test|spec)\.(ts|tsx)$' || true)
-            mapfile -t CHANGED < <(printf '%s\n' "$DIFF" | grep -E '\.(ts|tsx)$' | grep -vE '\.(test|spec)\.(ts|tsx)$' || true)
-            if [ "${#SPECS[@]}" -gt 0 ]; then
-              npx vitest run "${SPECS[@]}"
-            fi
-            if [ "${#CHANGED[@]}" -gt 0 ]; then
-              echo "Archivos fuente modificados (PR):"
-              printf '%s\n' "${CHANGED[@]}"
-              npx vitest related --run "${CHANGED[@]}"
-            else
-              echo "Sin archivos .ts/.tsx modificados; se omiten los tests relacionados."
-            fi
+            node scripts/selectVitestTests.mjs --base "$PR_BASE_SHA" --head HEAD
           fi
 
       - name: Contratos de persistencia SQL y Paddle (sin servicios externos)
         shell: bash
         run: |
+          SEG_START=$(date +%s)
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Contratos SQL | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento Contratos SQL: $(date -Is)"
           npm install --prefix "${RUNNER_TEMP}/civilcardex-sql" --no-package-lock --ignore-scripts @electric-sql/pglite@0.6.0
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node supabase/tests/saveContracts.mjs
-          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs supabase/tests/vigenciaEscrituraContracts.test.mjs supabase/tests/vigenciaTramosContracts.test.mjs supabase/tests/apsLecturaUnicaPolicyContracts.test.mjs supabase/tests/savePlanoImplRealContracts.test.mjs supabase/tests/circulosDefectoContracts.test.mjs
+          # cfProyectoDataNombre.test.mjs (TF-2/T-02): contrato del nombre del proyecto
+          # (get_proyecto_data.proyecto_nombre) incorporado a esta misma pasada SQL.
+          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs supabase/tests/vigenciaEscrituraContracts.test.mjs supabase/tests/vigenciaTramosContracts.test.mjs supabase/tests/apsLecturaUnicaPolicyContracts.test.mjs supabase/tests/savePlanoImplRealContracts.test.mjs supabase/tests/circulosDefectoContracts.test.mjs supabase/tests/cfProyectoDataNombre.test.mjs
           # compraTipos/ajustesPagos/reservaCreacion importan fuentes .ts puras
           # (pricing/purchaseType/ordenAbierta/creacionTransaccion/adjustmentEvent): strip-types
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --experimental-strip-types --test supabase/tests/paymentContracts.test.mjs supabase/tests/subscriptionEmails.test.mjs supabase/tests/compraTiposContracts.test.mjs supabase/tests/ajustesPagosContracts.test.mjs supabase/tests/reservaCreacionContracts.test.mjs
           # Gate de esquema (H-07): puro Node, sin red ni PGlite — versionRepoMax, clasificar
           # (incluida la sonda de contratos deployment_contratos_requeridos) y llamarRpc mockeado.
           node --test scripts/schemaGate.test.mjs
+          # TF-2/T-02: lógica pura de selección de suites por PR (sin red ni Vitest).
+          node --test scripts/selectVitestTests.test.mjs
           # Las Edge Functions usan imports npm: propios. npm ci gestiona el frontend.
           DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 check --no-lock --node-modules-dir=none supabase/functions/paddle-webhook/index.ts supabase/functions/crear-checkout/index.ts supabase/functions/verificar-pago/index.ts supabase/functions/subscription-emails/index.ts supabase/functions/paddle-portal/index.ts
           # Contratos reales del SDK Paddle (firma de webhook, enrutado del espejo y registro
@@ -89,10 +108,15 @@ jobs:
           DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 test --no-lock --node-modules-dir=none --allow-env supabase/tests/paddleSdk.test.ts
 
       - name: Build
+        shell: bash
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-        run: npm run build
+        run: |
+          SEG_START=$(date +%s)
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Build | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento Build: $(date -Is)"
+          npm run build
 
       # Presupuesto de bundle ENFORZADO: falla si el entry o algún chunk supera su tope.
       - name: Bundle budget
@@ -171,7 +195,12 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        shell: bash
+        run: |
+          SEG_START=$(date +%s)
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| npm ci | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento npm ci: $(date -Is)"
+          npm ci
 
       # Chromium + librerías del sistema del runner (apt) para que el navegador arranque.
       - name: Install Chromium
@@ -181,13 +210,18 @@ jobs:
       # VITE_SUSCRIPCIONES=true enciende el modo suscripciones para que /pricing muestre el
       # toggle y el selector que checkout-mock.spec ejercita (sin tocar la pasarela real).
       - name: Run E2E
+        shell: bash
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_SUSCRIPCIONES: 'true'
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASS: ${{ secrets.E2E_PASS }}
-        run: npx playwright test
+        run: |
+          SEG_START=$(date +%s)
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Playwright | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento Playwright: $(date -Is)"
+          npx playwright test
 
       # Reporte HTML (playwright-report/) solo cuando algo falló: evidencia para depurar.
       - name: Upload reporte Playwright
@@ -197,3 +231,41 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # T-03 (TF-3): comprobación INFORMATIVA de TypeScript 7, efímera vía npx
+  # (typescript@7 NO se instala como dependencia: package.json/lockfile y
+  # tsconfig*.json quedan intactos). Diagnóstico TF-1: TS7 marca TS2871 en
+  # src/modules/civilflow/utils/rci/rowsModel/rows.ts:237 — infiere el operando
+  # izquierdo del `??` externo de `dnUsado` como always nullish; TS 5.9.3 pasa.
+  # Ambos tsconfig (app y e2e) fueron verificados en TF-1 (heredan strict/
+  # verbatimModuleSyntax; sin noUncheckedIndexedAccess). typescript-eslint
+  # 8.72.2 declara peer >=4.8.4 <6.1.0, por eso TS7 nunca corre el lint: solo
+  # este typecheck informativo. El gate obligatorio sigue siendo TS 5.9
+  # (job ci); este job corre en paralelo sin needs, tiene continue-on-error y
+  # deploy solo necesita [ci, e2e] — no bloquea PR, CI ni despliegue.
+  typecheck-ts7:
+    name: Typecheck TS7 informativo (no bloqueante)
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      # npm ci deja los @types del proyecto para que tsc resuelva sin ruido;
+      # el binario ejecutado abajo es el efímero typescript@7 de npx, no el 5.9 local.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck TS7 (app, informativo)
+        continue-on-error: true
+        run: npx --yes -p typescript@7 tsc --noEmit
+
+      - name: Typecheck TS7 (e2e, informativo)
+        continue-on-error: true
+        run: npx --yes -p typescript@7 tsc -p tsconfig.e2e.json --noEmit
