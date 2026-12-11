@@ -70,6 +70,17 @@ export function invalidarDocDePlan(planId: string | number): void {
 }
 
 /**
+ * Invalida las copias en memoria y el parseo cacheado de TODOS los planos, salvo los
+ * de `vigentes` (si se pasa). Cubre las copias que nunca llegaron al espejo local
+ * (primer guardado falló por cuota): recorrer solo las claves de localStorage las
+ * dejaba vivas tras el cierre de sesión.
+ */
+export function invalidarDocsDePlan(vigentes?: ReadonlySet<string> | null): void {
+  for (const k of [...memoria.keys()]) if (!vigentes?.has(k)) memoria.delete(k);
+  for (const k of [...cache.keys()]) if (!vigentes?.has(k)) cache.delete(k);
+}
+
+/**
  * Lee el dibujo (doc) de un plano del storage con cache invalidada POR VALOR del raw: si el
  * doc cambió (autosave, otra pestaña, clear) el string difiere y re-parsea; tope FIFO de 40
  * pisos. Devuelve null si no existe, está roto o es null explícito — los que solo prueban

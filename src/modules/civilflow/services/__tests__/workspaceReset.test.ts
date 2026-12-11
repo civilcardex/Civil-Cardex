@@ -98,4 +98,22 @@ describe('clearLocalWorkspace', () => {
     const vigente = leerDocDePlan<{ ramales: Array<{ id: string }> }>('101');
     expect(vigente?.ramales[0].id).toBe('VIGENTE-MEM');
   });
+
+  it('H-05: una copia SOLO en memoria (primer guardado falló por cuota) no sobrevive al cierre de sesión', () => {
+    // Sin clave en localStorage: el fallo de cuota impidió el espejo, pero el overlay existe.
+    registrarDocEnMemoria('303', { ts: 2, ramales: [{ id: 'SOLO-MEM' }] });
+    expect(leerDocDePlan('303')).not.toBeNull();
+
+    clearLocalWorkspace(); // logout / borrado de proyecto
+
+    expect(leerDocDePlan('303')).toBeNull();
+  });
+
+  it('H-05: al abrir proyecto, la copia en memoria de un plano VIGENTE se conserva', () => {
+    registrarDocEnMemoria('404', { ts: 2, ramales: [{ id: 'SOLO-MEM' }] });
+
+    clearLocalWorkspace({ planosVigentes: [404] });
+
+    expect(leerDocDePlan('404')).not.toBeNull();
+  });
 });

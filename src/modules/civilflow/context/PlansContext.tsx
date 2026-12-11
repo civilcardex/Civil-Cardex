@@ -26,6 +26,22 @@ import { saveProyectoPlansMeta } from '../services/projectDataService.ts';
 import { leerProyectoUnaVez } from '../services/projectOpen.ts';
 import { colaCorta, metaOrdenadaParaRestaurar } from '../services/planRestoreQueue.ts';
 import { unionMetas, upsertMetas, type PlanFallido } from '../services/planMetaUnion.ts';
+import {
+  agregarLoteSiAusentes,
+  agregarSiAusente,
+  conCargando,
+  conFallido,
+  conOk,
+  esArchivoPdf,
+  faltantesDesdeMetas,
+  metasDesdePlanes,
+  pendientesTrasResueltos,
+  planItemDeMeta,
+  restauradosDesdeMetas,
+  sinCargando,
+  sinPlanDeRestauracion,
+  type PlanRestoreState,
+} from '../services/planSelection.ts';
 import { supabase } from '../../../lib/supabase';
 import { PLANS_META_KEY } from '../constants/storage-keys.ts';
 import { useDebouncedEffect } from '../../../hooks/useDebouncedEffect.ts';
@@ -79,35 +95,12 @@ interface PlansContextValue {
 export const PlansContext = createContext<PlansContextValue | null>(null);
 
 function persistMeta(plans: (PlanItem | PlanMeta)[]) {
-  const meta: PlanMeta[] = plans.map((p) => {
-    if ('file' in p) {
-      const { file: _file, ...meta } = p;
-      return meta;
-    }
-    return p;
-  });
+  const meta: PlanMeta[] = metasDesdePlanes(plans);
   if (meta.length === 0) {
     removeFromStorage(PLANS_META_KEY);
   } else {
     saveToStorage(PLANS_META_KEY, meta);
   }
-}
-
-/** Metadatos de un plano + su PDF → item vivo de la lista (mismo mapeo en restauración y reintento). */
-function planItemDeMeta(m: PlanMeta, file: File): PlanItem {
-  return {
-    id: m.id,
-    file,
-    name: m.name,
-    nivel: m.nivel,
-    scale: m.scale,
-    status: m.status,
-    origen: m.origen,
-    factorX: m.factorX || null,
-    factorY: m.factorY || null,
-    calGlobal: m.calGlobal || null,
-    definedScale: m.definedScale || null,
-  };
 }
 
 /** Provee planos: restaura PDFs de IndexedDB al montar; persiste meta local + nube (debounce 1200ms). */
@@ -128,7 +121,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
   const [cloudRestoreDone, setCloudRestoreDone] = useState(false);
   // Avance/reintento por plano: cargando se identifica por id; los fallidos conservan su META
   // completa (estado React, no un ref) para que la lista los pinte VISIBLES con REINTENTAR.
-  const [planRestore, setPlanRestore] = useState<{ cargando: number[]; fallidos: PlanFallido[] }>({
+  const [planRestore, setPlanRestore] = useState<PlanRestoreState>({
     cargando: [],
     fallidos: [],
   });
@@ -148,23 +141,15 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
   }, []);
   const marcarCargando = (id: number) => {
     enVueloRef.current.add(id);
-    setPlanRestore((r) => (r.cargando.includes(id) ? r : { ...r, cargando: [...r.cargando, id] }));
+    setPlanRestore((r) => conCargando(r, id));
   };
   const marcarOk = (id: number) => {
     enVueloRef.current.delete(id);
-    setPlanRestore((r) => ({
-      cargando: r.cargando.filter((x) => x !== id),
-      fallidos: r.fallidos.filter((f) => f.id !== id),
-    }));
+    setPlanRestore((r) => conOk(r, id));
   };
   const marcarFallido = (meta: PlanFallido) => {
     enVueloRef.current.delete(meta.id);
-    setPlanRestore((r) => ({
-      cargando: r.cargando.filter((x) => x !== meta.id),
-      fallidos: r.fallidos.some((f) => f.id === meta.id)
-        ? r.fallidos.map((f) => (f.id === meta.id ? meta : f))
-        : [...r.fallidos, meta],
-    }));
+    setPlanRestore((r) => conFallido(r, meta));
   };
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -245,35 +230,12 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
         });
       }
 
-      const restored: PlanItem[] = [];
-      for (let i = 0; i < sanitizedMeta.length; i++) {
-        const file = files[i];
-        const m = sanitizedMeta[i];
-        if (file) {
-          restored.push({
-            id: m.id,
-            file,
-            name: file.name,
-            nivel: m.nivel,
-            scale: m.scale,
-            status: m.status,
-            origen: m.origen,
-            factorX: m.factorX || null,
-            factorY: m.factorY || null,
-            calGlobal: m.calGlobal || null,
-            definedScale: m.definedScale || null,
-          });
-        }
-      }
+      const restored = restauradosDesdeMetas(sanitizedMeta, files);
       if (restored.length > 0) setPlans(restored);
       setRestoreDone(true);
       // PDFs restantes en background (paralelo): poblar `plans` conforme se resuelven.
       void (async () => {
-        const missing: { id: number | string; m: PlanMeta }[] = [];
-        for (let i = 0; i < sanitizedMeta.length; i++) {
-          if (!files[i]) missing.push({ id: sanitizedMeta[i].id, m: sanitizedMeta[i] });
-        }
-        let pending = missing;
+        let pending = faltantesDesdeMetas(sanitizedMeta, files);
         // Reintento periódico: los PDFs pueden estar descargándose en background desde el perfil
         // (carga silenciosa) cuando este contexto monta — si no están aún en IndexedDB, se
         // reintenta hasta que todos se resuelvan o expire un límite, y cada lote nuevo se
@@ -285,28 +247,14 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
             .map((file, i) => ({ file, m: pending[i].m }))
             .filter((x): x is { file: File; m: PlanMeta } => !!x.file);
           if (late.length > 0) {
-            setPlans((prev) => {
-              const next = [...prev];
-              for (const { file, m } of late) {
-                if (next.some((p) => p.id === m.id)) continue;
-                next.push({
-                  id: m.id,
-                  file,
-                  name: file.name,
-                  nivel: m.nivel,
-                  scale: m.scale,
-                  status: m.status,
-                  origen: m.origen,
-                  factorX: m.factorX || null,
-                  factorY: m.factorY || null,
-                  calGlobal: m.calGlobal || null,
-                  definedScale: m.definedScale || null,
-                });
-              }
-              return next;
-            });
+            setPlans((prev) =>
+              agregarLoteSiAusentes(
+                prev,
+                late.map(({ file, m }) => planItemDeMeta(m, file, file.name)),
+              ),
+            );
             const lateIds = new Set(late.map((x) => String(x.m.id)));
-            pending = pending.filter((x) => !lateIds.has(String(x.id)));
+            pending = pendientesTrasResueltos(pending, lateIds);
           }
           if (pending.length > 0 && attempt < MAX_ATTEMPTS - 1) {
             await sleep(500);
@@ -359,11 +307,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
         // Carga silenciosa: el PDF seleccionado primero, el resto por cola corta. Cada uno se
         // cachea en IndexedDB y el plano se publica en cuanto está listo.
         const publicar = (item: PlanItem) =>
-          setPlans((prev) =>
-            retiradosRef.current.has(item.id) || prev.some((p) => p.id === item.id)
-              ? prev
-              : [...prev, item],
-          );
+          setPlans((prev) => agregarSiAusente(prev, item, retiradosRef.current));
 
         /* Sesión vigente al ARRANCAR la restauración (H-07): cada descarga en vuelo re-verifica
          *  usuario y proyecto antes de cachear — tras logout/expiración/cambio de cuenta la
@@ -381,10 +325,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
               // El borrado pudo limpiar ANTES de que arrancara esta descarga: no dejar restos
               // de «cargando» ni del id en vuelo.
               enVueloRef.current.delete(m.id);
-              setPlanRestore((r) => ({
-                ...r,
-                cargando: r.cargando.filter((x) => x !== m.id),
-              }));
+              setPlanRestore((r) => sinCargando(r, m.id));
               return null;
             }
             if (file && (await sesionVigente()))
@@ -438,7 +379,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
   // de los planos cuyo PDF aún no llegó (H-05).
   useEffect(() => {
     if (!restoreDone) return;
-    const vivos = plans.map(({ file: _file, ...m }) => m);
+    const vivos = metasDesdePlanes(plans);
     persistMeta(unionMetas(metaCanonica, vivos, planRestore.fallidos));
   }, [plans, metaCanonica, planRestore, restoreDone]);
 
@@ -459,7 +400,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
       // H-05: la lista que sale a BD es la UNIÓN (canónicas + vivos + fallidos) — el guard de
       // `save_planos_meta` (`delete from cf_planos where id not in (p_planos)`) borraba de BD
       // los planos cuya descarga falló cuando solo se enviaban los publicados.
-      const vivos = plans.map(({ file: _file, ...m }) => m);
+      const vivos = metasDesdePlanes(plans);
       const meta = unionMetas(metaCanonica, vivos, planRestore.fallidos);
       saveProyectoPlansMeta(proyectoId, meta);
     },
@@ -472,7 +413,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
       const pdfs: PlanItem[] = [];
       const proyectoId = getActiveProyectoId();
       for (const f of newFiles) {
-        const isPdf = f.type === 'application/pdf' || f.name?.toLowerCase().endsWith('.pdf');
+        const isPdf = esArchivoPdf(f);
         if (isPdf) {
           const id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
           pdfs.push({
@@ -511,7 +452,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
       if (pdfs.length === 0) return [];
       // Los nuevos entran a la lista canónica desde el primer instante: si su PDF se evicta o
       // la suba falla, el plano sigue conocido (visible/reintentable) y no se borra de BD.
-      registrarMetas(pdfs.map(({ file: _file, ...m }) => m));
+      registrarMetas(metasDesdePlanes(pdfs));
       setPlans((prev) => [...prev, ...pdfs]);
       return pdfs;
     },
@@ -527,10 +468,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
     setMetaCanonica((prev) => prev.filter((m) => m.id !== id));
     retiradosRef.current.add(id); // una respuesta tardía ya no puede publicarlo ni cachearlo
     enVueloRef.current.delete(id);
-    setPlanRestore((r) => ({
-      cargando: r.cargando.filter((x) => x !== id),
-      fallidos: r.fallidos.filter((f) => f.id !== id),
-    }));
+    setPlanRestore((r) => sinPlanDeRestauracion(r, id));
     deletePDF(id).catch((e) => {
       devError('deletePDF error:', e);
     });
@@ -573,7 +511,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
 
   const restorePlans = useCallback(
     (items: PlanItem[]) => {
-      registrarMetas(items.map(({ file: _file, ...m }) => m));
+      registrarMetas(metasDesdePlanes(items));
       setPlans(items);
     },
     [registrarMetas],
@@ -593,9 +531,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
       // Guard anti doble-clic: el mismo plano no baja dos veces en paralelo.
       if (enVueloRef.current.has(id)) return;
       enVueloRef.current.add(id);
-      setPlanRestore((r) =>
-        r.cargando.includes(id) ? r : { ...r, cargando: [...r.cargando, id] },
-      );
+      setPlanRestore((r) => conCargando(r, id));
       void (async () => {
         const uidInicio = (await supabase.auth.getSession()).data.session?.user.id ?? null;
         const sesionVigente = async (): Promise<boolean> =>
@@ -617,9 +553,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
               throw e;
             }
             if (sigueEnVuelo() && (await sesionVigente())) {
-              setPlans((prev) =>
-                prev.some((p) => p.id === meta.id) ? prev : [...prev, planItemDeMeta(meta, file)],
-              );
+              setPlans((prev) => agregarSiAusente(prev, planItemDeMeta(meta, file)));
               marcarOk(id);
               listo = true;
             }

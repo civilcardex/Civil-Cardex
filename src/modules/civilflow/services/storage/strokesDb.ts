@@ -16,9 +16,6 @@ import {
   HYDRO_DATA_STORAGE_KEY,
   GAS_ACC_KEY,
 } from '../../constants/storage-keys.ts';
-import type { PlanoWorkData } from '../../lib/PlanoEngine/PlanoPersistence.ts';
-import { dedupPorId, mergeBajanteDedup } from '../../lib/PlanoEngine/PlanoPersistence.ts';
-import { claveBajante, dedupPorClave } from '../../utils/bajanteLocal.ts';
 import {
   getActiveProyectoId,
   loadFromStorage,
@@ -27,33 +24,19 @@ import {
   saveToStorage,
   type PlanTrazos,
 } from './localStorage.ts';
-import type { CrossFloorGhost } from '../../lib/shared/crossFloorGhostTypes.ts';
 import type { SupabaseRow } from './planRowMappers.ts';
 import { emitSanSync, emitHidroSync, EV_STORAGE } from '../../utils/fixtureEvents.ts';
 import { countKey } from '../../utils/keys.ts';
 import { journalTrazos } from './strokesJournal.ts';
-import type {
-  PlanoRamal,
-  PlanoBajante,
-  PlanoArea,
-  PlanoDimension,
-  PlanoTextAnnotation,
-  PlanoGuideLine,
-} from '../../lib/PlanoEngine/PlanoState.ts';
+import { prepararPayloadPlano } from './planPayload.ts';
+import type { PlanoRamal, PlanoBajante } from '../../lib/PlanoEngine/PlanoState.ts';
 import {
-  ramalToRow,
   rowToRamal,
-  bajanteToRow,
   rowToBajante,
-  areaToRow,
   rowToArea,
-  dimToRow,
   rowToDim,
-  textAnnotToRow,
   rowToTextAnnot,
-  guideLineToRow,
   rowToGuideLine,
-  ghostToRow,
   rowToGhost,
 } from './planRowMappers.ts';
 
@@ -192,10 +175,17 @@ export async function loadPausedFlowDraft(
 }
 
 /**
- * Encola y sube los trazos de un plano a Supabase vía RPC (llamada a procedimiento remoto de Supabase) `save_plano_data`,
- * bajo política vigente LWW (ultima escritura gana, decisión de producto 2026-12: sin UI de conflicto en CivilFlow; el RPC `save_plano_data_versioned` con token opaco `updated_at` existe en SQL pero no tiene llamadores en el cliente).
- * Aplica tumba anti-vacío (aborta si `data` viene vacío pero la caché local tiene datos), crea `plano_borrador_rescate_<uid>:<planoId>` si cambió de proyecto y nunca rechaza la promesa para no tumbar la cola de autosave: el consumidor escucha `emitErrorGuardado` y `civilflow_bd_save_ok`, y el borrador local queda intacto.
- * Ej: `saveTrazosToDB('501', { ramales: [...], ts: Date.now() })`.
+ * Guarda los trazos de un plano en la nube (BD) bajo el proyecto y usuario activos.
+ * Cola por plano: si ya hay un guardado en vuelo, el nuevo lo reemplaza (gana el último)
+ * y todos los llamadores comparten esa promesa. Nunca rechaza: devuelve true si subió,
+ * false si quedó en el borrador local (sin sesión, sin proyecto, vacío bloqueado o error).
+ * Ej: `saveTrazosToDB('501', { ramales: [...], ts: Date.now() })` → true y el plano queda en BD.
+ *
+ * Histórico: la subida es por RPC `save_plano_data` (ultima escritura gana, decisión de
+ * producto 2026-12; el RPC versionado con token existe en SQL sin llamadores en el cliente).
+ * Tumba anti-vacío: un payload sin contenido se aborta si la caché local aún tiene datos
+ * (el RPC re-inserta las colecciones: un vacío con ts fresco borraba el piso). Si el
+ * proyecto activo cambió, el documento se conserva en `plano_borrador_rescate_<uid>:<planoId>`.
  */
 export function saveTrazosToDB(planoId: string, data: unknown): Promise<boolean> {
   const key = String(planoId);
@@ -322,136 +312,7 @@ async function doSaveTrazosToDB(
       return false;
     }
 
-    const d = (data ?? {}) as Partial<PlanoWorkData>;
-
-    // Los conteos de Aparato/UD y los accesorios hidro/gas solo viven en localStorage
-    // (FixturesPanel.tsx / GasDesign.tsx, clave compuesta `${net}_${ramalId}_${planId}`) —
-    // adjuntamos el mapa propio de cada ramal antes de sincronizar para que llegue a la BD
-    // vía planos_ramales.fixtures / hydro_accesorios / gas_accesorios, en vez de perderse
-    // fuera de este equipo.
-    const aparatosMap = loadFromStorage<Record<string, Record<string, number>>>(
-      APARATOS_BY_TRAMO_KEY,
-      {},
-    );
-    const hidroMap = loadFromStorage<
-      Record<string, { accesorios: Record<string, number>; Lh: number }>
-    >(HYDRO_DATA_STORAGE_KEY, {});
-    const gasMap = loadFromStorage<Record<string, Record<string, number>>>(GAS_ACC_KEY, {});
-    // Dedup por id: un documento viejo con el mismo bajante/ramal DOS veces hacía que el RPC
-    // fallara entero ("ON CONFLICT DO UPDATE cannot affect row a second time", 500) y ningún
-    // dato del piso llegaba a la BD.
-    const ramales = dedupPorId(
-      ((d.ramales ?? []) as PlanoRamal[]).map((r) => {
-        const apKey = countKey(r.net, r.id, planoId);
-        const fixtures = aparatosMap[apKey];
-        const hydroEntry = hidroMap[apKey];
-        const hydroAcc =
-          hydroEntry &&
-          (Object.keys(hydroEntry.accesorios ?? {}).length > 0 || (hydroEntry.Lh ?? 0) > 0)
-            ? hydroEntry
-            : undefined;
-        const gasEntry = gasMap[apKey];
-        const gasAcc = gasEntry && Object.keys(gasEntry).length > 0 ? gasEntry : undefined;
-        return fixtures || hydroAcc || gasAcc ? { ...r, fixtures, hydroAcc, gasAcc } : r;
-      }),
-    );
-    // Los aparatos propios del calentador (asignados directo a la bajante CALENTn, clave
-    // `ac_<calId>_<planoId>` o `af_<calId>_<planoId>`) no tienen un ramal real donde viajar —
-    // el stub sintético AC-01-{calId} solo existe en la memoria de buildTramos. Se persiste aquí
-    // para que los conteos sobrevivan a recarga/otro dispositivo; loadTrazosFromDB lo mapea de
-    // vuelta a la clave del calentador.
-    const ramalIds = new Set(ramales.map((r) => r.id));
-    for (const cal of (d.bajantes ?? []) as PlanoBajante[]) {
-      if (cal.tipo !== 'calentador') continue;
-      const calId = cal.code || cal.id;
-      const stubId = `AC-01-${calId}`;
-      if (ramalIds.has(stubId)) continue;
-      const fixtures =
-        aparatosMap[`ac_${calId}_${planoId}`] || aparatosMap[`af_${calId}_${planoId}`];
-      if (!fixtures || Object.keys(fixtures).length === 0) continue;
-      const hydroEntry = hidroMap[`ac_${calId}_${planoId}`] || hidroMap[`af_${calId}_${planoId}`];
-      const hydroAcc =
-        hydroEntry &&
-        (Object.keys(hydroEntry.accesorios ?? {}).length > 0 || (hydroEntry.Lh ?? 0) > 0)
-          ? hydroEntry
-          : undefined;
-      ramales.push({
-        id: stubId,
-        net: 'ac',
-        tipo: 'ramal',
-        padre: null,
-        pts: [],
-        totalL: 0,
-        label: stubId,
-        ini: 'AF',
-        fin: calId,
-        piso: String(cal.pisoBase ?? cal.piso ?? 0),
-        dz: '',
-        uc: 0,
-        labelX: 0,
-        labelY: 0,
-        labelAngle: 0,
-        material: '',
-        diametro: '',
-        pendiente: 0,
-        bloqueado: true,
-        fixtures,
-        hydroAcc,
-      } as unknown as PlanoRamal);
-    }
-    const areas = (d.areas ?? []) as PlanoArea[];
-    const dims = (d.dims ?? []) as PlanoDimension[];
-    const textAnnots = (d.textAnnots ?? []) as PlanoTextAnnotation[];
-    const guideLines = (d.guideLines ?? []) as PlanoGuideLine[];
-    const crossFloorGhosts = (d.crossFloorGhosts ?? []) as CrossFloorGhost[];
-    // Dedup por id|pisoBase (NO solo id): el id de bajante solo es único dentro de un piso.
-    // Con dedup por id ganaba la proyección de otro piso y se subía a Supabase la geometría
-    // del fantasma en vez de la del montante real.
-    const bajantes = dedupPorClave(
-      (d.bajantes ?? []) as PlanoBajante[],
-      claveBajante,
-      mergeBajanteDedup,
-    );
-
-    // Un solo payload jsonb → el RPC SECURITY DEFINER valida propiedad/estructura/caps y hace
-    // upsert de cabecera + reemplazo de colecciones + rebuild de bajante_conexiones en una
-    // transacción atómica (antes eran ~12 llamadas directas: fallos parciales dejaban estados
-    // corruptos). recibe_de_ids/alimenta_ids viajan como arrays por bajante (el server los
-    // resuelve contra los ids sustitutos; descarga_en_id ya va en el row de la bajante).
-    const payload = {
-      header: {
-        proyecto_id: proyectoId,
-        v: d.v ?? 6,
-        scaleM: d.scaleM ?? 0.5,
-        definedScaleM: d.definedScaleM ?? 0,
-        activeNet: d.activeNet ?? 'af',
-        zoom: d.zoom ?? 1,
-        offX: d.offX ?? 0,
-        offY: d.offY ?? 0,
-        lineWidth: d.lineWidth ?? 1,
-        ts: d.ts ? new Date(d.ts).toISOString() : new Date().toISOString(),
-      },
-      ramales: ramales.map((r) => ramalToRow(id, user.id, r)),
-      bajantes: bajantes.map((b) => {
-        // BOMBAS/BAJANTES también llevan sus UDs a la BD (claves net_<id>_<plano>) — antes
-        // solo los ramales persistían fixtures y sus claves no se podían recuperar jamás
-        // (orig. usuario: aparatos a 0 tras reentrar).
-        const bkKey = `${(b as unknown as { net?: string }).net || ''}_${b.id}_${planoId}`;
-        const bFix = aparatosMap[bkKey];
-        const row = bajanteToRow(id, user.id, b);
-        return {
-          ...row,
-          fixtures: bFix && Object.keys(bFix).length ? bFix : row.fixtures,
-          recibe_de_ids: b.recibeDeIds ?? [],
-          alimenta_ids: b.alimentaIds ?? [],
-        };
-      }),
-      areas: areas.map((a) => areaToRow(id, user.id, a)),
-      dimensiones: dims.map((x) => dimToRow(id, user.id, x)),
-      anotaciones_texto: textAnnots.map((t) => textAnnotToRow(id, user.id, t)),
-      lineas_guia: guideLines.map((g) => guideLineToRow(id, user.id, g)),
-      fantasmas_entrepisos: crossFloorGhosts.map((g) => ghostToRow(id, user.id, g)),
-    };
+    const { payload, ts } = prepararPayloadPlano(planoId, data, proyectoId, user.id);
 
     /* Last-write-wins (ped. usuario 2026-11-24): el guardado local SIEMPRE pisa la nube —
      *  sin reloj de concurrencia (p_updated_at null = sin check en el servidor). El wrapper
@@ -470,7 +331,7 @@ async function doSaveTrazosToDB(
     }
     const clave = claveBorrador(scope, planoId);
     const borrador = loadFromStorage<PlanTrazos | null>(clave, null);
-    if (!localGanaABdPorTs(borrador?.ts, d.ts)) {
+    if (!localGanaABdPorTs(borrador?.ts, ts)) {
       if (borrador) removeFromStorage(clave);
       reportWorkspaceSave(scope, planoId, 'saved');
     }
