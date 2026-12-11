@@ -83,6 +83,8 @@ export function calcRamal(
               comp: r.comp,
               ret: r.ret,
               esp: r.esp,
+              // R-03: la longitud equivalente adicional guardada del ramal viaja a la fila
+              // del último tramo; el cálculo de pérdidas la suma (hydraulics.ts).
               leqOtros: r.leqOtros,
               zi: zr,
               zf: zc,
@@ -279,14 +281,57 @@ export function computeRed(
         `Tramo ${y.t.nombre || `T${y.i + 1}`}: sin nudos de red; se exporta sin cálculo hidráulico.`,
       );
     else {
+      /* Varias salidas del mismo nudo: la regla pedida por el usuario es «mínimo una
+       * ENTRADA», no un solo camino. La presión/caudal de las salidas sencillamente sale
+       * del nudo resuelto (un nudo con 2 salidas no es error; queda el aviso). */
       if (node(y.de).out)
-        errs.push(
-          `El nudo ${nombreNudoVisible(y.de)} tiene más de un tramo de salida: la red debe ser ramificada (un solo camino a la bomba).`,
+        avisos.push(
+          `El nudo ${nombreNudoVisible(y.de)} tiene más de un tramo de salida; el cálculo reparte desde su entrada.`,
         );
       node(y.de).out = y;
       node(y.a);
     }
   });
+  /* R-02 (revisión 2026-12-11): este motor resuelve ÁRBOLES. Un nudo con varias salidas
+   * reparte el caudal COMPLETO por cada una; si esos caminos vuelven a reunirse, el caudal
+   * se duplica en la llegada. Sin reparto con conservación, la tipología no es válida: se
+   * reporta como error (no aviso) en vez de publicar un resultado inflado. */
+  {
+    const salidas = new Map<string, string[]>();
+    for (const y of tramos) {
+      if (!y.de || !y.a || y.t.sinConexion) continue;
+      const lista = salidas.get(y.de) ?? [];
+      lista.push(y.a);
+      salidas.set(y.de, lista);
+    }
+    const alcanzables = (desde: string): Set<string> => {
+      const visto = new Set<string>();
+      const cola = [desde];
+      while (cola.length) {
+        const cur = cola.shift()!;
+        for (const nb of salidas.get(cur) ?? []) {
+          if (visto.has(nb)) continue;
+          visto.add(nb);
+          cola.push(nb);
+        }
+      }
+      visto.add(desde);
+      return visto;
+    };
+    for (const [nudo, destinos] of salidas) {
+      if (destinos.length < 2) continue;
+      const conjuntos = destinos.map(alcanzables);
+      const seReunen = conjuntos.some((a, i) =>
+        conjuntos.some((b, j) => i !== j && [...a].some((n) => b.has(n))),
+      );
+      if (seReunen)
+        errs.push(
+          `El nudo ${nombreNudoVisible(nudo)} bifurca hacia caminos que vuelven a reunirse: ` +
+            'sin reparto de caudal con conservación, la red no se calcula.',
+        );
+    }
+  }
+
   const solve = (nd: NudoCalc, pMin = -Infinity): boolean => {
     if (!nd.inflows.length) return false;
     nd.P = Math.max(pMin, ...nd.inflows.map((f) => f.P));
@@ -315,7 +360,10 @@ export function computeRed(
       const nd = node(y.de);
       pend.delete(y);
       prog = true;
-      const tieneAportes = solve(nd, y.ramal ? ro.Prem : undefined);
+      /* Un solo solve y UN solo aviso por nudo aunque tenga varias salidas (antes cada
+       * salida repetía «no llega ningún ramal con flujo»): el nudo ya resuelto conserva su
+       * P y Q. */
+      const tieneAportes = nd.solved ? true : solve(nd, y.ramal ? ro.Prem : undefined);
       if (!tieneAportes && !y.ramal) {
         errs.push(`Al nudo ${nombreNudoVisible(y.de)} no llega ningún ramal con flujo.`);
         y.res = null;
@@ -365,7 +413,10 @@ export function computeRed(
     errs.push(
       `La derivación ${nombreNudoVisible(root)} tiene un tramo de salida (${nombreNudoVisible(root)} → ${nombreNudoVisible(rt.out.a)}): la red del piso termina en ${nombreNudoVisible(root)}. Elimine ese tramo o elija otra derivación.`,
     );
-  if (rt && !solve(rt)) errs.push(`Ningún ramal llega al nudo ${nombreNudoVisible(root)}.`);
+  /* La derivación ya resuelta como nudo interior (un ramal o tramo con flujo llegó a ella)
+   * cuenta como alimentada: no se re-solve ni se avisa «ningún ramal llega». */
+  if (rt && !rt.solved && !solve(rt))
+    errs.push(`Ningún ramal llega al nudo ${nombreNudoVisible(root)}.`);
   /* Equilibrio: presión real en cada nudo y caudal real de cada aporte */
   const push = (nd: NudoCalc, P: number): void => {
     nd.Peq = P;

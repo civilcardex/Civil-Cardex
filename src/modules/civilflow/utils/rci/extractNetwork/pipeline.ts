@@ -3,7 +3,6 @@
 // nudos con letras, conectores a mano y piezas de tronco, y arma las filas R/T del estado.
 // Ej: extraerRedDePiso(piso, 5.3, avisos) con la planta del ejemplo → raiz 'C', bajada 2.80.
 import { num } from '../../../lib/rci/hydraulics.ts';
-import { ACC_ABBR } from '../../accessoryAbbreviations.ts';
 import { factorMPorPx } from '../../../lib/PlanoEngine/planoCoords.ts';
 import type { TuberiaRow } from '../../../lib/rci/types.ts';
 import type { BajanteRaw, DrawingData, RawElement } from '../../drawingSyncTypes.ts';
@@ -13,10 +12,6 @@ import {
   TOL_BAJANTE,
   UMBRAL_GIRO,
   GAP_NUDO,
-  RE_TEE,
-  RE_CODO90,
-  RE_CODO45,
-  RE_ROCIADOR,
   contarRociadores,
   contarRociadoresTotal,
   leerAltDeriv,
@@ -28,12 +23,6 @@ import {
   lonSeg,
   anguloEntre,
   accesoriosDe,
-  contarAcc,
-  teesEnVertice,
-  codoEnVertice,
-  letraNudo,
-  troncoQueAloja,
-  idxDePos,
   dirSalidaTronco,
   mejorConexion,
   tolContactoDe,
@@ -41,7 +30,18 @@ import {
   arranqueTroncoSinDeriv,
   ALT_DERIV_DEF,
 } from './puras.ts';
-import type { AvisoRci, Punto, TrazoDib, TramoTronco, PiezaTronco, RedDePiso } from './types.ts';
+import type { AvisoRci, Punto, TrazoDib, RedDePiso } from './types.ts';
+import { promoverSeccionesSueltas } from './promoteSections.ts';
+import { filaDeConector } from './connectorRows.ts';
+import { filaDePiezaTronco } from './trunkRow.ts';
+import { caminarTronco, puntoEnTronco } from './trunk.ts';
+import { filaDeRamal } from './ramalRow.ts';
+import { filasDeSeccionesPartidas } from './ramalSplitRows.ts';
+import { caminarConectores } from './connectorWalk.ts';
+import { calcularPiezasTronco } from './trunkPieces.ts';
+import { crearNextAutoClave, crearNombresPropios, nudosDeConexiones } from './nodes.ts';
+import { asignarClavesSueltas, clusterizarHits, letraDeCluster } from './looseClusters.ts';
+import { filasDeSeccionesSueltas } from './looseRows.ts';
 
 /** El montante de derivación de la red: el que recibe al trazo MÁS CERCANO (por código ini/fin
  *  la distancia es 0 — manda el libro del dibujo). Devuelve el montante, su posición y el
@@ -156,42 +156,16 @@ export function extraerRedDePiso(
   const posMont: Punto = deriv ? deriv.posMont : arranque;
   const pDer: Punto = deriv ? deriv.pDer : arranque;
 
-  /* Tronco: cadena de trazos SIN rociadores desde la derivación hacia lo remoto. Si se
-     ramifica, se toma la continuación más larga y se avisa (simplificación Fase 1). */
-  const enTronco = new Set<number>();
-  const tronco: { t: TrazoDib; bajaEsA: boolean }[] = []; // orden derivación → remoto
-  let punto: Punto = pDer;
-  for (;;) {
-    let mejor: TrazoDib | null = null;
-    let mejorBajaEsA = false;
-    for (const t of trazos) {
-      // Un ramal final de derivación SIEMPRE sale como fila R: ni con rociTot 0 (sin
-      // rociadores) el tronco se lo come — el flag manda sobre la regla de la cadena.
-      if (t.rociTot > 0 || enTronco.has(t.orden) || esDerivFinal(t.el)) continue;
-      const tolCadena = tolContactoDe(t);
-      const tocaA = Math.hypot(t.a.x - punto.x, t.a.y - punto.y) < tolCadena;
-      const tocaB = Math.hypot(t.b.x - punto.x, t.b.y - punto.y) < tolCadena;
-      if (!tocaA && !tocaB) continue;
-      if (!mejor || t.L > mejor.L) {
-        mejor = t;
-        mejorBajaEsA = tocaA;
-      }
-    }
-    if (!mejor) break;
-    enTronco.add(mejor.orden);
-    /* `punto` era el extremo de DERIVACIÓN del trazo; el remoto es el opuesto. */
-    tronco.push({ t: mejor, bajaEsA: mejorBajaEsA });
-    punto = mejorBajaEsA ? mejor.b : mejor.a;
-  }
-  tronco.reverse(); // orden remoto → derivación
-  const flujoDesdeFin = new Map(tronco.map((x) => [x.t.el.id, !x.bajaEsA]));
-  const totalTronco = tronco.reduce((s, x) => s + x.t.L, 0);
-  let acum = 0;
-  const troncoPos: TramoTronco[] = tronco.map((x) => {
-    const pos = { t: x.t, o: acum, fin: acum + x.t.L, remotoEsA: !x.bajaEsA };
-    acum += x.t.L;
-    return pos;
-  });
+  /* Tronco: cadena de trazos SIN rociadores desde la derivación hacia lo remoto.
+   * La caminata vive en trunk.ts (M-02). */
+  const { enTronco, flujoDesdeFin, troncoPos, totalTronco } = caminarTronco(
+    trazos,
+    pDer,
+    esDerivFinal,
+  );
+
+  /* Punto del TRONCO en una posición de arco: nombra clústeres desde el tronco (trunk.ts). */
+  const puntoTroncoEn = (pos: number): Punto | null => puntoEnTronco(troncoPos, pos);
 
   /* Apeaduras de ramales: cada ramal se conecta donde su punta más cercana toca el tronco o el
      montante; si toca otro ramal ya conectado (cadena), hereda su nudo. Pasadas hasta punto
@@ -211,145 +185,27 @@ export function extraerRedDePiso(
       }
     }
   }
-  /* El aviso de ramales que no tocan la red se genera AL FINAL del pipeline (antes de
-   * retornar): las pasadas de tees definidas sobre trazos conectados (split) y de
-   * intersecciones entre sueltos conectan ramales DESPUÉS de este punto — avisar aquí
-   * marcaba como «no toca la red» a un ramal que sí quedó conectado en su nudo definido
-   * (p. ej. RRCI7 llega a B sobre RRCI8 ya conectado; orig. usuario). */
-
-  /* Punto del TRONCO en una posición de arco (m desde lo remoto): para nombrar clústeres
-   * desde el tronco mismo — la punta de un ramal en difusa puede traer su nombre propio
-   * en el ANFITRIÓN (p. ej. fin='B' a mitad de RRCI8) y eso nombra la intersección con el
-   * anfitrión, no el clúster del tronco (duplicaba la fila B en la tabla). */
-  const puntoTroncoEn = (pos: number): Punto | null => {
-    for (const x of troncoPos) {
-      if (pos < x.o - 1e-9 || pos > x.fin + 1e-9) continue;
-      const pts = x.t.el.pts || [];
-      if (pts.length < 2) return { x: pts[0]?.[0] ?? 0, y: pts[0]?.[1] ?? 0 };
-      const fracT = x.t.L > 0 ? (pos - x.o) / x.t.L : 0;
-      const f = x.remotoEsA ? fracT : 1 - fracT;
-      let target = f * totalPxDe(pts);
-      for (let i = 0; i < pts.length - 1; i++) {
-        const seg = lonSeg(pts, i);
-        if (target <= seg || i === pts.length - 2) {
-          const t = seg > 0 ? Math.max(0, Math.min(1, target / seg)) : 0;
-          return {
-            x: pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t,
-            y: pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t,
-          };
-        }
-        target -= seg;
-      }
-    }
-    return null;
-  };
-
   /* Nudos: clústeres de conexiones por posición (m a lo largo del tronco). Los que caen sobre
      la derivación (± GAP_NUDO) SON la derivación: su letra es la última. */
-  /* Nombre PROPIO de un extremo, definido por el usuario en el dibujo: su ini/fin digitado
-   * (en mayúsculas). Vacío si no digitó nada — y también si el texto es un código AUTOMÁTICO
-   * del motor, no un nombre puesto por él: la abreviatura de un accesorio (C90C…), el nombre
-   * o id de otro ramal (RRCI9…) o el código de un montante (MRCI1…), que la detección de
-   * conexiones estampa en ini/fin sola (mismo criterio que pintaTextosExtremosRci). El ROC-N
-   * del rociador tampoco cuenta: es consecutivo automático. Ej: fin='TEE-2' → 'TEE-2';
-   * fin='C90C' → ''; sin fin → ''. */
-  const abrevsAcc = new Set(Object.values(ACC_ABBR).map((a) => a.toUpperCase()));
-  const idsTrazos = new Set(trazos.map((t) => String(t.el.label || t.el.id || '').toUpperCase()));
-  const codigosMont = new Set(montantesDib.map((m) => String(m.code || '').toUpperCase()));
-  const nombrePropioDe = (el: RawElement, esIni: boolean): string => {
-    const digitado = String((esIni ? el.ini : el.fin) || '').trim();
-    if (!digitado || esEtiquetaRociador(digitado)) return '';
-    const upper = digitado.toUpperCase();
-    return abrevsAcc.has(upper) || idsTrazos.has(upper) || codigosMont.has(upper) ? '' : upper;
-  };
-  /** Nombre propio definido en un PUNTO del dibujo: el ini/fin real de cualquier extremo de
-   *  trazo que cae ahí (tol. de contacto del propio trazo). Es lo que marca un nudo como
-   *  DEFINIDO por el usuario (def) frente a las claves automáticas internas. */
-  const nombreEnPunto = (punto: Punto): string => {
-    for (const t of trazos) {
-      const tol = Math.max(TOL_PUNTO, tolContactoDe(t));
-      if (Math.hypot(t.a.x - punto.x, t.a.y - punto.y) < tol) {
-        const n = nombrePropioDe(t.el, true);
-        if (n) return n;
-      }
-      if (Math.hypot(t.b.x - punto.x, t.b.y - punto.y) < tol) {
-        const n = nombrePropioDe(t.el, false);
-        if (n) return n;
-      }
-    }
-    return '';
-  };
-
+  /* Nombres propios, nudos por posición y claves automáticas viven en nodes.ts (M-02).
+   * El nombre digitado por el usuario manda sobre los códigos automáticos del motor. */
+  const { nombrePropioDe, nombreEnPunto, nombresUsuario } = crearNombresPropios(
+    trazos,
+    montantesDib,
+  );
   const porPos = [...conexiones.entries()]
     .map(([orden, c]) => ({ orden, pos: c.pos, punto: c.punto }))
     .sort((x, y) => x.pos - y.pos || x.orden - y.orden);
-  const nudos: {
-    pos: number;
-    letra: string;
-    ramales: number[];
-    def?: boolean;
-    nombre?: string;
-  }[] = [];
-  const ramalesDeriv: number[] = [];
-  for (const c of porPos) {
-    if (totalTronco - c.pos < GAP_NUDO) {
-      ramalesDeriv.push(c.orden);
-      continue;
-    }
-    const ultimo = nudos[nudos.length - 1];
-    if (ultimo && c.pos - ultimo.pos < GAP_NUDO) {
-      ultimo.ramales.push(c.orden);
-      if (!ultimo.nombre) {
-        const ptT = puntoTroncoEn(ultimo.pos);
-        const nu = ptT ? nombreEnPunto(ptT) : '';
-        if (nu) {
-          ultimo.nombre = nu;
-          ultimo.def = true;
-        }
-      }
-    } else {
-      const ptT = puntoTroncoEn(c.pos);
-      const nombreU = ptT ? nombreEnPunto(ptT) : '';
-      nudos.push({
-        pos: c.pos,
-        letra: letraNudo(nudos.length),
-        ramales: [c.orden],
-        def: !!nombreU,
-        nombre: nombreU || undefined,
-      });
-    }
-  }
-  const letraDeriv = letraNudo(nudos.length);
-  const nombreDerivU = deriv ? nombreEnPunto(posMont) : '';
-  const conDe = new Map<number, string>();
-  for (const n of nudos) for (const r of n.ramales) conDe.set(r, n.letra);
-  for (const r of ramalesDeriv) conDe.set(r, letraDeriv);
-  const letrasDePos = new Map<string, string>();
-  for (const n of nudos) letrasDePos.set(n.pos.toFixed(4), n.letra);
-  letrasDePos.set(totalTronco.toFixed(4), letraDeriv);
-
-  /* Claves automáticas nuevas (nudos de conector y nudos definidos sobre trazos ya
-   * conectados): nunca chocan con las existentes ni con un NOMBRE del usuario (un nudo
-   * definido 'B' no puede compartir clave con la derivación automática 'B'). */
-  const clavesUsadas = new Set<string>([...nudos.map((n) => n.letra), letraDeriv]);
-  const nombresUsuario = new Set<string>();
-  for (const t of trazos) {
-    const na = nombrePropioDe(t.el, true);
-    if (na) nombresUsuario.add(na);
-    const nb = nombrePropioDe(t.el, false);
-    if (nb) nombresUsuario.add(nb);
-  }
-  let sigAuto = nudos.length + 1;
-  const nextAutoClave = (): string => {
-    let k = letraNudo(sigAuto);
-    while (clavesUsadas.has(k) || nombresUsuario.has(k)) {
-      sigAuto++;
-      k = letraNudo(sigAuto);
-    }
-    sigAuto++;
-    clavesUsadas.add(k);
-    return k;
-  };
+  const { nudos, letraDeriv, nombreDerivU, conDe, letrasDePos } = nudosDeConexiones({
+    porPos,
+    totalTronco,
+    gapNudo: GAP_NUDO,
+    puntoTroncoEn,
+    nombreEnPunto,
+    deriv: !!deriv,
+    posMont,
+  });
+  const { nextAutoClave, clavesUsadas } = crearNextAutoClave(nudos, letraDeriv, nombresUsuario);
 
   /* TEES DEFINIDAS sobre trazos YA CONECTADOS (orig. usuario: «RRCI7 llega a B»): cuando la
    * punta de un trazo trae nombre propio (ini/fin real) y apoya sobre el CUERPO de un ramal
@@ -448,93 +304,35 @@ export function extraerRedDePiso(
     return null;
   };
 
-  /* TRAMOS ENTRE NUDOS trazados a mano (doctrina del HTML 2511/2628: «trace los tramos de nudo
-   * a nudo»; «si un ramal alimenta a otro a mitad, el pedazo que lleva los dos caudales es un
-   * tramo»): un trazo SIN rociadores que conecta DOS elementos de la red (montante, tronco,
-   * ramal ya conectado u otro conector) se exporta como FILA T con letra de nudo en cada
-   * contacto — letra existente si cae en un nudo, NUEVA (y el tronco se corta ahí) si no.
-   * El puente entre dos elementos que ya comparten nudo (A→A) es redundante: fuera, sin aviso. */
-  const conectores: { t: TrazoDib; de: string; a: string }[] = [];
-  const enConector = new Set<number>();
-  const letraDeContacto = (p: Punto, t: TrazoDib): string | null => {
-    const tolC = tolContactoDe(t);
-    if (Math.hypot(p.x - posMont.x, p.y - posMont.y) < Math.max(TOL_BAJANTE, tolC))
-      return letraDeriv;
-    /* Punto definido sobre un anfitrión conectado (tee con nombre propio): esa clave manda
-     * sobre el contacto difuso con el ramal anfitrión de abajo. */
-    const splitKey = claveSplitEn(p);
-    if (splitKey) return splitKey;
-    /* Tronco: el trazo con contacto MÁS CERCANO gana (los extremos compartidos del tronco
-     * podrían matchear dos piezas). Tolerancia de contacto en metros (0,10 m del trazo):
-     * un extremo que termina junto al tronco a pocos px cuenta como contacto. */
-    let mejorTronco: { pos: number; d: number } | null = null;
-    for (const x of troncoPos) {
-      const mc = masCercanoEnPolilinea(p, x.t.el.pts || []);
-      if (mc.dist < Math.max(TOL_BAJANTE, tolC) && (!mejorTronco || mc.dist < mejorTronco.d))
-        mejorTronco = { pos: x.o + (x.remotoEsA ? mc.frac : 1 - mc.frac) * x.t.L, d: mc.dist };
-    }
-    if (mejorTronco) {
-      const pos = mejorTronco.pos;
-      const cerca = nudos.find((n) => Math.abs(n.pos - pos) < GAP_NUDO);
-      if (cerca) {
-        if (!cerca.nombre) {
-          const nu = nombreEnPunto(p);
-          if (nu) {
-            cerca.nombre = nu;
-            cerca.def = true;
-          }
-        }
-        return cerca.letra;
-      }
-      if (totalTronco - pos < GAP_NUDO) return letraDeriv;
-      const nombreU = nombreEnPunto(p);
-      const nueva = {
-        pos,
-        letra: nextAutoClave(),
-        ramales: [] as number[],
-        def: !!nombreU,
-        nombre: nombreU || undefined,
-      };
-      nudos.push(nueva);
-      letrasDePos.set(pos.toFixed(4), nueva.letra);
-      return nueva.letra;
-    }
-    /* Ramal conectado: contacto/proximidad — se elige el MÁS CERCANO de todos (la tolerancia
-     * por longitud de un ramal paralelo puede abarcar a su vecino: sin "primero que matchea"
-     * el extremo del conector resolvería al ramal equivocado). */
-    let mejorRamal: { letra: string; d: number } | null = null;
-    for (const t of trazos) {
-      if (t.roci === 0 || !conexiones.has(t.orden)) continue;
-      const mc = masCercanoEnPolilinea(p, t.el.pts || []);
-      const d = Math.max(TOL_PUNTO, (t.L || 0) / mPorPx);
-      if (mc.dist < d && (!mejorRamal || mc.dist < mejorRamal.d))
-        mejorRamal = { letra: conDe.get(t.orden) || '', d: mc.dist };
-    }
-    if (mejorRamal) return mejorRamal.letra || null;
-    for (const c of conectores) {
-      if (Math.hypot(p.x - c.t.a.x, p.y - c.t.a.y) < tolC) return c.de;
-      if (Math.hypot(p.x - c.t.b.x, p.y - c.t.b.y) < tolC) return c.a;
-    }
-    return null;
-  };
-  let progreso = true;
-  /* Clave de un nudo NUEVO creado por un conector: la siguiente automática libre tras la
-   * derivación (nextAutoClave salta las de los nodos definidos del usuario). */
-  while (progreso) {
-    progreso = false;
-    for (const t of trazos) {
-      // El ramal final de derivación sale como fila R: nunca como conector (fila T).
-      if (t.roci > 0 || enTronco.has(t.orden) || enConector.has(t.orden) || esDerivFinal(t.el))
-        continue;
-      const de = letraDeContacto(t.a, t);
-      if (!de) continue;
-      const a = letraDeContacto(t.b, t);
-      if (!a || a === de) continue;
-      enConector.add(t.orden);
-      conectores.push({ t, de, a });
-      progreso = true;
-    }
-  }
+  /* TRAMOS ENTRE NUDOS trazados a mano: la caminata a punto fijo (letraDeContacto +
+   * bucle de progreso) vive en connectorWalk.ts (M-02b); recibe por referencia los
+   * registros vivos de nudos y claves, y muta ahí los nudos nuevos que crea.
+   * H-03: los contactos que la caminata acepta sobre ramales sueltos quedan registrados
+   * (nombre → clave + punto) para que la pasada de sueltos reutilice la MISMA clave del
+   * conector en ese punto físico, en vez de asignar otra y desconectar el grafo. */
+  const clavePorNombre = new Map<string, { clave: string; punto: Punto }>();
+  const registrosContacto: { nombre: string; clave: string; punto: Punto }[] = [];
+  const { conectores, enConector } = caminarConectores({
+    trazos,
+    troncoPos,
+    posMont,
+    totalTronco,
+    conDe,
+    conexiones,
+    mPorPx,
+    letraDeriv,
+    nudos,
+    letrasDePos,
+    clavesUsadas,
+    registrarContacto: (nombre, clave, punto) => {
+      registrosContacto.push({ nombre, clave, punto });
+      clavePorNombre.set(nombre, { clave, punto });
+    },
+    nextAutoClave,
+    nombreEnPunto,
+    claveSplitEn,
+    enTronco,
+  });
 
   /* Trazos sin rociadores fuera del tronco y sin dos contactos de red: se exportan igual como
      filas T (secciones, sin cálculo hidráulico — los muestra la tabla de Tramos con su L del
@@ -549,95 +347,34 @@ export function extraerRedDePiso(
   /* Piezas de tronco entre posiciones de nudo consecutivas; los accesorios se reparten por su
      posición. La primera pieza (extremo remoto sin nudo) se fusiona con la siguiente: T1 nace
      en el primer nudo y su L absorbe el tramo superior. */
-  const cortes: number[] = [0];
-  for (const n of nudos) cortes.push(n.pos);
-  cortes.push(totalTronco);
-  cortes.sort((x, y) => x - y); // los nudos del conector pueden caer a mitad del tronco
-  const posiciones: number[] = [];
-  for (const c of cortes)
-    if (!posiciones.length || c - posiciones[posiciones.length - 1] > 1e-9) posiciones.push(c);
-
-  /* Posición (m en el tronco) de cada accesorio de los trazos del tronco, para repartirlos. */
-  const accTronco: { pos: number; tipo: string }[] = [];
+  /* Juntas de la cadena del tronco con nombre propio en el punto (la punta que llega trae
+   * el texto, ej: fin='B' en el ramal que apoya la junta): ese punto ES un nudo definido —
+   * se registra para que la pieza se corte ahí y salga como tramo entre definidos, no como
+   * pieza fusionada fila R (la vertical completa salía como un solo ramal y el nudo de la
+   * junta ni existía). */
   for (const x of troncoPos) {
-    const pts = x.t.el.pts || [];
-    const totalPx = totalPxDe(pts);
-    let lon = 0;
-    let iV = 0;
-    const ordenados = x.t.acc.toSorted((p, q) => p.idx - q.idx);
-    for (const a of ordenados) {
-      while (iV < a.idx && iV < pts.length - 1) {
-        lon += lonSeg(pts, iV);
-        iV++;
-      }
-      const fracA = lon / totalPx;
-      accTronco.push({ pos: x.o + (x.remotoEsA ? fracA : 1 - fracA) * x.t.L, tipo: a.tipo });
-    }
-  }
-  accTronco.sort((p, q) => p.pos - q.pos);
-  /* Una MISMA unión física puede venir DOS veces (el motor estampa el codo de esquina en los
-   * extremos de AMBOS trazos del quiebre): dedupe por posición — un accesorio por punto, sin
-   * contar dos veces la misma unión al repartir entre piezas. */
-  const accUnicos: { pos: number; tipo: string }[] = [];
-  for (const a of accTronco) {
-    if (!accUnicos.some((b) => Math.abs(b.pos - a.pos) < 1e-6)) accUnicos.push(a);
+    const pos = x.fin;
+    if (pos <= 1e-9 || totalTronco - pos < GAP_NUDO) continue;
+    if (letrasDePos.has(pos.toFixed(4))) continue;
+    const pt = puntoTroncoEn(pos);
+    const nombre = pt ? nombreEnPunto(pt) : '';
+    if (!nombre) continue;
+    const clave = clavesUsadas.has(nombre) ? nextAutoClave() : nombre;
+    clavesUsadas.add(clave);
+    letrasDePos.set(pos.toFixed(4), clave);
+    nudos.push({ pos, letra: clave, ramales: [], def: true, nombre });
   }
 
-  /* Ids de piezas ESTABLES al recalcular: derivados del trazo ancla + la POSICIÓN del corte
-   * (ordinal del corte dentro del trazo, sobre la lista ordenada de cortes — cada corte se
-   * registra en el ancla de la pieza que TERMINA en él, la misma regla del bucle de abajo),
-   * nunca de un contador de enumeración. Mismo dibujo → mismos ids (extraer 2 veces = mismas
-   * filas). Ej: tronco t1+t2 con nudo B en la unión → T1='…t1' y T2='…t2'. */
-  const cortesDeTrazo = new Map<string, number[]>();
-  for (let i = 0; i < posiciones.length - 1; i++) {
-    const posFin = posiciones[i + 1];
-    const alojFin = troncoQueAloja(troncoPos, posFin, true);
-    const alojIni = troncoQueAloja(troncoPos, posiciones[i], false);
-    const ancla = (alojIni || alojFin)?.t;
-    if (!ancla) continue;
-    const lista = cortesDeTrazo.get(ancla.id) || [];
-    lista.push(posFin);
-    cortesDeTrazo.set(ancla.id, lista);
-  }
-
-  const piezas: PiezaTronco[] = [];
-  let ptr = 0;
-  for (let i = 0; i < posiciones.length - 1; i++) {
-    const posIni = posiciones[i],
-      posFin = posiciones[i + 1];
-    const accs: { tipo: string }[] = [];
-    while (ptr < accUnicos.length && accUnicos[ptr].pos < posIni - 1e-9) ptr++;
-    for (let k = ptr; k < accUnicos.length && accUnicos[k].pos < posFin - 1e-9; k++)
-      accs.push(accUnicos[k]);
-    const alojFin = troncoQueAloja(troncoPos, posFin, true);
-    const alojIni = troncoQueAloja(troncoPos, posIni, false);
-    const trazoAncla = (alojIni || alojFin || { t: null }).t;
-    if (!trazoAncla) continue;
-    const cortesAncla = cortesDeTrazo.get(trazoAncla.id) || [];
-    const kCorte = cortesAncla.findIndex((c) => Math.abs(c - posFin) < 1e-9);
-    piezas.push({
-      id: kCorte <= 0 ? trazoAncla.id : `${trazoAncla.id}#${kCorte + 1}`,
-      posIni,
-      posFin,
-      de: letrasDePos.get(posIni.toFixed(4)) || null,
-      a: letrasDePos.get(posFin.toFixed(4)) || letraDeriv,
-      c45: contarAcc(accs, RE_CODO45),
-      c90: contarAcc(accs, RE_CODO90),
-      teeDib: contarAcc(accs, RE_TEE),
-      trazoFin: alojFin ? alojFin.t : null,
-      idxFin: alojFin ? idxDePos(alojFin, posFin) : 0,
-    });
-  }
-  const piezasUtiles = piezas.filter((p) => p.de !== null);
-  /* Sin NINGÚN nudo (ningún ramal toca la red): la pieza del tronco tampoco se pierde —
-   * sale como fila T con de vacío y la exporta el aviso de computeRed, no un descarte. */
-  if (!piezasUtiles.length && piezas.length) piezasUtiles.push(...piezas);
-  if (piezasUtiles.length && piezas.length && piezasUtiles[0] !== piezas[0]) {
-    piezasUtiles[0].posIni = piezas[0].posIni;
-    piezasUtiles[0].c45 += piezas[0].c45;
-    piezasUtiles[0].c90 += piezas[0].c90;
-    piezasUtiles[0].teeDib += piezas[0].teeDib;
-  }
+  /* El cálculo de piezas (cortes, accesorios por posición, ids estables y fusión de la
+   * primera) vive en trunkPieces.ts (M-02b); el registro de juntas nombradas de arriba
+   * se queda aquí porque muta los registros vivos de nudos y claves. */
+  const { piezasUtiles } = calcularPiezasTronco({
+    troncoPos,
+    nudos,
+    letrasDePos,
+    letraDeriv,
+    totalTronco,
+  });
 
   /* altDeriv SOLO existe con montante real: sin derivación no se inventa (bajada 0 y sin
      codos de llegada — celdas vacías, mismo criterio del estado gris). El DEFAULT (2.5)
@@ -817,358 +554,110 @@ export function extraerRedDePiso(
         ''
       );
     };
-    /* Anfitrión PARTIDO por tee(s) definida(s) (p. ej. «RRCI7 llega a B» sobre RRCI8): su
-     * fila única se reemplaza por secciones en orden de flujo — la sección remota sale
-     * como R con con=<nudo definido> (sus rociadores descargan ahí), las secciones sin
-     * rociadores como T reales encadenando hasta su conexión original, y una sección
-     * intermedia CON rociadores como R con con=<nudo de abajo>. */
+    /* Anfitrión PARTIDO por tee(s) definida(s): el armado de sus secciones R/T vive en
+     * ramalSplitRows.ts (M-02b); aquí solo se resuelve la conectividad y la numeración. */
     const splits = splitPorOrden.get(t.orden);
     if (splits?.length) {
       const origCon = splitOrigCon.get(t.orden) || con;
-      const bounds = [...splits].sort((a, b) => a.frac - b.frac);
-      const totalPxS = totalPxDe(pts);
-      const accFracS = (idx: number): number => {
-        let acc = 0;
-        for (let i = 0; i < idx; i++) acc += lonSeg(pts, i);
-        return totalPxS > 0 ? acc / totalPxS : 0;
-      };
-      const bKeys: (string | null)[] = [null, ...bounds.map((b) => b.key), null];
-      const bFracs = [0, ...bounds.map((b) => b.frac), 1];
-      type SecSplit = { f1: number; f2: number; pre: string | null; post: string };
-      const secsPts: SecSplit[] = [];
-      for (let i = 0; i < bFracs.length - 1; i++) {
-        secsPts.push(
-          esB
-            ? { f1: bFracs[i], f2: bFracs[i + 1], pre: bKeys[i], post: bKeys[i + 1] ?? origCon }
-            : { f1: bFracs[i], f2: bFracs[i + 1], pre: bKeys[i + 1], post: bKeys[i] ?? origCon },
-        );
-      }
-      const secs = esB ? secsPts : [...secsPts].reverse();
-      for (let j = 0; j < secs.length; j++) {
-        const sec = secs[j];
-        const Lsec = (sec.f2 - sec.f1) * (t.L || 0);
-        if (Lsec <= 1e-9) continue;
-        const ptsIdx = esB ? j : secs.length - 1 - j;
-        const esUltimaPts = ptsIdx === secsPts.length - 1;
-        const enSeccion = t.acc.filter((a) => {
-          const fa = accFracS(a.idx);
-          return fa >= sec.f1 - 1e-9 && (esUltimaPts ? fa <= sec.f2 + 1e-9 : fa < sec.f2 - 1e-9);
-        });
-        const fluAcc: typeof enSeccion = [];
-        const dibAcc: typeof enSeccion = [];
+      const filasSplit = filasDeSeccionesPartidas(
+        { t, splits, origCon, esB, idxCon, esDeriv },
         {
-          const vistosFlu = new Set<number>();
-          const vistosDib = new Set<number>();
-          for (const a of enSeccion) {
-            if (!RE_ROCIADOR.test(a.tipo)) continue;
-            if (!vistosDib.has(a.idx)) {
-              vistosDib.add(a.idx);
-              dibAcc.push(a);
-            }
-            if (!/NF/.test(a.tipo) && !vistosFlu.has(a.idx)) {
-              vistosFlu.add(a.idx);
-              fluAcc.push(a);
-            }
-          }
-        }
-        const esTermDown = j === secs.length - 1;
-        const bajadaSec = sec.post === letraDeriv ? bajadaDe(true) : 0;
-        const c90Extra =
-          esTermDown && sec.post === letraDeriv && altDeriv !== null
-            ? codoEnVertice(t.acc, idxCon)
-              ? 1
-              : 2
-            : 0;
-        if (fluAcc.length > 0 || j === 0) {
-          const filaS: TuberiaRow = {
-            nombre: `R${++iR}`,
-            iniDibujo:
-              j === 0
-                ? delExtremo(
-                    esB ? 0 : pts.length - 1,
-                    esB ? t.el.ini : t.el.fin,
-                    esB ? t.el.accesorioInicio : t.el.accesorioFin,
-                  )
-                : '',
-            finDibujo: esTermDown
-              ? delExtremo(
-                  idxCon,
-                  esB ? t.el.fin : t.el.ini,
-                  esB ? t.el.accesorioFin : t.el.accesorioInicio,
-                )
-              : '',
-            dib: dibAcc.length,
-            fluDib: fluAcc.length,
-            fluyen: '',
-            mat: t.mat,
-            dn: t.dn || 'auto',
-            S: '',
-            Lr: Lsec + bajadaSec,
-            c45: contarAcc(enSeccion, RE_CODO45),
-            c90: contarAcc(enSeccion, RE_CODO90) + c90Extra,
-            tee: contarAcc(enSeccion, RE_TEE),
-            mar: '',
-            comp: '',
-            ret: '',
-            esp: '',
-            leqOtros: '',
-            zr: '',
-            con: sec.post,
-            ...(sec.pre ? { nudoEntrada: sec.pre } : {}),
-            id: `${t.id}#s${j}r`,
-          };
-          if (esDeriv && esTermDown) {
-            filaS.derivFinal = true;
-            filaS.c90 = Math.max(filaS.c90 as number, 1);
-            filaS.tee = Math.max(filaS.tee as number, 1);
-          }
-          const numsSec = numerosRociadorEn(enSeccion, asignadosPorTrazo.get(t.orden));
-          if (numsSec) {
-            filaS.rocDibIni = numsSec.min;
-            filaS.rocDibFin = numsSec.max;
-          }
-          if (sec.post === letraDeriv) {
-            filaS.desgPlanta = Lsec;
-            filaS.desgBajada = bajadaSec;
-          }
-          if (fluAcc.length > 0 && t.L > 0) {
-            filaS.posDib = fluAcc
-              .map((a) => {
-                const fa = accFracS(a.idx);
-                return esB ? (fa - sec.f1) * t.L : (sec.f2 - fa) * t.L;
-              })
-              .sort((x, y) => x - y);
-            filaS.posConDib = Lsec + bajadaSec;
-          }
-          ramalesRows.push(filaS);
-        } else {
-          splitTramos.push({
-            nombre: '',
-            de: sec.pre || '',
-            a: sec.post,
-            iniDibujo: '',
-            finDibujo: '',
-            mat: t.mat,
-            dn: t.dn || 'auto',
-            L: Lsec + bajadaSec,
-            c45: contarAcc(enSeccion, RE_CODO45),
-            c90: contarAcc(enSeccion, RE_CODO90) + c90Extra,
-            tee: contarAcc(enSeccion, RE_TEE),
-            mar: '',
-            comp: '',
-            ret: '',
-            esp: '',
-            leqOtros: '',
-            id: `${t.id}#s${j}t`,
-            desgPlanta: Lsec,
-            ...(sec.post === letraDeriv ? { desgBajada: bajadaSec } : {}),
-          });
-        }
-      }
-      /* Tee en el extremo REMOTO del anfitrión (extremo↔extremo en B): la sección degenerada
-       * no emite nada, pero el flujo que llega a B necesita el tramo B→su conexión original
-       * (el anfitrión entero ya salió como R con sus rociadores hacia esa conexión). */
-      const remoteSplit = bounds.find((b) => (esB ? b.frac < 1e-3 : b.frac > 1 - 1e-3));
-      if (remoteSplit) {
-        const bajadaOrig = origCon === letraDeriv ? bajadaDe(true) : 0;
-        splitTramos.push({
-          nombre: '',
-          de: remoteSplit.key,
-          a: origCon,
-          iniDibujo: '',
-          finDibujo: '',
-          mat: t.mat,
-          dn: t.dn || 'auto',
-          L: t.L + bajadaOrig,
-          c45: contarAcc(t.acc, RE_CODO45),
-          c90:
-            contarAcc(t.acc, RE_CODO90) +
-            (origCon === letraDeriv && altDeriv !== null
-              ? codoEnVertice(t.acc, idxCon)
-                ? 1
-                : 2
-              : 0),
-          tee: contarAcc(t.acc, RE_TEE),
-          mar: '',
-          comp: '',
-          ret: '',
-          esp: '',
-          leqOtros: '',
-          id: `${t.id}#sendt`,
-          desgPlanta: t.L,
-          ...(origCon === letraDeriv ? { desgBajada: bajadaOrig } : {}),
-        });
-      }
+          letraDeriv,
+          altDeriv,
+          bajadaDe,
+          delExtremo,
+          numerosRociador: (accs) => numerosRociadorEn(accs, asignadosPorTrazo.get(t.orden)),
+          nombreR: () => `R${++iR}`,
+        },
+      );
+      ramalesRows.push(...filasSplit.ramales);
+      splitTramos.push(...filasSplit.tramos);
       continue;
     }
-    /* Ramal final de derivación: SIEMPRE lleva 1 codo 90° y 1 tee (max, no suma — si el
-     * dibujo ya los contó no se duplican). Los 2 codos de llegada existen solo con bajada
-     * real (altDeriv del montante). */
-    const c90Base =
-      contarAcc(t.acc, RE_CODO90) +
-      (esLlegada && altDeriv !== null ? (codoEnVertice(t.acc, idxCon) ? 1 : 2) : 0);
-    /* Doctrina del brazo (HTML de referencia): las tees de SALIDA a cada rociador (vértice con
-     * accMed rociador*) son de PASO y NO se cuentan en la columna tee; sí cuentan la tee donde
-     * ENTREGA (nudo con, idxCon) y las tees en vértices sin rociador. La auto por giro (+1 sin
-     * tee dibujada en el nudo) queda igual. */
-    const verticeConRociador = (idx: number): boolean =>
-      t.acc.some((a) => a.idx === idx && RE_ROCIADOR.test(a.tipo));
-    const teesContables = t.acc.filter(
-      (a) => RE_TEE.test(a.tipo) && (a.idx === idxCon || !verticeConRociador(a.idx)),
-    ).length;
-    const teeBase = teesContables + (gira && teesEnVertice(t.acc, idxCon) === 0 ? 1 : 0);
-    const fila: TuberiaRow = {
-      nombre: `R${++iR}`,
-      iniDibujo: delExtremo(0, t.el.ini, t.el.accesorioInicio),
-      finDibujo: delExtremo(pts.length - 1, t.el.fin, t.el.accesorioFin),
-      dib: t.rociTot,
-      fluDib: t.roci,
-      fluyen: '',
-      mat: t.mat,
-      dn: t.dn || 'auto',
-      S: '',
-      Lr: t.L + bajada,
-      c45: contarAcc(t.acc, RE_CODO45),
-      c90: esDeriv ? Math.max(c90Base, 1) : c90Base,
-      tee: esDeriv ? Math.max(teeBase, 1) : teeBase,
-      mar: '',
-      comp: '',
-      ret: '',
-      esp: '',
-      leqOtros: '',
-      zr: '',
-      con,
-      id: t.id,
-    };
-    if (esDeriv) fila.derivFinal = true;
-    const numsDib = numerosRociadorEn(t.acc, asignadosPorTrazo.get(t.orden));
-    if (numsDib) {
-      fila.rocDibIni = numsDib.min;
-      fila.rocDibFin = numsDib.max;
-    }
-    if (esLlegada) {
-      fila.desgPlanta = t.L;
-      fila.desgBajada = bajada;
-    }
-    if (posDib) {
-      fila.posDib = posDib;
-      // El arco incluye la bajada: la conexión del ramal de llegada está al pie de la
-      // derivación (Lr = t.L + bajada), y el último tramo del walk transporta el caudal total.
-      fila.posConDib = t.L + bajada;
-    }
-    ramalesRows.push(fila);
+    /* El armado de la fila R vive en ramalRow.ts (M-02): aquí solo se resuelve la
+     * conectividad y la numeración. */
+    ramalesRows.push(
+      filaDeRamal(
+        { t, con, esB, idxCon, esLlegada, bajada, gira, esDeriv, posDib },
+        {
+          nombreR: () => `R${++iR}`,
+          delExtremo,
+          numerosRociador: () => numerosRociadorEn(t.acc, asignadosPorTrazo.get(t.orden)),
+          altDeriv,
+        },
+      ),
+    );
   }
 
   /* Filas de tramos: piezas en orden remoto → derivación; la que llega a la derivación carga
      la bajada (techo − altDeriv) y sus 2 codos (o 1 si el quiebre de planta ya está dibujado). */
   const tramosRows: TuberiaRow[] = [];
   let iT = 0;
+  /* Nombre visible de una fila T: la ETIQUETA del trazo del dibujo (ped. usuario: «no
+   * entiendo por qué aparece T1 y no el nombre del ramal»), con #2, #3… si el mismo trazo
+   * emite varias. Sin etiqueta se conserva la numeración T clásica. */
+  const nPorRotulo = new Map<string, number>();
+  const nombreTDe = (rotuloTrazo: string): string => {
+    const rot = String(rotuloTrazo || '').trim();
+    if (!rot) return `T${++iT}`;
+    const n = (nPorRotulo.get(rot) || 0) + 1;
+    nPorRotulo.set(rot, n);
+    return n === 1 ? rot : `${rot}#${n}`;
+  };
+  const rotuloDeTrazo = new Map(trazos.map((t) => [String(t.id), String(t.el.label || '').trim()]));
+  /* Claves que las piezas del tronco fijan desde el nombre propio del extremo remoto:
+   * la pasada de sueltos las reutiliza para no duplicar ese nudo con otra clave. */
+  /* R-04 (revisión 2026-12-11): el nombre del extremo remoto se asocia también a su POSICIÓN.
+   * Reutilizar la clave solo con coincidencia geométrica evita que dos «B» físicamente
+   * separados compartan el mismo nudo hidráulico (conexiones, cotas y resultados).
+   * `clavePorNombre` se declara junto a la caminata de conectores (H-03), que también
+   * registra ahí sus contactos aceptados; las piezas del tronco la completan abajo. */
   for (const f of splitTramos) {
     f.nombre = `T${++iT}`;
     tramosRows.push(f);
   }
+  /* H-19a: nodos definidos del extremo remoto cuando su nombre colisiona con una clave
+   * ya usada (trunkRow pide clave automática): entran al registro final de nodos abajo,
+   * igual que los nudos de split. */
+  const nodosRemotosDefinidos: { clave: string; nombre: string }[] = [];
   for (const p of piezasUtiles) {
     const esLlegada = p.a === letraDeriv;
     const bajada = bajadaDe(esLlegada);
-    const planta = p.posFin - p.posIni;
-    /* Tee del tramo ENTRANTE al nudo p.a: si su flujo gira y no hay tee dibujada ahí, 1 auto. */
-    let tee = p.teeDib;
-    if (!esLlegada && p.trazoFin) {
-      const pts = p.trazoFin.el.pts || [];
-      const dirEnt =
-        p.idxFin >= 1
-          ? {
-              x: pts[p.idxFin][0] - pts[p.idxFin - 1][0],
-              y: pts[p.idxFin][1] - pts[p.idxFin - 1][1],
-            }
-          : { x: pts[0][0] - pts[1][0], y: pts[0][1] - pts[1][1] };
-      const dirSal = dirSalidaTronco(troncoPos, p.posFin);
-      if (
-        dirSal &&
-        anguloEntre(dirEnt.x, dirEnt.y, dirSal.x, dirSal.y) > UMBRAL_GIRO &&
-        teesEnVertice(p.trazoFin.acc, p.idxFin) === 0
-      ) {
-        tee += 1;
-      }
-    }
-    /* Inicio/Fin = texto definido por el usuario en los extremos del tronco (remoto y
-     * derivación); los límites interiores son nudos sin texto definido → ''. */
-    const iniDibujo =
-      p.posIni <= 1e-9 && troncoPos[0]
-        ? textoExtremo(troncoPos[0].t.el, troncoPos[0].remotoEsA)
-        : '';
-    const finDibujo = (() => {
-      if (!esLlegada || !p.trazoFin) return '';
-      const nPts = p.trazoFin.el.pts?.length || 0;
-      if (p.idxFin === 0) return textoExtremo(p.trazoFin.el, true);
-      if (p.idxFin >= nPts - 1) return textoExtremo(p.trazoFin.el, false);
-      return '';
-    })();
-    /* Tramos del piso = SOLO piezas ENTRE DOS NUDOS definidos (de y a con clave del
-     * registro). Una pieza con un extremo libre (sin nudo: el arranque remoto sin
-     * conexión, pieza de respaldo cuando ningún ramal toca la red) NO es tramo: va a la
-     * tabla Ramales del piso como fila R (ped. usuario 2026-12-09). */
-    const entreDefinidos = !!(p.de && p.a);
-    const fila: TuberiaRow = {
-      nombre: entreDefinidos ? `T${++iT}` : `R${++iR}`,
-      de: p.de || '',
-      a: p.a,
-      iniDibujo,
-      finDibujo,
-      mat: p.trazoFin?.mat || '',
-      dn: p.trazoFin?.dn || 'auto',
-      L: planta + bajada,
-      c45: p.c45,
-      c90:
-        p.c90 +
-        (esLlegada && altDeriv !== null && p.trazoFin
-          ? codoEnVertice(p.trazoFin.acc, p.idxFin)
-            ? 1
-            : 2
-          : 0),
-      tee,
-      mar: '',
-      comp: '',
-      ret: '',
-      esp: '',
-      leqOtros: '',
-      id: p.id,
-      desgPlanta: planta,
-    };
-    if (esLlegada) fila.desgBajada = bajada;
-    if (!entreDefinidos) {
-      fila.Lr = fila.L;
-      fila.con = String(fila.a || fila.de || '');
-      fila.dib = 0;
-      fila.fluDib = 0;
-      delete fila.de;
-      delete fila.a;
-    }
+    /* El armado de la fila vive en trunkRow.ts (M-02): aquí solo se resuelve la
+     * conectividad y la numeración. */
+    const { fila, entreDefinidos } = filaDePiezaTronco(
+      p,
+      {
+        letraDeriv,
+        altDeriv,
+        troncoPos,
+        textoExtremo,
+        nombrePropioDe,
+        nombreEnPunto,
+        puntoTroncoEn,
+        claveSplitEn,
+        clavesUsadas,
+        nextAutoClave,
+        registrarClavePorNombre: (nombre, clave, punto) =>
+          clavePorNombre.set(nombre, { clave, punto }),
+        registrarNodoDefinido: (clave, nombre) => nodosRemotosDefinidos.push({ clave, nombre }),
+        nombreT: (rotulo) => nombreTDe(rotulo),
+        nombreR: () => `R${++iR}`,
+        rotuloDeId: (id) => rotuloDeTrazo.get(id) || '',
+      },
+      bajada,
+    );
     (entreDefinidos ? tramosRows : ramalesRows).push(fila);
   }
   /* Filas T de los CONECTORES trazados a mano (doctrina: son tramos). Después de las piezas
-   * del tronco; iT continúa la numeración. desgPlanta = L completa (no llegan a la derivación). */
+   * del tronco; iT continúa la numeración. desgPlanta = L completa (no llegan a la derivación).
+   * El armado de la fila vive en connectorRows.ts (M-02): aquí solo se resuelve la conectividad. */
   for (const c of conectores) {
-    tramosRows.push({
-      nombre: `T${++iT}`,
-      de: c.de,
-      a: c.a,
-      iniDibujo: textoExtremo(c.t.el, true),
-      finDibujo: textoExtremo(c.t.el, false),
-      mat: c.t.mat,
-      dn: c.t.dn || 'auto',
-      L: c.t.L,
-      c45: contarAcc(c.t.acc, RE_CODO45),
-      c90: contarAcc(c.t.acc, RE_CODO90),
-      tee: contarAcc(c.t.acc, RE_TEE),
-      mar: '',
-      comp: '',
-      ret: '',
-      esp: '',
-      leqOtros: '',
-      id: c.t.id,
-      desgPlanta: c.t.L,
-    });
+    tramosRows.push(
+      filaDeConector(c, letraDeriv, sinDeriv, textoExtremo, () =>
+        nombreTDe(rotuloDeTrazo.get(String(c.t.id)) || ''),
+      ),
+    );
   }
 
   /* ── SUELTOS: secciones entre intersecciones DEFINIDAS ───────────────────────────────
@@ -1233,6 +722,47 @@ export function extraerRedDePiso(
         }
       }
     }
+    /* Puntas de trazos YA en la red (tronco, conectores, conectados) apoyadas sobre un
+     * suelto: también cortan al anfitrión si traen nombre propio. Sin esto la vertical
+     * del tronco que llega a B sobre el ramal suelto largo no dejaba frontera en B: no
+     * había sección B→C y toda la cadena siguiente (C→D…) quedaba sinConexion («el nudo
+     * D no tiene salida») aunque en el dibujo todo se toca en las tees. */
+    {
+      const enSuelto = new Set(grupoSuelto.map((t) => t.orden));
+      for (const tip of trazos) {
+        if (enSuelto.has(tip.orden)) continue;
+        for (const [punto, esIni] of [
+          [tip.a, true],
+          [tip.b, false],
+        ] as const) {
+          const nombre = nombrePropioDe(tip.el, esIni);
+          if (!nombre) continue;
+          for (const host of grupoSuelto) {
+            const mc = masCercanoEnPolilinea(punto, host.el.pts || []);
+            const tolHit = Math.max(TOL_PUNTO, tolContactoDe(tip), tolContactoDe(host));
+            if (mc.dist < tolHit) registrar(host, mc.frac, { x: punto.x, y: punto.y }, nombre);
+          }
+        }
+      }
+      /* Y al revés: la punta de un suelto con nombre propio apoyada sobre un trazo YA en
+       * la red forma el clúster de ese punto (el nombre vive en la punta que llega; sin
+       * clúster la sección del suelto no ve su letra en ese extremo). */
+      for (const tip of grupoSuelto) {
+        for (const [punto, esIni] of [
+          [tip.a, true],
+          [tip.b, false],
+        ] as const) {
+          const nombre = nombrePropioDe(tip.el, esIni);
+          if (!nombre) continue;
+          for (const host of trazos) {
+            if (enSuelto.has(host.orden)) continue;
+            const mc = masCercanoEnPolilinea(punto, host.el.pts || []);
+            const tolHit = Math.max(TOL_PUNTO, tolContactoDe(tip), tolContactoDe(host));
+            if (mc.dist < tolHit) registrar(tip, esIni ? 0 : 1, { x: punto.x, y: punto.y }, nombre);
+          }
+        }
+      }
+    }
     /* CLÚSTERES de puntos coincidentes (la misma intersección vista desde los dos trazos).
      * Solo los clústeres con nombre PROPIO digitado en alguna punta llegan a nudo, y su
      * letra ES ese nombre; los demás no cortan ningún trazo ni entran al registro: el
@@ -1240,29 +770,41 @@ export function extraerRedDePiso(
      * clúster usa la tolerancia de contacto mayor del grupo (0,10 m), no 0,5 px: el mismo
      * punto visto desde dos trazos puede diferir en pocos px de plano. */
     const tolCluster = Math.max(TOL_PUNTO, ...grupoSuelto.map((t) => tolContactoDe(t)));
-    const clusters: { punto: Punto; nombre: string; clave?: string }[] = [];
-    for (const h of hits) {
-      let c = clusters.find(
-        (cl) => Math.hypot(cl.punto.x - h.punto.x, cl.punto.y - h.punto.y) < tolCluster,
-      );
-      if (!c) {
-        c = { punto: h.punto, nombre: '' };
-        clusters.push(c);
-      }
-      if (!c.nombre && h.nombre) c.nombre = h.nombre;
+    /* Clústeres y claves de las intersecciones sueltas viven en looseClusters.ts (M-02). */
+    const clusters = clusterizarHits(hits, tolCluster);
+    /* Puntos del tronco (nudos + derivación): un clúster suelto en el MISMO punto físico
+     * es el mismo nodo — hereda la clave del tronco en vez de crear otra paralela. */
+    const puntosTronco: { punto: Punto; clave: string }[] = [];
+    for (const n of nudos) {
+      const pt = puntoTroncoEn(n.pos);
+      if (pt) puntosTronco.push({ punto: pt, clave: n.letra });
     }
-    for (const c of clusters) {
-      if (!c.nombre) continue;
-      c.clave = clavesUsadas.has(c.nombre) ? nextAutoClave() : c.nombre;
-      clavesUsadas.add(c.clave);
-      nudosSueltos.set(c.clave, c.nombre);
-    }
-    const letraDe = (punto: Punto): string | null => {
-      const c = clusters.find(
-        (cl) => Math.hypot(cl.punto.x - punto.x, cl.punto.y - punto.y) < tolCluster,
-      );
-      return c?.clave ?? null;
-    };
+    const ptDeriv = puntoTroncoEn(totalTronco);
+    if (ptDeriv) puntosTronco.push({ punto: ptDeriv, clave: letraDeriv });
+    /* R-04: si el nombre ya identifica una CLAVE de la red (nudo del tronco, conector o
+     * letra de posición) en OTRO punto, no puede volver a usarse como clave. */
+    const clavesDeRed = new Set<string>([
+      ...nudos.map((n) => n.letra),
+      ...conDe.values(),
+      ...letrasDePos.values(),
+      letraDeriv,
+      ...tramosRows.flatMap((r) => [String(r.de || ''), String(r.a || '')]),
+      ...ramalesRows.map((r) => String(r.con || '')),
+    ]);
+    for (const [clave, nombre] of asignarClavesSueltas({
+      clusters,
+      puntosTronco,
+      clavePorNombre,
+      nudos,
+      puntoTroncoEn,
+      clavesDeRed,
+      clavesUsadas,
+      tolCluster,
+      nextAutoClave,
+      registrosContacto,
+    }))
+      nudosSueltos.set(clave, nombre);
+    const letraDe = letraDeCluster(clusters, tolCluster);
     /* Secciones de cada trazo suelto entre sus fronteras (extremos + intersecciones). */
     for (const t of grupoSuelto) {
       const pts = t.el.pts || [];
@@ -1329,155 +871,86 @@ export function extraerRedDePiso(
         }
         if (filaR && !String(filaR.con || '').trim() && letraCon) filaR.con = letraCon;
       }
-      const accFrac = (idx: number): number => {
-        let acc = 0;
-        for (let i = 0; i < idx && i < pts.length - 1; i++) acc += lonSeg(pts, i);
-        return totalPx > 0 ? acc / totalPx : 0;
-      };
-      let emitidas = 0;
-      /* La sección lleva la ETIQUETA del trazo del dibujo (RRCI2-P1) en Tramos; si el trazo
-       * se cortó en varias secciones, la 2ª en adelante lleva sufijo #n. Sin etiqueta, T
-       * correlativo. CLASIFICACIÓN (ped. usuario): Tramos del piso = SOLO secciones entre
-       * DOS nudos definidos; una sección con un extremo libre va a Ramales del piso — y si
-       * el trazo ya tiene rociadores, su fila R entera ya existe arriba, así que la sección
-       * simplemente no se emite como T. */
+      /* El armado de las filas de secciones vive en looseRows.ts (M-02). */
       const rotulo = String(t.el.label || '').trim();
-      for (let k = 0; k < bs.length - 1; k++) {
-        const f1 = bs[k].frac,
-          f2 = bs[k + 1].frac;
-        const L = (f2 - f1) * (t.L || 0);
-        if (L <= 1e-9) continue;
-        const esUltima = k === bs.length - 2;
-        const enSeccion = t.acc.filter((a) => {
-          const fa = accFrac(a.idx);
-          return fa >= f1 - 1e-9 && (esUltima ? fa <= f2 + 1e-9 : fa < f2 - 1e-9);
-        });
-        const entreDefinidos = !!(bs[k].letra && bs[k + 1].letra);
-        if (!entreDefinidos && t.roci > 0) continue;
-        /* Dibujados de la SECCIÓN (incl. NF, deduplicado por vértice): un ramal con todos
-         * sus rociadores en NF tiene roci=0 y cae aquí como suelto — su dibujados NO es 0. */
-        const dibVistos = new Set<number>();
-        const fluVistos = new Set<number>();
-        for (const a of enSeccion) {
-          if (!RE_ROCIADOR.test(a.tipo)) continue;
-          dibVistos.add(a.idx);
-          if (!/NF/.test(a.tipo)) fluVistos.add(a.idx);
-        }
-        const base: TuberiaRow = {
-          de: bs[k].letra,
-          a: bs[k + 1].letra,
-          iniDibujo: k === 0 ? textoExtremo(t.el, true) : '',
-          finDibujo: esUltima ? textoExtremo(t.el, false) : '',
-          mat: t.mat,
-          dn: t.dn || 'auto',
-          L,
-          c45: contarAcc(enSeccion, RE_CODO45),
-          c90: contarAcc(enSeccion, RE_CODO90),
-          tee: contarAcc(enSeccion, RE_TEE),
-          mar: '',
-          comp: '',
-          ret: '',
-          esp: '',
-          leqOtros: '',
-          id: emitidas === 0 ? t.id : `${t.id}#${emitidas + 1}`,
-          desgPlanta: L,
-        };
-        if (entreDefinidos) {
-          base.nombre = rotulo
-            ? emitidas === 0
-              ? rotulo
-              : `${rotulo}#${emitidas + 1}`
-            : `T${++iT}`;
-          base.sinConexion = true;
-          tramosRows.push(base);
-        } else {
-          base.nombre = `R${++iR}`;
-          base.Lr = L;
-          base.con = bs[k + 1].letra || bs[k].letra;
-          base.dib = dibVistos.size;
-          base.fluDib = fluVistos.size;
-          delete base.de;
-          delete base.a;
-          ramalesRows.push(base);
-        }
-        const numsSec = numerosRociadorEn(enSeccion, asignadosPorTrazo.get(t.orden));
-        if (numsSec) {
-          base.rocDibIni = numsSec.min;
-          base.rocDibFin = numsSec.max;
-        }
-        emitidas++;
-      }
-      /* Sin longitud (totalL ausente): la sección entera sale igual, con L del estado —
-       * con la misma clasificación entre-dos-definidos / Ramales. */
-      if (emitidas === 0) {
-        const entreDefinidos = !!(bs[0]?.letra && bs[bs.length - 1]?.letra);
-        if (entreDefinidos || t.roci === 0) {
-          const base: TuberiaRow = {
-            de: bs[0]?.letra || '',
-            a: bs[bs.length - 1]?.letra || '',
-            iniDibujo: textoExtremo(t.el, true),
-            finDibujo: textoExtremo(t.el, false),
-            mat: t.mat,
-            dn: t.dn || 'auto',
-            L: t.L,
-            c45: contarAcc(t.acc, RE_CODO45),
-            c90: contarAcc(t.acc, RE_CODO90),
-            tee: contarAcc(t.acc, RE_TEE),
-            mar: '',
-            comp: '',
-            ret: '',
-            esp: '',
-            leqOtros: '',
-            id: t.id,
-            desgPlanta: t.L,
-          };
-          if (entreDefinidos) {
-            base.nombre = rotulo || `T${++iT}`;
-            base.sinConexion = true;
-            tramosRows.push(base);
-          } else {
-            base.nombre = `R${++iR}`;
-            base.Lr = t.L;
-            base.con = bs[bs.length - 1]?.letra || bs[0]?.letra || '';
-            base.dib = t.rociTot;
-            base.fluDib = t.roci;
-            delete base.de;
-            delete base.a;
-            ramalesRows.push(base);
-          }
-          const numsTodo = numerosRociadorEn(t.acc, asignadosPorTrazo.get(t.orden));
-          if (numsTodo) {
-            base.rocDibIni = numsTodo.min;
-            base.rocDibFin = numsTodo.max;
-          }
-        }
-      }
+      const filasSec = filasDeSeccionesSueltas({
+        t,
+        bs,
+        rotulo,
+        iniDibujo: textoExtremo(t.el, true),
+        finDibujo: textoExtremo(t.el, false),
+        numerosRociador: (accs) => numerosRociadorEn(accs, asignadosPorTrazo.get(t.orden)),
+        /* H-20: mismo nombreTDe del tronco/conectores: dos trazos con la misma etiqueta
+         * ya no repiten el nombre T pelado en todo el piso. */
+        nombreT: (rot) => nombreTDe(rot),
+        nombreR: () => `R${++iR}`,
+      });
+      tramosRows.push(...filasSec.tramos);
+      ramalesRows.push(...filasSec.ramales);
     }
   }
 
-  /* PROMOCIÓN de secciones sueltas entre nudos definidos: si una sección sinConexion
-   * descarga en un nudo del árbol (derivación, clúster del tronco, nudo partido o nodo
-   * con ramales conectados), pasa a tramo REAL calculable — en cadena desde la derivación
-   * hacia atrás. Sin esto la cadena dibujada completa (A→B→D→C) quedaba fuera del cálculo
-   * y Tramos salía vacío de resultados aunque todo se tocara en el plano (orig. usuario). */
+  /* A-08/M-02: la conectividad se entrega EXPLÍCITA (nudos ya resueltos), no se re-lee de
+   * columnas de presentación. Las filas siguen siendo la salida de la tabla. */
+  const aristasRed: { de: string; a: string }[] = [];
+  for (const row of tramosRows) {
+    if (row.sinConexion) continue;
+    aristasRed.push({ de: String(row.de || ''), a: String(row.a || '') });
+  }
+  for (const row of ramalesRows) {
+    aristasRed.push({ de: row.nudoEntrada || '', a: String(row.con || '') });
+  }
+  promoverSeccionesSueltas(tramosRows, ramalesRows, letraDeriv, sinDeriv, aristasRed);
+
+  /* Una misma pieza NUNCA sale en las dos tablas (ped. usuario: RRCI6 aparecía en Tramos y
+   * en Ramales): si un trazo emitió su fila entera y además secciones suyas, se conserva lo
+   * que lleva rociadores. Sin rociadores en la fila entera, las secciones T son la cadena
+   * real del cálculo y la entera solo duplicaría la L en Ramales. Ids de sección: #sNr, #nt. */
   {
-    const alcanzables = new Set<string>(sinDeriv ? [] : [letraDeriv]);
-    const aristas = [
-      ...tramosRows.map((row) => ({ de: String(row.de || ''), a: String(row.a || '') })),
-      ...ramalesRows.map((row) => ({ de: row.nudoEntrada || '', a: String(row.con || '') })),
-    ];
-    let cambio = true;
-    while (cambio) {
-      cambio = false;
-      for (const { de, a } of aristas) {
-        if (de && alcanzables.has(a) && !alcanzables.has(de)) {
-          alcanzables.add(de);
-          cambio = true;
-        }
-      }
+    const baseDeId = (id: string): string => id.replace(/#(?:s\d+[rt]|sendt|\d+)$/, '');
+    const conRociadores = (f: TuberiaRow): boolean =>
+      (num(f.dib) ?? 0) > 0 || (num(f.fluDib) ?? 0) > 0;
+    /* Ids exactos: si el mismo id está en ambas tablas, la T y la R son la MISMA pieza
+     * física (el tronco partido): se conserva la T para el árbol y la R aporta su
+     * conexión si la T no la tiene. */
+    const ramalesPorId = new Map(ramalesRows.map((f) => [String(f.id || ''), f]));
+    for (const t of tramosRows) {
+      const r = ramalesPorId.get(String(t.id || ''));
+      if (!r) continue;
+      if (!t.de && r.con) t.de = r.con;
+      /* H-02: la fila R con rociadores NO se borra por mera colisión de id con la T:
+       * perderla en silencio dejaba el trazo sin sus rociadores y disparaba después el
+       * aviso falso de «no tocan la red». La fila entera se conserva; las secciones ya
+       * llevan su propio sufijo y no necesitan esta limpieza por colisión. */
+      if (conRociadores(r)) continue;
+      ramalesPorId.delete(String(t.id));
     }
-    for (const row of tramosRows) {
-      if (row.sinConexion && alcanzables.has(String(row.a || ''))) delete row.sinConexion;
+    /* Secciones con sufijo del mismo trazo: si su fila entera no lleva rociadores, sobra
+     * (las secciones T son la cadena real); si la entera lleva el brazo, sobran las
+     * secciones T del mismo trazo (evita doblar la L en el cálculo). */
+    const basesConRociadores = new Set<string>();
+    for (const [id, f] of ramalesPorId)
+      if (baseDeId(id) === id && conRociadores(f)) basesConRociadores.add(id);
+    const basesConSecciones = new Set<string>();
+    for (const t of tramosRows) {
+      const id = String(t.id || '');
+      if (baseDeId(id) !== id) basesConSecciones.add(baseDeId(id));
+    }
+    for (const [id, f] of [...ramalesPorId]) {
+      if (!basesConSecciones.has(baseDeId(id))) continue;
+      if (baseDeId(id) !== id && conRociadores(f)) continue;
+      if (!basesConRociadores.has(baseDeId(id)) && !conRociadores(f)) ramalesPorId.delete(id);
+    }
+    ramalesRows.splice(0, ramalesRows.length, ...ramalesPorId.values());
+    if (basesConRociadores.size) {
+      for (let i = tramosRows.length - 1; i >= 0; i--) {
+        const id = String(tramosRows[i].id || '');
+        /* H-02: las secciones `#s…` son piezas propias (tramo intermedio entre definidos
+         * o sección de split), no la fila entera: no se borran porque la entera lleve
+         * rociadores — la entera porta el brazo y la sección porta la cadena. Solo las
+         * piezas numéricas del tronco (`#2`, `#3`…) compiten con la fila entera. */
+        if (/#\d+$/.test(id) && basesConRociadores.has(baseDeId(id))) tramosRows.splice(i, 1);
+      }
     }
   }
 
@@ -1501,6 +974,9 @@ export function extraerRedDePiso(
   /* Nudos definidos PARTIENDO un trazo conectado (la punta los trae): clave automática
    * interna, nombre visible = el propio digitado en la punta que llega ahí. */
   for (const sp of splitPuntos) nodos[sp.key] = { z: '', def: true, nombre: sp.nombre };
+  /* Nodos definidos del extremo remoto del tronco con clave automática por colisión
+   * (H-19a, vía trunkRow): def=true y nombre = el digitado en el extremo. */
+  for (const nr of nodosRemotosDefinidos) nodos[nr.clave] = { z: '', def: true, nombre: nr.nombre };
 
   /* Aviso de ramales que NO tocan la red, con el estado FINAL de conexiones: cuentan como
    * conectados los que entraron por mejorConexion, los que la pasada de tees definidas

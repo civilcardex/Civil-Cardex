@@ -722,10 +722,459 @@ describe('extraerGris — tramos entre nudos trazados a mano (conectores sin roc
     expect(secs).toHaveLength(1);
     expect(secs[0].sinConexion).toBe(true);
     expect(Number(secs[0].L)).toBeCloseTo(20, 6);
-    /* Los extremos del anfitrión y las dos puntas salen en Ramales (no entre dos nudos). */
-    expect(r2.ramales.some((r) => r.id === 'p1|host')).toBe(true);
+    /* Una pieza no sale en las DOS tablas (ped. usuario): el anfitrión ya emitió su sección
+     * en Tramos, así que su fila entera no se repite en Ramales. Las puntas sí. */
+    expect(r2.ramales.some((r) => r.id === 'p1|host')).toBe(false);
     expect(r2.ramales.some((r) => r.id === 'p1|v1')).toBe(true);
     expect(r2.ramales.some((r) => r.id === 'p1|v2')).toBe(true);
+  });
+
+  it('H-02: suelto con NF en el extremo libre (k=0) conserva su tramo intermedio', () => {
+    /* Igual que la anterior pero el anfitrión trae un rociador NF dibujado en su punta
+     * libre (roci=0, dib=1): su sección R de extremo salía con el id pelado, entraba en
+     * `basesConRociadores` y el dedup borraba el tramo intermedio N1→N2 del mismo trazo.
+     * Con sufijo de sección (#s0r/#s1t) ambas piezas sobreviven. */
+    const doc: DrawingData = {
+      ramales: [
+        {
+          id: 't1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [9000, 0],
+            [10000, 0],
+          ],
+          totalL: 10,
+        },
+        {
+          id: 'hostNF',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [-20, 0],
+            [20, 0],
+          ],
+          totalL: 40,
+          accMed: { accMed0: 'rociadorNF' },
+        },
+        {
+          id: 'v1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [-10, 0],
+            [-10, 10],
+          ],
+          totalL: 10,
+          ini: 'N1',
+        },
+        {
+          id: 'v2',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [10, 0],
+            [10, 10],
+          ],
+          totalL: 10,
+          ini: 'N2',
+        },
+      ],
+      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 10000, y: 0 }],
+    };
+    const { estado } = extraerGris(pisosEjemplo(doc));
+    const r2 = estado.redes['p1'];
+    const secs = r2.tramos.filter((t) => t.de === 'N1' && t.a === 'N2');
+    expect(secs).toHaveLength(1);
+    expect(secs[0].id).toBe('p1|hostNF#s1t');
+    const extremo = r2.ramales.find((r) => r.id === 'p1|hostNF#s0r');
+    expect(extremo).toBeTruthy();
+    expect(extremo!.dib).toBe(1);
+  });
+
+  it('trazo con rociadores: su sección entre definidos va a Tramos con la etiqueta PELADA (sin #2)', () => {
+    /* RRCI6 con rociadores y dos puntas definidas apoyadas (N1 en x=-10, N2 en x=10): las
+     * secciones de extremo salen como Ramales y la central N1→N2 como Tramo — es el PRIMER
+     * tramo con ese nombre, así que no lleva sufijo (el #n solo numera tramos homónimos). */
+    const doc: DrawingData = {
+      ramales: [
+        {
+          id: 't1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [9000, 0],
+            [10000, 0],
+          ],
+          totalL: 10,
+        },
+        ramalRci(
+          'host6',
+          [
+            [-20, 0],
+            [20, 0],
+          ],
+          40,
+          2,
+          { label: 'RRCI6' },
+        ),
+        {
+          id: 'v1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [-10, 0],
+            [-10, 10],
+          ],
+          totalL: 10,
+          ini: 'N1',
+        },
+        {
+          id: 'v2',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [10, 0],
+            [10, 10],
+          ],
+          totalL: 10,
+          ini: 'N2',
+        },
+      ],
+      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 10000, y: 0 }],
+    };
+    const { estado } = extraerGris(pisosEjemplo(doc));
+    const r2 = estado.redes['p1'];
+    const secs = r2.tramos.filter((t) => t.de === 'N1' && t.a === 'N2');
+    expect(secs).toHaveLength(1);
+    expect(secs[0].nombre).toBe('RRCI6');
+  });
+
+  it('vertical del tronco con nombre propio en el remoto: sale como TRAMO hacia la derivación (B no queda sin salida)', () => {
+    /* RRCI6 vertical sin rociadores: punta A en la derivación (montante ahí) y punta B
+     * apoyada sobre RRCI8 con fin='B'. La pieza del tronco nace en B (nombre propio) →
+     * tramo B→derivación, no fila R con=derivación (con eso B quedaba sin salida). */
+    const doc: DrawingData = {
+      ramales: [
+        ramalRci(
+          'sup',
+          [
+            [-20, 10],
+            [0, 10],
+          ],
+          20,
+          1,
+          { label: 'RRCI5' },
+        ),
+        {
+          id: 'vert',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 10],
+            [0, -10],
+          ],
+          totalL: 20,
+          label: 'RRCI6',
+          ini: 'A',
+          fin: 'B',
+        },
+        ramalRci(
+          'inf',
+          [
+            [-20, -10],
+            [20, -10],
+          ],
+          40,
+          2,
+          { label: 'RRCI8' },
+        ),
+      ],
+      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 0, y: 10 }],
+    };
+    const { estado } = extraerGris(pisosEjemplo(doc));
+    const r2 = estado.redes['p1'];
+    const tVert = r2.tramos.find((t) => t.id === 'p1|vert');
+    expect(tVert).toBeTruthy();
+    expect(tVert!.a).toBe(r2.raiz);
+    const infIzq = r2.ramales.find((r) => r.id === 'p1|inf#s0r');
+    expect(tVert!.de).toBe(infIzq?.con);
+  });
+
+  it('cadena dibujada alejándose de la derivación: los tramos sueltos se orientan hacia la raíz (D con salida)', () => {
+    /* A(derivación)→B por la vertical del tronco; B→C sobre el ramal suelto largo; C→D→F
+     * por la vertical derecha, todo dibujado alejándose de la raíz. La punta de la vertical
+     * del tronco sobre el ramal suelto corta ahí (B), y cada tramo entre definidos se
+     * orienta hacia la derivación: F→D→C→B→A (si no, D quedaba «sin salida»). */
+    const doc: DrawingData = {
+      scaleM: 37.8,
+      ramales: [
+        ramalRci(
+          'sup',
+          [
+            [-20, 10],
+            [0, 10],
+          ],
+          20,
+          1,
+          { label: 'RRCI5' },
+        ),
+        {
+          id: 'vert',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 10],
+            [0, -10],
+          ],
+          totalL: 20,
+          label: 'RRCI6',
+          ini: 'A',
+          fin: 'B',
+        },
+        ramalRci(
+          'horC',
+          [
+            [-30, -10],
+            [30, -10],
+          ],
+          60,
+          2,
+          { label: 'RRCI7', fin: 'C' },
+        ),
+        {
+          id: 'vertR',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [30, 20],
+            [30, -40],
+          ],
+          totalL: 60,
+          label: 'RRCI9',
+        },
+        ramalRci(
+          'horD',
+          [
+            [-10, -25],
+            [30, -25],
+          ],
+          40,
+          1,
+          { label: 'RRCI8', fin: 'D' },
+        ),
+        ramalRci(
+          'horF',
+          [
+            [-10, -38],
+            [30, -38],
+          ],
+          40,
+          1,
+          { label: 'RRCI8', fin: 'F' },
+        ),
+      ],
+      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 0, y: 10 }],
+    };
+    const { estado } = extraerGris(pisosEjemplo(doc));
+    const r2 = estado.redes['p1'];
+    const nombreDe = (clave: string): string => r2.nodos?.[clave]?.nombre || clave;
+    const pares = r2.tramos.map((t) => `${nombreDe(String(t.de))}→${nombreDe(String(t.a))}`);
+    expect(pares).toContain('B→A');
+    expect(pares).toContain('C→B');
+    expect(pares).toContain('D→C');
+    expect(pares).toContain('F→D');
+    /* Ninguna PIEZA sale a la vez en Tramos y en Ramales (ped. usuario: RRCI6 duplicado):
+     * el mismo id exacto nunca está en ambas tablas. La fila entera CON rociadores de un
+     * trazo partido sí coexiste con su sección intermedia T —son piezas distintas con
+     * sufijo propio— porque borrarla por colisión de id perdía sus rociadores (H-02). */
+    const idsT = new Set(r2.tramos.map((t) => String(t.id || '')));
+    expect(r2.ramales.filter((r) => idsT.has(String(r.id || ''))).map((r) => r.id)).toEqual([]);
+    /* H-02: horC conserva su fila entera en Ramales con fluDib=2 (antes la sección C→B
+     * heredaba su id pelado y el dedup borraba la fila entera en silencio). */
+    expect(r2.ramales.find((r) => r.id === 'p1|horC')?.fluDib).toBe(2);
+  });
+
+  it('H-03: conector a ramal suelto nombrado «X» conecta con la misma clave (sin nudo huérfano)', () => {
+    /* Vertical-manual c1 desde la derivación hasta el extremo fin='X' del ramal suelto:
+     * la caminata de conectores reserva la clave X en ese punto y la pasada de sueltos la
+     * reutiliza ahí. Antes sueltos veía X en clavesDeRed y asignaba otra clave en el
+     * mismo punto: el conector llegaba a un nudo fantasma y el ramal a otro. */
+    const doc: DrawingData = {
+      ramales: [
+        {
+          id: 't1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 0],
+            [100, 0],
+          ],
+          totalL: 100,
+        },
+        {
+          id: 'c1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 0],
+            [40, 10],
+          ],
+          totalL: 41.23,
+        },
+        ramalRci(
+          'sueltoX',
+          [
+            [20, 10],
+            [40, 10],
+          ],
+          20,
+          1,
+          { fin: 'X' },
+        ),
+      ],
+      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 0, y: 0 }],
+    };
+    const { estado } = extraerGris(pisosEjemplo(doc));
+    const r2 = estado.redes['p1'];
+    const conector = r2.tramos.find((t) => t.id === 'p1|c1');
+    expect(conector).toBeTruthy();
+    /* Orientado hacia la raíz: X (extremo suelto) → derivación. */
+    expect(conector!.de).toBe('X');
+    expect(conector!.a).toBe(r2.raiz);
+    /* El ramal suelto conecta en LA MISMA clave X y el nudo queda definido con su nombre. */
+    expect(r2.ramales.find((r) => r.id === 'p1|sueltoX')?.con).toBe('X');
+    expect(r2.nodos?.['X']?.nombre).toBe('X');
+  });
+
+  it('H-03: dos conectores homónimos lejanos reciben claves distintas', () => {
+    /* Dos ramales sueltos con fin='X' en puntos lejanos, cada uno tocado por su conector
+     * desde la derivación: el primero conserva X; el segundo recibe clave automática.
+     * Cada ramal conecta en la clave de SU conector (antes ambos compartían la X). */
+    const doc: DrawingData = {
+      ramales: [
+        {
+          id: 't1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 0],
+            [300, 0],
+          ],
+          totalL: 300,
+        },
+        {
+          id: 'c1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 0],
+            [40, 10],
+          ],
+          totalL: 41.23,
+        },
+        ramalRci(
+          'suelto1',
+          [
+            [20, 10],
+            [40, 10],
+          ],
+          20,
+          1,
+          { fin: 'X' },
+        ),
+        {
+          id: 'c2',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 0],
+            [240, 10],
+          ],
+          totalL: 240.21,
+        },
+        ramalRci(
+          'suelto2',
+          [
+            [220, 10],
+            [240, 10],
+          ],
+          20,
+          1,
+          { fin: 'X' },
+        ),
+      ],
+      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 0, y: 0 }],
+    };
+    const { estado } = extraerGris(pisosEjemplo(doc));
+    const r2 = estado.redes['p1'];
+    const con1 = r2.tramos.find((t) => t.id === 'p1|c1');
+    const con2 = r2.tramos.find((t) => t.id === 'p1|c2');
+    expect(con1).toBeTruthy();
+    expect(con2).toBeTruthy();
+    /* Extremo lejano de cada conector (el otro es la derivación, hacia donde se orientan). */
+    const extremoSuelto = (f: NonNullable<typeof con1>): string =>
+      String(f.de === r2.raiz ? f.a : f.de);
+    expect(extremoSuelto(con1!)).toBe('X');
+    expect(extremoSuelto(con2!)).toBeTruthy();
+    expect(extremoSuelto(con2!)).not.toBe('X');
+    /* Cada suelto conecta en la clave de su propio conector: grafo conectado en ambos. */
+    expect(r2.ramales.find((r) => r.id === 'p1|suelto1')?.con).toBe(extremoSuelto(con1!));
+    expect(r2.ramales.find((r) => r.id === 'p1|suelto2')?.con).toBe(extremoSuelto(con2!));
+    expect(r2.nodos?.[extremoSuelto(con2!)]?.nombre).toBe('X');
+  });
+
+  it('extremo remoto del tronco nombrado solo en la punta del trazo que llega: la pieza sale como TRAMO', () => {
+    /* Igual que la vertical RRCI6→B, pero el texto 'B' vive SOLO en el fin del ramal
+     * inferior que apoya la punta remota de la vertical (la vertical no trae texto).
+     * El punto B sí es un nudo definido: la pieza B→A es tramo (no fila R) y el ramal
+     * inferior conecta con=B. */
+    const doc: DrawingData = {
+      ramales: [
+        ramalRci(
+          'sup',
+          [
+            [-20, 10],
+            [0, 10],
+          ],
+          20,
+          1,
+          { label: 'RRCI5' },
+        ),
+        {
+          id: 'vert',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 10],
+            [0, -10],
+          ],
+          totalL: 20,
+          label: 'RRCI6',
+          ini: 'A',
+        },
+        {
+          id: 'inf',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [-20, -10],
+            [0, -10],
+          ],
+          totalL: 20,
+          label: 'RRCI8',
+          fin: 'B',
+        },
+      ],
+      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 0, y: 10 }],
+    };
+    const { estado } = extraerGris(pisosEjemplo(doc));
+    const r2 = estado.redes['p1'];
+    const tVert = r2.tramos.find((t) => t.id === 'p1|vert');
+    expect(tVert, 'la vertical entre A y B es tramo, no ramal').toBeTruthy();
+    expect(tVert!.a).toBe(r2.raiz);
+    /* El extremo B es el nudo definido en el punto (nombre propio de la punta que llega). */
+    expect(r2.nodos?.[String(tVert!.de ?? '')]?.nombre).toBe('B');
   });
 
   it('código automático en la punta (C90C) NO define nudo: es del motor, no del usuario', () => {
@@ -1521,9 +1970,9 @@ describe('ids de piezas del tronco estables al recalcular', () => {
     });
     const conCorteIds = idsDe(conCorte);
     expect(conCorteIds).toEqual(idsDe(conCorte));
-    /* El conector c1 también sale como fila T (B→D: su punta libre queda a tolerancia de
-       paralelo del ramal r3 conectado en B). */
-    expect(conCorteIds).toEqual(['p1|t1:A-D', 'p1|t1#2:D-B', 'p1|t2:B-C', 'p1|c1:B-D']);
+    /* El conector c1 también sale como fila T, orientado HACIA la derivación (D-B: D queda
+       más lejos de la raíz que B; el orden dibujado no manda el sentido del flujo). */
+    expect(conCorteIds).toEqual(['p1|t1:A-D', 'p1|t1#2:D-B', 'p1|t2:B-C', 'p1|c1:D-B']);
   });
 });
 
@@ -1628,5 +2077,61 @@ describe('Inicio/Final digitados en Datos del tramo', () => {
       (r) => r.id === 'p1|r3',
     );
     expect(fila).toMatchObject({ finDibujo: 'ROC-4', con: 'B' });
+  });
+});
+
+describe('R-04 · dos nudos con el mismo nombre y puntos distintos no comparten clave', () => {
+  it('el «B» remoto del tronco y otro «B» suelto lejano reciben claves distintas', () => {
+    const doc: DrawingData = {
+      ramales: [
+        {
+          id: 't1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [5.79, 0],
+            [100, 0],
+          ],
+          totalL: 94.21,
+          fin: 'B',
+        },
+        {
+          id: 'host',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [500, 500],
+            [600, 500],
+          ],
+          totalL: 100,
+        },
+        {
+          id: 'v1',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [550, 500],
+            [550, 520],
+          ],
+          totalL: 20,
+          ini: 'B',
+        },
+      ],
+      bajantes: [montanteRci()],
+    };
+    const red = extraerGris(pisosEjemplo(doc)).estado.redes.p1;
+    // El tronco conserva su clave B; el suelto lejano NO usa B (usa una clave automática).
+    expect(red.tramos[0].de).toBe('B');
+    const sueltos = red.ramales.filter((r) =>
+      ['p1|host', 'p1|host#2', 'p1|v1'].includes(String(r.id)),
+    );
+    expect(sueltos.length).toBeGreaterThan(0);
+    for (const r of sueltos) expect(r.con).not.toBe('B');
+    // Y el registro de nudos conserva el nombre del suelto bajo su propia clave.
+    const nombres = Object.entries(red.nodos || {})
+      .filter(([, n]) => (n as { nombre?: string }).nombre === 'B')
+      .map(([k]) => k);
+    expect(nombres).toHaveLength(1);
+    expect(nombres[0]).not.toBe('B');
   });
 });

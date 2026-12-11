@@ -180,4 +180,32 @@ describe('computeRed con filas exportadas sin conexión', () => {
     expect(rd.rt?.solved).toBe(true);
     expect(rd.nodes.X).toBeUndefined();
   });
+
+  it('nudo con UNA entrada y VARIAS salidas: no es error (mínimo una entrada)', () => {
+    /* Pedido usuario: «lo que interesa es que mínimo tenga una entrada, no importa cuántas
+     * salidas». B recibe R1 y descarga por dos tramos (B→C y B→D); antes el segundo tramo
+     * apilaba «más de un tramo de salida» como error. */
+    const red: Red = {
+      raiz: 'D',
+      nodos: { D: { z: 0 }, C: { z: 0 } },
+      tramos: [
+        { nombre: 'T1', de: 'B', a: 'C', L: 5, mat: 'Acero SCH 40', dn: '1"' },
+        { nombre: 'T2', de: 'B', a: 'D', L: 5, mat: 'Acero SCH 40', dn: '1"' },
+      ],
+      ramales: [
+        {
+          nombre: 'R1',
+          con: 'B',
+          dib: 1,
+          fluDib: 1,
+          Lr: 10,
+          mat: 'Acero SCH 40',
+          dn: '1"',
+        },
+      ],
+    };
+    const rd = computeRed(red, 'D', ro, ctx);
+    expect(rd.errs.join('\n')).not.toContain('más de un tramo de salida');
+    expect(rd.avisos.join('\n')).toContain('más de un tramo de salida');
+  });
 });

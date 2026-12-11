@@ -817,8 +817,9 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
   it('«RRCI7 llega a B» extremo↔extremo: el editor parte el anfitrión en B y B recibe ambos ramales', () => {
     /* Como en el dibujo real: el horizontal está partido en dos trazos que se tocan en B
      * (izquierdo con ROC, derecho RRCI8 hacia el tronco); la vertical llega a B con
-     * fin='B'. Ambos ramales de la izquierda conectan en la clave de B y el tramo entero
-     * del derecho lleva el flujo B→su conexión: la raíz cierra sin aviso. */
+     * fin='B'. Ambos ramales de la izquierda conectan en la clave de B y el anfitrión
+     * entero del derecho entra desde B (nudoEntrada) hacia su conexión, sin tramo
+     * duplicado (H-18): la raíz cierra sin aviso y sin error R-02. */
     const doc: DrawingData = {
       ramales: [
         {
@@ -877,7 +878,12 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     expect(claveB).toBeTruthy();
     expect(redP1.ramales.find((r) => String(r.id).startsWith('p1|left'))?.con).toBe(claveB);
     expect(redP1.ramales.find((r) => String(r.id).startsWith('p1|tip'))?.con).toBe(claveB);
-    expect(redP1.tramos.some((t) => t.de === claveB && t.a === 'A')).toBe(true);
+    /* H-18: el anfitrión entero entra ya como R con nudoEntrada=claveB y con=A; NO debe
+     * salir además el tramo #sendt claveB→A (arista duplicada → rechazo R-02 abajo). */
+    const host = redP1.ramales.find((r) => String(r.id).startsWith('p1|host'));
+    expect(host?.nudoEntrada).toBe(claveB);
+    expect(host?.con).toBe('A');
+    expect(redP1.tramos.some((t) => t.de === claveB && t.a === 'A')).toBe(false);
     const rd = computeRed(redP1, redP1.raiz || 'A', R.roc, {
       K: R.roc.K,
       Pmin: R.roc.Pmin,
@@ -890,6 +896,10 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
       hD: 2.5,
     });
     expect(rd.rt?.solved).toBe(true);
+    /* H-18: sin la arista duplicada B→origen NO debe aparecer el rechazo R-02 de
+     * network («bifurca hacia caminos que vuelven a reunirse») ni ningún otro error:
+     * la red extremo↔extremo cierra limpia, no solo «llega un ramal». */
+    expect(rd.errs).toEqual([]);
     expect(rd.errs.join('\n')).not.toContain('ningún ramal llega');
     const nds = filasNudos(rd, redP1.nodos);
     const b = nds.find((n) => n.nudo === 'B')!;
