@@ -142,18 +142,26 @@ it('ramal sin rociadores con flujo (fluyen 0): la celda Brazo muestra «No aplic
   }
 });
 
-it('edita la longitud adicional del ramal mostrado aunque su índice visible cambie', async () => {
+it('sin campo «Otra longitud equivalente» editable y Ø sin opción «auto» (guion si no hay asignado)', async () => {
   const guardar = vi.fn();
   const otraFila = { ...ramalAcc, id: '1|RRCI8', nombre: 'R8', indiceOrigen: 1 };
   const { container, unmount } = await montar([otraFila, ramal], true, guardar);
   try {
-    const etiqueta = [...container.querySelectorAll('label')].find((l) =>
-      l.textContent?.includes('Otra longitud equivalente (R8, m)'),
-    );
-    const entrada = etiqueta?.control as HTMLInputElement;
-    entrada.value = '2,5';
-    entrada.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-    expect(guardar).toHaveBeenCalledWith(otraFila, 'leqOtros', '2.5');
+    /* La Leq sale del dibujo/cálculo: ya no hay input manual de longitud adicional. */
+    expect(
+      [...container.querySelectorAll('label')].some((l) =>
+        l.textContent?.includes('Otra longitud equivalente'),
+      ),
+    ).toBe(false);
+    const selects = [
+      ...container.querySelectorAll<HTMLSelectElement>('select[aria-label^="Diámetro del ramal"]'),
+    ];
+    expect(selects).toHaveLength(2);
+    for (const s of selects) expect([...s.options].map((o) => o.value)).not.toContain('auto');
+    /* R8 trae 4" asignado; RRCI1 (dn auto) muestra el guion como valor sin asignar. */
+    expect(selects[0]!.value).toBe('4"');
+    expect(selects[1]!.value).toBe('');
+    expect(selects[1]!.selectedOptions[0]?.textContent).toBe('—');
   } finally {
     await unmount();
   }

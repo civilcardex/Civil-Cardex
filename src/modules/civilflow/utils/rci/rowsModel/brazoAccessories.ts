@@ -1,9 +1,11 @@
 /**
  * Resumen de accesorios del BRAZO de un ramal RCI (Red Contra Incendio): a partir de las
- * cantidades estándar de la fila (c45…ret, en el orden FIT/LEQ de tables.ts), del texto de
- * especiales (esp: «VA+DF») y de la «otra longitud equivalente» (leqOtros), arma las partes
+ * cantidades estándar de la fila (c45…ret, en el orden FIT/LEQ de tables.ts) y del texto de
+ * especiales (esp: «VA+DF»), arma las partes
  * para la tabla y el total corregido de longitud equivalente (Leq, en m)
- * (LEQ[dn] × cfOf(C) × (id/ref40)^4.87, con C de Hazen-Williams del material y sistema).
+ * (LEQ[dn] × cfOf(C) × (id/ref40)^4.87, con C de Hazen-Williams del material y sistema,
+ * + la longitud equivalente adicional guardada leqOtros, en m directos, igual que en
+ * hydraulics.ts). Solo lectura: esta función nunca escribe la fila.
  * Puro: sin React ni storage. Ej: 1 codo 90° + 1 tee en 4" acero húmedo → Leq 9,15 m.
  */
 
@@ -52,8 +54,10 @@ interface BrazoAccessoriesRes {
 
 /** Lista los accesorios del brazo y su longitud equivalente total. Ej: en acero húmedo de 4 pulgadas, un codo y una tee suman 9,15 m. */
 export function brazoAccessories(
-  fila: Pick<FilaRamalRci, 'dn' | 'dnUsado' | 'mat' | 'esp' | 'leqOtros'> &
-    Partial<Pick<FilaRamalRci, 'c45' | 'c90' | 'clr' | 'tee' | 'mar' | 'comp' | 'ret'>>,
+  fila: Pick<FilaRamalRci, 'dn' | 'dnUsado' | 'mat' | 'esp'> &
+    Partial<
+      Pick<FilaRamalRci, 'c45' | 'c90' | 'clr' | 'tee' | 'mar' | 'comp' | 'ret' | 'leqOtros'>
+    >,
   sistema: string,
   cat?: EspAcc[],
 ): BrazoAccessoriesRes {
@@ -106,11 +110,15 @@ export function brazoAccessories(
     });
   });
 
-  const otros = num(fila.leqOtros) || 0;
-  if (otros > 0) algo = true;
+  /* Longitud equivalente adicional guardada (leqOtros, en m): viaja tal cual al cálculo
+   * (network R-03 → hydraulics la suma sin corregir). Solo lectura: si es > 0 el brazo
+   * «tiene algo» aunque no haya accesorio estándar ni especial. */
+  const leqOtros = num(fila.leqOtros) ?? 0;
+  if (leqOtros > 0) algo = true;
+
   return {
     partes,
-    total: factor !== null ? fitSuma * factor + otros + espSuma : null,
+    total: factor !== null ? fitSuma * factor + espSuma + leqOtros : null,
     vacio: !algo,
   };
 }

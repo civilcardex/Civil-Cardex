@@ -20,9 +20,9 @@ import {
   nuevoIdZona,
   pisoDeZona,
 } from '../../lib/rci/storageZones.ts';
-import type { PisoRow, RciState, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
-import { propagarCambioDeBase } from '../../utils/rci/rciTypes.ts';
+import type { PisoRow, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
 import type { RciCtx } from './RCIUI.tsx';
+import { aplicarBorradorZonas, validarBorradorZonas } from './storageZonesDraft.ts';
 import './rciStorageZones.css';
 import type { CSSProperties } from 'react';
 
@@ -443,66 +443,13 @@ export function RCIStorageZonesModal({
     setEliminadas((prev) => new Set(prev).add(id));
     if (abierta === id) setAbierta(null);
   };
-  /** El piso de la ficha para evaluarla (herencia de techo, riesgo…). */
-  const pisoDeFicha = (z: ZonaAlmacenamientoRci): PisoRow | undefined =>
-    pisos.find((p) => pisoDeZona(p) === z.piso);
-  const invalidas = borrador.filter((z) => evaluarZona(z, pisoDeFicha(z)).alturasInvalidas);
-  /* TODOS los campos son obligatorios para guardar (ped. usuario): antes solo se bloqueaban
-     alturas inválidas y la ficha se guardaba incompleta. `faltan` incluye nombre, tipo,
-     mercancía, disposición, embalaje, estiba, repisa/expansión/encapsulado cuando aplican,
-     arrume/techo y las medidas de Misceláneo (recinto, área, pila y separación). */
-  const incompletas = borrador.filter((z) => evaluarZona(z, pisoDeFicha(z)).faltan);
-  const arrumes = borrador
-    .map((z) => (z.arrume ? Number(z.arrume) : NaN))
-    .filter((v) => Number.isFinite(v) && v > 0);
+  const { error: errorValidacion, arrumes } = validarBorradorZonas(borrador, pisos);
   const guardar = (): void => {
-    if (invalidas.length) {
-      setErr(
-        `No se puede guardar: ${invalidas
-          .map((z) => z.nombre.trim() || 'Zona sin nombre')
-          .join(', ')} tiene alturas inválidas (el arrume debe quedar por debajo del techo).`,
-      );
+    if (errorValidacion) {
+      setErr(errorValidacion);
       return;
     }
-    if (incompletas.length) {
-      setErr(
-        `No se puede guardar: complete TODOS los campos de ${incompletas
-          .map((z) => z.nombre.trim() || 'Zona sin nombre')
-          .join(', ')}. La ficha no se guarda hasta que esté completa.`,
-      );
-      return;
-    }
-    ctx.editar((e) => {
-      const i = piso ? e.pisos.rows.findIndex((p) => pisoDeZona(p) === piso.clave) : -1;
-      const filas = e.pisos.rows;
-      const zonas = e.clas.zonasAlmacenamiento ?? [];
-      const omitidas = new Set(filas[i]?.zonasOmitidas);
-      for (const z of zonas) {
-        if (eliminadas.has(z.id) && z.zonaBaseId) omitidas.add(z.zonaBaseId);
-      }
-      const siguiente = {
-        ...e,
-        pisos:
-          i >= 0
-            ? {
-                ...e.pisos,
-                rows: filas.map((p, j) =>
-                  j === i ? { ...p, zonasInicializadas: true, zonasOmitidas: [...omitidas] } : p,
-                ),
-              }
-            : e.pisos,
-        clas: {
-          ...e.clas,
-          zonasAlmacenamiento: [
-            ...zonas.filter((z) => !borrador.some((b) => b.id === z.id) && !eliminadas.has(z.id)),
-            ...borrador,
-          ],
-        },
-      };
-      return i < 0
-        ? filas.reduce<RciState>((actual, _, j) => propagarCambioDeBase(e, actual, j), siguiente)
-        : propagarCambioDeBase(e, siguiente, i);
-    });
+    aplicarBorradorZonas({ ctx, pisoClave: piso?.clave ?? null, borrador, eliminadas });
     /* Desde la FICHA: «Guardar zona» escribe y vuelve a la LISTA sin cerrar el modal
      * (ped. usuario 2026-11-27). En la lista, «Guardar zonas» confirma y cierra. */
     if (fichaAbierta) {

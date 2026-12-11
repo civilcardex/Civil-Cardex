@@ -3,7 +3,7 @@
  * el panel de ayuda (o cambiar estado local del padre) no repinta las 21 celdas de cada ramal.
  * Ej: alternar «Ver ayuda» deja intactas las filas R1/R2/R3.
  */
-import { memo, useId, type CSSProperties } from 'react';
+import { memo, type CSSProperties } from 'react';
 import { anchoValor, celdaEditable, TDC, CELDA } from './RCIEditableCell.tsx';
 import type { FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
 import { brazoAccessories } from '../../utils/rci/RCIRowsModel.ts';
@@ -12,8 +12,8 @@ import type { EspAcc } from '../../lib/rci/types.ts';
 import { DIAM_BY_MAT, diamListPorMaterial } from '../../constants/engineeringDataMaterials.ts';
 
 /** Texto de la celda Accesorios del brazo: DOS LÍNEAS de solo lectura — la lista de partes
- *  («1 codo 90° · 1 tee giro») y debajo la longitud equivalente total. La longitud adicional
- *  se puede editar por separado. */
+ *  («1 codo 90° · 1 tee giro») y debajo la longitud equivalente total, solo del cálculo y de
+ *  lo leído del dibujo (sin longitud adicional editable). */
 const ACC_TXT: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
@@ -36,9 +36,9 @@ const nombreDibujoDe = (f: FilaRamalRci): string => {
   return id.includes('|') ? id.slice(id.indexOf('|') + 1) : f.nombre;
 };
 /** Opciones del desplegable Ø = MISMAS del dibujo (diamListPorMaterial resuelve el alias de
- *  migración rci); material vacío/desconocido → la default rci (Acero SCH 40). 'auto' primero. */
+ *  migración rci); material vacío/desconocido → la default rci (Acero SCH 40). Sin «auto»:
+ *  el ramal sin diámetro asignado muestra el guion (el cálculo lo resuelve igual por dentro). */
 const diamOpcionesDe = (mat: string): string[] => [
-  'auto',
   ...(diamListPorMaterial(mat).length
     ? diamListPorMaterial(mat).map((d) => d.n)
     : (DIAM_BY_MAT['Acero SCH 40'] || []).map((d) => d.n)),
@@ -56,7 +56,7 @@ const TROC_C: Record<string, string> = {
 interface RciRamalRowProps {
   f: FilaRamalRci;
   editRam: boolean;
-  setRamal: (fila: FilaRamalRci, k: 'dn' | 'troc' | 'leqOtros') => (v: string) => void;
+  setRamal: (fila: FilaRamalRci, k: 'dn' | 'troc') => (v: string) => void;
   zRamTxt: string;
   /** Sistema del piso activo ('' = húmedo asumido): corrige el Leq (longitud equivalente) de los accesorios del brazo. */
   sistema?: string;
@@ -65,8 +65,8 @@ interface RciRamalRowProps {
 }
 
 function RciRamalRow_({ f, editRam, setRamal, zRamTxt, sistema, catEsp }: RciRamalRowProps) {
-  const leqId = useId();
-  const leqTexto = String(f.leqOtros ?? '').replace('.', ',');
+  /* Ø asignado en el dibujo; 'auto'/vacío = sin asignar → el desplegable muestra el guion. */
+  const dnSel = f.dn && f.dn !== 'auto' ? f.dn : '';
   return (
     <tr>
       <th
@@ -120,11 +120,12 @@ function RciRamalRow_({ f, editRam, setRamal, zRamTxt, sistema, catEsp }: RciRam
         {celdaEditable(
           editRam,
           <select
-            value={f.dn}
+            value={dnSel}
             onChange={(e) => setRamal(f, 'dn')(e.target.value)}
             aria-label={`Diámetro del ramal ${f.nombre}`}
-            style={{ ...CELDA, width: anchoValor(f.dn) }}
+            style={{ ...CELDA, width: anchoValor(dnSel) }}
           >
+            <option value="">—</option>
             {diamOpcionesDe(f.mat).map((o) => (
               <option key={o} value={o}>
                 {o}
@@ -155,28 +156,6 @@ function RciRamalRow_({ f, editRam, setRamal, zRamTxt, sistema, catEsp }: RciRam
             </div>
           ) : null;
         })()}
-        {editRam && (
-          <div style={ACC_TXT}>
-            <label htmlFor={leqId}>Otra longitud equivalente ({f.nombre}, m)</label>
-            {celdaEditable(
-              editRam,
-              <input
-                id={leqId}
-                inputMode="decimal"
-                defaultValue={leqTexto}
-                key={f.leqOtros ?? ''}
-                onBlur={({ currentTarget: input }) => {
-                  const texto = input.value.trim();
-                  const valor = texto.replace(',', '.');
-                  const esDecimal = /^\d+(?:\.\d+)?$/.test(valor) && Number.isFinite(Number(valor));
-                  if (texto === '' || esDecimal) setRamal(f, 'leqOtros')(valor);
-                  else input.value = leqTexto;
-                }}
-                style={{ ...CELDA, width: '8ch' }}
-              />,
-            )}
-          </div>
-        )}
       </td>
       <td className="c" style={{ ...TDC, background: 'var(--bg3)', color: 'var(--txt3)' }}>
         {zRamTxt || '—'}

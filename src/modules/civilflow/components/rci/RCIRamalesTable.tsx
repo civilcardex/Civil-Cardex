@@ -130,7 +130,7 @@ export function RciRamalesTable({
   /** Resultado de la red (totales del footer); null = red sin calcular. */
   rd: Pick<RedResult, 'dibTot' | 'flTot'> | null;
   editRam: boolean;
-  setRamal: (fila: FilaRamalRci, k: 'dn' | 'troc' | 'leqOtros') => (v: string) => void;
+  setRamal: (fila: FilaRamalRci, k: 'dn' | 'troc') => (v: string) => void;
   /** Cota de los ramales (placeholder de la cota por ramal). */
   zRamTxt: string;
   /** ¿Los rociadores con flujo igualan lo que exige el área? (color del chip). */

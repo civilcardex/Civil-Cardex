@@ -43,25 +43,10 @@ import { factorMPorPx } from '../../lib/PlanoEngine/planoCoords.ts';
 import { puntoEnORectangulo } from '../../lib/shared/geometry.ts';
 import { rociadorFluye } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
 import type { DrawingData } from '../../utils/drawingSyncTypes.ts';
-import {
-  AvisosRci,
-  NavRciProvider,
-  TABS_RCI,
-  TabBarRci,
-  COLOR_ESTADO,
-  type RciCtx,
-  type TabRci,
-} from './RCIUI.tsx';
-import RciInputs from './RCIInputs.tsx';
-import { RciTipologias } from './RCITypologies.tsx';
-import { RciHidraulica } from './RCIHydraulics.tsx';
-import RciGabinetes from './RCICabinets.tsx';
-import RciPerfil from './RCIProfile.tsx';
-import { RciBombaTanque } from './RCIPumpTank.tsx';
-import { RciSismo } from './RCISeismic.tsx';
-import { RciVerificaciones } from './RCIChecks.tsx';
+import { NavRciProvider, TABS_RCI, type RciCtx, type TabRci } from './RCIUI.tsx';
+import { RciActiveFloorRow, RciDesignTopBar } from './RCIDesignHeader.tsx';
+import { RciDesignPanels } from './RCIDesignPanels.tsx';
 import RciGuiaModal from './RCIGuideModal.tsx';
-import AccesoriosDiamPage from '../FittingsDiamPage.tsx';
 
 /** Índice por plano (ronda 4B): la fuente ya leída se reutiliza mientras su firma no cambie,
  *  así un EV_TRAZOS_SAVED de UN plano no re-lee el trazo de todos. La firma lleva proyecto,
@@ -532,142 +517,37 @@ function RciDesign() {
          *  pestañas (captura portátil) — ahora viven en el flujo flex y nunca tapan nada. */}
         {/* Guía de diseño: la PESTAÑA abre el MODAL (ped. usuario: se comporta como modal,
          *  no como página) — la pestaña activa NO cambia. */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <TabBarRci
-              tab={tab}
-              setTab={(t) => {
-                if (t === 'guia') {
-                  setGuiaOpen(true);
-                  return;
-                }
-                irA(t);
-              }}
-              noCumplen={noCumplen}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => irA('verificaciones', 'todas')}
-            title="Estado de las verificaciones — clic para verlas"
-            style={{
-              flexShrink: 0,
-              display: 'flex',
-              gap: 5,
-              alignItems: 'center',
-              border: 0,
-              background: 'none',
-              cursor: 'pointer',
-              padding: '0 4px',
-            }}
-          >
-            {conteo
-              .filter((c) => c.n > 0)
-              .map((c) => (
-                <span
-                  key={c.st}
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    fontFamily: 'var(--mono)',
-                    padding: '1px 7px',
-                    borderRadius: 9,
-                    color: COLOR_ESTADO[c.st],
-                    border: `1px solid ${COLOR_ESTADO[c.st]}`,
-                  }}
-                >
-                  {c.n} {c.st === 'CUMPLE' ? 'cumplen' : c.st.toLowerCase()}
-                </span>
-              ))}
-          </button>
-        </div>
-        {/* Segunda fila (sección piso activo): Guía · pisos · avisos del merge */}
-        <div
-          style={{
-            display: 'flex',
-            gap: 6,
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            padding: '0 0',
+        <RciDesignTopBar
+          tab={tab}
+          onSelectTab={(t) => {
+            if (t === 'guia') {
+              setGuiaOpen(true);
+              return;
+            }
+            irA(t);
           }}
-        >
-          {verPiso ? (
-            <>
-              <span style={{ fontSize: 11, color: 'var(--txt3)', fontFamily: 'var(--mono)' }}>
-                PISO ACTIVO
-              </span>
-              {/* Desplegable (ped. usuario): con muchos pisos los chips no caben en la fila. Solo
-                  en las páginas que calculan por piso (posteriores a Rociadores). */}
-              {fuentes.length > 0 ? (
-                <select
-                  value={planIdActivo || ''}
-                  onChange={(e) => elegirPiso(e.target.value)}
-                  aria-label="Piso activo"
-                  style={{
-                    border: '1px solid var(--line)',
-                    borderRadius: 'var(--r)',
-                    padding: '3px 8px',
-                    fontSize: 12,
-                    fontFamily: 'var(--body)',
-                    color: 'var(--txt)',
-                    background: 'var(--bg3)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {fuentes
-                    .toSorted((x, y) => y.npt - x.npt)
-                    .map((f) => (
-                      <option key={f.planId} value={f.planId}>
-                        {f.label}
-                      </option>
-                    ))}
-                </select>
-              ) : (
-                <span style={{ fontSize: 11, color: 'var(--txt3)' }}>
-                  Sin planos confirmados: confirme planos para registrar los pisos.
-                </span>
-              )}
-            </>
-          ) : null}
-          {/* Avisos del merge CENTRADOS entre los chips de pisos y los de verificaciones
-              (ped. usuario): contenedor flex-1 centrado — los extremos quedan anclados. */}
-          <div
-            style={{
-              flex: 1,
-              display: 'flex',
-              justifyContent: 'center',
-              minWidth: 0,
-              overflow: 'hidden',
-            }}
-          >
-            <AvisosRci avisos={[...avisosGris, ...huerfanos]} />
-          </div>
-        </div>
+          noCumplen={noCumplen}
+          conteo={conteo}
+          onVerVerificaciones={() => irA('verificaciones', 'todas')}
+        />
+        {/* Segunda fila (sección piso activo): Guía · pisos · avisos del merge */}
+        <RciActiveFloorRow
+          verPiso={verPiso}
+          fuentes={fuentes}
+          planIdActivo={planIdActivo}
+          onElegirPiso={elegirPiso}
+          avisos={[...avisosGris, ...huerfanos]}
+        />
         {/* Contenido de la pestaña activa (cada página maneja sus sub-pestañas verticales). */}
-        <div
-          ref={seccionRef}
-          data-rci-tab-content
-          className="cf-network-sheet"
-          style={{ paddingRight: 2 }}
-        >
-          {tab === 'entradas' ? <RciInputs ctx={ctx} /> : null}
-          {tab === 'tipologias' ? <RciTipologias ctx={ctx} /> : null}
-          {tab === 'hidraulica' ? (
-            <RciHidraulica
-              ctx={ctx}
-              planId={planCalculo || null}
-              tip={tipActivo}
-              red={redActiva}
-              grisRed={grisRed}
-            />
-          ) : null}
-          {tab === 'gabinetes' ? <RciGabinetes ctx={ctx} /> : null}
-          {tab === 'perfil' ? <RciPerfil ctx={ctx} /> : null}
-          {tab === 'bomba' ? <RciBombaTanque ctx={ctx} /> : null}
-          {tab === 'sismo' ? <RciSismo ctx={ctx} /> : null}
-          {tab === 'accesorios' ? <AccesoriosDiamPage net="rci" /> : null}
-          {tab === 'verificaciones' ? <RciVerificaciones ctx={ctx} /> : null}
-        </div>
+        <RciDesignPanels
+          tab={tab}
+          ctx={ctx}
+          planCalculo={planCalculo}
+          tipActivo={tipActivo}
+          redActiva={redActiva}
+          grisRed={grisRed}
+          seccionRef={seccionRef}
+        />
       </div>
       {guiaOpen ? (
         <RciGuiaModal ctx={ctx} pisoNombre={pisoNombre} onClose={() => setGuiaOpen(false)} />

@@ -1,6 +1,6 @@
 /**
  * Test del resumen de accesorios del brazo (brazoAccessories): los números deben cuadrar con
- * la misma matemática del cálculo (LEQ × cfOf(C) × (id/ref40)^4.87 + leqOtros + especiales).
+ * la misma matemática del cálculo (LEQ × cfOf(C) × (id/ref40)^4.87 + especiales).
  * Ej: 1 codo 90° + 1 tee en 4" acero húmedo → (3,05 + 6,10) × 1 = 9,15 m.
  */
 import { describe, expect, it } from 'vitest';
@@ -13,7 +13,6 @@ const filaBase = {
   dnUsado: null,
   mat: 'Acero SCH 40',
   esp: '',
-  leqOtros: null,
 };
 
 /** Catálogo mínimo para los especiales (solo lo que cada test necesita). */
@@ -49,10 +48,27 @@ describe('brazoAccessories', () => {
     expect(res.total).toBeCloseTo(6.71, 6);
   });
 
-  it('leqOtros suma al total sin corrección y un código sin catálogo queda fuera de las partes', () => {
-    const res = brazoAccessories({ ...filaBase, leqOtros: 1.5, esp: 'ZZ' }, 'Húmedo', catDF);
+  it('leqOtros guardada (solo lectura, H-17): sin accesorios ya no es «vacío» y suma metros directos al total', () => {
+    /* Como en hydraulics: leqOtros entra sin corrección cfOf ni diámetro. */
+    const solo = brazoAccessories({ ...filaBase, leqOtros: 2.5 }, 'Húmedo', catDF);
+    expect(solo.partes).toEqual([]);
+    expect(solo.vacio).toBe(false);
+    expect(solo.total).toBeCloseTo(2.5, 6);
+    /* Con accesorios estándar: (3,05) × 1 + 2,5 = 5,55 m. */
+    const conCodo = brazoAccessories({ ...filaBase, c90: 1, leqOtros: 2.5 }, 'Húmedo', catDF);
+    expect(conCodo.total).toBeCloseTo(3.05 + 2.5, 6);
+    /* leqOtros 0 o ausente no marca nada (el vacío sigue vacío). */
+    expect(brazoAccessories({ ...filaBase, leqOtros: 0 }, 'Húmedo', catDF).vacio).toBe(true);
+    expect(brazoAccessories({ ...filaBase, leqOtros: null }, 'Húmedo', catDF).vacio).toBe(true);
+    /* Y en seco la adicional NO se corrige por cfOf: 9,15 × 0,713 + 2,5. */
+    const seco = brazoAccessories({ ...filaBase, c90: 1, tee: 1, leqOtros: 2.5 }, 'Seco');
+    expect(seco.total).toBeCloseTo((3.05 + 6.1) * 0.713 + 2.5, 6);
+  });
+
+  it('un código sin catálogo queda fuera de las partes y sin total propio (la Leq sale del dibujo, sin extras manuales)', () => {
+    const res = brazoAccessories({ ...filaBase, esp: 'ZZ' }, 'Húmedo', catDF);
     expect(res.partes).toEqual([]);
-    expect(res.total).toBeCloseTo(1.5, 6);
+    expect(res.total).toBeCloseTo(0, 6);
   });
 
   it('fila sin nada → vacio true y lista vacía', () => {

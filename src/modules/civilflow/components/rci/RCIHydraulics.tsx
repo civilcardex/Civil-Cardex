@@ -255,7 +255,7 @@ export function RciHidraulica({
       : '';
 
   const setRamal = useCallback(
-    (fila: FilaRamalRci, k: 'dn' | 'troc' | 'leqOtros') => (v: string) => {
+    (fila: FilaRamalRci, k: 'dn' | 'troc') => (v: string) => {
       if (k === 'dn' && redKey && fila.id.startsWith(redKey + '|')) {
         const idFila = fila.id.slice(redKey.length + 1);
         const trazos = leerDocDePlan<DrawingData>(redKey)?.ramales;
