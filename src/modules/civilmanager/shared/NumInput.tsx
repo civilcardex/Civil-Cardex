@@ -22,7 +22,7 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'o
   error?: string | null;
 }
 
-/** Input numérico de los catálogos: acepta coma o punto decimal y notifica números (nunca strings). Con format/moneda muestra separador de miles y símbolo al estar sin foco. Ej: el usuario escribe "1,5" -> onChange(1.5). */
+/** Input numérico de los catálogos: acepta coma o punto decimal y notifica el número SOLO cuando la edición queda completa (al salir del campo o con Enter), nunca un prefijo a medias. Con format/moneda muestra separador de miles y símbolo al estar sin foco. Ej: teclear 1,5 y salir → onChange(1.5); «1.234» ambiguo no aplica nada. */
 export function NumInput({
   value,
   onChange,
@@ -31,6 +31,7 @@ export function NumInput({
   moneda,
   placeholder,
   error,
+  onKeyDown,
   ...rest
 }: Props) {
   const [raw, setRaw] = useState<string | null>(null);
@@ -57,20 +58,43 @@ export function NumInput({
           : typeof decimals === 'number'
             ? Number(value).toFixed(decimals)
             : numVal(value, true);
+  // Rechazo VISIBLE tras salir del campo: lo tecleado se conserva con el aviso.
+  const rechazo = !focused && raw !== null && raw !== '' && parseNumInput(raw) === null;
+  const errorVisible = error ?? (rechazo ? 'Valor no válido.' : null);
 
-  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const nv = e.target.value;
-    setRaw(nv);
+  /** Confirma la edición COMPLETA (blur/Enter), nunca un prefijo: mientras se teclea
+   *  «1.234» el modelo no recibe «1.23», que quedaba aplicado al rechazarse el texto final. */
+  function commit(nv: string | null): boolean {
+    if (nv === null || nv.trim() === '') return true; // nada que confirmar
     const n = parseNumInput(nv);
-    if (n !== null) onChange(n);
+    if (n === null) return false;
+    onChange(n);
+    return true;
   }
-
+  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setRaw(e.target.value);
+  }
   function handleBlur() {
-    setRaw(null);
+    setRaw(commit(raw) ? null : raw);
     setFocused(false);
   }
   function handleFocus() {
     setFocused(true);
+  }
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    /* R-06: se confirma el texto vigente ANTES de avanzar. Si es ambiguo, la tecla no se
+     * propaga (el consumidor no cierra la fila) y el aviso del campo queda visible. */
+    if (e.key === 'Enter' && !e.shiftKey && raw !== null) {
+      if (!commit(raw)) {
+        e.preventDefault();
+        return;
+      }
+      setRaw(null);
+    }
+    /* H-01: Escape descarta el borrador tecleado antes de propagar, para que el texto
+     * inválido no quede visible cuando el consumidor cierra la fila. */
+    if (e.key === 'Escape') setRaw(null);
+    onKeyDown?.(e);
   }
 
   const campo = (
@@ -79,7 +103,7 @@ export function NumInput({
       className="cm-ni"
       inputMode="decimal"
       aria-invalid={invalid || undefined}
-      aria-describedby={error ? 'cm-num-error' : undefined}
+      aria-describedby={errorVisible ? 'cm-num-error' : undefined}
       {...rest}
       /* Borde rojo del rechazo (H-04): antes el importe ambiguo se descartaba sin señal.
        *  Va DESPUÉS del spread: gana al style del llamador solo cuando hay error. */
@@ -96,6 +120,7 @@ export function NumInput({
       onChange={handleChange}
       onBlur={handleBlur}
       onFocus={handleFocus}
+      onKeyDown={handleKeyDown}
     />
   );
 
@@ -105,9 +130,9 @@ export function NumInput({
       {isEmpty && !error && placeholder ? (
         <span className="cm-ni-placeholder">{placeholder}</span>
       ) : null}
-      {error ? (
+      {errorVisible ? (
         <span id="cm-num-error" role="alert" className="cm-num-error">
-          {error}
+          {errorVisible}
         </span>
       ) : null}
     </div>

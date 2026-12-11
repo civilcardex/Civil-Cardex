@@ -70,12 +70,27 @@ export function EditableCell({
   function handleKeyDown(e: KeyboardEvent<HTMLElement>) {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if ((e.target as HTMLElement).getAttribute('aria-invalid') === 'true') return;
-      commitDraft();
+      const objetivo = e.target as HTMLInputElement;
+      /* H-01: la rama numérica se discrimina por prop, NO por clase 'cm-ni' (el input de
+       * texto también la lleva: «Cemento» quedaba sin confirmar y «0012» se volvía «12»). */
+      if (tipo === 'numero' || tipo === 'moneda') {
+        /* R-06: la celda numérica confirma el TEXTO VIVO del input (no el borrador del render
+         * anterior) antes de que el consumidor cierre la fila; un valor ambiguo no avanza. */
+        canceled.current = false;
+        const parsed = parseNumInput(objetivo.value);
+        if (parsed === null) return;
+        if (String(parsed) !== value) onCommit(String(parsed));
+      } else {
+        if (objetivo.getAttribute('aria-invalid') === 'true') return;
+        commitDraft();
+      }
     } else if (e.key === 'Escape') {
       canceled.current = true;
       setDraft(value);
     }
+    /* H-01: Enter válido, Escape y el resto de teclas delegadas llegan al consumidor
+     * (handleTabKeyDown avanza/cierra la fila); solo el return temprano de arriba
+     * (ambiguo o aria-invalid en Enter) no avanza. */
     onKeyDown?.(e);
   }
 
