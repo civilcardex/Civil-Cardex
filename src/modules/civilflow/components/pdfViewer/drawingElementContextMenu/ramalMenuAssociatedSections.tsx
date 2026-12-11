@@ -6,6 +6,7 @@
  */
 import type { PlanoRamal } from '../../../lib/PlanoEngine/PlanoState.ts';
 import { puedeConectarRamalABajante, esCaja } from '../../../lib/PlanoEngine/bajanteRules.ts';
+import { esVertical } from '../../../lib/PlanoEngine/nodeTypes.ts';
 import { moverAsociacionCanal } from '../../../lib/PlanoEngine/channelAssociation';
 import { camposAsocManual } from '../../../lib/PlanoEngine/PlanoEngineSelectionEdit.ts';
 import { bajanteLabel } from '../../../utils/accessoryAbbreviations.ts';
@@ -73,14 +74,7 @@ export function BajantesAsociadosSection({ ctx, ramal }: { ctx: RamalAsocCtx; ra
         {(() => {
           const currentId = ramal.id;
           const netBajantes = (ctx.engineRef.current?.bajantes || []).filter(
-            (b) =>
-              b.net === ramal.net &&
-              b.id !== ramal.id &&
-              b.tipo !== 'tributario' &&
-              // Los canales no se asocian a ramales (orig. usuario): la conexión vive en
-              // los ramales de canal — y las cajas tienen su sección "Cajas asociadas".
-              b.tipo !== 'canal' &&
-              !esCaja(b),
+            (b) => b.net === ramal.net && b.id !== ramal.id && esVertical(b),
           );
           if (netBajantes.length === 0) return <div className="dcm-span4">Sin bajantes</div>;
           return netBajantes.map((b) => {

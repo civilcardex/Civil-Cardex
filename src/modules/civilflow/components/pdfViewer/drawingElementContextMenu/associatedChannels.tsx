@@ -12,6 +12,7 @@ import {
 } from '../../../constants/engineeringDataMaterials.ts';
 import { type ContextMenuState } from './context.ts';
 import { CHECK_ROW_STYLE } from '../tramoEditor/context.ts';
+import { canalIdDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
 
 /** Secciones de asociación del menú contextual y del panel derecho — estilos COMPARTIDOS (orig. usuario:
  * bajantes/cajas/canales/montantes/ramales deben verse idénticos) y lógica de toggle bidireccional. */
@@ -67,7 +68,7 @@ export function CanalesAsociadosBajSection({
   const eng = ctx.engineRef.current;
   const canales = eng?.bajantes.filter((b) => b.tipo === 'canal' && b.net === 'll') || [];
   const vivo = eng?.bajantes.find((x) => x.id === bajEl.id);
-  const actual = vivo?.canalId || '';
+  const actual = canalIdDe(vivo) || '';
   return (
     <div className="dcm-section">
       <div className="dcm-section-label-row">Canales asociados</div>

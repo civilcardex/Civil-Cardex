@@ -1,4 +1,5 @@
 /** Editor en panel derecho del bajante/montante real seleccionado: diámetro, altura H de montante, llenado/área en ll (Lluvias), dirección y ramales asociados; delega en el editor fantasma si la selección es XFG. */
+import { bajRDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
 import { DIAM_VENT } from '../../../constants';
 import { opcionesDiametroElemento } from '../drawingElementContextMenu/diameterSelector.tsx';
 import { MATERIALES_CUBIERTA_LL } from '../../../constants/engineeringDataMaterials.ts';
@@ -265,13 +266,7 @@ export function BajanteEditor({
                 Llenado (R)
               </div>
               <select
-                value={
-                  selElement.bajR != null
-                    ? Math.abs(selElement.bajR - 7 / 24) < 0.001
-                      ? '7/24'
-                      : '1/4'
-                    : '7/24'
-                }
+                value={Math.abs((bajRDe(selElement) ?? 7 / 24) - 7 / 24) < 0.001 ? '7/24' : '1/4'}
                 aria-label="Llenado (R)"
                 onChange={(e) => {
                   const val = e.target.value;
@@ -329,13 +324,7 @@ export function BajanteEditor({
                   Llenado (R)
                 </div>
                 <select
-                  value={
-                    selElement.bajR != null
-                      ? Math.abs(selElement.bajR - 7 / 24) < 0.001
-                        ? '7/24'
-                        : '1/4'
-                      : '7/24'
-                  }
+                  value={Math.abs((bajRDe(selElement) ?? 7 / 24) - 7 / 24) < 0.001 ? '7/24' : '1/4'}
                   aria-label="Llenado (R)"
                   onChange={(e) => {
                     const val = e.target.value;
@@ -484,6 +473,7 @@ export function BajanteEditor({
           </div>
           <DireccionFlowButtons
             current={selElement.direccion || ''}
+            soloSube={selElement.tipo === 'montante' && selElement.net === 'rci'}
             onPick={(val) => {
               const eng = engineRef.current;
               if (!eng) return;

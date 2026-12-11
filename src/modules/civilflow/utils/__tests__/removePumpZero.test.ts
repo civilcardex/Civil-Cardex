@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { asociarBomba, quitarBomba } from '../pumpAssociation';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
-import type { PlanoBajante } from '../../lib/PlanoEngine/PlanoState.ts';
+import type { PlanoBajante, BajanteVertical } from '../../lib/PlanoEngine/PlanoState.ts';
 
 // Al DESASOCIAR la bomba, el bajante debe quedar en 0 UD: libro restado de las claves,
 // clave propia (espejo `san_<bajId>_<plan>` escrita por propagarHerenciaBomba) ELIMINADA
@@ -76,7 +76,12 @@ describe('quitarBomba — el bajante vuelve a 0 UD', () => {
       { id: 0, nivel: 0, status: 'confirmed' },
       { id: 1, nivel: 1, status: 'confirmed' },
     ];
-    const baj = { id: 'BAN1', net: 'san', tipo: 'bajante', recibeDeIds: ['RS1'] } as PlanoBajante;
+    const baj = {
+      id: 'BAN1',
+      net: 'san',
+      tipo: 'bajante',
+      recibeDeIds: ['RS1'],
+    } as BajanteVertical;
     const eng = mockEng([baj]);
 
     asociarBomba(eng, baj, '1', { id: 1, nivel: 1 } as never, plans as never);

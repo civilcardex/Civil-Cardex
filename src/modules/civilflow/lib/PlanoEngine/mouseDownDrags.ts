@@ -1,6 +1,7 @@
 import { sameNetGroup } from './drawingAngles.ts';
 import type { IPlanoEngineCore, PlanoElement, PlanoRamal } from './PlanoState.ts';
-import { isBajante, isRamal, isDimension, ensureActiveNet } from './PlanoState.ts';
+import { isRamal, isDimension, ensureActiveNet } from './PlanoState.ts';
+import { esNodoPuntual } from './nodeTypes.ts';
 import {
   pointInLabelBox,
   pointToSegmentDist,
@@ -195,7 +196,7 @@ export function _trySelBajanteDrag(
   wasGhostSel: boolean,
 ): boolean {
   if (
-    !isBajante(sel) ||
+    !esNodoPuntual(sel) ||
     !(
       sel.tipo === 'bajante' ||
       sel.tipo === 'montante' ||

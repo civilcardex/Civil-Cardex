@@ -1,3 +1,4 @@
+import { acoDiamDe, capacidadDe } from '../../lib/PlanoEngine/nodeTypes.ts';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import EditButton from '../shared/EditButton.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
@@ -109,7 +110,7 @@ export function GasContadores(props: GasContadoresProps) {
                 </td>
                 <td className="c gas-pad-xs">
                   <select
-                    value={b.acoDiam || ''}
+                    value={acoDiamDe(b) || ''}
                     aria-label="Conexión"
                     disabled={!edit}
                     onChange={(e) => {
@@ -130,7 +131,7 @@ export function GasContadores(props: GasContadoresProps) {
                 <td className="c gas-pad-xs">
                   {b.tipo === 'calentador' ? (
                     <select
-                      value={b.capacidad || ''}
+                      value={capacidadDe(b) || ''}
                       aria-label="Capacidad"
                       disabled={!edit}
                       onChange={(e) => {

@@ -95,8 +95,11 @@ export function applyBajanteAssociation(
   // extremo de ARRIBA marca 'baja' (el agua baja por la tubería) y el fantasma marca 'sube'
   // (la flecha del enlace señala lo que entra por arriba). Antes los montantes quedaban
   // forzados a 'sube' y su glifo no cuadraba con el del bajante equivalente.
-  const sourceDireccion: 'sube' | 'baja' = targetIsBelow ? 'baja' : 'sube';
-  const ghostDireccion: 'sube' | 'baja' = targetIsBelow ? 'sube' : 'baja';
+  /* Montante RCI: la asociación NUNCA le cambia la dirección — siempre 'sube' en ambos
+   * extremos (ped. usuario). */
+  const esRci = source.net === 'rci' || target.net === 'rci';
+  const sourceDireccion: 'sube' | 'baja' = esRci ? 'sube' : targetIsBelow ? 'baja' : 'sube';
+  const ghostDireccion: 'sube' | 'baja' = esRci ? 'sube' : targetIsBelow ? 'sube' : 'baja';
   const aligned = isAligned(source, target);
 
   // Enlaces en conflicto: si el destino ya colgaba de OTRO origen, o el origen descargaba

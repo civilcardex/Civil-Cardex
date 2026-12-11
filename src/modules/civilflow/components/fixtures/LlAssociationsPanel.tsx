@@ -1,3 +1,4 @@
+import { canalIdDe } from '../../lib/PlanoEngine/nodeTypes.ts';
 import type React from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ProbedElement } from '../pdfViewer/tramoEditor/context.ts';
@@ -83,7 +84,7 @@ export function LlAssociationsPanel(args: {
       return ramalLabel(r, engineRef.current?.nivelActual?.label || undefined) || targetIdLl;
     })();
     const accentNet = NETS.find((n) => n.id === netId)?.col || '#2563EB';
-    const canalActual = bajObj?.canalId || '';
+    const canalActual = canalIdDe(bajObj) || '';
     const Qq = (() => {
       // Q = C·I·A/3600 con los insumos del override del bajante (misma fórmula del chequeo).
       const bll = bajantesLl.find(
@@ -239,7 +240,7 @@ export function LlAssociationsPanel(args: {
         )}
         {esCanalSel && (
           <>
-            {/* BIDIRECCIONAL (orig. usuario): la asociación vive en b.canalId — desde el canal
+            {/* BIDIRECCIONAL (orig. usuario): la asociación vive en canalIdDe(b) — desde el canal
               se ven y editan los mismos bajantes que marcaron desde el lado del bajante. */}
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--txt2)', marginBottom: 3 }}>
               BAJANTES ASOCIADOS
@@ -257,12 +258,12 @@ export function LlAssociationsPanel(args: {
                 );
               return bajantesLlSel.map((b) =>
                 fila(
-                  b.canalId === targetIdLl,
+                  canalIdDe(b) === targetIdLl,
                   b.code || b.id,
                   () => {
                     const eng = engineRef?.current;
                     if (!eng) return;
-                    const desmarcando = b.canalId === targetIdLl;
+                    const desmarcando = canalIdDe(b) === targetIdLl;
                     const pid = String(engineRef?.current?._loadedPlanId ?? '');
                     if (desmarcando) vetarSelloCanal(pid, 'baj', b.id, targetIdLl);
                     else levantarVetoSelloCanal(pid, 'baj', b.id, targetIdLl);

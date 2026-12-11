@@ -1,4 +1,5 @@
 ﻿/** Menús contextuales "chicos" del visor: área, contador, calentador (delegan en el editor genérico) y canal ll (Lluvias) con dimensiones, materiales y bajantes asociados. Ej: clic derecho en un canal → editar base/altura en cm. */
+import { canalIdDe, canalDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
 import { useState } from 'react';
 import type { PlanoBajante } from '../../../lib/PlanoEngine/PlanoState.ts';
 import { useDrawingElementContextMenu } from './context.ts';
@@ -280,7 +281,7 @@ export function CanalMenu() {
           <div className="dcm-section-label-row">{CANAL_FIELD_LABELS[field]}</div>
           <CanalDimInput
             field={field}
-            value={canal[field] || 0}
+            value={field === 'pendiente' ? canal.pendiente || 0 : canalDe(canal)?.[field] || 0}
             onCommit={(v) => commit(field, v)}
           />
         </div>
@@ -289,7 +290,7 @@ export function CanalMenu() {
         ctx={{ engineRef, activeNet, setContextMenuState }}
         canalId={canal.id}
       />
-      {/* BIDIRECCIONAL (orig. usuario): la asociación canal↔bajante vive en b.canalId —
+      {/* BIDIRECCIONAL (orig. usuario): la asociación canal↔bajante vive en canalIdDe(b) —
           desde el canal se ven y marcan los mismos bajantes que desde el lado del bajante. */}
       <div style={{ padding: '0 8px 8px' }}>
         <div className="dcm-section-label-row">Bajantes asociados</div>
@@ -306,11 +307,11 @@ export function CanalMenu() {
               <input
                 type="checkbox"
                 className="dcm-assoc-checkbox"
-                checked={b.canalId === canal.id}
+                checked={canalIdDe(b) === canal.id}
                 onChange={() => {
                   const eng = engineRef.current;
                   if (!eng) return;
-                  const desmarcando = b.canalId === canal.id;
+                  const desmarcando = canalIdDe(b) === canal.id;
                   const pid = String(engineRef.current?._loadedPlanId ?? '');
                   if (desmarcando) vetarSelloCanal(pid, 'baj', b.id, canal.id);
                   else levantarVetoSelloCanal(pid, 'baj', b.id, canal.id);

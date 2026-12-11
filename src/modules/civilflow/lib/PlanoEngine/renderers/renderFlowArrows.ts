@@ -231,7 +231,7 @@ export function renderEndpointFlowArrows(
   let startIdx = 0;
   let nextIdx = 1;
   if (isDesvio && desvioBajante) {
-    const baj: PlanoBajante = desvioBajante;
+    const baj = desvioBajante as unknown as PlanoBajante;
     const firstPt = r.pts[0];
 
     const firstIsParent = Math.hypot(firstPt[0] - baj.x, firstPt[1] - baj.y) < 0.5;

@@ -12,6 +12,7 @@ import {
 } from '../../../utils/pumpAssociation';
 import { TRAZOS_PREFIX } from '../../../constants/storage-keys.ts';
 import { useDrawingElementContextMenu } from './context.ts';
+import { bombaEnIdDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
 
 /** Sección BOMBA para cajas AN/LL (Lluvias): "Crear bomba" (una por caja) o, si ya existe, "Bomba asociada" con nomenclatura, nivel, caja
  * de origen, UDs (Unidades de Desague) y bajante asociado. */
@@ -117,7 +118,7 @@ export function AsociarBombaSection({
         </div>
       )}
       {bombas.map((row) => {
-        const checked = bajEl.bombaEnId === `${row.planId}|${row.id}`;
+        const checked = bombaEnIdDe(bajEl) === `${row.planId}|${row.id}`;
         return (
           <label key={row.planId + '|' + row.id} className="dcm-check-row">
             <input

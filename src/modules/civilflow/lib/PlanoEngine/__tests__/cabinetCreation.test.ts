@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { handleGabineteDown } from '../creations/cabinet.ts';
+import { applyWorkData, type PlanoWorkData } from '../PlanoPersistence.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
+import { montanteDe } from '../nodeTypes.ts';
 
 // Gabinete rci (Red Contra Incendio) — FASE 2 RCI: caja pequeña (GABn) que suelta la
 // herramienta 'gab' (atajo 'J' con la red rci activa). SOLO rci (guard R6, espejo de los otros
@@ -54,7 +56,7 @@ describe('gabinete: creación GABn', () => {
     expect(gab?.tipo).toBe('gabinete');
     expect(gab?.x).toBe(120);
     expect(gab?.y).toBe(80);
-    expect(gab?.montante).toBeUndefined();
+    expect(montanteDe(gab)).toBeUndefined();
     expect(eng.selId).toBe('GAB1');
   });
 
@@ -117,5 +119,72 @@ describe('gabinete: creación GABn', () => {
     } as never);
     handleGabineteDown(eng, 10, 10);
     expect(eng.bajantes.filter((b) => b.net === 'rci').map((b) => b.code)).toEqual(['GAB1']);
+  });
+});
+
+describe('PlanoPersistence · carga de bajantes (H-13/H-25)', () => {
+  function cargarCon(bajantes: PlanoWorkData['bajantes']) {
+    const eng = {
+      scaleM: 0,
+      definedScaleM: 0,
+      activeNet: '',
+      ramales: [],
+      dims: [],
+      textAnnots: [],
+      bajantes: [],
+      areas: [],
+      nptLevels: [],
+      crossFloorGhosts: [],
+      guideLines: [],
+      selId: null,
+      activeRamal: null,
+      activeArea: null,
+      _netCounts: {},
+      _dirty: false,
+      render: () => {},
+    } as unknown as Parameters<typeof applyWorkData>[0];
+    applyWorkData(eng, {
+      v: 6,
+      scaleM: 0.5,
+      definedScaleM: 0,
+      activeNet: 'rci',
+      nets: [],
+      ramales: [],
+      dims: [],
+      textAnnots: [],
+      bajantes,
+      areas: [],
+      nptLevels: [],
+    });
+    return eng.bajantes as Array<
+      Record<string, unknown> & { ghostData?: Record<string, { direccion?: string }> }
+    >;
+  }
+
+  it('H-13: duplicado GAB1 — el dedup sobre crudos conserva tipo gabinete del previo', () => {
+    const out = cargarCon([
+      { id: 'GAB1', tipo: 'gabinete', net: 'rci', code: 'GAB1', x: 10, y: 10 },
+      { id: 'GAB1', net: 'rci', code: 'GAB1', x: 10, y: 10 },
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.tipo).toBe('gabinete');
+  });
+
+  it('H-25: montante RCI cargado con direccion baja: sube en el nodo y en cada ghostData', () => {
+    const out = cargarCon([
+      {
+        id: 'MRCI1_rci',
+        tipo: 'montante',
+        net: 'rci',
+        code: 'MRCI1',
+        x: 20,
+        y: 20,
+        direccion: 'baja',
+        ghostData: { P1: { direccion: 'baja' }, P2: { direccion: 'continua' } },
+      },
+    ]);
+    expect(out[0]?.direccion).toBe('sube');
+    expect(out[0]?.ghostData?.P1?.direccion).toBe('sube');
+    expect(out[0]?.ghostData?.P2?.direccion).toBe('sube');
   });
 });

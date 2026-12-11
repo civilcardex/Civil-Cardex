@@ -1,4 +1,5 @@
 /** Editor del calentador de gas seleccionado: su capacidad (catálogo CAT_GAS de calentadores). Ej: "CAL-17L" para un calentador de 17 litros. */
+import { capacidadDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
 import { CAT_GAS } from '../../../constants/engineeringDataGas.ts';
 import type { PlanoBajante } from '../../../lib/PlanoEngine/PlanoState.ts';
 import { SELECT_STYLE } from './context.ts';
@@ -63,7 +64,7 @@ export function CalentadorEditor({
           Capacidad
         </div>
         <select
-          value={selElement.capacidad ?? ''}
+          value={capacidadDe(selElement) ?? ''}
           aria-label="Capacidad"
           onChange={(e) => {
             handleUpdateSel('capacidad', e.target.value);

@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import { APARATOS_BY_TRAMO_KEY, TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { asociarBomba, quitarBomba, propagarHerenciaBomba } from '../pumpAssociation';
-import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
+import type { IPlanoEngineCore, PlanoBajante } from '../../lib/PlanoEngine/PlanoState.ts';
+import { getBajantesFantasma } from '../../lib/PlanoEngine/PlanoEngineNetwork.ts';
 
 // Desvío bomba→bajante superior (orig. usuario): desalineados, un ramal LD_ que SALE DE LA
 // BOMBA en su piso — cuenta como cualquier ramal y ESPEJA las UDs de la bomba (lo mantiene
@@ -205,7 +206,7 @@ describe('desvío bomba→bajante superior', () => {
 
     quitarBomba(
       eng as never,
-      { id: 'BAN9', net: 'san', bombaEnId: '1|BOMAN-S1' } as never,
+      { id: 'BAN9', net: 'san', tipo: 'bajante', bombaEnId: '1|BOMAN-S1' } as never,
       '2',
       [],
     );
@@ -216,6 +217,91 @@ describe('desvío bomba→bajante superior', () => {
     expect(Object.keys(desp || {}).length).toBe(0);
     expect(trazosDe('2').crossFloorGhosts?.some((g) => g.id === 'XFG_BOMAN-S1_1')).toBe(false);
     expect(readApos()['san_LD_BAN9_1']).toBeUndefined();
+  });
+
+  it('quitarBomba estilo pumpMenu: la fila sin tipo inyectada como bajante sí desasocia', () => {
+    const eng = makeEngine('2');
+    asociarBomba(
+      eng as never,
+      { id: 'BAN9', net: 'san', bombaEnId: null, x: 30, y: 30 },
+      '2',
+      row(10, 10),
+      [],
+    );
+    expect(readApos()['san_LD_BAN9_1']).toBeDefined();
+
+    // Fila estilo pumpQueries (origen sin `tipo`): pumpMenu inyecta el discriminador
+    // `tipo: 'bajante'` al armar el snapshot — sin él, bombaEnIdDe lo descartaba (no-op).
+    const filaSinTipo = { id: 'BAN9', net: 'san', bombaEnId: '1|BOMAN-S1' };
+    quitarBomba(eng as never, { ...filaSinTipo, tipo: 'bajante' } as never, '2', []);
+
+    const pisoBomba = trazosDe('1');
+    expect(pisoBomba.ramales?.some((r) => r.id === 'LD_BAN9')).toBe(false);
+    expect(trazosDe('2').crossFloorGhosts?.some((g) => g.id === 'XFG_BOMAN-S1_1')).toBe(false);
+    expect(readApos()['san_LD_BAN9_1']).toBeUndefined();
+  });
+
+  it('asociarBomba sin tipo en el snapshot: al re-asociar a otra bomba limpia la anterior', () => {
+    const eng = makeEngine('2');
+    asociarBomba(
+      eng as never,
+      { id: 'BAN9', net: 'san', bombaEnId: null, x: 30, y: 30 },
+      '2',
+      row(10, 10),
+      [],
+    );
+    expect(trazosDe('2').crossFloorGhosts?.some((g) => g.id === 'XFG_BOMAN-S1_1')).toBe(true);
+
+    // Segundo enlace con snapshot SIN tipo y bombaEnId anterior distinto: la delegación
+    // en quitarBomba debe inyectar tipo ?? 'bajante' o la limpieza anterior no ocurre.
+    asociarBomba(
+      eng as never,
+      { id: 'BAN9', net: 'san', bombaEnId: '1|BOMAN-S1', x: 30, y: 30 },
+      '2',
+      { ...row(10, 10), id: 'BOMAN2-S1', code: 'BOMAN2-S1' },
+      [],
+    );
+
+    expect(trazosDe('2').crossFloorGhosts?.some((g) => g.id === 'XFG_BOMAN-S1_1')).toBe(false);
+    const ghostNuevo = trazosDe('2').crossFloorGhosts?.find((g) => g.id === 'XFG_BOMAN2-S1_1');
+    expect(ghostNuevo?.targetBajanteId).toBe('BAN9');
+  });
+
+  it('getBajantesFantasma: la bomba con desplazamiento en el piso actual sí aparece', () => {
+    const mkBomba = (
+      desplazamientos: Record<string, { dx: number; dy: number; Ldesvio?: string }>,
+    ) =>
+      ({
+        id: 'BOMAN-S1',
+        net: 'san',
+        tipo: 'bomba',
+        code: 'BOMAN-S1',
+        x: 10,
+        y: 10,
+        pisoBase: 'S1',
+        pisoCima: 'S1',
+        nptBase: 0,
+        nptCima: 0,
+        desplazamientos,
+      }) as unknown as PlanoBajante;
+    const mkEngine = (bajantes: PlanoBajante[]) =>
+      ({
+        bajantes,
+        nivelActual: { label: 'P2', n: 2, npt: 300 },
+        nptLevels: [
+          { label: 'S1', npt: 0 },
+          { label: 'P2', npt: 300 },
+        ],
+      }) as unknown as IPlanoEngineCore;
+
+    // Anillo de desvío grabado en la bomba para este piso → fantasma visible (H-05).
+    expect(
+      getBajantesFantasma(mkEngine([mkBomba({ P2: { dx: 20, dy: 20, Ldesvio: 'LD_BAN9' } })])).map(
+        (g) => g.id,
+      ),
+    ).toEqual(['BOMAN-S1']);
+    // Sin desplazamiento en el piso, la bomba sigue fuera de la lista blanca.
+    expect(getBajantesFantasma(mkEngine([mkBomba({})]))).toEqual([]);
   });
 
   it('propagarHerenciaBomba mantiene el espejo del LD actualizado en vivo', () => {

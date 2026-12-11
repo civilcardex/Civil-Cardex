@@ -1,5 +1,5 @@
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante, PlanoArea } from '../PlanoState.ts';
-import { isBajante } from '../PlanoState.ts';
+import { esNodoPuntual, canalDe } from '../nodeTypes.ts';
 import { snapGuidePoint } from '../PlanoEngineDrawing.ts';
 import { angleAtPosition } from '../drawingAngles.ts';
 import {
@@ -81,7 +81,7 @@ export function dragLabel(engine: IPlanoEngineCore, x: number, y: number): void 
     // Solo un bajante tiene posiciones de etiqueta "fantasma" entre pisos (ghostData, una por
     // piso) — los ramales/áreas nunca. Se usa la bandera _lblDragIsParent: si el arrastre
     // empezó en la etiqueta del padre se actualiza labelX/labelY; si no (etiqueta fantasma),
-    // se actualiza ghostData. Además se condiciona con isBajante(el), para que un arrastre de
+    // se actualiza ghostData. Además se condiciona con esNodoPuntual(el), para que un arrastre de
     // etiqueta de ramal/área siempre escriba labelX/labelY directo — sin eso, cada arrastre de
     // etiqueta de ramal/área caía en la rama fantasma (isParentDrag nunca se fija true para
     // ellos) y escribía en una propiedad ghostData inexistente, así que la etiqueta nunca se
@@ -114,11 +114,11 @@ export function dragLabel(engine: IPlanoEngineCore, x: number, y: number): void 
           }
         }
       }
-    } else if (engine.lblDrag!.slot && !isBajante(el)) {
+    } else if (engine.lblDrag!.slot && !esNodoPuntual(el)) {
       const ramal = el as PlanoRamal;
       if (engine.lblDrag!.slot === 'ini') ramal.sifonLabelIni = [p.x, p.y];
       else ramal.sifonLabelFin = [p.x, p.y];
-    } else if (!isParentDrag && engine.nivelActual && isBajante(el)) {
+    } else if (!isParentDrag && engine.nivelActual && esNodoPuntual(el)) {
       const baj = el;
       const lbl = engine.nivelActual.label ?? '';
       if (!baj.ghostData) baj.ghostData = {};
@@ -198,7 +198,8 @@ export function dragCanalResize(engine: IPlanoEngineCore, x: number, y: number):
   // marco se invierte al cruzar la diagonal.
   const { id, anchorLX, anchorLY, oX, oY, ang } = engine.canalResizeDrag!;
   const canal = engine.bajantes.find((b) => b.id === id);
-  if (canal) {
+  const canalNodo = canalDe(canal);
+  if (canal && canalNodo) {
     const p = engine.toPlane(x, y);
     const c = Math.cos(ang);
     const s = Math.sin(ang);
@@ -211,9 +212,9 @@ export function dragCanalResize(engine: IPlanoEngineCore, x: number, y: number):
     canal.x = oX + minLX * c - minLY * s;
     canal.y = oY + minLX * s + minLY * c;
     const cmPorUnidad = 1 / pxPerCmDe(engine);
-    canal.longitud = Math.max(1, +((maxLX - minLX) * cmPorUnidad).toFixed(1));
-    canal.base = Math.max(1, +((maxLY - minLY) * cmPorUnidad).toFixed(1));
-    canal.angulo = (ang * 180) / Math.PI;
+    canalNodo.longitud = Math.max(1, +((maxLX - minLX) * cmPorUnidad).toFixed(1));
+    canalNodo.base = Math.max(1, +((maxLY - minLY) * cmPorUnidad).toFixed(1));
+    canalNodo.angulo = (ang * 180) / Math.PI;
     normalizarCanal(1 / cmPorUnidad, canal);
     engine.scheduleRender();
   }

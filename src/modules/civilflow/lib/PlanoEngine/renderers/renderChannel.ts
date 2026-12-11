@@ -3,6 +3,7 @@ import { BORDE_LIBRE_CANAL_CM } from '../../../utils/calcRainwater.ts';
 
 /** Pintor del canal recolector de lluvias (ll, Red de Lluvias): rectángulo alargado con esquinas, flechas de entrega y su vista previa mientras se traza. */
 import { renderBajanteLabel } from './bajanteLabels.ts';
+import { canalDe } from '../nodeTypes.ts';
 import {
   canalMarco,
   canalToLocal,
@@ -179,7 +180,8 @@ export function renderCanalGlyph(
   }
   ctx.restore();
 
-  b._canalBox = { x: boxX, y: boxY, w: boxW, h: boxH };
+  const canal = canalDe(b);
+  if (canal) canal._canalBox = { x: boxX, y: boxY, w: boxW, h: boxH };
   // _canalBox (AABB del OBB visible) es el objetivo grueso de clic del canal; _circ queda como
   // ancla de respaldo (mitad del lado más largo) para código que solo lee un centro/radio —
   // los hit-tests precisos usan canalMarco, no esta caja.
@@ -196,7 +198,7 @@ export function renderCanalGlyph(
     const line1 = b.code || '—';
     // La pendiente de la etiqueta refleja el campo editable (ítem 7 usuario), no un 2 fijo.
     const pendTxt = b.pendiente ?? 2;
-    const dirText = `${b.base || 0}x${(b.altura || 0) + BORDE_LIBRE_CANAL_CM} S=${pendTxt}% L=${((b.longitud || 0) / 100).toFixed(2)}m`;
+    const dirText = `${canal?.base || 0}x${(canal?.altura || 0) + BORDE_LIBRE_CANAL_CM} S=${pendTxt}% L=${((canal?.longitud || 0) / 100).toFixed(2)}m`;
     renderBajanteLabel(
       ctx,
       engine,

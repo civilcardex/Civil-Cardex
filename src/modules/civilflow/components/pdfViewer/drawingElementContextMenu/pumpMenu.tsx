@@ -1,4 +1,5 @@
 /** Sección "Asociar bajantes del piso superior" vista desde la bomba (bom (Bomba)): un checkbox por bajante del piso de arriba de la misma red; si no están alineados, ofrece crear el ramal de desvío. */
+import { cajaOrigenIdDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
 import {
   bajantesImmediateUpperFloor,
   asociarBomba,
@@ -40,6 +41,7 @@ export function BombaAsociarBajantesSection({
           eng,
           {
             id: row.id,
+            tipo: 'bajante',
             net: row.net,
             dNominal: row.dNominal,
             bombaEnId: row.bombaEnId,
@@ -51,7 +53,7 @@ export function BombaAsociarBajantesSection({
             planId: currentPlanId,
             id: bomba.id,
             code: bomba.code || bomba.id,
-            caja: bomba.cajaOrigenId || '—',
+            caja: cajaOrigenIdDe(bomba) || '—',
             nivel: bomba.pisoBase || '—',
             nivelN:
               plans.find((pl) => String(pl.id) === currentPlanId)?.nivel != null
@@ -69,6 +71,7 @@ export function BombaAsociarBajantesSection({
           eng,
           {
             id: row.id,
+            tipo: 'bajante',
             net: row.net,
             bombaEnId: row.bombaEnId,
           } as PlanoBajante,

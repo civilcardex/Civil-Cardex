@@ -12,6 +12,7 @@ import { cleanupJunctionsAfterRamalDelete, cleanupTeeMarkersAt } from '../delete
 import { renumberCanales } from '../deleteHelpers.ts';
 import { desasociarPorBajante } from './crossFloorLinks.ts';
 import type { CtxBorradoConjunto } from './ctx.ts';
+import { canalIdDe, esBajanteVertical, esCanal, assertNever } from '../nodeTypes.ts';
 
 /** Rama de BAJANTE del borrado EN CONJUNTO: si es un canal, sus ramales caen con él (se
  *  añaden a ctx.toDelete y el MISMO recorrido los procesa como ramal); si es un bajante con
@@ -41,12 +42,12 @@ export function borrarBajanteEnConjunto(
       if (r.esCanalId === deleted.id) toDelete.add(r.id);
     }
     for (const b of engine.bajantes) {
-      if (b.canalId === deleted.id) b.canalId = null;
+      if (canalIdDe(b) === deleted.id && esBajanteVertical(b)) b.canalId = null;
     }
   } else {
     // Borrar un bajante debe quitar la asociación externa que cualquier canal tenga sobre él.
     for (const c of engine.bajantes) {
-      if (c.tipo === 'canal' && c.bajanteExternoId === deleted.id) c.bajanteExternoId = null;
+      if (esCanal(c) && c.bajanteExternoId === deleted.id) c.bajanteExternoId = null;
     }
   }
   const lvl = engine.nivelActual?.label ?? '';
@@ -99,11 +100,32 @@ export function borrarBajanteEnConjunto(
     // ramal huésped al crearse — borrar el montante sin esto dejaba ese glifo/conteo para
     // siempre, porque nada más vuelve a revisar accMed una vez escrito.
     if (deleted.tipo === 'montante') cleanupTeeMarkersAt(engine, [deleted.x, deleted.y]);
-    if (deleted.tipo === 'bajante') bajNetsToRenumber.add(deleted.net);
-    else if (deleted.tipo === 'montante') bajNetsToRenumber.add('montante');
-    else if (deleted.tipo === 'red_publica') bajNetsToRenumber.add('red_publica');
-    else if (deleted.tipo === 'contador') bajNetsToRenumber.add('contador');
-    else if (deleted.tipo === 'canal') flags.renumberCanalesNeeded = true;
+    const tipoDeleted = deleted.tipo;
+    switch (tipoDeleted) {
+      case 'bajante':
+        bajNetsToRenumber.add(deleted.net);
+        break;
+      case 'montante':
+        bajNetsToRenumber.add('montante');
+        break;
+      case 'red_publica':
+        bajNetsToRenumber.add('red_publica');
+        break;
+      case 'contador':
+        bajNetsToRenumber.add('contador');
+        break;
+      case 'canal':
+        flags.renumberCanalesNeeded = true;
+        break;
+      case 'caja_san':
+      case 'caja_ll':
+      case 'gabinete':
+      case 'bomba':
+      case 'calentador':
+        break;
+      default:
+        assertNever(tipoDeleted);
+    }
     // Limpia los fantasmas entre pisos de OTROS pisos que referencian este bajante
     ghostSourcesABorrar.add(deleted.id);
   }
@@ -167,7 +189,7 @@ export function borrarBajanteIndividual(
   // referencia del canal (bajanteExternoId). Los ramales que atraviesan o ingresan al cuerpo
   // del canal NO se tocan: la asociación es por referencia, no por geometría.
   for (const c of engine.bajantes) {
-    if (c.tipo === 'canal' && c.bajanteExternoId === deletedId) c.bajanteExternoId = null;
+    if (esCanal(c) && c.bajanteExternoId === deletedId) c.bajanteExternoId = null;
   }
   // Ítem 6 usuario: borrar UN canal (ruta individual) aplica la misma cascada que el
   // borrado en conjunto (caen sus ramales esCanalId, se nulan canalId) + compacta CNL1..N.
@@ -181,7 +203,7 @@ export function borrarBajanteIndividual(
       if (r.pts?.length) cleanupJunctionsAfterRamalDelete(engine, r);
     }
     for (const b of engine.bajantes) {
-      if (b.canalId === deletedId) b.canalId = null;
+      if (canalIdDe(b) === deletedId && esBajanteVertical(b)) b.canalId = null;
       if (b.recibeDeIds) {
         b.recibeDeIds = b.recibeDeIds.filter((rid) => !canalRamals.some((r) => r.id === rid));
       }
@@ -196,28 +218,47 @@ export function borrarBajanteIndividual(
   // BORRAR bomba: desasociar cualquier bajante que la referencie (cross-floor).
   if (deleted.tipo === 'bomba')
     desasociarBombaEnTrazos(deletedId, String(engine._loadedPlanId ?? ''));
-  if (deleted.tipo === 'bajante') {
-    // Renumera TAMBIÉN el borrado individual (orig. usuario: "no se dispara tan pronto
-    // borro") — el camino en conjunto ya lo hacía y el individual dejaba el hueco.
-    engine._renumberBajantes(deleted.net);
-  } else if (deleted.tipo === 'montante') {
-    // Un montante a mitad de cuerpo siempre escribió un marcador de tee (accMed) en su ramal
-    // huésped al crearse — borrarlo sin esto dejaba ese glifo/conteo para siempre.
-    cleanupTeeMarkersAt(engine, [deleted.x, deleted.y]);
-    engine._renumberMontantes();
-  } else if (deleted.tipo === 'red_publica') {
-    const rps = engine.bajantes.filter((b) => b.tipo === 'red_publica');
-    rps.forEach((b, i) => {
-      b.id = 'RP' + (i + 1);
-      b.code = 'RP' + (i + 1);
-    });
-  } else if (deleted.tipo === 'contador') {
-    const cnts = engine.bajantes.filter((b) => b.tipo === 'contador');
-    cnts.forEach((b, i) => {
-      const pfx = b.net === 'gas' ? 'CTNG' : 'CNTAF';
-      b.id = pfx + (i + 1);
-      b.code = pfx + (i + 1);
-    });
+  const tipoDeleted = deleted.tipo;
+  switch (tipoDeleted) {
+    case 'bajante': {
+      // Renumera TAMBIÉN el borrado individual (orig. usuario: "no se dispara tan pronto
+      // borro") — el camino en conjunto ya lo hacía y el individual dejaba el hueco.
+      engine._renumberBajantes(deleted.net);
+      break;
+    }
+    case 'montante': {
+      // Un montante a mitad de cuerpo siempre escribió un marcador de tee (accMed) en su ramal
+      // huésped al crearse — borrarlo sin esto dejaba ese glifo/conteo para siempre.
+      cleanupTeeMarkersAt(engine, [deleted.x, deleted.y]);
+      engine._renumberMontantes();
+      break;
+    }
+    case 'red_publica': {
+      const rps = engine.bajantes.filter((b) => b.tipo === 'red_publica');
+      rps.forEach((b, i) => {
+        b.id = 'RP' + (i + 1);
+        b.code = 'RP' + (i + 1);
+      });
+      break;
+    }
+    case 'contador': {
+      const cnts = engine.bajantes.filter((b) => b.tipo === 'contador');
+      cnts.forEach((b, i) => {
+        const pfx = b.net === 'gas' ? 'CTNG' : 'CNTAF';
+        b.id = pfx + (i + 1);
+        b.code = pfx + (i + 1);
+      });
+      break;
+    }
+    case 'caja_san':
+    case 'caja_ll':
+    case 'gabinete':
+    case 'canal':
+    case 'bomba':
+    case 'calentador':
+      break;
+    default:
+      assertNever(tipoDeleted);
   }
   // Limpia los fantasmas entre pisos de OTROS pisos que referencian este bajante
   if (engine._loadedPlanId != null)

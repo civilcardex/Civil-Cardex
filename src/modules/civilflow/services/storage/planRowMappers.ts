@@ -10,6 +10,18 @@ import type {
   PlanoGuideLine,
 } from '../../lib/PlanoEngine/PlanoState.ts';
 import type { CrossFloorGhost } from '../../lib/shared/crossFloorGhostTypes.ts';
+import {
+  normalizarTipoNodo,
+  bajRDe,
+  acoDiamDe,
+  capacidadDe,
+  factorSimDe,
+  canalDe,
+  altDerivDe,
+  cajaOrigenIdDe,
+  bombaEnIdDe,
+  canalIdDe,
+} from '../../lib/PlanoEngine/nodeTypes.ts';
 /** Una fila cruda de Supabase (columnas snake_case tal como llegan del RPC). Los mappers leen
  *  con fallback (`g`) para tolerar filas viejas que aún no traen una columna nueva. */
 export type SupabaseRow = Record<string, unknown>;
@@ -156,6 +168,7 @@ export function rowToRamal(row: SupabaseRow): PlanoRamal {
  *  bajante→bajante) y `uc_aplicado` (el libro de herencia entre pisos): sin ellas, al recargar
  *  el bajante volvía sin ramales asociados y sin la carga heredada. */
 export function bajanteToRow(planoId: number, userId: string, b: PlanoBajante) {
+  const canal = canalDe(b);
   return {
     ...baseRow(planoId, userId, b.id),
     net: b.net,
@@ -185,31 +198,32 @@ export function bajanteToRow(planoId: number, userId: string, b: PlanoBajante) {
     total_l: b.totalL ?? null,
     pendiente: b.pendiente ?? null,
     piso: b.piso ?? null,
-    baj_r: b.bajR ?? null,
+    baj_r: bajRDe(b) ?? null,
     ghost_data: b.ghostData ?? null,
     is_fantasma: b.isFantasma ?? false,
     diam_pulg: b.diamPulg ?? null,
     diametro: b.diametro ?? null,
-    aco_diam: b.acoDiam ?? null,
-    capacidad: b.capacidad ?? null,
-    factor_sim: b.factorSim ?? null,
-    base: b.base ?? null,
-    altura: b.altura ?? null,
-    longitud: b.longitud ?? null,
+    aco_diam: acoDiamDe(b) ?? null,
+    capacidad: capacidadDe(b) ?? null,
+    factor_sim: factorSimDe(b) ?? null,
+    base: canal?.base ?? null,
+    altura: canal?.altura ?? null,
+    longitud: canal?.longitud ?? null,
     // Canal en diagonal (ítems 4-5 usuario) + sentido legacy del flujo: sin estas columnas el
     // roundtrip BD aplanaba el canal a AABB (se crean con la migración 20260930; el
     // jsonb_populate del RPC ignora claves extra hasta aplicarla — deploy seguro antes).
-    angulo: b.angulo ?? null,
-    canal_flow_dir: b._canalFlowDir ?? null,
+    angulo: canal?.angulo ?? null,
+    canal_flow_dir: canal?._canalFlowDir ?? null,
     // Altura de derivación del montante rci (Red Contra Incendio), m sobre npt (nivel de piso
     // topográfico): sin columna el roundtrip BD con caché fría la perdía (la extracción de
     // diseño rci la lee del montante). El default 2.5 no viaja (null = el extractor cae al
     // mismo default) — filas limpias.
-    alt_deriv: b.altDeriv != null && b.altDeriv !== ALT_DERIV_RCI_DEFAULT ? b.altDeriv : null,
+    alt_deriv:
+      altDerivDe(b) != null && altDerivDe(b) !== ALT_DERIV_RCI_DEFAULT ? altDerivDe(b) : null,
     copia_piso: b.copiaPiso ?? false,
     copiado_de_plan: b.copiadoDePlan ?? null,
     copiado_de_id: b.copiadoDeId ?? null,
-    bajante_externo_id: b.bajanteExternoId ?? null,
+    bajante_externo_id: canal?.bajanteExternoId ?? null,
     // Enlaces del bajante con las demás piezas del plano (ramales y bajantes). Las columnas
     // recibe_de_ids/alimenta_ids del RPC solo guardan enlaces BAJANTE→BAJANTE (se resuelven
     // contra el mapa de bajantes del plano), así que los ids de RAMAL —la asociación manual
@@ -219,11 +233,11 @@ export function bajanteToRow(planoId: number, userId: string, b: PlanoBajante) {
       alimenta: b.alimentaIds ?? [],
       manual: b.asocManual ?? [],
     },
-    canal_id: b.canalId ?? null,
+    canal_id: canalIdDe(b) ?? null,
     descarga_en_id: b.descargaEnId ?? null,
     origen_id: b.origenId ?? null,
-    caja_origen_id: b.cajaOrigenId ?? null,
-    bomba_en_id: b.bombaEnId ?? null,
+    caja_origen_id: cajaOrigenIdDe(b) ?? null,
+    bomba_en_id: bombaEnIdDe(b) ?? null,
     // Libro de herencia entre pisos: sin esto, un round-trip BD (árbitro por ts) borraba el
     // libro de motor y caché y el fantasma/bajante original quedaban en 0 UD (LDesvio bien,
     // porque su clave vive en el mapa global de aparatos).
@@ -248,7 +262,7 @@ export function rowToBajante(row: SupabaseRow): PlanoBajante {
   return {
     id: g(row, 'client_id', ''),
     net: g(row, 'net', ''),
-    tipo: g(row, 'tipo', ''),
+    tipo: normalizarTipoNodo(g(row, 'tipo', '')),
     code: g(row, 'code', ''),
     x: g(row, 'x', 0),
     y: g(row, 'y', 0),
@@ -303,7 +317,9 @@ export function rowToBajante(row: SupabaseRow): PlanoBajante {
     copiadoDeId: g(row, 'copiado_de_id', undefined),
     bajanteExternoId: g(row, 'bajante_externo_id', undefined),
     canalId: g(row, 'canal_id', undefined),
-  };
+    // La fila BD trae todas las columnas; el objeto conserva los campos de su variante
+    // (los consumidores estrechan por `tipo` con los predicados de nodeTypes).
+  } as unknown as PlanoBajante;
 }
 
 /** Área dibujada del plano (polígono con etiqueta, color y m²) → fila de `planos_areas`. */

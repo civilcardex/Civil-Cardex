@@ -39,6 +39,7 @@ import {
 } from './otherMenus.tsx';
 import { GuideLineMenu } from './guideLineMenu.tsx';
 import { RamalMenu } from './ramalMenu';
+import { assertNever } from '../../../lib/PlanoEngine/nodeTypes.ts';
 
 interface DrawingElementContextMenuProps {
   contextMenuState: ContextMenuState | null;
@@ -443,6 +444,31 @@ function DrawingElementContextMenuInner() {
   const isGuide = element.id?.startsWith('GL');
   const hasPts = !!element.pts && !isGuide;
   const tipo = element.tipo;
+  // Menú por tipo de nodo puntual (cola de la cadena de enrutado): switch exhaustivo —
+  // si mañana aparece una variante nueva, el compilador obliga a decidir su menú aquí.
+  const menuPorTipoNodo = () => {
+    switch (tipo) {
+      case 'contador':
+        return <ContadorMenu />;
+      case 'calentador':
+        return <CalentadorMenu />;
+      case 'canal':
+        return <CanalMenu />;
+      case 'bajante':
+      case 'montante':
+      case 'caja_san':
+      case 'caja_ll':
+      case 'gabinete':
+      case 'bomba':
+      case 'red_publica':
+      case 'ramal':
+      case 'tributario':
+      case undefined:
+        return null;
+      default:
+        return assertNever(tipo);
+    }
+  };
 
   return (
     <>
@@ -525,13 +551,9 @@ function DrawingElementContextMenuInner() {
           <GuideLineMenu />
         ) : hasPts ? (
           <RamalMenu />
-        ) : tipo === 'contador' ? (
-          <ContadorMenu />
-        ) : tipo === 'calentador' ? (
-          <CalentadorMenu />
-        ) : tipo === 'canal' ? (
-          <CanalMenu />
-        ) : null}
+        ) : (
+          menuPorTipoNodo()
+        )}
       </form>
     </>
   );

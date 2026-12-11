@@ -1,5 +1,6 @@
 /** Ayudantes del borrado, separados de deleteSelected: pasar los ramalitos huérfanos al ramal
  *  hermano y renumerar los canales para que no queden huecos. Movidos tal cual. */
+import { canalIdDe, esBajanteVertical } from './nodeTypes.ts';
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import { allocTributaryNumber } from './PlanoState.ts';
 import { proyectarEnSegmento } from '../shared/geometry.ts';
@@ -112,7 +113,8 @@ export function renumberCanales(engine: IPlanoEngineCore): void {
     if (r.esCanalId && idMap.has(r.esCanalId)) r.esCanalId = idMap.get(r.esCanalId)!;
   }
   for (const b of engine.bajantes) {
-    if (b.canalId && idMap.has(b.canalId)) b.canalId = idMap.get(b.canalId)!;
+    const cid = canalIdDe(b);
+    if (cid && idMap.has(cid) && esBajanteVertical(b)) b.canalId = idMap.get(cid)!;
   }
   // Overrides de canales (cf_anulaciones_canales_pluviales) se clavean por sector = code
   // base: sin este aviso, la fila manual quedaba huérfana y el canal renombrado nacía sin

@@ -26,6 +26,7 @@ import type PlanoEngine from '../../../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoBajante, PlanoElement } from '../../../../lib/PlanoEngine/PlanoState.ts';
 import type { PlanItem } from '../../../../context/PlansContext.tsx';
 import { type ContextMenuState, type LowerFloorRamales } from '../context.ts';
+import { esVertical } from '../../../../lib/PlanoEngine/nodeTypes.ts';
 
 /** Bloque "Origen (piso superior)": asociar/desasociar el bajante con el del piso inmediatamente superior. */
 export function OriginSection({
@@ -67,11 +68,7 @@ export function OriginSection({
       setFreshUpperBajantes(null);
       return;
     }
-    const isRiser = (b: PlanoBajante) =>
-      b.tipo !== 'contador' &&
-      b.tipo !== 'calentador' &&
-      b.tipo !== 'red_publica' &&
-      b.tipo !== 'canal'; // canales FUERA de Destino/Origen (solo bajantes, orig. usuario)
+    const isRiser = (b: PlanoBajante) => esVertical(b);
     const data = loadFromStorage<{ bajantes?: PlanoBajante[] } | null>(
       TRAZOS_PREFIX + upperFloorGroup.planId,
       null,
@@ -123,7 +120,7 @@ export function OriginSection({
       }
       eng.updateElementById(element.id, { origenId: null });
       syncLocal();
-      if (selElement?.id === element.id) setSelElement({ ...selElement, origenId: null });
+      if (selElement?.id === element.id) setSelElement({ ...selElement, origenId: null } as never);
       writeBajantePropToDrawing(
         `${element.id}-${currentPlanId}`,
         element.net || 'san',
@@ -177,7 +174,7 @@ export function OriginSection({
       }
       applyBajanteAssociation(eng, source, target, planosCtx.plans);
       syncLocal();
-      if (selElement?.id === element.id) setSelElement({ ...selElement, origenId: v });
+      if (selElement?.id === element.id) setSelElement({ ...selElement, origenId: v } as never);
     };
 
     if (isAligned(source, target)) {

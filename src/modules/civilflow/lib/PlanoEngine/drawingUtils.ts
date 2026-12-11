@@ -4,6 +4,7 @@ import { _statusMsg } from './ramalMeasure.ts';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
 import { distToPolyline, proyectarEnSegmento } from '../shared/geometry';
 import { esCaja, puedeConectarRamalABajante } from './bajanteRules.ts';
+import { esGabinete } from './nodeTypes.ts';
 import { angleAtHalfLength } from './drawingAngles.ts';
 
 /**
@@ -446,7 +447,10 @@ export function asociarRamalABajantes(
     // participan en propagación (orig. usuario). Llegada a caja marca la bandera que
     // desactiva más abajo herencia y propagación de diámetros.
     const bornSinDiam = !r.diametro || diametroBornDefault;
-    if (esCaja(baj)) {
+    /* Cajas y GABINETES no participan en herencia/empuje de diámetro (ped. usuario):
+     * el ramal conserva el suyo y el nodo no se toca. */
+    const sinDiam = esCaja(baj) || esGabinete(baj);
+    if (sinDiam) {
       if (isArrival) llegaACaja = true;
     } else if (isArrival) {
       if (bornSinDiam && baj.dNominal) r.diametro = baj.dNominal;
@@ -457,7 +461,7 @@ export function asociarRamalABajantes(
     }
     // 14.2 Y doble: laterales must be same diam (solo llegadas — 2 ramales que descargan).
     // Las cajas admiten N entradas y no son una Y física: el chequeo no aplica.
-    if (isArrival && !esCaja(baj) && baj.recibeDeIds.length === 1) {
+    if (isArrival && !sinDiam && baj.recibeDeIds.length === 1) {
       const existing = engine.ramales.find((x) => x.id === baj.recibeDeIds[0]);
       if (existing && existing.diametro && r.diametro) {
         const p1 = diamPulgFromLabel(existing.diametro);
@@ -479,7 +483,7 @@ export function asociarRamalABajantes(
       if (!r.labelMoved) r.labelAngle = angleAtHalfLength(r.pts);
       // El bajante sigue al MAYOR de sus llegadores — nunca queda por debajo (misma regla
       // que bumpConnectedBajantes al editar).
-      if (!esCaja(baj)) {
+      if (!sinDiam) {
         const bumped = bumpBajanteToMaxRamal(engine.ramales, baj.recibeDeIds, baj.dNominal || '');
         if (bumped) baj.dNominal = bumped;
       }

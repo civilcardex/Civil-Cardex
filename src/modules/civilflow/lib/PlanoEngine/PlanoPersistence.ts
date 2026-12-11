@@ -8,6 +8,7 @@ import { direccionBajaPermitida } from './directionRules.ts';
 import { sanearCanalLegacy, sanearEsCanalIdFaltante } from './channelAssociation';
 import { cmToPlanePx } from './planoCoords.ts';
 import type { CrossFloorGhost } from '../shared/crossFloorGhostTypes.ts';
+import { normalizarTipoNodo } from './nodeTypes.ts';
 
 /** Formato de guardado del dibujo completo de un piso (lo que viaja al storage y a la BD): escala, red activa y todas las colecciones de piezas. v=1 fija el esquema. */
 
@@ -305,27 +306,31 @@ export function applyWorkData(
   // Sanado legacy (ítems 4-5 usuario): sin `angulo`, base=Y/longitud=X eje-alineado →
   // base-corta + angulo (0/±90/180) con el mismo rectángulo mundo. Idempotente.
   const pxPerCm = cmToPlanePx(d.scaleM || 0.5, 1);
+  /* H-13: el dedup va PRIMERO sobre los bajantes CRUDOS (mergeBajanteDedup rescata `tipo`
+   * de la copia anterior cuando la que gana no lo trae); normalizar antes asignaba
+   * 'bajante' a la copia ganadora y el merge ya nunca rescataba un 'gabinete' previo. */
   engine.bajantes = dedupPorClave(
-    ((d.bajantes || []) as { id?: string; pisoBase?: string }[]).map((b) => {
-      const bb = b as { tipo?: string; code?: string; id?: string };
-      if (bb.tipo === 'canal' && typeof bb.code === 'string' && bb.code.startsWith('CALL')) {
-        bb.code = 'CNL' + bb.code.slice(4);
-      }
-      if (bb.tipo === 'canal') {
-        try {
-          sanearCanalLegacy(
-            pxPerCm,
-            bb as { x: number; y: number; longitud?: number; base?: number; angulo?: number },
-          );
-        } catch {
-          // Un canal corrupto no tumba la carga del piso — queda como venga.
-        }
-      }
-      return b;
-    }),
+    (d.bajantes || []) as { id?: string; pisoBase?: string }[],
     claveBajante,
     mergeBajanteDedup,
-  );
+  ).map((b) => {
+    const bb = b as { tipo?: string; code?: string; id?: string };
+    bb.tipo = normalizarTipoNodo(bb.tipo);
+    if (bb.tipo === 'canal' && typeof bb.code === 'string' && bb.code.startsWith('CALL')) {
+      bb.code = 'CNL' + bb.code.slice(4);
+    }
+    if (bb.tipo === 'canal') {
+      try {
+        sanearCanalLegacy(
+          pxPerCm,
+          bb as { x: number; y: number; longitud?: number; base?: number; angulo?: number },
+        );
+      } catch {
+        // Un canal corrupto no tumba la carga del piso — queda como venga.
+      }
+    }
+    return b;
+  });
   // Ramales DE canal sin marca (docs pre-migración es_canal_id): re-derivar por geometría
   // con los canales ya sanados (ítem 2 usuario) — nunca pisa marcas existentes.
   try {
@@ -355,6 +360,23 @@ export function applyWorkData(
   // PUNTO 9: barrido de carga — ningún bajante del ÚLTIMO nivel inferior persiste con
   // direccion 'baja' (coerce a 'continua' + una sola alerta).
   {
+    /* Montante RCI: dirección SIEMPRE 'sube' — se corrige al cargar cualquier valor guardado,
+     * incluida la dirección por nivel de cada fantasma entre pisos (ghostData). */
+    for (const b of engine.bajantes as Array<{
+      direccion?: string;
+      tipo?: string;
+      net?: string;
+      ghostData?: Record<string, { direccion?: string }>;
+    }>) {
+      if (b.tipo === 'montante' && b.net === 'rci') {
+        b.direccion = 'sube';
+        if (b.ghostData) {
+          for (const nivel of Object.values(b.ghostData)) {
+            if (nivel) nivel.direccion = 'sube';
+          }
+        }
+      }
+    }
     let invalidos = 0;
     for (const b of engine.bajantes as Array<{
       direccion?: string;

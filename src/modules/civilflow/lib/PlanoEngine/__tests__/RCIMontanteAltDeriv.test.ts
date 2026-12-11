@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { handleMontanteDown, handleCreateMontanteMidBody } from '../creations/montantes.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { altDerivDe } from '../nodeTypes.ts';
 
 // Montante rci (Red Contra Incendio) — FASE 2 RCI: nace con altDeriv 2.5 (altura de la
 // derivación en m sobre el npt (nivel de piso topográfico), práctica NFPA) y código MRCIn
@@ -100,7 +101,9 @@ describe('montante rci: altDeriv por defecto + código MRCI', () => {
     expect(mon?.tipo).toBe('montante');
     expect(mon?.code).toBe('MRCI1');
     expect(mon?.id).toBe('MRCI1_rci');
-    expect(mon?.altDeriv).toBe(2.5);
+    expect(altDerivDe(mon)).toBe(2.5);
+    /* Montante RCI: dirección de flujo SIEMPRE 'sube' desde que nace (ped. usuario). */
+    expect(mon?.direccion).toBe('sube');
     expect(mon?.dNominal).toBe('4"');
     // El montante queda asociado al ramal (recibeDeIds + asocManual) como en af/ac.
     expect(mon?.recibeDeIds).toEqual(['RRCI1']);
@@ -111,7 +114,8 @@ describe('montante rci: altDeriv por defecto + código MRCI', () => {
     handleMontanteDown(engine, 10, 10);
     handleMontanteDown(engine, 60, 60);
     expect(engine.bajantes.map((b) => b.code)).toEqual(['MRCI1', 'MRCI2']);
-    expect(engine.bajantes.every((b) => b.altDeriv === 2.5)).toBe(true);
+    expect(engine.bajantes.every((b) => altDerivDe(b) === 2.5)).toBe(true);
+    expect(engine.bajantes.every((b) => b.direccion === 'sube')).toBe(true);
   });
 
   it('montante a MITAD de cuerpo de un ramal rci → también nace con altDeriv 2.5', () => {
@@ -123,7 +127,8 @@ describe('montante rci: altDeriv por defecto + código MRCI', () => {
     handleCreateMontanteMidBody(engine, 'RRCI1', 50, 0, 0);
     const mon = engine.bajantes[0];
     expect(mon?.code).toBe('MRCI1');
-    expect(mon?.altDeriv).toBe(2.5);
+    expect(mon?.direccion).toBe('sube');
+    expect(altDerivDe(mon)).toBe(2.5);
     // La auto-tee acompañante vive en el vértice insertado (accMed del ramal).
     expect(rrci1.accMed?.accMed1).toBe('teeSube');
   });
@@ -137,6 +142,6 @@ describe('montante rci: altDeriv por defecto + código MRCI', () => {
     handleMontanteDown(engine, 40, 0);
     const mon = engine.bajantes[0];
     expect(mon?.net).toBe('af');
-    expect(mon?.altDeriv).toBeUndefined();
+    expect(altDerivDe(mon)).toBeUndefined();
   });
 });

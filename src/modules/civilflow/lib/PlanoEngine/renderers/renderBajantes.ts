@@ -10,6 +10,7 @@ import {
 } from './bajanteLabels.ts';
 import { renderCanalGlyph } from './renderChannel.ts';
 import { indicesDeMotor } from '../engineIndices';
+import { assertNever } from '../nodeTypes.ts';
 
 export { renderCanalGhost } from './renderChannel.ts';
 export { renderGhosts, renderCrossFloorGhosts } from './bajanteGhosts.ts';
@@ -174,209 +175,252 @@ export function renderBajantes(ctx: CanvasRenderingContext2D, engine: IPlanoEngi
     ctx.rotate(angle);
 
     ctx.fillStyle = '#ffffff';
-    if (b.tipo === 'red_publica') {
-      ctx.fillStyle = '#64748b';
-      ctx.beginPath();
-      ctx.rect(-r, -r, r * 2, r * 2);
-      ctx.fill();
-      ctx.strokeStyle = sel ? '#FFEB3B' : '#475569';
-      ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
-      ctx.beginPath();
-      ctx.rect(-r, -r, r * 2, r * 2);
-      ctx.stroke();
-    } else if (b.tipo === 'contador' && b.net === 'gas') {
-      ctx.fillStyle = '#A855F7';
-      const devW = r * 2;
-      const devH = r * 2.4;
-      ctx.beginPath();
-      ctx.rect(-devW / 2, -devH / 2, devW, devH);
-      ctx.fill();
-      ctx.strokeStyle = sel ? '#FFEB3B' : '#A855F7';
-      ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
-      ctx.beginPath();
-      ctx.rect(-devW / 2, -devH / 2, devW, devH);
-      ctx.stroke();
-      const dispW = devW * 0.6;
-      const dispH = devH * 0.12;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.roundRect(-dispW / 2, -devH / 2 + devH * 0.12, dispW, dispH, 1 * engine.zoom);
-      ctx.fill();
-    } else if (b.tipo === 'contador') {
-      const netObj = NETS.find((n) => n.id === (b.net === 'gas' ? 'gas' : 'af'));
-      const col = netObj ? netObj.col : '#4D8FF7';
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = sel ? '#FFEB3B' : col;
-      ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.3, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (b.tipo === 'calentador') {
-      const netObj = NETS.find((n) => n.id === (b.net === 'gas' ? 'gas' : 'ac'));
-      const col = netObj ? netObj.col : b.net === 'gas' ? '#A855F7' : '#F04545';
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.rect(-r, -r, r * 2, r * 2);
-      ctx.fill();
-      ctx.strokeStyle = sel ? '#FFEB3B' : col;
-      ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
-      ctx.beginPath();
-      ctx.rect(-r, -r, r * 2, r * 2);
-      ctx.stroke();
-    } else if (b.tipo === 'bomba') {
-      // Bomba centrífuga (BOMAN-nivel, orig. usuario, imagen de referencia): volute + centro
-      // + DOS boquillas VERTICALES con brida — arriba-IZQUIERDA (sube) y abajo-DERECHA (baja),
-      // como el ícono. R = 1/4 del tamaño original (35cm → ~8.75cm de radio de volute).
-      // Los brazos NACEN conectados EN el borde del círculo (no entran a él) y la volute se
-      // interrumpe en las bocas (orig. usuario).
-      const netObj = NETS.find((n) => n.id === b.net);
-      const col = netObj ? netObj.col : '#e2e2e8';
-      const R = engine.realMmToCanvasPx(350) / 4;
-      const lw = (sel ? 2.5 : 1.4) * engine.zoom * (engine.lineWidthScale || 1);
-      ctx.strokeStyle = sel ? '#FFEB3B' : col;
-      ctx.lineWidth = lw;
-      // Boquilla VERTICAL: dos líneas paralelas desde el BORDE de la volute hacia afuera +
-      // brida rectangular (outline) en la boca. x0 = ±0.45R (izq arriba / der abajo). Cada
-      // línea arranca EN su intersección con el círculo (al ras, sin entrar ni flotar); la
-      // volute se interrumpe justo en el filo exterior de cada línea (medio grosor).
-      const w = R * 0.5;
-      const fh = R * 0.22;
-      const fw = w * 1.7;
-      // Un poco más de círculo: los arcos se estiran hasta el CENTRO de cada línea de
-      // boquilla (un grosor de línea) para que el empalme quede conectado, sin morder.
-      const extAng = lw / R;
-      const TAU = Math.PI * 2;
-      const normAng = (a: number): number => {
-        let n = a % TAU;
-        if (n < 0) n += TAU;
-        return n;
-      };
-      const edgeY = (xs: number, dir: number): number => {
-        const xc = Math.max(-R * 0.999, Math.min(R * 0.999, xs));
-        return dir * Math.sqrt(R * R - xc * xc);
-      };
-      // Intervalo angular de la boca sobre la volute: hasta el filo EXTERIOR de cada línea
-      // (medio grosor de línea) para quedar al ras, sin hueco ni traslape visible.
-      const gaps: Array<[number, number]> = [];
-      const nozzleV = (x0: number, dir: number) => {
-        const yEnd = dir * (R * 0.72 + R * 0.55);
-        const sides = [x0 - w / 2, x0 + w / 2];
+    const tipoB = b.tipo;
+    switch (tipoB) {
+      case 'red_publica': {
+        ctx.fillStyle = '#64748b';
         ctx.beginPath();
-        for (const xs of sides) {
-          ctx.moveTo(xs, edgeY(xs, dir));
-          ctx.lineTo(xs, yEnd);
-        }
+        ctx.rect(-r, -r, r * 2, r * 2);
+        ctx.fill();
+        ctx.strokeStyle = sel ? '#FFEB3B' : '#475569';
+        ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
+        ctx.beginPath();
+        ctx.rect(-r, -r, r * 2, r * 2);
         ctx.stroke();
-        // Brida: rectángulo outline cruzando la boca (fuera del extremo de las líneas).
-        const fy = dir < 0 ? yEnd - fh : yEnd;
-        ctx.strokeRect(x0 - fw / 2, fy, fw, fh);
-        const pad = lw / R / 2;
-        const angs = sides.map((xs) => {
-          const xc = Math.max(-R * 0.999, Math.min(R * 0.999, xs));
-          return normAng(Math.atan2(edgeY(xs, dir), xc));
-        });
-        gaps.push([Math.min(...angs) - pad, Math.max(...angs) + pad]);
-      };
-      // Volute + centro.
-      ctx.beginPath();
-      ctx.arc(0, 0, R * 0.3, 0, Math.PI * 2);
-      ctx.stroke();
-      nozzleV(-R * 0.45, -1); // arriba-izquierda
-      nozzleV(R * 0.45, 1); // abajo-derecha
-      // Volute: arcos complementarios a las bocas (sin el pedazo de círculo que tapaban),
-      // estirados hasta el centro de cada línea para un empalme conectado y al ras.
-      gaps.sort((a, b) => a[0] - b[0]);
-      const flat = gaps.flat();
-      for (let i = 0; i < flat.length; i += 2) {
-        const a = flat[i + 1] - extAng;
-        const b = flat[(i + 2) % flat.length] + (i + 2 >= flat.length ? TAU : 0) + extAng;
-        if (b - a > 1e-6) {
+        break;
+      }
+      case 'contador': {
+        if (b.net === 'gas') {
+          ctx.fillStyle = '#A855F7';
+          const devW = r * 2;
+          const devH = r * 2.4;
           ctx.beginPath();
-          ctx.arc(0, 0, R, a, b);
+          ctx.rect(-devW / 2, -devH / 2, devW, devH);
+          ctx.fill();
+          ctx.strokeStyle = sel ? '#FFEB3B' : '#A855F7';
+          ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
+          ctx.beginPath();
+          ctx.rect(-devW / 2, -devH / 2, devW, devH);
+          ctx.stroke();
+          const dispW = devW * 0.6;
+          const dispH = devH * 0.12;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.roundRect(-dispW / 2, -devH / 2 + devH * 0.12, dispW, dispH, 1 * engine.zoom);
+          ctx.fill();
+        } else {
+          const netObj = NETS.find((n) => n.id === (b.net === 'gas' ? 'gas' : 'af'));
+          const col = netObj ? netObj.col : '#4D8FF7';
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = sel ? '#FFEB3B' : col;
+          ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.3, 0, Math.PI * 2);
           ctx.stroke();
         }
+        break;
       }
-    } else if (b.tipo === 'caja_san' || b.tipo === 'caja_ll') {
-      // Caja de recolección (CAN/CALL): CUADRADOS concéntricos a escala real — exterior
-      // 100×100cm, interior 70×70cm — solo trazo (el plano se ve a través). Mismas medidas
-      // que el símbolo isométrico. La etiqueta la dibuja el pipeline de b.code.
-      const netObj = NETS.find((n) => n.id === b.net);
-      const col = netObj ? netObj.col : '#e2e2e8';
-      const side = engine.realMmToCanvasPx(1000);
-      const inSide = engine.realMmToCanvasPx(700);
-      ctx.strokeStyle = sel ? '#FFEB3B' : col;
-      ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
-      ctx.beginPath();
-      ctx.rect(-side / 2, -side / 2, side, side);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.rect(-inSide / 2, -inSide / 2, inSide, inSide);
-      ctx.stroke();
-    } else if (b.tipo === 'gabinete') {
-      // Gabinete rci (GABn): rectángulo horizontal a escala real (60×33 cm, la puerta del
-      // gabinete) + la bandeja inferior (línea desde la esquina inferior-izquierda), color de
-      // SU red. La etiqueta GABn-Pn va SIEMPRE DENTRO (el label se ancla al centro abajo).
-      const netObj = NETS.find((n) => n.id === b.net);
-      const col = netObj ? netObj.col : '#e2e2e8';
-      const w = engine.realMmToCanvasPx(600);
-      const h = w * 0.55;
-      const g = h * 0.35;
-      ctx.strokeStyle = sel ? '#FFEB3B' : col;
-      ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
-      ctx.beginPath();
-      ctx.rect(-w / 2, -h / 2, w, h);
-      ctx.stroke();
-      // Bandeja: baja de la esquina inferior-izquierda y corre ~55% del ancho.
-      ctx.beginPath();
-      ctx.moveTo(-w / 2, h / 2);
-      ctx.lineTo(-w / 2, h / 2 + g);
-      ctx.lineTo(-w / 2 + w * 0.55, h / 2 + g);
-      ctx.stroke();
-    } else {
-      const netObj = NETS.find((n) => n.id === b.net);
-      const col = netObj ? netObj.col : '#e2e2e8';
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = sel ? '#FFEB3B' : col;
-      ctx.lineWidth = (sel ? 1.2 : 0.6) * engine.zoom * (engine.lineWidthScale || 1);
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      case 'calentador': {
+        const netObj = NETS.find((n) => n.id === (b.net === 'gas' ? 'gas' : 'ac'));
+        const col = netObj ? netObj.col : b.net === 'gas' ? '#A855F7' : '#F04545';
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.rect(-r, -r, r * 2, r * 2);
+        ctx.fill();
+        ctx.strokeStyle = sel ? '#FFEB3B' : col;
+        ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
+        ctx.beginPath();
+        ctx.rect(-r, -r, r * 2, r * 2);
+        ctx.stroke();
+        break;
+      }
+      case 'bomba': {
+        // Bomba centrífuga (BOMAN-nivel, orig. usuario, imagen de referencia): volute + centro
+        // + DOS boquillas VERTICALES con brida — arriba-IZQUIERDA (sube) y abajo-DERECHA (baja),
+        // como el ícono. R = 1/4 del tamaño original (35cm → ~8.75cm de radio de volute).
+        // Los brazos NACEN conectados EN el borde del círculo (no entran a él) y la volute se
+        // interrumpe en las bocas (orig. usuario).
+        const netObj = NETS.find((n) => n.id === b.net);
+        const col = netObj ? netObj.col : '#e2e2e8';
+        const R = engine.realMmToCanvasPx(350) / 4;
+        const lw = (sel ? 2.5 : 1.4) * engine.zoom * (engine.lineWidthScale || 1);
+        ctx.strokeStyle = sel ? '#FFEB3B' : col;
+        ctx.lineWidth = lw;
+        // Boquilla VERTICAL: dos líneas paralelas desde el BORDE de la volute hacia afuera +
+        // brida rectangular (outline) en la boca. x0 = ±0.45R (izq arriba / der abajo). Cada
+        // línea arranca EN su intersección con el círculo (al ras, sin entrar ni flotar); la
+        // volute se interrumpe justo en el filo exterior de cada línea (medio grosor).
+        const w = R * 0.5;
+        const fh = R * 0.22;
+        const fw = w * 1.7;
+        // Un poco más de círculo: los arcos se estiran hasta el CENTRO de cada línea de
+        // boquilla (un grosor de línea) para que el empalme quede conectado, sin morder.
+        const extAng = lw / R;
+        const TAU = Math.PI * 2;
+        const normAng = (a: number): number => {
+          let n = a % TAU;
+          if (n < 0) n += TAU;
+          return n;
+        };
+        const edgeY = (xs: number, dir: number): number => {
+          const xc = Math.max(-R * 0.999, Math.min(R * 0.999, xs));
+          return dir * Math.sqrt(R * R - xc * xc);
+        };
+        // Intervalo angular de la boca sobre la volute: hasta el filo EXTERIOR de cada línea
+        // (medio grosor de línea) para quedar al ras, sin hueco ni traslape visible.
+        const gaps: Array<[number, number]> = [];
+        const nozzleV = (x0: number, dir: number) => {
+          const yEnd = dir * (R * 0.72 + R * 0.55);
+          const sides = [x0 - w / 2, x0 + w / 2];
+          ctx.beginPath();
+          for (const xs of sides) {
+            ctx.moveTo(xs, edgeY(xs, dir));
+            ctx.lineTo(xs, yEnd);
+          }
+          ctx.stroke();
+          // Brida: rectángulo outline cruzando la boca (fuera del extremo de las líneas).
+          const fy = dir < 0 ? yEnd - fh : yEnd;
+          ctx.strokeRect(x0 - fw / 2, fy, fw, fh);
+          const pad = lw / R / 2;
+          const angs = sides.map((xs) => {
+            const xc = Math.max(-R * 0.999, Math.min(R * 0.999, xs));
+            return normAng(Math.atan2(edgeY(xs, dir), xc));
+          });
+          gaps.push([Math.min(...angs) - pad, Math.max(...angs) + pad]);
+        };
+        // Volute + centro.
+        ctx.beginPath();
+        ctx.arc(0, 0, R * 0.3, 0, Math.PI * 2);
+        ctx.stroke();
+        nozzleV(-R * 0.45, -1); // arriba-izquierda
+        nozzleV(R * 0.45, 1); // abajo-derecha
+        // Volute: arcos complementarios a las bocas (sin el pedazo de círculo que tapaban),
+        // estirados hasta el centro de cada línea para un empalme conectado y al ras.
+        gaps.sort((a, b) => a[0] - b[0]);
+        const flat = gaps.flat();
+        for (let i = 0; i < flat.length; i += 2) {
+          const a = flat[i + 1] - extAng;
+          const b = flat[(i + 2) % flat.length] + (i + 2 >= flat.length ? TAU : 0) + extAng;
+          if (b - a > 1e-6) {
+            ctx.beginPath();
+            ctx.arc(0, 0, R, a, b);
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+      case 'caja_san':
+      case 'caja_ll': {
+        // Caja de recolección (CAN/CALL): CUADRADOS concéntricos a escala real — exterior
+        // 100×100cm, interior 70×70cm — solo trazo (el plano se ve a través). Mismas medidas
+        // que el símbolo isométrico. La etiqueta la dibuja el pipeline de b.code.
+        const netObj = NETS.find((n) => n.id === b.net);
+        const col = netObj ? netObj.col : '#e2e2e8';
+        const side = engine.realMmToCanvasPx(1000);
+        const inSide = engine.realMmToCanvasPx(700);
+        ctx.strokeStyle = sel ? '#FFEB3B' : col;
+        ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
+        ctx.beginPath();
+        ctx.rect(-side / 2, -side / 2, side, side);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.rect(-inSide / 2, -inSide / 2, inSide, inSide);
+        ctx.stroke();
+        break;
+      }
+      case 'gabinete': {
+        // Gabinete rci (GABn): rectángulo horizontal a escala real (60×33 cm, la puerta del
+        // gabinete) + la bandeja inferior (línea desde la esquina inferior-izquierda), color de
+        // SU red. La etiqueta GABn-Pn va SIEMPRE DENTRO (el label se ancla al centro abajo).
+        const netObj = NETS.find((n) => n.id === b.net);
+        const col = netObj ? netObj.col : '#e2e2e8';
+        const w = engine.realMmToCanvasPx(600);
+        const h = w * 0.55;
+        const g = h * 0.35;
+        ctx.strokeStyle = sel ? '#FFEB3B' : col;
+        ctx.lineWidth = (sel ? 2.5 : 1.2) * engine.zoom * (engine.lineWidthScale || 1);
+        ctx.beginPath();
+        ctx.rect(-w / 2, -h / 2, w, h);
+        ctx.stroke();
+        // Bandeja: baja de la esquina inferior-izquierda y corre ~55% del ancho.
+        ctx.beginPath();
+        ctx.moveTo(-w / 2, h / 2);
+        ctx.lineTo(-w / 2, h / 2 + g);
+        ctx.lineTo(-w / 2 + w * 0.55, h / 2 + g);
+        ctx.stroke();
+        break;
+      }
+      case 'bajante':
+      case 'montante': {
+        const netObj = NETS.find((n) => n.id === b.net);
+        const col = netObj ? netObj.col : '#e2e2e8';
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = sel ? '#FFEB3B' : col;
+        ctx.lineWidth = (sel ? 1.2 : 0.6) * engine.zoom * (engine.lineWidthScale || 1);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+      default:
+        assertNever(tipoB);
     }
 
-    if (b.tipo === 'red_publica') {
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `bold ${r * 0.9}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('RP', 0, 0);
-    } else if (b.tipo === 'contador' && b.net === 'gas') {
-      // Medidor de gas: sin letra, sin segmentos de tubería
-    } else if (b.tipo === 'contador') {
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `bold ${r * 0.9}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('M', 0, 0);
-    } else if (b.tipo === 'calentador') {
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `bold ${r * 0.9}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('C', 0, 0);
-    } else if (b.tipo === 'caja_san' || b.tipo === 'caja_ll') {
-      // Interior del símbolo de caja: solo el cuadrado interior, sin letra ni símbolo de
-      // dirección (la etiqueta CAN/CALL vive debajo, dibujada por el pipeline de b.code).
-    } else if (b.tipo === 'gabinete') {
-      // Interior del gabinete vacío: sin letra ni flecha de dirección (la etiqueta GABn la
-      // dibuja el pipeline de b.code).
-    } else if (b.tipo === 'bomba') {
-      // Sin glifo interno ni flecha de dirección — la etiqueta BOMAN-nivel la dibuja el pipeline.
-    } else {
-      drawDireccionSymbol(ctx, b.tipo, r, b.direccion);
+    switch (tipoB) {
+      case 'red_publica': {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${r * 0.9}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('RP', 0, 0);
+        break;
+      }
+      case 'contador': {
+        if (b.net === 'gas') {
+          // Medidor de gas: sin letra, sin segmentos de tubería
+        } else {
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `bold ${r * 0.9}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('M', 0, 0);
+        }
+        break;
+      }
+      case 'calentador': {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${r * 0.9}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('C', 0, 0);
+        break;
+      }
+      case 'caja_san':
+      case 'caja_ll': {
+        // Interior del símbolo de caja: solo el cuadrado interior, sin letra ni símbolo de
+        // dirección (la etiqueta CAN/CALL vive debajo, dibujada por el pipeline de b.code).
+        break;
+      }
+      case 'gabinete': {
+        // Interior del gabinete vacío: sin letra ni flecha de dirección (la etiqueta GABn la
+        // dibuja el pipeline de b.code).
+        break;
+      }
+      case 'bomba': {
+        // Sin glifo interno ni flecha de dirección — la etiqueta BOMAN-nivel la dibuja el pipeline.
+        break;
+      }
+      case 'bajante':
+      case 'montante': {
+        drawDireccionSymbol(ctx, b.tipo, r, b.direccion);
+        break;
+      }
+      default:
+        assertNever(tipoB);
     }
 
     // Flecha amarilla de selección (mismo estilo que los ramales)

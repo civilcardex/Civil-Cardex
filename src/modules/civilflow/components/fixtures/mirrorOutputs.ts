@@ -1,3 +1,4 @@
+import { bombaEnIdDe, cajaOrigenIdDe } from '../../lib/PlanoEngine/nodeTypes.ts';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import type { InheritPoolBajante, InheritPoolRamal } from '../../utils/bajanteAssoc/index.ts';
 import type { PaseEspejos } from './fixtureMirrorsTypes.ts';
@@ -39,7 +40,8 @@ export function espejarSalidas(p: PaseEspejos): void {
     // de su caja de origen (recalculado por conectividad; nunca genera UDs propias). SIN
     // `continue`: la bomba también puede sostener un enlace cross-floor (descargaEnId →
     // bajante superior), que se procesa más abajo en esta misma iteración.
-    if (baj.tipo === 'bomba' && baj.cajaOrigenId) {
+    const cajaOrigenId = cajaOrigenIdDe(baj);
+    if (baj.tipo === 'bomba' && cajaOrigenId) {
       // Misma fuente que BombaARDesign: trazos del piso de la caja (con fallback al agregado
       // vivo) — la clave de la bomba SIEMPRE termina valiendo lo mismo en ambos lados.
       // La bomba vive en el piso cargado: se suma el pool vivo (los trazos en disco van
@@ -50,7 +52,7 @@ export function espejarSalidas(p: PaseEspejos): void {
       });
       const aggBomba = Object.keys(desdeTrazos).length
         ? desdeTrazos
-        : agregadoBajante(baj.cajaOrigenId);
+        : agregadoBajante(cajaOrigenId);
       // Sin agregado (caja vacía o red aún en construcción): NO sobrescribir la clave con
       // {} — el espejo vacío borraba UDs legítimas (orig. usuario).
       if (!Object.keys(aggBomba).length) continue;
@@ -61,8 +63,9 @@ export function espejarSalidas(p: PaseEspejos): void {
       // contener las ramales heredadas y dejaba la salida en 0 aunque el bajante mostrara
       // el total (caso RS7/BAN2). Con pool vivo si la bomba es de este piso.
       let agg = agregadoBajante(baj.id);
-      if (baj.bombaEnId?.includes('|')) {
-        const [pp, pi] = baj.bombaEnId.split('|');
+      const beBomba = bombaEnIdDe(baj);
+      if (beBomba?.includes('|')) {
+        const [pp, pi] = beBomba.split('|');
         const engMismoPiso =
           String(eng._loadedPlanId ?? '') === pp
             ? {

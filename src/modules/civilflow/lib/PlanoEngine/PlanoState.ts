@@ -1,5 +1,8 @@
 import type { LabelBoxCorners, CrossFloorGhost } from '../shared/crossFloorGhostTypes.ts';
 export type { LabelBoxCorners, CrossFloorGhost } from '../shared/crossFloorGhostTypes.ts';
+import { esNodoPuntual } from './nodeTypes.ts';
+import type { TipoNodoPuntual } from './nodeTypes.ts';
+export type { TipoNodoPuntual } from './nodeTypes.ts';
 
 // Catálogo de redes + numeración: extraídos a planoNets/planoNumbering (desmonotilización).
 // Re-exportados AQUÍ para que los ~60 consumidores y tests de PlanoState no cambien.
@@ -29,9 +32,13 @@ interface CanvasBox {
   h: number;
 }
 
-/** ¿Es este elemento un bajante/montante? (guard de tipo para el union PlanoElement). */
+/**
+ * @deprecated Alias histórico: hoy todo nodo puntual (bajante, caja, gabinete…) está en
+ * `engine.bajantes`. Prefiere los predicados de lista blanca de `nodeTypes.ts`
+ * (`esVertical`, `esCaja`, `esGabinete`…); este solo dice «es un nodo puntual».
+ */
 export function isBajante(el: PlanoElement | null): el is PlanoBajante {
-  return el != null && '_circ' in el;
+  return esNodoPuntual(el);
 }
 export function isRamal(el: PlanoElement | null): el is PlanoRamal {
   return el != null && 'pts' in el;
@@ -152,12 +159,18 @@ export interface PlanoRamal {
   yeeDobleAt?: number[][];
 }
 
-/** Bajante o montante (tubería vertical) que conecta los niveles del edificio. */
-export interface PlanoBajante {
+/** Base común de todo nodo puntual del plano (bajantes, cajas, gabinetes, equipos):
+ *  solo los campos que TODAS las variantes comparten. Los exclusivos viven en cada
+ *  variante (`BajanteVertical`, `MontantePlano`, `CajaRegistro`, `GabineteRci`,
+ *  `CanalLluvias`, `BombaCaja`, `ContadorEquipo`, `CalentadorEquipo`,
+ *  `RedPublicaEquipo`) y `PlanoBajante` es la unión discriminada de ellas. */
+export interface PlanoNodoBase {
   id: string;
   material?: string;
   net: string;
-  tipo: string;
+  /** Variante del nodo puntual (ver `nodeTypes.ts`): la unión discriminada estricta por
+   *  variante llega en la Fase 3; aquí ya se tipa el discriminador. */
+  tipo: TipoNodoPuntual;
   code: string;
   // Elemento creado por "Copiar elementos entre pisos": movimiento bloqueado permanentemente
   // (ver comentario en PlanoRamal.copiaPiso).
@@ -179,13 +192,8 @@ export interface PlanoBajante {
   /** Manuales por checkbox (la poda los respeta sin respaldo geometrico). */
   asocManual?: string[];
   descargaEnId: string | null;
-  /** Bomba: id de la caja que la originó (una bomba por caja). */
-  cajaOrigenId?: string | null;
   /** UD (Unidades de Desague) por aparato que viajan a la BD del piso. */
   fixtures?: Record<string, number>;
-  /** BAJANTE ligado a una bomba de piso inferior: "<planId>|<bombaId>". Campo dedicado —
-   *  descargaEnId/origenId dispararían la herencia hacia ABAJO (invertida para bombas). */
-  bombaEnId?: string | null;
   /** Origen visto desde el destino (solo ayuda visual; el enlace vive arriba). */
   origenId?: string | null;
   /** Herencia UD (Unidades de Desague) por destino (resta la previa y aplica la nueva). */
@@ -208,7 +216,6 @@ export interface PlanoBajante {
   totalL?: number;
   pendiente?: number;
   piso?: string;
-  bajR?: number;
   _circ?: { x: number; y: number; r: number };
   _ghost?: { x: number; y: number; r: number };
   _ghostLabelBox?: LabelBoxCorners;
@@ -225,11 +232,47 @@ export interface PlanoBajante {
   isFantasma?: boolean;
   diamPulg?: number;
   diametro?: string;
-  acoDiam?: string;
-  capacidad?: string;
-  /** Simultaneidad del calentador en % (sobrevive recarga y cambio de equipo). */
-  factorSim?: number;
-  /** Seccion del canal ll (Lluvias) en cm (origen del marco, base corta y altura a iso). */
+}
+
+/** Bajante vertical san/ll/vent: recoge y baja entre pisos. */
+export interface BajanteVertical extends PlanoNodoBase {
+  tipo: 'bajante';
+  /** Relación de llenado R del bajante (7/24 o 1/4). */
+  bajR?: number;
+  /** Canal ll (Lluvias) que contiene al bajante (se fija al crear o arrastrar). */
+  canalId?: string | null;
+  /** BAJANTE ligado a una bomba de piso inferior: "<planId>|<bombaId>". Campo dedicado —
+   *  descargaEnId/origenId dispararían la herencia hacia ABAJO (invertida para bombas). */
+  bombaEnId?: string | null;
+}
+
+/** Montante (presión gas/af/ac/rci): tubería vertical que sube entre pisos. */
+export interface MontantePlano extends PlanoNodoBase {
+  tipo: 'montante';
+  /** Relación de llenado R del montante (7/24 o 1/4): el panel y el menú la editan también
+   *  en montantes — sin campo propio, el valor se perdía en el viaje a la BD. */
+  bajR?: number;
+  /** Montante rci: altura de derivación (m sobre npt (nivel de piso topográfico)),
+   *  default 2.5 (NFPA); la extracción rci la consume — el motor SOLO la guarda. */
+  altDeriv?: number;
+}
+
+/** Caja de registro san/ll (CAN/CALL): punto de unión de varias tuberías antes de bajar. */
+export interface CajaRegistro extends PlanoNodoBase {
+  tipo: 'caja_san' | 'caja_ll';
+}
+
+/** Gabinete rci (Red Contra Incendio): salida de manguera GABn en un piso. */
+export interface GabineteRci extends PlanoNodoBase {
+  tipo: 'gabinete';
+  /** Código del montante que lo alimenta (ej: 'MRCI1'). */
+  montante?: string;
+}
+
+/** Canal recolector ll (Lluvias): marco rectangular que recoge aguas lluvias. */
+export interface CanalLluvias extends PlanoNodoBase {
+  tipo: 'canal';
+  /** Seccion del canal ll en cm (origen del marco, base corta y altura a iso). */
   base?: number;
   altura?: number;
   /** Tamaño del lado LARGO del canal en planta (cm) — el eje que recorre el canal. */
@@ -240,16 +283,50 @@ export interface PlanoBajante {
   _canalBox?: { x: number; y: number; w: number; h: number };
   /** Flujo del canal segun arrastre (esquina 1 a 2, pinta la flecha centrada). */
   _canalFlowDir?: 'derecha' | 'izquierda' | 'abajo' | 'arriba';
-  /** Canal ll (Lluvias) que contiene al bajante (se fija al crear o arrastrar). */
-  canalId?: string | null;
   /** Canal manual fuera de su rectangulo (linea simple entre ambos, sin canalId). */
   bajanteExternoId?: string | null;
-  /** Montante rci (Red Contra Incendio): altura de derivación (m sobre npt (nivel de piso
-   *  topográfico)), default 2.5 (NFPA); la extracción rci la consume — el motor SOLO la guarda. */
-  altDeriv?: number;
-  /** Gabinete rci: código del montante que lo alimenta (ej: 'MRCI1'). */
-  montante?: string;
 }
+
+/** Bomba de piso originada en una caja (una bomba por caja). */
+export interface BombaCaja extends PlanoNodoBase {
+  tipo: 'bomba';
+  /** Id de la caja que la originó. */
+  cajaOrigenId?: string | null;
+}
+
+/** Contador de red pública (acometida). */
+export interface ContadorEquipo extends PlanoNodoBase {
+  tipo: 'contador';
+  /** Diámetro de la acometida del contador. */
+  acoDiam?: string;
+}
+
+/** Calentador de agua a gas. */
+export interface CalentadorEquipo extends PlanoNodoBase {
+  tipo: 'calentador';
+  /** Diámetro de conexión del calentador: comparte la columna `aco_diam` con el contador. */
+  acoDiam?: string;
+  capacidad?: string;
+  /** Simultaneidad del calentador en % (sobrevive recarga y cambio de equipo). */
+  factorSim?: number;
+}
+
+/** Red pública (acometida de la empresa de servicios). */
+export interface RedPublicaEquipo extends PlanoNodoBase {
+  tipo: 'red_publica';
+}
+
+/** Nodo puntual del plano: misma colección y tabla BD, reglas por variante. */
+export type PlanoBajante =
+  | BajanteVertical
+  | MontantePlano
+  | CajaRegistro
+  | GabineteRci
+  | CanalLluvias
+  | BombaCaja
+  | ContadorEquipo
+  | CalentadorEquipo
+  | RedPublicaEquipo;
 
 /** Zona pintada en el plano (techo de un apartamento, área de drenaje, sector de gas (Gas)) con su
  *  superficie en metros cuadrados; alimenta los cálculos de caudal. */
@@ -617,7 +694,7 @@ export interface IPlanoEngineCore {
   readonly labelScaleM: number;
 
   setTool(t: string): void;
-  finishRamal(): void;
+  finishRamal(): boolean;
   finishArea(): void;
   cancelRamal(): void;
   cancelArea(): void;

@@ -1,3 +1,4 @@
+import { canalIdDe, esBajanteVertical } from './nodeTypes.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { canalMarco, puntoEnCanalOBB, pxPerCmDe } from './channelGeometry';
 
@@ -174,7 +175,7 @@ export function sellarAsociacionesCanalBajante(
       const bajId = key.slice(0, sep);
       const canalPart = key.slice(sep + 1);
       const b = engine.bajantes.find((bb) => String(bb.id) === bajId);
-      if (b && b.canalId === canalPart) b.canalId = null;
+      if (b && esBajanteVertical(b) && b.canalId === canalPart) b.canalId = null;
       cambiado = true;
     }
     estado.autoBaj = autoBajVivos;
@@ -221,14 +222,14 @@ export function sellarAsociacionesCanalBajante(
       if (!setVetoBaj.has(bk)) {
         const b = engine.bajantes.find((bb) => String(bb.id) === p.bajId);
         if (b) {
-          if (!b.canalId) {
-            b.canalId = p.canalId;
+          if (!canalIdDe(b)) {
+            if (esBajanteVertical(b)) b.canalId = p.canalId;
             if (!setAutoBaj.has(bk)) {
               estado.autoBaj.push(bk);
               setAutoBaj.add(bk);
               cambiado = true;
             }
-          } else if (b.canalId === p.canalId && !setAutoBaj.has(bk)) {
+          } else if (canalIdDe(b) === p.canalId && !setAutoBaj.has(bk)) {
             estado.autoBaj.push(bk);
             setAutoBaj.add(bk);
             cambiado = true;

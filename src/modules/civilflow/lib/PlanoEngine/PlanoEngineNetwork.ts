@@ -3,6 +3,7 @@ import type { PlanoRamal, PlanoBajante } from './PlanoState.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { invalidarIndiceGeometria } from './renderers/frameIndex.ts';
 import { indicesDeMotor } from './engineIndices.ts';
+import { esBomba, esVertical } from './nodeTypes.ts';
 
 export {
   _renumberRamales,
@@ -156,7 +157,6 @@ export function setPadreTributario(engine: IPlanoEngineCore, ramalId: string | n
   engine.render();
 }
 
-/** El ramal elegido como padre del próximo tributario (el que setPadreTributario fijó), o null. */
 export function getPadreTributario(engine: IPlanoEngineCore): PlanoRamal | null {
   if (!engine.padreTributario) return null;
   return (engine.ramales.find((r) => r.id === engine.padreTributario) as PlanoRamal) || null;
@@ -202,14 +202,12 @@ export function getBajantesFantasma(engine: IPlanoEngineCore): PlanoBajante[] {
     .filter((l) => (l.npt || 0) > npt)
     .sort((a, b) => (a.npt || 0) - (b.npt || 0))[0]?.npt;
   return engine.bajantes.filter((b) => {
-    if (
-      b.tipo === 'contador' ||
-      b.tipo === 'calentador' ||
-      b.tipo === 'red_publica' ||
-      b.tipo === 'canal'
-    )
-      return false;
-    if (b.desplazamientos && b.desplazamientos[lvl]) return true;
+    /* Lista blanca: solo verticales (bajante/montante) tienen fantasma entre pisos —
+     * cajas, gabinetes, canales y equipos puntuales nunca (ped. usuario). Excepción: la
+     * bomba con desplazamiento en este piso (anillo de desvío bomba→bajante superior que
+     * graba sincronizarDesvioBomba) sí aparece como fantasma en ese piso. */
+    if ((esVertical(b) || esBomba(b)) && b.desplazamientos?.[lvl]) return true;
+    if (!esVertical(b)) return false;
     const base = Math.min(b.nptBase || 0, b.nptCima || 0);
     const cima = Math.max(b.nptBase || 0, b.nptCima || 0);
     if (npt >= base && npt <= cima) {

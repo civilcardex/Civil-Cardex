@@ -170,7 +170,7 @@ export function RamalesAsociadosGrid({
                             ...selElement,
                             recibeDeIds: newRecibe,
                             alimentaIds: newAlimenta,
-                          });
+                          } as never);
                         }
                         const bajCode = bajEl.code || bajEl.id;
                         const currentIni = r.ini || '';

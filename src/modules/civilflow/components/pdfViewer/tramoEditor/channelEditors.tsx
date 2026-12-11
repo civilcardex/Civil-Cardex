@@ -1,5 +1,6 @@
 // CanalNumField (privado) + CanalTramoEditor: editor del canal (ancho, ramales, asociación).
 // Extraído verbatim de variants (des-monolitización 2026-10-06).
+import { canalDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
 import { useContext, useState } from 'react';
 import type { PlanoBajante } from '../../../lib/PlanoEngine/PlanoState.ts';
 import { useTramoEditorContext, INPUT_CENTER_STYLE, SELECT_STYLE } from './context.ts';
@@ -65,6 +66,7 @@ export function CanalTramoEditor() {
   };
   // Ramales que nacen de este canal (orig. usuario) + su bajante asociado explícito.
   const engine = engineRef.current;
+  const canalSel = canalDe(selElement);
   const canalRamales = engine ? ramalesDelCanal(engine, selElement.id) : [];
   const bajantesLl = (engine?.bajantes || []).filter((b) => b.net === 'll' && b.tipo === 'bajante');
   // Commit de dims del canal (ítem 7 usuario): pendiente con rango 0-15 (alerta y sin
@@ -158,7 +160,7 @@ export function CanalTramoEditor() {
             <div style={fieldLabel}>Base (cm)</div>
             <CanalNumField
               label="Base (cm)"
-              value={selElement.base || 0}
+              value={canalSel?.base || 0}
               onCommit={(v) => onCanalField('base', v)}
             />
           </div>
@@ -166,7 +168,7 @@ export function CanalTramoEditor() {
             <div style={fieldLabel}>Altura (cm)</div>
             <CanalNumField
               label="Altura (cm)"
-              value={selElement.altura || 0}
+              value={canalSel?.altura || 0}
               onCommit={(v) => onCanalField('altura', v)}
             />
           </div>
@@ -174,7 +176,7 @@ export function CanalTramoEditor() {
             <div style={fieldLabel}>Longitud (cm)</div>
             <CanalNumField
               label="Longitud (cm)"
-              value={selElement.longitud || 0}
+              value={canalSel?.longitud || 0}
               onCommit={(v) => onCanalField('longitud', v)}
             />
           </div>

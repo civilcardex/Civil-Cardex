@@ -18,6 +18,7 @@ import {
 import { DIAMETROS_AF } from '../../../constants/hydraulicsData.ts';
 import { diamPulgFromLabel } from '../../../utils/diamInchesFromLabel.ts';
 import { inchPartOfDiametro } from '../../../lib/PlanoEngine/drawingUtils.ts';
+import { esVertical, acoDiamDe, capacidadDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
 import {
   writeAcoDiamToDrawing,
   writeContadorDiamToDrawing,
@@ -103,7 +104,7 @@ export function ElementCodeEditor({
           >
             <option value="">— Sin bajante —</option>
             {(engineRef.current?.bajantes || [])
-              .filter((b) => b.net === areaEl.net && b.tipo !== 'canal')
+              .filter((b) => b.net === areaEl.net && esVertical(b))
               .map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.code || b.id}
@@ -402,7 +403,7 @@ export function ElementCodeEditor({
                 if (fresh) {
                   setContextMenuState((prev) => (prev ? { ...prev, element: { ...fresh } } : null));
                   if (selElement?.id === bajEl.id) {
-                    setSelElement({ ...selElement, dNominal: fields.dNominal });
+                    setSelElement({ ...selElement, dNominal: fields.dNominal } as never);
                   }
                 }
                 engineRef.current?.render();
@@ -436,7 +437,7 @@ export function ElementCodeEditor({
             <div style={{ padding: '0 8px 8px' }}>
               <div className="dcm-section-label-row">Diámetro</div>
               <select
-                value={bajEl.acoDiam || ''}
+                value={acoDiamDe(bajEl) || ''}
                 aria-label="Diámetro"
                 onChange={(e) => {
                   const val = e.target.value;
@@ -486,7 +487,7 @@ export function ElementCodeEditor({
         <div className="dcm-section-label">Equipo (Capacidad)</div>
         <div style={{ padding: '0 8px 8px' }}>
           <select
-            value={bajEl.capacidad || ''}
+            value={capacidadDe(bajEl) || ''}
             aria-label="Equipo (Capacidad)"
             onChange={(e) => {
               const val = e.target.value;
@@ -497,7 +498,7 @@ export function ElementCodeEditor({
                 if (fresh) {
                   setContextMenuState((prev) => (prev ? { ...prev, element: { ...fresh } } : null));
                   if (selElement?.id === bajEl.id) {
-                    setSelElement({ ...selElement, capacidad: val });
+                    setSelElement({ ...selElement, capacidad: val } as never);
                   }
                 }
                 engineRef.current?.render();

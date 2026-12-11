@@ -16,6 +16,7 @@ import { updateSelected } from '../PlanoEngineSelection.ts';
 import { _trySelRamalDrag } from '../mouseDownDrags.ts';
 import { handleCanalDown, commitCanalAncho } from '../drawingCreations.ts';
 import { handleKeyDown } from '../handleKeyDown.ts';
+import { canalIdDe } from '../nodeTypes.ts';
 import PlanoEngineCtor from '../PlanoEngine.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
 
@@ -497,7 +498,7 @@ describe('renumeración de canales al borrar (ítem 6)', () => {
     expect(ids).toEqual(['CNL1-P1', 'CNL2-P1']);
     expect(eng.ramales.some((r) => r.id === 'RX')).toBe(false);
     const ban = eng.bajantes.find((x) => x.id === 'BAN9-P1');
-    expect(ban?.canalId).toBeNull();
+    expect(canalIdDe(ban) ?? null).toBeNull();
     // El próximo nace CNL3 (max+1), sin duplicar.
     const d = crear(eng, 1800, 0, 2300, 60);
     expect(d).toBe('CNL3-P1');

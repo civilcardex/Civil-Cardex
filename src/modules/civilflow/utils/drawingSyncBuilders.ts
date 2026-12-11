@@ -1,5 +1,6 @@
 // Constructores del SyncDataResult: ruta prefijada (planes nuevos) y legacy sin prefijo.
 // Extraídos verbatim de drawingSync (des-monolitización 2026-10-06).
+import { bajRDe } from '../lib/PlanoEngine/nodeTypes.ts';
 import { matManning } from '../constants';
 import { loadFromStorage } from '../services/storageService.ts';
 import {
@@ -191,11 +192,13 @@ export function buildNonPrefixedSyncData(
     }
     for (const b of data.bajantes || []) {
       if (families.has(b.net)) {
+        // Legacy sin tipo: normalizar a bajante ANTES de bajRDe, o perdería su bajR configurado.
+        const tipo = b.tipo || 'bajante';
         const bKey = b.net + '_' + b.id + '_' + plan.id;
         bajantes.push({
           id: b.id,
           code: b.code || b.id,
-          tipo: b.tipo || 'bajante',
+          tipo,
           dNominal: b.dNominal || '',
           diamPulg: diamPulgFromLabel(b.dNominal),
           hVert: b.hVert || 0,
@@ -213,7 +216,7 @@ export function buildNonPrefixedSyncData(
           area_m2: b.area_m2 || 0,
           pisoBase: b.pisoBase || '',
           pisoCima: b.pisoCima || '',
-          bajR: b.bajR ?? 7 / 24,
+          bajR: bajRDe({ ...b, tipo }) ?? 7 / 24,
           bajDprop: b.bajDprop,
           ventDprop: b.ventDprop,
           bajLong: b.bajLong,

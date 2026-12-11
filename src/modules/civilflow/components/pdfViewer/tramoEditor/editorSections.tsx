@@ -4,6 +4,7 @@ import { splitPtr } from '../../../utils/keys.ts';
 import ExtremeAccessoryEditor from '../ExtremeAccessoryEditor.tsx';
 import type { PlanoBajante, PlanoRamal } from '../../../lib/PlanoEngine/PlanoState.ts';
 import { puedeConectarRamalABajante, esCaja } from '../../../lib/PlanoEngine/bajanteRules.ts';
+import { esVertical, bombaEnIdDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
 import { camposAsocManual } from '../../../lib/PlanoEngine/PlanoEngineSelectionEdit.ts';
 import {
   asociarBomba,
@@ -105,7 +106,7 @@ function AsociarBombaPanel({
         </div>
       )}
       {bombas.map((row) => {
-        const checked = selElement.bombaEnId === `${row.planId}|${row.id}`;
+        const checked = bombaEnIdDe(selElement) === `${row.planId}|${row.id}`;
         return (
           <label key={row.planId + '|' + row.id} style={CHECK_ROW_STYLE}>
             <input
@@ -310,7 +311,7 @@ export function RamalEditorSection() {
             <div style={CHECK_GRID_STYLE}>
               {(() => {
                 const netBajs = (engineRef.current?.bajantes || []).filter(
-                  (b) => b.net === activeNet && b.tipo !== 'tributario' && !esCaja(b),
+                  (b) => b.net === activeNet && esVertical(b),
                 );
                 if (netBajs.length === 0)
                   return (

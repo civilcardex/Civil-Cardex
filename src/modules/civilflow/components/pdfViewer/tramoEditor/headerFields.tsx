@@ -8,6 +8,7 @@ import type {
 } from '../../../lib/PlanoEngine/PlanoState.ts';
 import { useTramoEditorContext, INPUT_STYLE, READONLY_STYLE } from './context.ts';
 import { numeroRociador } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
+import { esVertical } from '../../../lib/PlanoEngine/nodeTypes.ts';
 
 /** Texto que se VE en Inicio/Final: si hay rociador en el extremo manda su ROC-N consecutivo
  *  (ped. usuario 2026-11-27, antes ganaba lo digitado); sin rociador, el texto digitado.
@@ -291,7 +292,7 @@ export function AreaHeaderFields() {
           >
             <option value="">— Sin bajante —</option>
             {(engineRef.current?.bajantes || [])
-              .filter((b) => b.net === selElement.net && b.tipo !== 'canal')
+              .filter((b) => b.net === selElement.net && esVertical(b))
               .map((b) => (
                 <option key={b.id} value={b.id}>
                   {bajanteLabel(b, engineRef.current?.nivelActual?.label)}

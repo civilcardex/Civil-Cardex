@@ -164,8 +164,8 @@ describe('quitarBomba con snapshot stale', () => {
     const disk = readApos();
     disk['san_RS9_2'] = { lav: 1, ino: 10 };
     localStorage.setItem(APOS, JSON.stringify(disk));
-    // Snapshot viejo: con bombaEnId pero SIN ucAplicado
-    const stale = { id: 'BAN9', net: 'san', bombaEnId: '1|BOMAN-S1' };
+    // Snapshot viejo: con bombaEnId pero SIN ucAplicado (tipo sí: es un bajante real).
+    const stale = { id: 'BAN9', net: 'san', tipo: 'bajante', bombaEnId: '1|BOMAN-S1' };
     quitarBomba(eng as never, stale as never, '2', []);
     expect(readApos()['san_RS9_2']).toEqual({ lav: 1 });
   });

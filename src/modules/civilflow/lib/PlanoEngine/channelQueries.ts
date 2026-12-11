@@ -1,12 +1,13 @@
 import type { IPlanoEngineCore, PlanoBajante, PlanoRamal } from './PlanoState.ts';
 import { canalOBBEngine, canalToLocal, canalToWorld, puntoEnCanalOBB } from './channelGeometry';
+import { canalDe } from './nodeTypes.ts';
 
 /** Consultas de canales de lluvia (ll, Red de Lluvias): quién está bajo el cursor, a cuál canal apunta un ramal y cómo mover esa asociación. Es la puerta única entre el mouse y la geometría del canal. */
 
 /** ¿El clic cayó dentro del rectángulo del canal? Devuelve 1 (distancia mínima, "sí, lo tocaste")
  *  o Infinity si cayó fuera. */
 export function canalRectHitDistance(b: PlanoBajante, x: number, y: number, padPx = 0): number {
-  const box = b._canalBox;
+  const box = canalDe(b)?._canalBox;
   if (!box) return Infinity;
   if (
     x < box.x - padPx ||
@@ -25,7 +26,7 @@ export function canalRectHitDistance(b: PlanoBajante, x: number, y: number, padP
  */
 export function bajanteHitDistance(b: PlanoBajante, x: number, y: number): number {
   if (b.tipo === 'canal') {
-    const box = b._canalBox;
+    const box = canalDe(b)?._canalBox;
     if (!box) return Infinity;
     const scale = 1.1;
     const cx = box.x + box.w / 2;

@@ -4,6 +4,7 @@ import { finishRamal } from '../finishRamal';
 import { vetarSelloCanal, leerEstadoSello, levantarVetoSelloCanal } from '../channelAssociation';
 import PlanoEngineCtor from '../PlanoEngine.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
+import { canalIdDe, esBajanteVertical } from '../nodeTypes.ts';
 
 // Sello automático canal↔bajante por ramal (orig. usuario): un ramal ll que une canal y
 // bajante registra b.canalId solo, para que menús/paneles lo muestren sin marcar a mano.
@@ -58,7 +59,7 @@ describe('sello automático canal↔bajante por ramal', () => {
       [75, 300],
     ]);
     const baj = eng.bajantes.find((b) => b.id === 'BALL1');
-    expect(baj?.canalId).toBe('CNL1-P1');
+    expect(canalIdDe(baj)).toBe('CNL1-P1');
   });
 
   it('ramal bajante→canal (se invierte al nacer del canal): también sella', () => {
@@ -69,7 +70,7 @@ describe('sello automático canal↔bajante por ramal', () => {
       [75, 19],
     ]);
     const baj = eng.bajantes.find((b) => b.id === 'BALL1');
-    expect(baj?.canalId).toBe('CNL1-P1');
+    expect(canalIdDe(baj)).toBe('CNL1-P1');
   });
 
   it('sin ramal puente: no sella (bajante suelto dentro del canal intacto)', () => {
@@ -77,19 +78,19 @@ describe('sello automático canal↔bajante por ramal', () => {
     seed(eng);
     eng._markDirty();
     const baj = eng.bajantes.find((b) => b.id === 'BALL1');
-    expect(baj?.canalId ?? null).toBeNull();
+    expect(canalIdDe(baj) ?? null).toBeNull();
   });
 
   it('no pisa un canalId manual distinto', () => {
     const eng = makeEngine();
     seed(eng);
     const baj = eng.bajantes.find((b) => b.id === 'BALL1');
-    if (baj) baj.canalId = 'CNL9';
+    if (baj && esBajanteVertical(baj)) baj.canalId = 'CNL9';
     draw(eng, [
       [75, 19],
       [75, 300],
     ]);
-    expect(eng.bajantes.find((b) => b.id === 'BALL1')?.canalId).toBe('CNL9');
+    expect(canalIdDe(eng.bajantes.find((b) => b.id === 'BALL1'))).toBe('CNL9');
   });
 
   it('desmarcar+veta no re-sella', () => {
@@ -106,11 +107,11 @@ describe('sello automático canal↔bajante por ramal', () => {
       [75, 19],
       [75, 300],
     ]);
-    expect(eng.bajantes.find((b) => b.id === 'BALL1')?.canalId).toBe('CNL1-P1');
+    expect(canalIdDe(eng.bajantes.find((b) => b.id === 'BALL1'))).toBe('CNL1-P1');
     vetarSelloCanal(pid, 'baj', 'BALL1', 'CNL1-P1');
     eng.updateElementById('BALL1', { canalId: null });
     eng._markDirty();
-    expect(eng.bajantes.find((b) => b.id === 'BALL1')?.canalId ?? null).toBeNull();
+    expect(canalIdDe(eng.bajantes.find((b) => b.id === 'BALL1')) ?? null).toBeNull();
   });
 
   it('mover el ramal fuera limpia el auto-stamp', () => {
@@ -127,7 +128,7 @@ describe('sello automático canal↔bajante por ramal', () => {
       [75, 19],
       [75, 300],
     ]);
-    expect(eng.bajantes.find((b) => b.id === 'BALL1')?.canalId).toBe('CNL1-P1');
+    expect(canalIdDe(eng.bajantes.find((b) => b.id === 'BALL1'))).toBe('CNL1-P1');
     const vivo = eng.ramales.find((x) => x.id === r.id);
     if (vivo)
       vivo.pts = [
@@ -135,7 +136,7 @@ describe('sello automático canal↔bajante por ramal', () => {
         [500, 300],
       ];
     eng._markDirty();
-    expect(eng.bajantes.find((b) => b.id === 'BALL1')?.canalId ?? null).toBeNull();
+    expect(canalIdDe(eng.bajantes.find((b) => b.id === 'BALL1')) ?? null).toBeNull();
     expect(leerEstadoSello(pid).autoBaj).toHaveLength(0);
   });
 
@@ -150,13 +151,13 @@ describe('sello automático canal↔bajante por ramal', () => {
     eng._loadedPlanId = pid;
     seed(eng);
     const baj = eng.bajantes.find((b) => b.id === 'BALL1');
-    if (baj) baj.canalId = 'CNL9';
+    if (baj && esBajanteVertical(baj)) baj.canalId = 'CNL9';
     draw(eng, [
       [75, 19],
       [75, 300],
     ]);
     eng._markDirty();
-    expect(eng.bajantes.find((b) => b.id === 'BALL1')?.canalId).toBe('CNL9');
+    expect(canalIdDe(eng.bajantes.find((b) => b.id === 'BALL1'))).toBe('CNL9');
     expect(leerEstadoSello(pid).autoBaj).not.toContain('BALL1|CNL1-P1');
   });
 

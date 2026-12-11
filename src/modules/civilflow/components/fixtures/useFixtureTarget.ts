@@ -1,3 +1,4 @@
+import { bombaEnIdDe } from '../../lib/PlanoEngine/nodeTypes.ts';
 import type { MutableRefObject } from 'react';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { CountsMap, HidroDataMap, SelectableTarget } from '../fixturesStorage.ts';
@@ -64,7 +65,7 @@ export function currentMapDe(a: TargetArgs): Record<string, number> {
     const codeDueño = ramalSel?.ini || '';
     if (codeDueño) {
       const dueño = engR?.bajantes.find((b) => (b.code || b.id) === codeDueño);
-      if (dueño && (dueño.origenId || dueño.bombaEnId)) return {};
+      if (dueño && (dueño.origenId || bombaEnIdDe(dueño))) return {};
     }
   }
   // Bajante ASOCIADO desde arriba (origenId): muestra las UDs del GRUPO — la clave del
@@ -77,7 +78,7 @@ export function currentMapDe(a: TargetArgs): Record<string, number> {
   const liveBaj = targetId ? bajanteLocalDe(engineRef.current, targetId) : undefined;
   const origen =
     liveBaj?.origenId ??
-    liveBaj?.bombaEnId ??
+    bombaEnIdDe(liveBaj) ??
     (selElement as { origenId?: string; bombaEnId?: string } | null)?.origenId ??
     (selElement as { bombaEnId?: string } | null)?.bombaEnId;
   // FUENTE ÚNICA del bajante asociado (orig. usuario: original/fantasma/Ldesvio muestran
@@ -117,7 +118,7 @@ export function currentMapDe(a: TargetArgs): Record<string, number> {
       : undefined;
     if (ownerBaj) {
       // Salida de un bajante ASOCIADO: misma fuente única (la suma cruda del árbol daba 16).
-      if (ownerBaj.origenId?.includes('|') || ownerBaj.bombaEnId?.includes('|')) {
+      if (ownerBaj.origenId?.includes('|') || bombaEnIdDe(ownerBaj)?.includes('|')) {
         const asoc = aggBajanteAsociado({
           targetId: ownerBaj.id,
           netId,

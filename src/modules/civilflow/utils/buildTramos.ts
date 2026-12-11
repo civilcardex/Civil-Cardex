@@ -1,3 +1,4 @@
+import { bajRDe, capacidadDe } from '../lib/PlanoEngine/nodeTypes.ts';
 import { splitPtr } from './keys.ts';
 import { readSanDrawingSync, readHydroDrawingSync } from './drawingSync.ts';
 import { isLdesvioRamalId } from './associateBajanteAcrossFloors';
@@ -429,7 +430,7 @@ export function buildTramos(
             material: extra.material || '',
             totalL: 0,
             _nivelLabel: pisoLbl(isNaN(pisoCal) ? nivel : pisoCal),
-            calCapacidad: cal.capacidad || '',
+            calCapacidad: capacidadDe(cal) || '',
           });
           // El ramal recién creado entra por 'AF': su final queda ocupado para el siguiente
           // calentador (mismo criterio que el .some que esto reemplaza).
@@ -562,7 +563,7 @@ export function loadSanLlTramos() {
         diamDisPulg: b.diamPulg || 0,
         nmaning: b.maning ?? 0,
         sPercent: 0,
-        bajR: b.bajR ?? 7 / 24,
+        bajR: bajRDe(b) ?? 7 / 24,
         bajLong: b.bajLong ?? 5,
         bajFDarcy: b.bajFDarcy ?? 0.025,
         bajDprop: b.diamPulg || 0,

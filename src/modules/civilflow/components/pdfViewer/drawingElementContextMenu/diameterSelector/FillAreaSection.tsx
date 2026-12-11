@@ -3,6 +3,7 @@
  * y el área servida (m²) que carga el aparato sanitario conectado a este bajante.
  * Ej: BAN1 con llenado 7/24 y área del baño 4.5 m² alimenta el cálculo Hunter de la montante.
  */
+import { bajRDe } from '../../../../lib/PlanoEngine/nodeTypes.ts';
 import type { MutableRefObject, Dispatch, SetStateAction } from 'react';
 import type PlanoEngine from '../../../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoBajante, PlanoElement } from '../../../../lib/PlanoEngine/PlanoState.ts';
@@ -27,13 +28,7 @@ export function FillAreaSection({
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="dcm-section-label-row">Llenado (R)</div>
         <select
-          value={
-            element.bajR != null
-              ? Math.abs(element.bajR - 7 / 24) < 0.001
-                ? '7/24'
-                : '1/4'
-              : '7/24'
-          }
+          value={Math.abs((bajRDe(element) ?? 7 / 24) - 7 / 24) < 0.001 ? '7/24' : '1/4'}
           aria-label="Llenado (R)"
           onChange={(e) => {
             const val = e.target.value;
@@ -43,7 +38,7 @@ export function FillAreaSection({
             if (fresh)
               setContextMenuState((prev) => (prev ? { ...prev, element: { ...fresh } } : null));
             if (selElement?.id === element.id) {
-              setSelElement({ ...selElement, bajR: valNum });
+              setSelElement({ ...selElement, bajR: valNum } as never);
             }
           }}
           className="dcm-select"
@@ -64,7 +59,7 @@ export function FillAreaSection({
               prev ? { ...prev, element: { ...prev.element, area_m2: val } } : null,
             );
             if (selElement?.id === element.id) {
-              setSelElement({ ...selElement, area_m2: val });
+              setSelElement({ ...selElement, area_m2: val } as never);
             }
           }}
           className="dcm-select"

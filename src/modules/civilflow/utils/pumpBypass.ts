@@ -3,6 +3,7 @@
 // una bomba. La herencia hacia ARRIBA la ejecuta el efecto de FixturesPanel (clave de la
 // bomba → libro ucAplicado del bajante → ramales del piso superior). Compartido entre el menú
 // contextual y el panel derecho.
+import { bombaEnIdDe } from '../lib/PlanoEngine/nodeTypes.ts';
 import { loadFromStorage, saveToStorage, saveTrazosToDB } from '../services/storageService.ts';
 import { splitPtr } from './keys.ts';
 import {
@@ -40,6 +41,7 @@ export function asociarBomba(
   eng: PlanoEngine,
   baj: {
     id: string;
+    tipo?: string;
     net?: string;
     dNominal?: string;
     bombaEnId?: string | null;
@@ -51,9 +53,11 @@ export function asociarBomba(
   plans: PlanItem[],
   bajPlanId: string = currentPlanId,
 ): void {
-  // Asociación previa distinta: restar su libro antes de escribir la nueva.
+  // Asociación previa distinta: restar su libro antes de escribir la nueva. El snapshot
+  // puede venir sin `tipo` (p. ej. desde una fila del menú): quitarBomba exige
+  // tipo==='bajante' vía bombaEnIdDe, así que se inyecta el discriminador al delegar.
   if (baj.bombaEnId && baj.bombaEnId !== `${row.planId}|${row.id}`) {
-    quitarBomba(eng, baj as PlanoBajante, currentPlanId, plans);
+    quitarBomba(eng, { ...baj, tipo: baj.tipo ?? 'bajante' } as PlanoBajante, currentPlanId, plans);
   }
   const link = `${row.planId}|${row.id}`;
   writeBajantePropToDrawing(`${baj.id}-${bajPlanId}`, baj.net || 'san', 'bombaEnId', link, plans);
@@ -402,8 +406,8 @@ export function quitarBomba(
   plans: PlanItem[],
   bajPlanId: string = currentPlanId,
 ): void {
-  if (!baj.bombaEnId) return;
-  const [prevPlan, prevId] = splitPtr(baj.bombaEnId, '');
+  if (!bombaEnIdDe(baj)) return;
+  const [prevPlan, prevId] = splitPtr(bombaEnIdDe(baj), '');
   if (prevPlan && prevId) {
     limpiarArtefactosDesvioBomba(eng, baj, bajPlanId, { planId: prevPlan, id: prevId });
   }

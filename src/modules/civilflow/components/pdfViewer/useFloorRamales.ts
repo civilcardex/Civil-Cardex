@@ -8,7 +8,7 @@
 import { useState, useEffect } from 'react';
 import { loadFromStorage, loadTrazosFromDB } from '../../services/storageService.ts';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
-import { esCaja } from '../../lib/PlanoEngine/bajanteRules.ts';
+import { esVertical } from '../../lib/PlanoEngine/nodeTypes.ts';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoBajante } from '../../lib/PlanoEngine/PlanoState.ts';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
@@ -31,13 +31,7 @@ interface UseFloorRamalesParams {
 // PUNTO (orig. usuario): los CANALES NO aparecen en Destino/Origen — solo BAJANTES.
 // La relación canal↔bajante es el canalId por proximité (clamp al crear), no una
 // asociación entre pisos.
-const isRiser = (b: PlanoBajante) =>
-  b.tipo !== 'contador' &&
-  b.tipo !== 'calentador' &&
-  b.tipo !== 'red_publica' &&
-  b.tipo !== 'bomba' &&
-  b.tipo !== 'canal' &&
-  !esCaja(b);
+const isRiser = (b: PlanoBajante) => esVertical(b);
 
 /** Asociaciones entre pisos del bajante/montante seleccionado: el ÚNICO piso inmediatamente inferior (selector Destino) y el piso inmediatamente superior
  * (selector Origen), leyendo del motor vivo, localStorage y BD con fallback por piso. */

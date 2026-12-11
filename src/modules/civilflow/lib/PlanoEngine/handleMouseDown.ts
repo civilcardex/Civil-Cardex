@@ -3,7 +3,8 @@
  * Ej: clic sobre la etiqueta de un bajante la agarra sin mover el cuerpo — la tolerancia de golpe la da bajanteHitDistance.
  */
 import type { IPlanoEngineCore, PlanoBajante } from './PlanoState.ts';
-import { isBajante, ensureActiveNet } from './PlanoState.ts';
+import { ensureActiveNet } from './PlanoState.ts';
+import { esNodoPuntual, canalIdDe } from './nodeTypes.ts';
 import { bajanteAsociadoACanal } from './channelAssociation';
 import { pointInLabelBox, pointOnAnyBodySegment } from './HitTester.ts';
 import { getSelected, selectAt } from './PlanoEngineSelection.ts';
@@ -164,7 +165,7 @@ export function handleSelectDown(
       return;
     }
     if (!(
-      isBajante(sel) &&
+      esNodoPuntual(sel) &&
       (sel.tipo === 'bajante' ||
         sel.tipo === 'montante' ||
         sel.tipo === 'red_publica' ||
@@ -328,7 +329,7 @@ export function handleSelectDown(
       let bestParent: typeof b | null = null,
         bestPDist = Infinity;
       for (const pb of engine.bajantes) {
-        if (bajanteAsociadoACanal(b) && bajanteAsociadoACanal(pb) && b.canalId === pb.canalId)
+        if (bajanteAsociadoACanal(b) && bajanteAsociadoACanal(pb) && canalIdDe(b) === canalIdDe(pb))
           continue;
         if (pb.pisoBase !== engine.nivelActual?.label) continue;
         const plx = pb.labelX ?? pb.x;
