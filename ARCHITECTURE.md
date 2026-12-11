@@ -8,7 +8,7 @@
 | Capa | Tecnología |
 |---|---|
 | UI | React 19.3 + TypeScript 5.9 strict, Tailwind 4 (CSS-first en `styles/tokens.css`) |
-| Build | Vite 8 + prerender SSR propio (`scripts/prerender.mjs`, 14 rutas públicas) |
+| Build | Vite 8 + prerender SSR propio (`scripts/prerender.mjs`, rutas públicas de `seo/routeMeta.ts`) |
 | Test | Vitest 4 (node/jsdom) + axe-core en 7 superficies · Playwright e2e |
 | BD | Supabase Postgres: RLS (42 tablas, 222 policies) + RPCs SECURITY DEFINER + Edge Functions |
 | Cliente BD | supabase-js con espejo IndexedDB (offline-first por proyecto) |
@@ -106,8 +106,8 @@ push a main ─▶ ci: typecheck → lint (0 warnings) → tests SUITE COMPLETA 
 PR          ─▶ ídem, pero solo vitest related de los archivos tocados (rápido para iterar)
 ```
 Deploy: CLI de Vercel FIJADA; `vercel pull` + `vercel build` con la configuración de producción, presupuesto de bundle sobre ese artefacto y `vercel deploy --prebuilt` del MISMO artefacto (se registran el commit y la huella SHA-256). Antes Vercel compilaba en remoto un build distinto del validado.
-Gates locales por cambio: `tsc` + `eslint` + vitest de los archivos tocados (regla AGENTS §Tests). Suite completa reservada para pre-release/auditorías — en la práctica la corre el CI en main.
+Gates locales por cambio: los de la tabla de AGENTS.md §Verificaciones locales y CI (durante la tarea, pruebas dirigidas de lo que se cambia; lint, typecheck y build al preparar el commit según el alcance). Suite completa reservada para pre-release/auditorías — en la práctica la corre el CI en main.
 
 ## SEO / render público
 
-Prerender SSR de 14 rutas con fallo ruidoso si el template no matchea. `seo/routeMeta.ts` es la fuente única (sitemap, canonical, hreflang, OG/Twitter). JSON-LD verificado en build (Organization, WebApplication, FAQPage, Article, Breadcrumb). CSS crítico externo; fuentes self-hosted con `unicode-range`.
+Prerender SSR de las rutas públicas con fallo ruidoso si el template no matchea. `seo/routeMeta.ts` es la fuente única de rutas (sitemap, canonical, hreflang, OG/Twitter). JSON-LD verificado en build (Organization, WebApplication, FAQPage, Article, Breadcrumb). CSS crítico externo; fuentes self-hosted con `unicode-range`.

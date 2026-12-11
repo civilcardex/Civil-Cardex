@@ -12,7 +12,7 @@ SPA React 19 + Vite con **dos productos** en un solo repo:
 | `src/modules/civilflow` | Diseño hidrosanitario tipo CAD sobre planos (agua, sanitaria, lluvias, gas, RCI, EP) + cálculo normativo + visores 3D | 1042 archivos |
 | `src/modules/civilmanager` | Presupuestos y APU (Análisis de Precios Unitarios) de obra civil | 66 archivos |
 
-Persistencia: **Supabase** (Postgres con RLS + RPCs SECURITY DEFINER + Edge Functions) con espejo **IndexedDB**. Deploy: **Vercel** con prerender SSR de 14 rutas públicas. Total: 1213 archivos `.ts/.tsx` (306 son tests).
+Persistencia: **Supabase** (Postgres con RLS + RPCs SECURITY DEFINER + Edge Functions) con espejo **IndexedDB**. Deploy: **Vercel** con prerender SSR de las rutas públicas (`seo/routeMeta.ts`). Total: 1213 archivos `.ts/.tsx` (306 son tests).
 
 ## Raíz — configuración
 

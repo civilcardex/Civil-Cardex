@@ -35,7 +35,7 @@ const PAGES: Record<string, React.ReactNode> = {
   '/aprende/fuerza-tractiva-sanitaria': <SanTractiveForcePage />,
 };
 
-/** Render SSR de una ruta pública. Sin datos de usuario (AuthProvider arranca sin sesión,
+/** Render en servidor (SSR, Server-Side Rendering) de una ruta pública. Sin datos de usuario (AuthProvider arranca sin sesión,
  *  los efectos no corren en renderToString) — el HTML nunca contiene nada user-specific. */
 export function renderPage(url: string): string {
   const el = PAGES[url];
