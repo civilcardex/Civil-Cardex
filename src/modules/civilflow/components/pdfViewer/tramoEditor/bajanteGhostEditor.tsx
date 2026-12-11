@@ -171,6 +171,7 @@ export function BajanteGhostEditor({ selElement, engineRef, setSelElement, lvl, 
           </div>
           <DireccionFlowButtons
             current={currentGhostDir}
+            soloSube={selElement.tipo === 'montante' && selElement.net === 'rci'}
             onPick={(val) => {
               updateGhostField((cd) => {
                 const newDir = cd.direccion === val ? undefined : val;

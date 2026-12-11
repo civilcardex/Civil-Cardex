@@ -7,6 +7,7 @@ import type {
   PlanoElement,
   PlanoBajante,
   PlanoRamal,
+  TipoNodoPuntual,
 } from '../../../lib/PlanoEngine/PlanoState.ts';
 import type { Piso } from '../../../lib/shared/projectTypes.ts';
 import type { PlanItem } from '../../../context/PlansContext.tsx';
@@ -19,7 +20,10 @@ import type { UcMoveModalState } from '../UcMoveModal.tsx';
  * en tiempo de ejecución del engine, sin tener que estrechar el tipo con los guards
  * exportados en cada punto de acceso.
  */
-export type ProbedElement = PlanoElement & { tipo?: string; pts?: number[][] };
+export type ProbedElement = PlanoElement & {
+  tipo?: TipoNodoPuntual | 'ramal' | 'tributario';
+  pts?: number[][];
+};
 
 /** Qué se pinchó con clic derecho: el elemento, dónde abrir el menú y el contexto del golpe
  *  (fantasma entrepisos, un extremo del ramal o el cuerpo a mitad de segmento). */

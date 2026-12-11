@@ -7,19 +7,26 @@ import { DIRECCIONES } from './directionOptions.ts';
 export function DireccionFlowButtons({
   current,
   onPick,
+  soloSube = false,
 }: {
   current: string;
   onPick: (val: 'sube' | 'baja' | 'continua') => void;
+  /** Montante RCI: solo 'Sube' habilitado y activo (dirección fija, no editable). */
+  soloSube?: boolean;
 }) {
   return (
     <div style={{ display: 'flex', gap: 3 }}>
       {DIRECCIONES.map(([val, lbl]) => {
-        const isActive = current === val;
+        const isActive = soloSube ? val === 'sube' : current === val;
         return (
           <button
             type="button"
             key={val}
-            onClick={() => onPick(val)}
+            disabled={soloSube && val !== 'sube'}
+            onClick={() => {
+              if (soloSube) return;
+              onPick(val);
+            }}
             style={{
               flex: 1,
               padding: '4px 6px',

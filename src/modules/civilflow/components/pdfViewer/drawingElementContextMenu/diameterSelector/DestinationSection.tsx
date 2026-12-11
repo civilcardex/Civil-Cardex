@@ -80,7 +80,8 @@ export function DestinationSection({
               );
             eng.updateElementById(element.id, { descargaEnId: null });
             syncLocal();
-            if (selElement?.id === element.id) setSelElement({ ...selElement, descargaEnId: null });
+            if (selElement?.id === element.id)
+              setSelElement({ ...selElement, descargaEnId: null } as never);
             writeBajantePropToDrawing(
               `${element.id}-${currentPlanId}`,
               element.net || 'san',
@@ -139,7 +140,7 @@ export function DestinationSection({
                 ...selElement,
                 descargaEnId: v,
                 direccion: target.npt < source.npt ? 'baja' : 'sube',
-              });
+              } as never);
             }
           };
 

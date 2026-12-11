@@ -2,7 +2,11 @@
 // compartidos por todos los editores de elemento (bajante, ramal, area, texto…).
 import { createContext, useContext } from 'react';
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
-import type { PlanoElement, PlanoRamal } from '../../../lib/PlanoEngine/PlanoState.ts';
+import type {
+  PlanoElement,
+  PlanoRamal,
+  TipoNodoPuntual,
+} from '../../../lib/PlanoEngine/PlanoState.ts';
 import type { Piso } from '../../../lib/shared/projectTypes.ts';
 import type { PlanItem } from '../../../context/PlansContext.tsx';
 
@@ -12,7 +16,7 @@ import type { PlanItem } from '../../../context/PlansContext.tsx';
  * exportados en cada punto de acceso.
  */
 export type ProbedElement = PlanoElement & {
-  tipo?: string;
+  tipo?: TipoNodoPuntual | 'ramal' | 'tributario';
   pts?: number[][];
   labelAngle?: number;
   textAngle?: number;

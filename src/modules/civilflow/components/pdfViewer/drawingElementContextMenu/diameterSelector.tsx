@@ -64,7 +64,7 @@ export function BajanteDiameterSelector({
     if (fresh) {
       setContextMenuState((prev) => (prev ? { ...prev, element: { ...fresh } } : null));
       if (selElement?.id === element.id) {
-        setSelElement({ ...selElement, ghostData: gd2 });
+        setSelElement({ ...selElement, ghostData: gd2 } as never);
       }
     }
   };

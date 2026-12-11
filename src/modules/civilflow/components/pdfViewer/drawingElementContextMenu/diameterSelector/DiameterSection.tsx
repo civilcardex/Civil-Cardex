@@ -128,7 +128,7 @@ function manejarCambioDiametro(
     if (fresh) {
       setContextMenuState((prev) => (prev ? { ...prev, element: { ...fresh } } : null));
       if (selElement?.id === element.id) {
-        setSelElement({ ...selElement, dNominal: fields.dNominal });
+        setSelElement({ ...selElement, dNominal: fields.dNominal } as never);
       }
     }
   }
