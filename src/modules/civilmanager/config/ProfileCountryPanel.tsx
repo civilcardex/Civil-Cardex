@@ -53,6 +53,7 @@ export function PerfilPaisPanel() {
     patch({ config_listas: { ...state.config_listas, perfiles_pais: n } });
   }
 
+  /** Activa el perfil elegido en todo el módulo (país, salario, moneda, IVA, jornadas); los FP (Factores Prestacionales) se resiembran solo si el usuario no los editó a mano. */
   function usar(p: PerfilPais) {
     const editados = fpEditados(state);
     patch({
@@ -74,6 +75,7 @@ export function PerfilPaisPanel() {
     }
   }
 
+  /** Fija el país elegido como país DEL PROYECTO en la BD (RPC (llamada a procedimiento remoto de Supabase) `cm_asignar_pais_proyecto`), no solo en la config local: sin proyecto abierto no hay nada que fijar. */
   async function fijarPaisDelProyecto(): Promise<void> {
     const proyectoId = localStorage.getItem('cm_proyecto_activo_id');
     if (!proyectoId) {
@@ -99,6 +101,7 @@ export function PerfilPaisPanel() {
     }
   }
 
+  /** Confirma ante la BD (Base de Datos) que el propietario revisó país/moneda/salario/IVA/jornadas: solo en éxito limpia `economiaRevision` en local; si la BD rechaza, el aviso queda visible con el motivo. */
   async function confirmarEconomia(): Promise<void> {
     setErrorConfirmacion(null);
     setConfirmandoEconomia(true);

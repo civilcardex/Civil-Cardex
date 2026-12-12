@@ -12,7 +12,7 @@ export interface CmProyectoRow {
   created_at: string;
 }
 
-/** Lista los proyectos CM del usuario (más nuevo primero). Ej: 3 proyectos -> los 3 con su código para el selector. @returns filas o [] si falla la consulta. */
+/** Lista los proyectos CM del usuario (más nuevo primero, paginado por cursor). Ej: 3 proyectos -> los 3 con su código para el selector. Lanza `Error` si la consulta falla (el llamador decide el aviso). */
 export async function fetchCmProyectos(cursor?: Pick<CmProyectoRow, 'created_at' | 'id'>) {
   const pageSize = 50;
   const query = supabase.from('cm_proyectos').select('id, user_id, codigo, nombre, created_at');

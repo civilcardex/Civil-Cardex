@@ -15,9 +15,9 @@ interface Props {
   onUpdate: (patch: Partial<Presupuesto>) => void;
 }
 
-/** Grilla de ítems del presupuesto: cantidad editable, asignación de APU (Análisis de Precios Unitarios) por fila, filas capítulo que agrupan, y valor total por ítem con AIU (Administración, Imprevistos, Utilidad). El importador acepta hasta 5000 filas → el render pagina de a 50 y el selector de APU existe SOLO en la fila activa (antes: un select con todo el catálogo por fila, O(items×apus) nodos). */
 const FILAS_POR_PAG = 50;
 
+/** Grilla de ítems del presupuesto: cantidad editable, asignación de APU (Análisis de Precios Unitarios) por fila, filas capítulo que agrupan, y valor total por ítem con AIU (Administración, Imprevistos, Utilidad). El importador acepta hasta 5000 filas → el render pagina de a 50 y el selector de APU existe SOLO en la fila activa (antes: un select con todo el catálogo por fila, O(items×apus) nodos). */
 export function ItemsPanel({ pres, onUpdate }: Props) {
   const { state, apuCalcMap } = useCivilManager();
   const editable = useEditable();

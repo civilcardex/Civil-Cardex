@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type InputHTMLAttributes } from 'react';
 import { fmt, fmtMoneda, parseNumInput } from '../calc.ts';
 
+/** Texto sin foco del input cuando no hay formato pedido: normaliza la coma decimal a punto; con `format`, agrupa miles estilo en-US. */
 function numVal(v: unknown, format?: boolean): string {
   const s = String(v ?? '').replace(/,/g, '.');
   if (s === '' || s === '.' || s === '-') return s;

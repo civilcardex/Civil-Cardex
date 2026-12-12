@@ -86,7 +86,7 @@ export function configurarMoneda(moneda: string): void {
   simboloMoneda = SIMBOLO_POR_MONEDA[moneda] ?? '$';
 }
 
-/** Dinero: símbolo de la moneda del país activo + fmt. Solo columnas de valor. */
+/** Dinero: símbolo de la moneda del país activo + fmt (miles con coma, decimales con punto). Solo columnas de valor. Ej: con PEN activo, fmtMoneda(1230) -> 'S/1,230.00'. */
 export function fmtMoneda(v: number, d = 2): string {
   return simboloMoneda + fmt(v, d);
 }
@@ -304,7 +304,7 @@ interface AiuResult {
   aiuWarn: boolean;
 }
 
-/** Calcula el valor de un ítem de presupuesto aplicando AIU (Administración/Imprevistos/Utilidad), estilo colombiano: IVA solo sobre utilidad. */
+/** Calcula el valor de un ítem de presupuesto aplicando AIU (Administración/Imprevistos/Utilidad), estilo colombiano: IVA solo sobre utilidad. Ej: APU de $10.000 × cantidad 2 = $20.000 directos; con AIU 10/5/10 e IVA 19 % sobre la utilidad ($2.000) → $380 de IVA y total $25.380. */
 export function calcItemValue(
   item: PresupuestoItem,
   apuCalc: ApuCalculado | undefined,
@@ -350,7 +350,7 @@ interface ResumenPresupuesto {
   valorTotal: number;
 }
 
-/** Totales de todo el presupuesto —costo directo, AIU (Administración, Imprevistos, Utilidad), IVA sobre la utilidad y valor total— sumando ítem por ítem; las filas de capítulo final solo agrupan y no suman. */
+/** Totales de todo el presupuesto —costo directo, AIU (Administración, Imprevistos, Utilidad), IVA sobre la utilidad y valor total— sumando ítem por ítem; las filas de capítulo final solo agrupan y no suman. Ej: el único ítem del ejemplo de calcItemValue deja valorTotal $25.380 para todo el presupuesto. */
 export function calcResumenPresupuesto(
   items: PresupuestoItem[],
   apuCalcMap: Map<string, ApuCalculado>,

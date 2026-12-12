@@ -160,6 +160,7 @@ export function useExcelImportExport<T extends { codigo?: string }>(
     setPreviewModal({ type: 'export', headers, rows });
   };
 
+  /** Escribe la vista previa de export como .xlsx, con cada celda pasada por filaSegura (anti-fórmulas). */
   const doExport = async () => {
     if (!previewModal || previewModal.type !== 'export') return;
     const XLSX = await loadXlsx();
@@ -178,6 +179,7 @@ export function useExcelImportExport<T extends { codigo?: string }>(
     showToast('Excel exportado correctamente', { type: 'ok' });
   };
 
+  /** Valida el archivo elegido (extensión, ≤20 MB, hoja no truncada, encabezado ≥60 % coincidente) y deja las filas válidas en la vista previa; recién ahí el usuario confirma. Nada se aplica en este paso. */
   const doImportSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -277,6 +279,7 @@ export function useExcelImportExport<T extends { codigo?: string }>(
     })();
   };
 
+  /** Aplica la vista previa como upsert por `matchKey` (default: código, sin distinguir mayúsculas): la fila existente se actualiza y la nueva se crea vía `buildItem` (que decide el código: el de la fila o el correlativo del prefijo). Ej: importar `IN-001` actualiza ese insumo; un código ausente crea una fila nueva. */
   const doImport = () => {
     if (!importData || !previewModal || previewModal.type !== 'import') return;
     const re = new RegExp(prefix + '-(\\d+)');

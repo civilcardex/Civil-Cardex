@@ -22,6 +22,7 @@ interface ExportCtx {
   abMap: Map<string, ApuCalculado>;
 }
 
+/** Arma las filas A–D (mano de obra, equipo, insumos, transporte) de UN APU reutilizando los subtotales de calc.ts, para que Excel y PDF cuadren con el costo_unitario en pantalla. Ej: un insumo con desperdicio 5 % sale con consumo × 1.05 ya aplicado. */
 function buildRows(apu: Apu, ctx: ExportCtx): (string | number)[][] {
   const cargoMap = new Map(ctx.cargosCalc.map((c) => [c.id, c]));
   const eqMap = new Map(ctx.equipos.map((e) => [e.id, e]));

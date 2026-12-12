@@ -30,8 +30,8 @@ export interface CmProyectoFila {
 }
 
 /**
- * Clave `config` del RPC: la fila de cm_config sin user_id (el SQL la quita con `- 'user_id'`).
- * APU (Análisis de Precios Unitarios). Ej: { config: {salario_base: 400, ...}, categorias_apu: [...] }.
+ * Clave `config` del RPC: la fila de cm_config sin user_id (el SQL la quita con `- 'user_id'`),
+ * con la configuración económica y las categorías APU (Análisis de Precios Unitarios). Ej: { config: {salario_base: 400, ...}, categorias_apu: [...] }.
  */
 export interface CmConfigFila {
   config?: CivilManagerConfig;

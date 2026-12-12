@@ -18,6 +18,7 @@ interface Props {
   pres: Presupuesto;
 }
 
+/** Filas de UN presupuesto para exportar: capítulo sale solo con código y descripción (sin valores); el ítem real lleva Vr. Unitario y Vr. Total desde calcItemValue (AIU (Administración, Imprevistos, Utilidad) incluido). */
 function buildItemRows(
   items: PresupuestoItem[],
   apuCalcMap: Map<string, ApuCalculado>,
@@ -37,6 +38,7 @@ export function EntregablesPanel({ pres }: Props) {
   // Cerrado → snaps congeladas; borrador/en revisión → catálogos vivos.
   const mapa = useMemo(() => calcMapParaPres(pres, state, apuCalcMap), [pres, state, apuCalcMap]);
 
+  /** Excel del presupuesto completo: ítems con Vr. Unitario/Total (AIU (Administración, Imprevistos, Utilidad)) y el resumen costo directo → valor total, con toda celda de texto sanitizada. */
   async function exportExcelPresupuesto() {
     const XLSX = await loadXlsx();
     const rows = buildItemRows(pres.items, mapa, pres.aiu_override, state.config);
@@ -85,6 +87,7 @@ export function EntregablesPanel({ pres }: Props) {
     showToast('Excel exportado correctamente', { type: 'ok' });
   }
 
+  /** PDF (horizontal, carta) de la ficha del presupuesto: cabecera, tabla de ítems con números vía fmt y el VALOR TOTAL con fmtMoneda al pie. */
   async function exportPdfFicha() {
     const { jsPDF, autoTable } = await loadJspdf();
     const doc = new jsPDF({ orientation: 'landscape', format: 'letter' });

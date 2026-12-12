@@ -63,8 +63,6 @@ export async function guardarCmSalida(
   if (!ok) throw new Error('IndexedDB rechazó la escritura del borrador de salida.');
 }
 
-/** ¿Existe el respaldo legado de la era sin proyecto? (aviso one-shot, H-08). */
-
 /** Recupera el estado del proyecto: borrador pendiente SUPERPUESTO sobre el servidor (H-01)
  *  cuando trae alcance registrado — colecciones y/o presupuestos por ID se componen sobre el
  *  remoto (lo del alcance viene del borrador, lo que otro cliente guardó sobrevive). Borrador

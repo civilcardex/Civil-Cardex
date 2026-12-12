@@ -33,6 +33,7 @@ export function FormularioImportPanel({ pres, onUpdate }: Props) {
   const [pagina, setPagina] = useState(0);
   const FILAS_PAGINA = 100;
 
+  /** Lee el .xlsx del cliente (≤20 MB, hoja ≤tope de filas) y publica las filas crudas SOLO si esta sigue siendo la selección vigente: cada selección incrementa el token, así una lectura tardía de un archivo anterior no pisa la vista previa nueva. */
   async function onFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     // Se limpia YA: volver a elegir el mismo archivo debe disparar change otra vez.
@@ -90,6 +91,7 @@ export function FormularioImportPanel({ pres, onUpdate }: Props) {
     }
   }
 
+  /** Convierte las filas crudas en ítems SIN id (el definitivo se asigna al confirmar, porque la vista previa se recalcula al mover fila de inicio o columnas); la cantidad pasa por parseCantidad (coma/punto del cliente). */
   function buildPreview(): { item: PresupuestoItem; esCap: boolean }[] {
     if (!rawRows) return [];
     return rawRows

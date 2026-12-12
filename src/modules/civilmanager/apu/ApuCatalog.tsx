@@ -56,6 +56,7 @@ export function ApuCatalog() {
     patch({ apus: state.apus.map((a) => (a.id === id ? { ...a, ...p } : a)) });
   }
 
+  /** Borra el APU solo si nadie lo referencia: bloquea si está en ítems de presupuestos o como básico de un insumo 'Preparado en obra' (borrarlo dejaría esos costos en cero). */
   async function delApu(id: string) {
     const usadoEnPresupuestos = state.presupuestos.some((p) =>
       p.items.some((it) => it.apu_id === id),

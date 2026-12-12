@@ -21,6 +21,7 @@ export function CuadrillasTab() {
   );
 }
 
+/** Cuerpo de Cuadrillas: lista a la izquierda y, al seleccionar una, edita sus integrantes (cargo × cantidad) mostrando costo/día y costo/hora vía calcCuadrillaCost + fmtMoneda. Ej: 1 oficial + 2 ayudantes → costo/día de la cuadrilla completa. */
 function CuadrillasCuerpo() {
   const { state, patch, cargosCalc, esHora } = useCivilManager();
   const editable = useEditable();

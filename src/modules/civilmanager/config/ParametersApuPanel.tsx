@@ -4,6 +4,7 @@ import { DimEnLectura, TableHeader, useEditable } from '../shared/EditLock.tsx';
 import { NumInput } from '../shared/NumInput.tsx';
 import type { CivilManagerConfig } from '../types.ts';
 
+/** Etiqueta + control + ayuda de un parámetro, con su `id` enlazado al control para accesibilidad. */
 function Field({
   label,
   help,

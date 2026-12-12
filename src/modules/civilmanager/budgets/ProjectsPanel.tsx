@@ -27,6 +27,7 @@ export function ProyectosPanel({ selId, onSelect }: Props) {
   const editable = useEditable();
   const flat = flattenPresupuestos(state.presupuestos);
 
+  /** Crea un presupuesto en 'borrador' con el AIU/IVA de la config vigente y snaps vacías: las fotos se capturan al cerrar (H-10), no al crear. */
   function crear() {
     const nuevo: Presupuesto = {
       id: crypto.randomUUID(),
@@ -87,6 +88,7 @@ export function ProyectosPanel({ selId, onSelect }: Props) {
     patch({ presupuestos: state.presupuestos.filter((p) => p.id !== id) });
   }
 
+  /** Escribe un campo del presupuesto; al pasar a 'cerrado' congela además las snaps (catálogos y perfil vigentes en ese instante) para que editar el catálogo global no mueva lo ya entregado. */
   function upd(id: string, k: keyof Presupuesto, v: string | boolean) {
     patch({
       presupuestos: state.presupuestos.map((p) => {
