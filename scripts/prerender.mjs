@@ -1,7 +1,10 @@
 // Prerender post-build: escribe dist/<ruta>/index.html para las rutas públicas usando el
-// bundle SSR (dist-ssr/prerenderEntry.js, generado con `vite build --ssr`).
+// bundle SSR (Server-Side Rendering, renderizado en el servidor; dist-ssr/prerenderEntry.js,
+// generado con `vite build --ssr`).
 // Fallo = exit 1 (build rojo en Vercel); el dist preexistente no se corrompe — solo se
 // sobreescribe lo prerenderizado con éxito.
+// Ej: `npm run build` (postbuild) imprime `[prerender] N/N rutas prerenderizadas ✓`; si una
+// ruta falla lista `  - <ruta>: <motivo>` y el build sale rojo aunque el resto quedó escrito.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -42,6 +45,12 @@ Object.defineProperty(globalThis, 'navigator', {
 // sin JS no hay timer de 250 ms — el HTML debe traer el hero, no el skeleton).
 globalThis.__CIVILCARDEX_PRERENDER__ = true;
 
+/**
+ * Renderiza cada ruta de ROUTE_META, reemplaza el #root y el head de la plantilla, y escribe
+ * dist/<ruta>/index.html más dist/sitemap.xml; junta los fallos por ruta y sigue con el resto
+ * (lo ya escrito no se revierte: el cierre convierte cualquier fallo en exit 1).
+ * Ej: una ruta que renderiza <200 B cuenta como fallo `render vacío o sospechoso`.
+ */
 async function main() {
   const ssr = await import(pathToFileURL(join(ROOT, 'dist-ssr', 'prerenderEntry.js')).href);
   const { renderPage } = ssr;

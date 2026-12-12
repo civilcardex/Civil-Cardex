@@ -1,3 +1,6 @@
+// Contrato del presupuesto: corre bundleBudget.mjs como subproceso contra un dist/ temporal
+// (nada real de dist/ se toca) para fijar que un worker .mjs de 1400 KB pasa y 1401 KB sale con exit 1.
+// Ej: `node --test scripts/bundleBudget.test.mjs` -> verde solo si ambos cortes respetan el tope.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';

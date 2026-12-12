@@ -2,6 +2,8 @@
 // lazy tienen un tope duro para que el creep de dependencias no pase de largo sin que
 // nadie lo apruebe. Subir un umbral = acuerdo explícito (editar la constante y decirlo
 // en el mensaje del commit que lo sube).
+// Ej: tras `npm run build`, `npm run bundle:budget` revisa dist/assets y imprime
+// `[bundleBudget] OK — entry <archivo> <n> KB ≤ 550; chunks ≤ 1400 KB.`; si algo pasa el tope, lo lista y sale con exit 1.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 

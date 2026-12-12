@@ -1,3 +1,5 @@
+// Contratos puros de selectVitestTests.mjs: parseNameStatusZ y decidirSeleccion sobre entradas
+// fabricadas, sin invocar git ni Vitest de verdad. Ej: `node --test scripts/selectVitestTests.test.mjs`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decidirSeleccion, parseNameStatusZ } from './selectVitestTests.mjs';

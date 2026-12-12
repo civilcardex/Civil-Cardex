@@ -1,3 +1,6 @@
+// Contratos de schemaGate.mjs con node:test: carpetas temporales y fetch mockeado (sin red ni BD
+// reales), más el invariante del repo real —la migración más nueva redefine deployment_schema_version().
+// Ej: `node --test scripts/schemaGate.test.mjs` (misma pasada que corre CI) en verde = gate y clasificador de acuerdo.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

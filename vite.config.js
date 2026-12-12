@@ -1,3 +1,7 @@
+// Config de Vite para los dos builds de package.json (`build` cliente y el SSR con --ssr):
+// comparten esta config, pero el build SSR (Server-Side Rendering, renderizado en el servidor)
+// no copia public/ a dist-ssr (peso muerto: corre en Node, sin navegador).
+// Ej: `npm run build` deja dist/ con public/ copiado y dist-ssr/ sin esa copia (observable en disco).
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -32,7 +36,7 @@ export default defineConfig(({ isSsrBuild }) => ({
   ],
   build: {
     chunkSizeWarningLimit: 900,
-    // El bundle SSR (src/seo/prerenderEntry.tsx) solo se EJECUTA en Node para producir el HTML
+    // El bundle SSR (Server-Side Rendering, src/seo/prerenderEntry.tsx) solo se EJECUTA en Node para producir el HTML
     // de las 13 rutas: copiarle `public/` (67 MB de PDFs de ejemplo y fuentes) al `dist-ssr` es
     // peso muerto en cada build. El bundle del cliente sigue copiando `public/` como siempre.
     copyPublicDir: !isSsrBuild,

@@ -95,7 +95,7 @@ jobs:
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs supabase/tests/vigenciaEscrituraContracts.test.mjs supabase/tests/vigenciaTramosContracts.test.mjs supabase/tests/apsLecturaUnicaPolicyContracts.test.mjs supabase/tests/savePlanoImplRealContracts.test.mjs supabase/tests/circulosDefectoContracts.test.mjs supabase/tests/cfProyectoDataNombre.test.mjs
           # compraTipos/ajustesPagos/reservaCreacion importan fuentes .ts puras
           # (pricing/purchaseType/ordenAbierta/creacionTransaccion/adjustmentEvent): strip-types
-          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --experimental-strip-types --test supabase/tests/paymentContracts.test.mjs supabase/tests/subscriptionEmails.test.mjs supabase/tests/compraTiposContracts.test.mjs supabase/tests/ajustesPagosContracts.test.mjs supabase/tests/reservaCreacionContracts.test.mjs
+          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --experimental-strip-types --test supabase/tests/paymentContracts.test.mjs supabase/tests/subscriptionEmails.test.mjs supabase/tests/ordenesRecuperablesContracts.test.mjs supabase/tests/compraTiposContracts.test.mjs supabase/tests/compraTiposSqlContracts.test.mjs supabase/tests/ajustesPagosContracts.test.mjs supabase/tests/ajustesPagosSqlContracts.test.mjs supabase/tests/reservaCreacionContracts.test.mjs
           # Gate de esquema (H-07): puro Node, sin red ni PGlite — versionRepoMax, clasificar
           # (incluida la sonda de contratos deployment_contratos_requeridos) y llamarRpc mockeado.
           node --test scripts/schemaGate.test.mjs
@@ -232,40 +232,3 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  # T-03 (TF-3): comprobación INFORMATIVA de TypeScript 7, efímera vía npx
-  # (typescript@7 NO se instala como dependencia: package.json/lockfile y
-  # tsconfig*.json quedan intactos). Diagnóstico TF-1: TS7 marca TS2871 en
-  # src/modules/civilflow/utils/rci/rowsModel/rows.ts:237 — infiere el operando
-  # izquierdo del `??` externo de `dnUsado` como always nullish; TS 5.9.3 pasa.
-  # Ambos tsconfig (app y e2e) fueron verificados en TF-1 (heredan strict/
-  # verbatimModuleSyntax; sin noUncheckedIndexedAccess). typescript-eslint
-  # 8.72.2 declara peer >=4.8.4 <6.1.0, por eso TS7 nunca corre el lint: solo
-  # este typecheck informativo. El gate obligatorio sigue siendo TS 5.9
-  # (job ci); este job corre en paralelo sin needs, tiene continue-on-error y
-  # deploy solo necesita [ci, e2e] — no bloquea PR, CI ni despliegue.
-  typecheck-ts7:
-    name: Typecheck TS7 informativo (no bloqueante)
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-
-      # npm ci deja los @types del proyecto para que tsc resuelva sin ruido;
-      # el binario ejecutado abajo es el efímero typescript@7 de npx, no el 5.9 local.
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Typecheck TS7 (app, informativo)
-        continue-on-error: true
-        run: npx --yes -p typescript@7 tsc --noEmit
-
-      - name: Typecheck TS7 (e2e, informativo)
-        continue-on-error: true
-        run: npx --yes -p typescript@7 tsc -p tsconfig.e2e.json --noEmit

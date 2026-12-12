@@ -1,3 +1,8 @@
+/**
+ * Storage (almacén clave-valor estilo navegador) en memoria para tests en entorno node, sin
+ * DOM (Document Object Model) real: reemplaza solo el storage ausente y cada proceso arranca vacío.
+ * Ej: localStorage.setItem('k', 'v'); localStorage.getItem('k') -> 'v', sin tocar un navegador.
+ */
 class MemStorage {
   private m = new Map<string, string>();
   getItem(k: string): string | null {

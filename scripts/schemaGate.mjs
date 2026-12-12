@@ -1,3 +1,9 @@
+/**
+ * Puerta de control del deploy: la versión esperada es el mayor prefijo de 14 dígitos de
+ * supabase/migrations/ (sin número fijo fuera del repo que pueda quedar viejo); cualquier
+ * desajuste del esquema —atrasado, adelantado, contrato ausente o corte de red— aborta con exit 1.
+ * Ej: `node scripts/schemaGate.mjs` imprime la versión del repo; con `--remote <SUPABASE_URL> <SUPABASE_ANON_KEY>` imprime `[schemaGate] OK` o el error accionable.
+ */
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +13,11 @@ const PATRON_MIGRACION = /^(\d{14})_.*\.sql$/;
 const TIMEOUT_MS = 15000;
 const REINTENTOS_RED = 2;
 
+/**
+ * Convierte una versión de esquema a bigint (entero grande exacto) sin perder precisión, o null
+ * si no son solo dígitos: comparar los prefijos de 14 dígitos como Number redondearía.
+ * Ej: parseVersion('20261202000008') -> 20261202000008n; parseVersion('abc') -> null.
+ */
 function parseVersion(valor) {
   if (typeof valor === 'bigint') return valor >= 0n ? valor : null;
   if (typeof valor === 'number') {
@@ -229,6 +240,12 @@ export async function llamarRpc(baseUrl, anonKey, nombreRpc) {
   return { estado: 'red', valor: null };
 }
 
+/**
+ * Modo local (sin argumentos): imprime versionRepoMax() y sale sin tocar la red. Modo --remote:
+ * consulta deployment_schema_version y, solo si responde, el parche y la sonda de contratos;
+ * clasificar decide y cualquier veredicto negativo termina en exit 1 (deploy detenido).
+ * Ej: `node scripts/schemaGate.mjs --remote` sin URL ni clave -> uso en stderr + exit 1.
+ */
 async function main(args) {
   if (args.length === 0) {
     console.log(versionRepoMax());
@@ -278,6 +295,10 @@ async function main(args) {
   process.exit(1);
 }
 
+/**
+ * True si este archivo es el programa ejecutado (no uno importado por un test); en Windows
+ * compara la ruta sin distinguir mayúsculas de minúsculas.
+ */
 function esModuloPrincipal() {
   if (!process.argv[1]) return false;
   const actual = fileURLToPath(import.meta.url);

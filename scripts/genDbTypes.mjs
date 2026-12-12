@@ -1,8 +1,9 @@
 /**
  * Genera src/lib/database.types.ts desde la base LOCAL de Supabase (H ponytail 2026-12-01:
- * el parser regex de migraciones + firmas RPC a mano se retiró — el CLI genera desde el
- * esquema REAL, siempre exacto). Requiere la base local levantada: `supabase start` y las
- * migraciones aplicadas (`supabase db reset --local`). Ej: tras una migración nueva ->
+ * el parser regex de migraciones + firmas RPC (Remote Procedure Call) a mano se retiró —
+ * el CLI (Command Line Interface) de Supabase genera desde el esquema REAL, siempre exacto).
+ * Requiere la base local levantada: `supabase start` y las migraciones aplicadas
+ * (`supabase db reset --local`). Ej: tras una migración nueva ->
  * `supabase db reset --local && node scripts/genDbTypes.mjs`.
  */
 import { execSync } from 'node:child_process';

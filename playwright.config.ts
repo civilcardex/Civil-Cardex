@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * E2E mínimo (caminos críticos) con Playwright + Chromium.
+ * E2E (end-to-end, extremo a extremo) mínimo (caminos críticos) con Playwright + Chromium.
  * El webServer levanta `vite` en el puerto 5200 y Playwright lo gestiona solo:
  * lo arranca si no está, y en local reutiliza uno vivo (reuseExistingServer).
  * Ej: `npx playwright test` con el repo recién clonado corre las 3 specs sin nada más.

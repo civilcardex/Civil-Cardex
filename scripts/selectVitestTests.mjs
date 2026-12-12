@@ -132,7 +132,7 @@ function diferenciaGit(base, head) {
   );
 }
 
-/** Ruta al CLI de Vitest (node_modules/vitest/vitest.mjs); null si no se resuelve. */
+/** Ruta al CLI (Command Line Interface) de Vitest (node_modules/vitest/vitest.mjs); null si no se resuelve. */
 function rutaCliVitest() {
   try {
     const cli = join(dirname(createRequire(import.meta.url).resolve('vitest/package.json')), 'vitest.mjs');
@@ -161,6 +161,11 @@ function ejecutarVitest(argumentos) {
   return resultado.status ?? 1;
 }
 
+/**
+ * Punto de entrada cuando se ejecuta como programa: sin --base, o si `git diff` falla, degrada
+ * a suite completa; --dry-run solo imprime el plan (JSON en stdout, resumen en stderr) sin correr Vitest.
+ * Ej: `node scripts/selectVitestTests.mjs --base <sha-base> --dry-run` -> imprime `"modo": ...` sin ejecutar tests.
+ */
 function principal() {
   const { base, head, dryRun } = leerArgumentos(process.argv.slice(2));
   let plan;
