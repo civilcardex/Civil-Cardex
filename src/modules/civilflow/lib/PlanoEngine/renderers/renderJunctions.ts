@@ -1,10 +1,14 @@
 import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
-import { pointKey, proyectarEnSegmento, uniqDirs } from '../../shared/geometry.ts';
+import { pointKey, uniqDirs } from '../../shared/geometry.ts';
 import { crearIndicePuntos, indiceFrame } from './frameIndex.ts';
 import type { IndicePuntos } from './frameIndex.ts';
+import { vectoresEnPunto } from './junctionVectors.ts';
 
-/** Uniones geométricas del plano: los quiebres simples (tee recta = 3 segmentos en un vértice) se detectan y dibujan solos, sin depender de datos de accesorios que pueden quedar viejos. */
+/** Uniones geométricas del plano: los quiebres simples (tee recta = 3 segmentos en un vértice) se
+ * detectan y dibujan solos, sin depender de datos de accesorios que pueden quedar viejos. Ej:
+ * tres segmentos que se juntan con un par opuesto dibujan su tee aunque ningún accesorio esté
+ * guardado. */
 
 /** Índice de bajantes por grupo de redes y revisión: `nearBajante` se consultaba por VÉRTICE
  *  (O(V·B)); el mapa de celdas se arma una vez y se reutiliza mientras la geometría no cambie. */
@@ -14,7 +18,10 @@ interface CacheBajantes {
 }
 const cacheBajantes = new WeakMap<object, CacheBajantes>();
 
-/** Puntos de bajante visibles del grupo en el nivel actual, ya indexados por celdas. */
+/** Puntos de bajante del grupo de redes visibles en este nivel (o en su posición desplazada si es
+ * fantasma en este piso), indexados en celdas con caché por revisión del frame. Ej: dos bajantes
+ * san (Sanitaria) del piso actual y uno fantasma desplazado en él → los 3 puntos quedan en el
+ * índice y la búsqueda por cercanía no recorre todos los bajantes. */
 function indiceBajantes(
   engine: IPlanoEngineCore,
   grupo: string[],
@@ -76,7 +83,9 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
     // foco del "trabado" del visor (orig. usuario).
     const idx = indiceFrame(engine);
     const visible = (r: PlanoRamal) => enGrupo.has(r.net) && !engine._hiddenNets.has(r.net);
-    /** Ramales del grupo con un VÉRTICE a <0.5 del punto. */
+    /** Ramales del grupo que tienen un vértice a menos de 0,5 unidades de plano del punto P (sin
+     * repetir). Ej: P sobre un vértice donde terminan 2 ramales san (Sanitaria) → los devuelve
+     * ambos; un ramal que solo pasa a 2 unidades → ninguno. */
     const ramalesEnPunto = (P: number[]): PlanoRamal[] => {
       const out: PlanoRamal[] = [];
       const vistos = new Set<PlanoRamal>();
@@ -85,48 +94,6 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
         if (vistos.has(r) || !visible(r)) continue;
         vistos.add(r);
         out.push(r);
-      }
-      return out;
-    };
-    /** Vectores que salen del punto: los del ramal que lo tiene como vértice y los del que
-     *  pasa por encima con el cuerpo (misma doctrina que el render de codos). */
-    const vecsEnPunto = (P: number[]): { x: number; y: number }[] => {
-      const out: { x: number; y: number }[] = [];
-      const enVertice = new Set<PlanoRamal>();
-      for (const ref of idx.tocan(P[0], P[1])) {
-        const r = ref.r;
-        if (!visible(r)) continue;
-        enVertice.add(r);
-        const i = ref.i;
-        if (i > 0) {
-          const prev = r.pts[i - 1];
-          const dx = prev[0] - P[0],
-            dy = prev[1] - P[1];
-          const len = Math.hypot(dx, dy);
-          if (len > 0.1) out.push({ x: dx / len, y: dy / len });
-        }
-        if (i < r.pts.length - 1) {
-          const next = r.pts[i + 1];
-          const dx = next[0] - P[0],
-            dy = next[1] - P[1];
-          const len = Math.hypot(dx, dy);
-          if (len > 0.1) out.push({ x: dx / len, y: dy / len });
-        }
-      }
-      for (const r of idx.cruzan(P[0], P[1])) {
-        if (enVertice.has(r) || !visible(r)) continue;
-        for (let i = 0; i < r.pts.length - 1; i++) {
-          const A = r.pts[i];
-          const B = r.pts[i + 1];
-          const pr = proyectarEnSegmento(P, A, B);
-          if (!pr || pr.dist >= 0.5) continue;
-          const lenA = Math.hypot(A[0] - P[0], A[1] - P[1]);
-          const lenB = Math.hypot(B[0] - P[0], B[1] - P[1]);
-          if (lenA > 0.5 && lenB > 0.5) {
-            out.push({ x: (A[0] - P[0]) / lenA, y: (A[1] - P[1]) / lenA });
-            out.push({ x: (B[0] - P[0]) / lenB, y: (B[1] - P[1]) / lenB });
-          }
-        }
       }
       return out;
     };
@@ -198,7 +165,7 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
     const junctions: JunctionData[] = [];
 
     vertexMap.forEach((P) => {
-      const uniqueVectors = uniqDirs(vecsEnPunto(P));
+      const uniqueVectors = uniqDirs(vectoresEnPunto(idx, P, visible));
 
       if (uniqueVectors.length >= 3 && uniqueVectors.length <= 4) {
         let bestPair = { i: -1, j: -1, dot: 1 };
@@ -320,8 +287,8 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
       // Regla del usuario: Yee doble SOLO en un punto. Pares de dos uniones [P1,P2] ya no se
       // dibujan como doble — cada unión dibuja su Y simple en el pase por-junction.
       if (Math.hypot(B[0] - A[0], B[1] - A[1]) >= 0.5) continue;
-      let vA = uniqDirs(vecsEnPunto(A));
-      let vB = uniqDirs(vecsEnPunto(B));
+      let vA = uniqDirs(vectoresEnPunto(idx, A, visible));
+      let vB = uniqDirs(vectoresEnPunto(idx, B, visible));
       // El glifo se mantiene aunque se borre el brazo principal: si el tronco ya no pasa (queda
       // 1 vector o ninguno), su dirección se sintetiza desde el par A↔B para seguir dibujándolo.
       const trunkAx = B[0] - A[0];

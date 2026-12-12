@@ -1,11 +1,9 @@
 ﻿import { NETS } from '../PlanoState.ts';
 import { rotatedRectCorners } from '../HitTester.ts';
-import { snapTributaryToPadre45Deg } from '../PlanoEngineDrawing.ts';
 import { segmentAtPosition } from '../drawingAngles.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { renderEndpointFlowArrows } from './renderFlowArrows.ts';
 import { renderAparatoSymbols } from './renderAparatoSymbols.ts';
-import { drawRamalPath } from './drawRamalPath.ts';
 import { renderJunctions } from './renderJunctions.ts';
 import { beginDeclutterFrame, desTapadoDelMotor } from '../labelDeclutter.ts';
 import { indiceFrame } from './frameIndex.ts';
@@ -20,12 +18,16 @@ import { ACC_ABBR } from '../../../utils/accessoryAbbreviations.ts';
 
 export { pickTeeBranchDir };
 
-/** Índice red→config: evita buscar en NETS por cada ramal dibujado (antes O(ramales×redes)). */
+/** Índice red→configuración construido desde NETS (catálogo de redes del motor): evita buscar la
+ * red de cada ramal dibujado. Ej: en un piso con miles de ramales, cada uno resuelve su red con
+ * una búsqueda en el mapa en vez de recorrer el catálogo. */
 const NET_POR_ID = new Map(NETS.map((n) => [n.id, n]));
 
-/** Texto digitado en Inicio/Final de un ramal RCI (Red Contra Incendio), pintado EN SU EXTREMO: lo escribe el usuario en «Datos del tramo» y alimenta la columna Fin de la tabla de Ramales del piso.
- * Solo el texto del usuario, nunca el sugerido (placeholder) ni el ROC-N (ya lo pinta su glifo); en un extremo con rociador, o si el texto es solo etiqueta de rociador («Rociador #1»), no se pinta nada. Tampoco códigos AUTO de detección de conexiones (abreviatura C90C… o nombre RRCI1: ya se leen en su glifo/etiqueta).
- */
+/** Pinta en su extremo el texto que el usuario escribió en Inicio/Final de un ramal rci (Red Contra
+ * Incendio) («Datos del tramo»); alimenta la columna Fin de la tabla de Ramales del piso. Solo
+ * ese texto: nunca el sugerido, ni ROC-N (numeración del rociador, ya la pinta su glifo), ni
+ * texto en extremo con rociador o que solo repite «Rociador #1». Tampoco códigos automáticos
+ * (C90C…, RRCI1, MRCI1) ni nombres de otros ramales: ya se leen en su glifo o etiqueta. */
 function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
   ctx.save();
   // Etiqueta de extremo discreta (ped. usuario 2026-12-04): antes 12·zoom bold con halo
@@ -146,7 +148,6 @@ function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEng
   ctx.restore();
 }
 
-/** ¿El extremo (inicio si `esInicio`, fin si no) del ramal lleva un rociador, con o sin flujo? */
 function rociadorEnExtremo(r: PlanoRamal, esInicio: boolean): boolean {
   return /rociador/i.test(String((esInicio ? r.accesorioInicio : r.accesorioFin) || ''));
 }
@@ -167,7 +168,9 @@ function pintaGlifosDerivacionFinal(ctx: CanvasRenderingContext2D, engine: IPlan
       total += l;
     }
     if (total === 0) continue;
-    /** Punto (px de plano) + dirección unitaria del segmento que cae en la fracción f del arco. */
+    /** Punto en coordenadas de plano y dirección unitaria del punto que cae en la fracción f del
+     * arco total (f entre 0 y 1). Ej: polilínea de 3 m + 1 m con f=1/3 → punto a 1,33 m del
+     * inicio; con f=2/3 → a 2,67 m, aún sobre el primer tramo. */
     const enFraccion = (f: number): { p: number[]; dx: number; dy: number } => {
       let objetivo = total * f;
       for (let i = 0; i < lons.length; i++) {
@@ -205,10 +208,6 @@ function pintaGlifosDerivacionFinal(ctx: CanvasRenderingContext2D, engine: IPlan
     drawMariposaSwitchProv(ctx, engine, c2.x, c2.y, dosTercios.dx, dosTercios.dy, rad);
   }
 }
-
-/** Memo de snapCandidates del trazo activo (un dibujo a la vez): lista cacheada por firma.
- *  WeakMap por MOTOR (no singleton de módulo): dos visores vivos no se pisan el cache. */
-const snapMemo = new WeakMap<object, { firma: number; net: string; lista: PlanoRamal[] }>();
 
 /** Pinta TODOS los ramales en este orden de capas (no cambiar): cuerpo+etiqueta → flechas de extremos → accesorios de extremo (tee/codo) → símbolos de aparato → accesorios de mitad de ramal → uniones (tee/yee vent (Ventilación)↔san (Sanitaria)). Los pedazos pesados viven en ramalBody.ts y ramalJunctions.ts.
  * Ej: al mover un ramal, este frame re-pinta su trazo, re-coloca su etiqueta con el des-tapado y re-estampa accesorios encima.
@@ -441,170 +440,4 @@ export function renderRamales(ctx: CanvasRenderingContext2D, engine: IPlanoEngin
     const perf = (engine as { _perf?: { capas: Record<string, number> } })._perf;
     if (perf) perf.capas.junctions = performance.now() - tJun;
   }
-}
-
-/** Pinta el ramal EN EDICIÓN (el que está siendo trazado o arrastrado) con su color de red,
- *  puntos de control y cota en vivo. Ej: mientras dibujas RAF1, este render muestra la
- *  polilínea que sigue al cursor antes de confirmar. */
-export function renderActiveRamal(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
-  if (!engine.activeRamal) return;
-  const ar = engine.activeRamal;
-  const net = NETS.find((n) => n.id === ar.net);
-  const col = net ? net.col : '#e2e2e8';
-
-  ctx.save();
-  ctx.strokeStyle = col;
-  ctx.lineWidth = 2 * engine.zoom * (engine.lineWidthScale || 1);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  if (ar.pts.length > 1) {
-    drawRamalPath(ctx, ar.pts, engine, col);
-  }
-
-  ar.pts.forEach((pt: number[], idx: number) => {
-    const px = pt[0],
-      py = pt[1];
-    const c = engine.toCvs(px, py);
-    ctx.save();
-    ctx.fillStyle = idx === 0 ? '#fff' : col;
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, 4 * engine.zoom, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  });
-
-  const first = ar.pts[0];
-  const last = ar.pts[ar.pts.length - 1];
-  let mp = engine.toPlane(engine.mouseX, engine.mouseY);
-  const origMp = { x: mp.x, y: mp.y };
-
-  let snapped = false;
-
-  if (engine.snapMode) {
-    mp = engine.snapAngle(last[0], last[1], mp.x, mp.y, ar.net, ar.tipo);
-  }
-
-  // Indicador de conexión (ítem 16): círculo cyan punteado cuando el cursor está lo bastante
-  // cerca de un elemento existente para conectarse — ramales/tributarios (vértice o cuerpo,
-  // vía snapToExisting o el snap 45° al padre) o bajantes. Mismo estilo que el indicador que
-  // ya existía para bajantes, ahora unificado para toda conexión posible.
-  const connCircle = (cx: number, cy: number, r: number) => {
-    ctx.strokeStyle = '#22D3EE';
-    ctx.lineWidth = 2 * engine.zoom * (engine.lineWidthScale || 1);
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(34,211,238,0.15)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-  };
-
-  // snapCandidates constante por (geometría, red): los 2 filters eran O(2n) por mousemove
-  // durante todo el dibujo. El memo vive a nivel módulo (un solo trazo activo a la vez).
-  const indiceF = indiceFrame(engine);
-  let snapCache = snapMemo.get(engine as object);
-  if (!snapCache || snapCache.firma !== indiceF.firma || snapCache.net !== ar.net) {
-    snapCache = {
-      firma: indiceF.firma,
-      net: ar.net,
-      lista: engine.ramales.filter(
-        (r) => r.net === ar.net || (ar.net === 'vent' && r.net === 'san'),
-      ),
-    };
-    snapMemo.set(engine as object, snapCache);
-  }
-  const snapCandidates = snapCache.lista;
-  for (const r of snapCandidates) {
-    if (r.id === ar.id) continue;
-    // Igual que el trazo real: un ramal no pega a tributarios (evita el círculo
-    // cyan de conexión sobre un tributario que luego finishRamal rechaza).
-    if (ar.tipo === 'ramal' && r.tipo === 'tributario') continue;
-    let segSp = null;
-    if (engine.snapMode) {
-      segSp = snapTributaryToPadre45Deg(mp.x, mp.y, last[0], last[1], r.pts, 20 / engine.zoom);
-    } else {
-      segSp = engine._snapToSegment(mp.x, mp.y, r.pts, 20 / engine.zoom);
-    }
-    if (segSp) {
-      mp = segSp;
-      snapped = true;
-      const sc = engine.toCvs(mp.x, mp.y);
-      connCircle(sc.x, sc.y, 4 * engine.zoom);
-      break;
-    }
-  }
-
-  if (!snapped) {
-    const sp = engine.snapToExisting(mp.x, mp.y, ar.net, ar.tipo);
-    if (sp) {
-      mp = sp;
-      const sc = engine.toCvs(mp.x, mp.y);
-      connCircle(sc.x, sc.y, 4 * engine.zoom);
-    }
-  }
-
-  const bajThresh = 20 / engine.zoom;
-  const nearBaj = engine.bajantes.find((b) => {
-    if (engine._hiddenNets.has(b.net) || b.net !== ar.net) return false;
-    const disp = b.desplazamientos?.[engine.nivelActual?.label ?? ''] || {};
-    return (
-      Math.hypot(origMp.x - (b.x + (disp.dx || 0)), origMp.y - (b.y + (disp.dy || 0))) < bajThresh
-    );
-  });
-  if (nearBaj) {
-    const disp = nearBaj.desplazamientos?.[engine.nivelActual?.label ?? ''] || {};
-    const bx = nearBaj.x + (disp.dx || 0);
-    const by = nearBaj.y + (disp.dy || 0);
-    mp = { x: bx, y: by };
-    snapped = true;
-    const bc = engine.toCvs(bx, by);
-    connCircle(bc.x, bc.y, 5 * engine.zoom);
-  }
-
-  const distFirst = Math.hypot(mp.x - first[0], mp.y - first[1]);
-  const SNAP_CLOSE = 12 / engine.zoom;
-  if (ar.pts.length >= 3 && distFirst < SNAP_CLOSE) {
-    const fc = engine.toCvs(first[0], first[1]);
-    ctx.strokeStyle = '#22D3EE';
-    ctx.lineWidth = 2 * engine.zoom * (engine.lineWidthScale || 1);
-    ctx.beginPath();
-    ctx.arc(fc.x, fc.y, 4 * engine.zoom, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(34,211,238,0.25)';
-    ctx.beginPath();
-    ctx.arc(fc.x, fc.y, 4 * engine.zoom, 0, Math.PI * 2);
-    ctx.fill();
-    mp = { x: first[0], y: first[1] };
-  }
-
-  const lc = engine.toCvs(last[0], last[1]);
-  const mc = engine.toCvs(mp.x, mp.y);
-
-  ctx.strokeStyle = col + '88';
-  ctx.lineWidth = 2 * engine.zoom * (engine.lineWidthScale || 1);
-  ctx.setLineDash([6, 4]);
-  ctx.beginPath();
-  ctx.moveTo(lc.x, lc.y);
-  ctx.lineTo(mc.x, mc.y);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  const segPx = Math.hypot(mp.x - last[0], mp.y - last[1]);
-  const segM = +engine.pxToM(segPx).toFixed(2);
-  const deg = (Math.atan2(mp.y - last[1], mp.x - last[0]) * 180) / Math.PI;
-  const cursorLabel = `${segM} m  ${Math.round(((deg % 360) + 360) % 360)}°`;
-  ctx.font = `${engine.mm2cvs(engine.MM.coord * engine.labelScaleM)}px Geist, monospace`;
-  const tw = ctx.measureText(cursorLabel).width;
-  ctx.fillStyle = 'rgba(17,19,23,0.82)';
-  ctx.fillRect(mc.x + 12, mc.y - 18, tw + 8, 16);
-  ctx.fillStyle = '#e2e2e8';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(cursorLabel, mc.x + 16, mc.y - 10);
-
-  ctx.restore();
 }

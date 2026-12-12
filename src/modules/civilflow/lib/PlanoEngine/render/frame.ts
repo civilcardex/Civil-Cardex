@@ -13,7 +13,8 @@ import {
   renderCrossFloorGhosts,
   renderCanalGhost,
 } from '../renderers/renderBajantes.ts';
-import { renderRamales, renderActiveRamal } from '../renderers/renderRamales.ts';
+import { renderRamales } from '../renderers/renderRamales.ts';
+import { renderActiveRamal } from '../renderers/renderActiveRamal.ts';
 import { renderNetCrossings } from '../renderers/renderNetCrossings.ts';
 import { iniciarFrame, terminarFrame } from '../renderers/frameIndex.ts';
 
