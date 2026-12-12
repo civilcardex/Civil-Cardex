@@ -1,3 +1,4 @@
+import { resetStorage as resetLS } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   writeSanDrawingSync,
@@ -13,22 +14,6 @@ import { TRAZOS_PREFIX, APARATOS_BY_TRAMO_KEY } from '../../constants/storage-ke
 // tributarios nuevos (id≠label) y la borraba; el merge desde BD la restauraba y el
 // siguiente GC la volvía a borrar. El GC ahora solo borra pisos elegibles (cargado o
 // fresco de esta sesión) y respalda lo borrado en `civilflow_gc_bak_ultimo`.
-
-function resetLS() {
-  (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
-    const m = new Map<string, string>();
-    return {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => m.set(k, String(v)),
-      removeItem: (k: string) => m.delete(k),
-      clear: () => m.clear(),
-      key: (_i: number) => null,
-      get length() {
-        return m.size;
-      },
-    };
-  })();
-}
 
 const lsGet = (k: string) =>
   JSON.parse(localStorage.getItem('civilflow_' + k) || '{}') as Record<string, unknown>;

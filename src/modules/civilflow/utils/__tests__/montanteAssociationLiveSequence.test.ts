@@ -1,3 +1,4 @@
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { APARATOS_BY_TRAMO_KEY, TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { applyBajanteAssociation } from '../bajanteAssociation';
@@ -12,23 +13,7 @@ import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
 // cargado → asociar desde el menú (apply) → abrir piso 1 (espejos + propagación) → panel y
 // ramales del piso 1 con la herencia.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 const PLANS = [
   { id: '1', name: 'Piso 1', nivel: 0, npt: 0, status: 'confirmed' },

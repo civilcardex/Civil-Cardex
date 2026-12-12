@@ -1,4 +1,5 @@
-﻿import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { APARATOS_BY_TRAMO_KEY, TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { applyBajanteAssociation } from '../bajanteAssociation';
 import { buildTramos } from '../buildTramos.ts';
@@ -7,23 +8,7 @@ import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
 // CADENA de montantes entre pisos: piso 3 -> piso 2 -> piso 1. El montante del piso 2 recibe
 // 3 UC del piso 3 y, al asociarlo con el del piso 1, ese de abajo debe tomar LOS MISMOS 3.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 const PLANS = [
   { id: '1', name: 'P1', nivel: 0, npt: 0, status: 'confirmed' },

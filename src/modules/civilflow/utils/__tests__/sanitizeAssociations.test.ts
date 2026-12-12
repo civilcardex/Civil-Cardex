@@ -1,3 +1,4 @@
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { sanearAsociacionesTrasRecalibrar } from '../sanitizeAssociations';
@@ -8,23 +9,7 @@ import { sanearAsociacionesTrasRecalibrar } from '../sanitizeAssociations';
 // y −Δ en el ghost que lo espeja arriba; P superior → −Δ en el anillo/LD del partner y +Δ en
 // sus ghosts propios.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 const O1_INICIAL = { x_px: 100, y_px: 100 };
 const O2 = { x_px: 200, y_px: 50 };

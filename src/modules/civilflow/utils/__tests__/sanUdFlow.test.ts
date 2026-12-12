@@ -1,3 +1,4 @@
+import { resetStorage } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildSanConnectivity } from '../sanConnectivity';
 import { computeSanRows } from '../sanRows.ts';
@@ -8,21 +9,6 @@ import type { PlanItem } from '../../context/PlansContext.tsx';
 // aguas abajo. Causa típica: flecha de descarga invertida por historia (conversiones, splits)
 // — el extremo de descarga no toca a nadie y el tramo queda sin arista → UD perdida.
 // Arreglo: reintento por el OTRO extremo cuando el de descarga no encuentra receptor.
-function resetStorage() {
-  (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
-    const m = new Map<string, string>();
-    return {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => m.set(k, String(v)),
-      removeItem: (k: string) => m.delete(k),
-      clear: () => m.clear(),
-      key: (_i: number) => null,
-      get length() {
-        return m.size;
-      },
-    };
-  })();
-}
 
 const tramo = (o: Record<string, unknown>) =>
   ({ planId: 1, piso: 1, fixtures: {}, tipo: 'tributario', ...o }) as unknown as Tramo;

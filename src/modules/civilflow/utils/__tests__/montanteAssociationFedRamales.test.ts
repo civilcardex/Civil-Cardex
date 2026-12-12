@@ -1,3 +1,5 @@
+import { montantePair, associationEngine } from './associationFixtures.ts';
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import {
   APARATOS_BY_TRAMO_KEY,
@@ -5,62 +7,15 @@ import {
   TRAZOS_PREFIX,
 } from '../../constants/storage-keys.ts';
 import { applyBajanteAssociation } from '../bajanteAssociation';
-import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 const PLANS = [
   { id: '1', name: 'P1', nivel: 0, npt: 0, status: 'confirmed' },
   { id: '2', name: 'P2', nivel: 1, npt: 320, status: 'confirmed' },
 ] as never[];
 
-function makeEngine(loadedPlanId: string): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales: [],
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    _hiddenNets: new Set(),
-    activeNet: 'af',
-    tipoTramo: 'ramal',
-    _loadedPlanId: loadedPlanId,
-    nivelActual: { label: 'P2', n: 1, npt: 320 } as never,
-    scaleM: 0.5,
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    updateElementById: () => {},
-  };
-  engine.updateElementById = ((id: string, fields: Record<string, unknown>) => {
-    const el = [...(engine.bajantes || []), ...(engine.ramales || [])].find(
-      (x) => (x as { id: string }).id === id,
-    );
-    if (el) Object.assign(el, fields);
-  }) as never;
-  return engine as IPlanoEngineCore;
-}
+const makeEngine = (planId: string) => associationEngine(planId, 'af');
 
 function apos(): Record<string, Record<string, number>> {
   return JSON.parse(localStorage.getItem('civilflow_' + APARATOS_BY_TRAMO_KEY) || '{}');
@@ -74,30 +29,7 @@ function doc(planId: string): {
   return JSON.parse(localStorage.getItem('civilflow_' + TRAZOS_PREFIX + planId) || '{}');
 }
 
-const SRC = {
-  planId: '2',
-  id: 'MAF1',
-  x: 0,
-  y: 0,
-  net: 'af',
-  dNominal: '3/4"',
-  code: 'MAF1',
-  nivelN: 1,
-  npt: 320,
-  tipo: 'montante',
-};
-const TGT = {
-  planId: '1',
-  id: 'MAF2',
-  x: 30,
-  y: 30,
-  net: 'af',
-  dNominal: '3/4"',
-  code: 'MAF2',
-  nivelN: 0,
-  npt: 0,
-  tipo: 'montante',
-};
+const { SRC, TGT } = montantePair();
 
 // La carga del montante superior NO siempre vive en su clave propia: a veces vive en los
 // RAMALES que él alimenta (dibujados desde el montante hacia el aparato — la cola pts[0]

@@ -1,34 +1,16 @@
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { aFrameDe, updateCrossFloorGhostPositionBySource } from '../crossFloorStorage.ts';
 import { migrateAssocLayoutOnLoad } from '../assocLayoutMigration.ts';
-import {
-  rebasarEscalaTrazos,
-  type PlanoWorkData,
-} from '../../lib/PlanoEngine/PlanoPersistence.ts';
+import { rebasarEscalaTrazos, type PlanoWorkData } from '../../lib/PlanoEngine/PlanoPersistence.ts';
 
 // Frame del origen de calibración (auditoría 2026-09-22 F-1..F-6): UNA sola fuente del origen
 // (meta de plans, que viaja a BD — el doc de trazos es fallback y el autosave lo borra), ghosts
 // siempre en el frame de su anfitrión (creación, arrastre y migración), y re-base de escala
 // anclado al origen (px−origen constante = posición física preservada; deltas escalan puros).
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 // Hojas corridas: el mismo punto físico cae 100 px a la derecha y 50 px arriba en la lámina 2.
 const ORIGEN1 = { x_px: 100, y_px: 100 };

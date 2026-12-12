@@ -1,20 +1,6 @@
+import { resetStorage } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
 
-function resetStorage() {
-  (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
-    const m = new Map<string, string>();
-    return {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => m.set(k, String(v)),
-      removeItem: (k: string) => m.delete(k),
-      clear: () => m.clear(),
-      key: (_i: number) => null,
-      get length() {
-        return m.size;
-      },
-    };
-  })();
-}
 import { calcSanitaryAccessories } from '../../lib/PlanoEngine/networkSanitary.ts';
 import { loadFromStorage } from '../../services/storageService.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../../lib/PlanoEngine/PlanoState.ts';

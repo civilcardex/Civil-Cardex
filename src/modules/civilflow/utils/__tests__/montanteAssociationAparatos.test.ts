@@ -1,3 +1,5 @@
+import { montantePair, associationEngine } from './associationFixtures.ts';
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { APARATOS_BY_TRAMO_KEY, TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { applyBajanteAssociation, clearBajanteAssociation } from '../bajanteAssociation';
@@ -9,23 +11,7 @@ import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
 // piso 2 tiene 3 UC y se asocia a uno del piso 1, el de abajo queda con 3 UC — y lo mismo el
 // Ldesvio y el bajante fantasma que se crean al associar.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 const PLANS = [
   { id: '1', name: 'P1', nivel: 0, npt: 0, status: 'confirmed' },
@@ -102,37 +88,7 @@ function seedStorage() {
   );
 }
 
-function makeEngine(loadedPlanId: string): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales: [],
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    _hiddenNets: new Set(),
-    activeNet: 'af',
-    tipoTramo: 'ramal',
-    _loadedPlanId: loadedPlanId,
-    nivelActual: { label: 'P2', n: 1, npt: 320 } as never,
-    scaleM: 0.5,
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    updateElementById: () => {},
-  };
-  engine.updateElementById = ((id: string, fields: Record<string, unknown>) => {
-    const el = [...(engine.bajantes || []), ...(engine.ramales || [])].find(
-      (x) => (x as { id: string }).id === id,
-    );
-    if (el) Object.assign(el, fields);
-  }) as never;
-  return engine as IPlanoEngineCore;
-}
+const makeEngine = (planId: string) => associationEngine(planId, 'af');
 
 function apos(): Record<string, Record<string, number>> {
   return JSON.parse(localStorage.getItem('civilflow_' + APARATOS_BY_TRAMO_KEY) || '{}');
@@ -146,30 +102,7 @@ function doc(planId: string): {
   return JSON.parse(localStorage.getItem('civilflow_' + TRAZOS_PREFIX + planId) || '{}');
 }
 
-const SRC = {
-  planId: '2',
-  id: 'MAF1',
-  x: 0,
-  y: 0,
-  net: 'af',
-  dNominal: '3/4"',
-  code: 'MAF1',
-  nivelN: 1,
-  npt: 320,
-  tipo: 'montante',
-};
-const TGT = {
-  planId: '1',
-  id: 'MAF2',
-  x: 30,
-  y: 30,
-  net: 'af',
-  dNominal: '3/4"',
-  code: 'MAF2',
-  nivelN: 0,
-  npt: 0,
-  tipo: 'montante',
-};
+const { SRC, TGT } = montantePair();
 
 /** Asocia desde el piso SUPERIOR cargado (flujo A de la UI). */
 function asociar(): IPlanoEngineCore {

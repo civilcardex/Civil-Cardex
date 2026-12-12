@@ -1,3 +1,5 @@
+import { associationEngine } from './associationFixtures.ts';
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { applyBajanteAssociation } from '../bajanteAssociationApply';
 import { clearBajanteAssociation } from '../bajanteAssociationClear.ts';
@@ -14,60 +16,14 @@ import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 // -> BAN2@piso1). Ej: retirar dos veces no cambia otro dato; si entre la decisión y la
 // escritura el destino ya se reasoció a otro piso, su puntero nuevo NO se borra.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 const PLANS = [
   { id: '1', name: 'P1', nivel: 0, npt: 0, status: 'confirmed' },
   { id: '2', name: 'P2', nivel: 1, npt: 320, status: 'confirmed' },
 ] as never[];
 
-function makeEngine(loadedPlanId: string): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales: [],
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    _hiddenNets: new Set(),
-    activeNet: 'san',
-    tipoTramo: 'ramal',
-    _loadedPlanId: loadedPlanId,
-    nivelActual: { label: 'P2', n: 1, npt: 320 } as never,
-    scaleM: 0.5,
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    updateElementById: () => {},
-  };
-  engine.updateElementById = ((id: string, fields: Record<string, unknown>) => {
-    const el = [...(engine.bajantes || []), ...(engine.ramales || [])].find(
-      (x) => (x as { id: string }).id === id,
-    );
-    if (el) Object.assign(el, fields);
-  }) as never;
-  return engine as IPlanoEngineCore;
-}
+const makeEngine = (planId: string) => associationEngine(planId, 'san');
 
 function doc(planId: string): Record<string, unknown> {
   return JSON.parse(localStorage.getItem('civilflow_' + TRAZOS_PREFIX + planId) || '{}');

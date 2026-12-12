@@ -1,3 +1,5 @@
+import { associationEngine } from './associationFixtures.ts';
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { APARATOS_BY_TRAMO_KEY, TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { propagarAparatosPresion } from '../propagation';
@@ -5,55 +7,9 @@ import { collectSourceAgg } from '../bajanteAssoc/index.ts';
 import { handleMontanteDown } from '../../lib/PlanoEngine/creations/montantes.ts';
 import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
-function makeEngine(loadedPlanId: string): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales: [],
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    _hiddenNets: new Set(),
-    activeNet: 'af',
-    tipoTramo: 'ramal',
-    _loadedPlanId: loadedPlanId,
-    nivelActual: { label: 'P2', n: 1, npt: 320 } as never,
-    scaleM: 0.5,
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    updateElementById: () => {},
-  };
-  engine.updateElementById = ((id: string, fields: Record<string, unknown>) => {
-    const el = [...(engine.bajantes || []), ...(engine.ramales || [])].find(
-      (x) => (x as { id: string }).id === id,
-    );
-    if (el) Object.assign(el, fields);
-  }) as never;
-  return engine as IPlanoEngineCore;
-}
+const makeEngine = (planId: string) => associationEngine(planId, 'af');
 
 // Crear un MONTANTE en el extremo de un ramal debe RECOGER los aparatos de ese ramal: el
 // ramal entra al montante (su `fin` = el código del montante) → el montante arrastra su carga

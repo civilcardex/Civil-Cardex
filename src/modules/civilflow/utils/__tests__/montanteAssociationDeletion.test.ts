@@ -1,3 +1,5 @@
+import { montantePair } from './associationFixtures.ts';
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { APARATOS_BY_TRAMO_KEY, TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { applyBajanteAssociation, clearBajanteAssociation } from '../bajanteAssociation';
@@ -10,23 +12,7 @@ import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
 // (2) El Ldesvio CONSERVA la carga heredada: el propagador de presión no la borra como
 //     residuo (no tiene aparato propio, pero la carga viene del piso de arriba).
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 const PLANS = [
   { id: '1', name: 'P1', nivel: 0, npt: 0, status: 'confirmed' },
@@ -137,30 +123,7 @@ const apos = (): Record<string, Record<string, number>> =>
 const doc = (planId: string): Record<string, never> =>
   JSON.parse(localStorage.getItem('civilflow_' + TRAZOS_PREFIX + planId) || '{}');
 
-const SRC = {
-  planId: '2',
-  id: 'MAF1',
-  x: 0,
-  y: 0,
-  net: 'af',
-  dNominal: '3/4"',
-  code: 'MAF1',
-  nivelN: 1,
-  npt: 320,
-  tipo: 'montante',
-};
-const TGT = {
-  planId: '1',
-  id: 'MAF2',
-  x: 30,
-  y: 30,
-  net: 'af',
-  dNominal: '3/4"',
-  code: 'MAF2',
-  nivelN: 0,
-  npt: 0,
-  tipo: 'montante',
-};
+const { SRC, TGT } = montantePair();
 
 beforeEach(() => {
   localStorage.clear();

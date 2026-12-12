@@ -1,4 +1,5 @@
-﻿import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { montantePair } from './associationFixtures.ts';
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { APARATOS_BY_TRAMO_KEY, TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { applyBajanteAssociation } from '../bajanteAssociation';
 import { propagarAparatosPresion } from '../propagation';
@@ -163,30 +164,7 @@ const apos = (): Record<string, Record<string, number>> =>
 const doc = (planId: string): Record<string, never> =>
   JSON.parse(localStorage.getItem('civilflow_' + TRAZOS_PREFIX + planId) || '{}');
 
-const SRC = {
-  planId: '2',
-  id: 'MAF1',
-  x: 0,
-  y: 0,
-  net: 'af',
-  dNominal: '3/4"',
-  code: 'MAF1',
-  nivelN: 1,
-  npt: 320,
-  tipo: 'montante',
-};
-const TGT = {
-  planId: '1',
-  id: 'MAF2',
-  x: 30,
-  y: 30,
-  net: 'af',
-  dNominal: '3/4"',
-  code: 'MAF2',
-  nivelN: 0,
-  npt: 0,
-  tipo: 'montante',
-};
+const { SRC, TGT } = montantePair();
 
 beforeEach(() => {
   localStorage.clear();

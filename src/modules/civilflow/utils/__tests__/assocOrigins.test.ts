@@ -1,3 +1,4 @@
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { applyBajanteAssociation } from '../bajanteAssociation';
@@ -9,23 +10,7 @@ import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
 // comparar y escribir coordenadas origen-relativas — mismo punto físico = alineado aunque los
 // px crudos difieran; el fantasma/anillo/Ldesvio apuntan al punto físico traducido de hoja.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 // Hojas corridas: el mismo punto físico cae 100 px a la derecha y 50 px arriba en la lámina 2.
 const ORIGEN1 = { x_px: 100, y_px: 100 }; // piso inferior (plan 1)

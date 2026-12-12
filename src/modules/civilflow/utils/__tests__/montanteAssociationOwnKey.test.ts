@@ -1,3 +1,5 @@
+import { associationEngine } from './associationFixtures.ts';
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { APARATOS_BY_TRAMO_KEY, TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { applyBajanteAssociation } from '../bajanteAssociation';
@@ -11,23 +13,7 @@ import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
 // ramales. Tras asociar, el panel del montante inferior asociado debe mostrar SOLO el grupo
 // heredado del superior (4.5), nunca lo propio mezclado.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 vi.stubGlobal('localStorage', {
   getItem: (key: string) => mockStorage[key] ?? null,
@@ -75,37 +61,7 @@ const TGT = {
   tipo: 'montante',
 };
 
-function makeEngine(loadedPlanId: string): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales: [],
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    _hiddenNets: new Set(),
-    activeNet: 'af',
-    tipoTramo: 'ramal',
-    _loadedPlanId: loadedPlanId,
-    nivelActual: { label: 'P2', n: 1, npt: 320 } as never,
-    scaleM: 0.5,
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    updateElementById: () => {},
-  };
-  engine.updateElementById = ((id: string, fields: Record<string, unknown>) => {
-    const el = [...(engine.bajantes || []), ...(engine.ramales || [])].find(
-      (x) => (x as { id: string }).id === id,
-    );
-    if (el) Object.assign(el, fields);
-  }) as never;
-  return engine as IPlanoEngineCore;
-}
+const makeEngine = (planId: string) => associationEngine(planId, 'af');
 
 function seedMontantesConClavePropia(): void {
   mockStorage[`civilflow_${TRAZOS_PREFIX}2`] = JSON.stringify({

@@ -1,3 +1,4 @@
+import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import { clearBajanteAssociation } from '../bajanteAssociation';
@@ -8,23 +9,7 @@ import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
 // debe retirar también el fantasma VIVO del piso abierto (punteada + cuarto de círculo).
 // Antes solo se filtraba si el cargado era el TARGET y el fantasma quedaba pintado.
 
-beforeAll(() => {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.document) {
-    g.document = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      createElement: () => ({}),
-    };
-  }
-  if (!g.window) {
-    g.window = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => {},
-    };
-  }
-});
+beforeAll(installBrowserEvents);
 
 const PLANS = [
   { id: '1', name: 'P1', nivel: 0, npt: 0, status: 'confirmed' },
