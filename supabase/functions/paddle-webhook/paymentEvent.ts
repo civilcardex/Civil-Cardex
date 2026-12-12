@@ -13,7 +13,7 @@ interface PaymentStore {
   /** Marca la orden 'revision' con el motivo (ronda pagos 2026-12-03: el motivo queda
    *  en motivo_revision para soporte — antes era una marca sin explicación). */
   review: (id: number, motivo: string) => Promise<void>;
-  /** Confirma el cobro vía confirmar_pago_paddle. Devuelve el resultado de la RPC:
+  /** Confirma el cobro vía confirmar_pago_paddle. Devuelve el resultado de la RPC (función en la Base de Datos invocada a distancia):
    *  'activado' | 'ya_vinculado' | 'entorno_distinto' | 'revision' | 'ignorado'. Un fallo
    *  de infraestructura se propaga (throw) para que Paddle reintente la entrega. */
   activate: (reference: string, transactionId: string, customerId: string) => Promise<string>;
@@ -32,6 +32,10 @@ interface PaymentEvent {
   };
 }
 
+/** Monto de Paddle en texto a centavos USD (dólares estadounidenses) enteros y seguros.
+ *  Ej: '2500' → 2500; '25.00' o '-1' → null (solo se aceptan dígitos).
+ * @param value Texto recibido de Paddle.
+ * @returns Centavos, o null si no es un entero no negativo representable sin perder precisión. */
 function cents(value: unknown): number | null {
   if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
   const amount = Number(value);
@@ -51,6 +55,7 @@ function cents(value: unknown): number | null {
  *   · 'entorno_distinto'     — el evento es de OTRO entorno que la orden (p. ej. un evento
  *                              de sandbox llegó sobre una orden de production) → sin activar.
  *   · 'ignored:<motivo>'     — no aplica procesar: sin orden, titular distinto, txn ajena…
+ * Ej: orden 'pendiente' con la misma txn, moneda igual y monto cobrado no menor que el esperado → delega la activación y devuelve 'activated'.
  */
 export async function processPaymentEvent({ eventType, data }: PaymentEvent, store: PaymentStore) {
   if (

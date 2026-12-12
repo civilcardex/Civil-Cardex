@@ -1,7 +1,7 @@
-// Matemática de precios server-side (gateway-agnóstica: la usó Lemon Squeezy y hoy Paddle).
+// Matemática de precios en el servidor (agnóstica de la pasarela: la usó Lemon Squeezy y hoy Paddle).
 // Las CONSTANTES viven en ./precios-data.ts, fuente única compartida con el cliente — ya no
 // hay espejo a mano ni test de paridad que revisar. La verdad de precios sigue siendo
-// app_precios en BD; estos literales solo son fallback bootstrap.
+// la tabla app_precios en la Base de Datos (BD); estos literales solo son respaldo inicial.
 import {
   CATALOGO_LISTA,
   DESCUENTO_BASE,
@@ -24,14 +24,16 @@ export {
 };
 
 /** Puestos licenciados del módulo `id`: sanea el valor del cliente
- *  (ausente, no finito o <1 → 1, el mínimo vendible; decimales → piso). */
+ *  (ausente, no finito o <1 → 1, el mínimo vendible; decimales → piso).
+ *  Ej: puestosDe({flow: 2.9}, 'flow') → 2; sin valor para el módulo → 1. */
 export function puestosDe(puestos: Record<string, number> | undefined, id: ModuloId): number {
   const n = puestos?.[id];
   return typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
 }
 
 /** Descuento por volumen de puestos: pct del tramo que cubre el total
- *  (0 si el total es inválido o <1; null si supera el tope automático → venta manual). */
+ *  (0 si el total es inválido o <1; null si supera el tope automático → venta manual).
+ *  Ej: 5 puestos totales → 0.15 (15 %); 25 puestos → null. */
 export function descuentoPorPuestos(totalPuestos: number): number | null {
   if (!Number.isFinite(totalPuestos) || totalPuestos < 1) return 0;
   if (totalPuestos > PUESTOS_TOPE_AUTOMATICO) return null;
@@ -39,8 +41,8 @@ export function descuentoPorPuestos(totalPuestos: number): number | null {
   return tramo ? tramo.pct : 0;
 }
 
-/** Precios vigentes de un módulo leídos de app_precios (la verdad en BD). Ausente o
- *  incompleto en un campo = ese periodo cae al literal de CATALOGO_LISTA (fallback bootstrap). */
+/** Precios vigentes de un módulo leídos de app_precios (la verdad está en la Base de Datos). Ausente o
+ *  incompleto en un campo = ese periodo cae al literal de CATALOGO_LISTA (respaldo inicial). */
 export interface PreciosBd {
   mensual: number;
   semestral: number;
@@ -67,9 +69,9 @@ export const DIAS_PERIODO: Record<Periodo, number> = {
 };
 
 /**
- * Cotiza una ampliación de cupo de forma proporcional a los días restantes del tramo base.
- * Redondea los días restantes hacia arriba (enteros) para evitar cobrar 0 USD (dólares estadounidenses) mientras siga activa y evitar deriva por segundos entre pantalla y servidor; sin fecha base devuelve null para cotizar el período completo.
- * Ej: cotizarAmpliacion(2500, 'mensual', '+15 días', hoy) → 1250 centavos.
+ * Cotiza una ampliación de cupo en proporción a los días restantes del tramo base.
+ * Redondea los días restantes hacia arriba para no cobrar 0 centavos USD (dólares estadounidenses) mientras la licencia sigue vigente y para que pantalla y servidor no diverjan por segundos; sin fecha base devuelve null (se cotiza el período completo).
+ * Ej: precio 2500, 'mensual', fin '2026-01-16T00:00:00.000Z' y ahora '2026-01-01T00:00:00.000Z' → 1250 centavos (15 de 30 días).
  * @param precioPeriodoCentavos Precio del período completo en centavos USD (≥0).
  * @param periodo Período de venta ('mensual' | 'semestral' | 'anual').
  * @param fechaFinBaseISO Fecha de fin en formato ISO (estándar internacional de fecha) del tramo base, o null si no existe.
@@ -121,6 +123,8 @@ export interface DesgloseOrden {
   moneda: 'USD';
 }
 
+/** Total REAL calculado en el servidor, su desglose y si el importe que vio el cliente coincide.
+ *  Ej: cliente esperaba 2500 centavos y el total real es 2500 → importeConfirmado: true. */
 export interface TotalVerificado {
   totalCentavos: number;
   desglose: DesgloseOrden;
@@ -129,7 +133,11 @@ export interface TotalVerificado {
   importeConfirmado: boolean | null;
 }
 
-/** Verifica si el importe mostrado por el cliente coincide con el total real en centavos. */
+/** Compara el importe mostrado al cliente con el total real, ambos en centavos USD (dólares estadounidenses):
+ *  true si coinciden, false si difiere (el llamador responde 409 precio_cambiado) y null si no se envió importe.
+ *  Ej: (2500, 2500) → true; (null, 2500) → null; (0, 2500) → false.
+ * @param importeEsperadoCentavos Importe que mostró la pantalla, o null/undefined si no se envió.
+ * @returns true/false según coincida, o null cuando se omite la comprobación. */
 function verificarImporteEsperado(
   importeEsperadoCentavos: unknown,
   totalCentavos: number,
@@ -145,14 +153,13 @@ function verificarImporteEsperado(
 }
 
 /**
- * Calcula el total real de una orden que puede mezclar módulos en ampliación (solo puestos adicionales
- * prorrateados hasta el fin del tramo base) con módulos de período completo (compra/renovación/cambio de plan),
- * y verifica el importe esperado por el cliente (409 si difiere).
- * Ej: flow ampliando +2 puestos a mitad de mes + manage nuevo mensual → suma prorrateo + período completo.
+ * Calcula el total REAL de una orden y lo contrasta con el importe que vio el cliente (409 si difiere).
+ * Mezcla módulos en ampliación (solo puestos nuevos, prorrateados hasta el fin del tramo base) con módulos de período completo (compra, renovación o cambio de plan).
+ * Ej: flow de 1 a 3 puestos con 15 de 30 días restantes, mensual y sin precios leídos de la tabla en la Base de Datos → subtotal prorrateado 2500 centavos menos 10 % por volumen = 2250 centavos USD (dólares estadounidenses).
  * @param modulos Módulos incluidos en la orden.
  * @param periodo Período de venta elegido.
  * @param puestos Puestos totales pedidos por módulo (define también el tramo de descuento por volumen).
- * @param preciosBd Precios vigentes leídos de `app_precios` en BD (Base de Datos).
+ * @param preciosBd Precios vigentes leídos de `app_precios` en la Base de Datos (BD).
  * @param importeEsperadoCentavos Total mostrado al usuario en `/pricing` (null/undefined omite el check).
  * @param ampliaciones Mapa por módulo con puestos adicionales y fecha fin base para los módulos en ampliación.
  * @param ahoraISO Instante de referencia ISO para el cálculo de días restantes.

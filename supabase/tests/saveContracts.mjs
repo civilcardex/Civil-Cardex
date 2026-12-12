@@ -1,3 +1,8 @@
+// Contrato SCRIPT (sin test()): se corre tal cual con Node (en CI va antes que la pasada
+// `node --test`). Siembra un esqueleto mínimo (auth y empresa_* simulados) y aplica
+// migraciones REALES de guardado; la secuencia prueba concurrencia por token de versión,
+// guardado parcial (omitida vs vacía), rollback y lectura por rol. La base es UNA PGlite
+// desechable: dos guardados «concurrentes» comparten conexión, no hay contención real.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
@@ -21,6 +26,8 @@ const state = {
   presupuestos: [],
 };
 
+// Aplica una migración real quitando solo el CREATE EXTENSION pgcrypto (PGlite ya trae
+// gen_random_uuid); cualquier otro fallo aborta la corrida con el nombre del archivo.
 async function apply(name) {
   const sql = await readFile(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8');
   try {

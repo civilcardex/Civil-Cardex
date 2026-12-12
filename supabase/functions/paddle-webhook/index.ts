@@ -5,7 +5,8 @@
 //
 // Contrato con Paddle: POST JSON con header
 //   Paddle-Signature: ts=1671552777;h1=<hex HMAC-SHA256("{ts}:{rawBody}")>
-// (clave PADDLE_WEBHOOK_SECRET, el "webhook secret" del endpoint — NO la API key).
+// (clave PADDLE_WEBHOOK_SECRET, el "webhook secret" del endpoint — NO la API key; HMAC (Hash-based Message Authentication Code) firma el cuerpo con esa clave).
+// El kit de desarrollo de Paddle verifica firma y antigüedad de ts al desempacar el evento (anti-replay: una firma vieja no pasa); si la verificación falla → 401 evento_no_verificado.
 // Eventos manejados (ambos pasan por confirmar_pago_paddle, que vincula el cliente y el
 // titular, exige el entorno de la orden y usa activar_suscripciones una sola vez por
 // transacción):
@@ -13,7 +14,7 @@
 //   · transaction.completed → idem (backup: si paid se pierde, completed activa).
 //   · transaction.payment_failed → programa un aviso si la orden sigue pendiente.
 //   · adjustment.created / adjustment.updated → reembolsos y contracargos: revoca los
-//     tramos de la orden reembolsada (o pasa la orden a revisión) vía RPC
+//     tramos de la orden reembolsada (o pasa la orden a revisión) vía RPC (función en la Base de Datos invocada a distancia)
 //     registrar_ajuste_pago (idempotente por adjustment_id).
 // Los eventos de cliente y suscripción actualizan el espejo de facturación.
 // REGISTRO (ronda pagos 2026-12-03): TODO evento entrante queda en app_webhook_eventos
@@ -89,7 +90,7 @@ Deno.serve(async (req: Request) => {
       event.eventType === EventName.AdjustmentCreated ||
       event.eventType === EventName.AdjustmentUpdated
     ) {
-      // Reembolso/contracargo (o su reversión): la RPC aplica la política de
+      // Reembolso/contracargo (o su reversión): la RPC (función en la Base de Datos invocada a distancia) aplica la política de
       // 20261203000005 y es idempotente por adjustment_id (reenvío → mismo resultado).
       const resultadoAjuste = await processAdjustmentEvent(event, {
         registrar: async (ajuste) => {
@@ -165,7 +166,7 @@ Deno.serve(async (req: Request) => {
       p_txn_id: event.data.id,
     });
     if (reprocesoError) {
-      // PostgREST devuelve el error en la respuesta (no lanza): sin esto se perdía en silencio.
+      // PostgREST (puerta HTTP de la Base de Datos) devuelve el error en la respuesta (no lanza): sin esto se perdía en silencio.
       console.error('paddle-webhook: reproceso de ajustes pendientes:', reprocesoError.message);
       return json({ error: 'ajuste_pendiente' }, 503, req);
     }

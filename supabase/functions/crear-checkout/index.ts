@@ -13,8 +13,8 @@
 //   error: { error: 'suscripciones_deshabilitadas' | 'pasarela_no_configurada' |
 //                    'venta_manual' | 'demasiados_intentos' | 'parametros_invalidos' }
 //
-// Flujo: JWT del caller → autorización de compra → precio SIEMPRE server-side
-// (app_precios, la verdad en BD; _shared/pricing.ts como fallback — jamás del cliente) →
+// Flujo: JWT (JSON Web Token, credencial de la cuenta) del solicitante → autorización de compra → precio SIEMPRE en el servidor
+// (app_precios, la verdad en la Base de Datos (BD); _shared/pricing.ts como respaldo — jamás del cliente) →
 // CLASIFICACIÓN del tipo de compra por módulo (_shared/purchaseType.ts, la misma lógica que
 // /pricing): sin suscripción activa → compra; activa con puestos pedidos ≤ actuales →
 // renovación; activa con puestos > actuales → AMPLIACIÓN (solo los puestos adicionales, se
@@ -23,14 +23,14 @@
 // (409 si difiere, antes de escribir CUALQUIER cosa) → ORDEN REUTILIZABLE: si el MISMO
 // intento (módulos/periodo/puestos/monto/modo/tipo) ya tiene una orden 'pendiente' sin txn
 // de las últimas 2 h (ordenAbierta.ts), se reutiliza su referencia y NO se consume el cap
-// de intenciones; si no, fila app_pagos 'pendiente' (service-role vía RPC atómica, con el
+// de intenciones; si no, fila app_pagos 'pendiente' (service-role vía RPC (función en la Base de Datos invocada a distancia) atómica, con el
 // entorno de pasarela sellado al insertar; la tabla rechaza INSERT de clientes) →
 // transacción Paddle con ÍTEM NO-CATÁLOGO (precio inline: la venta es multi-módulo con
 // descuentos compuestos — no hay producto por combinación) y custom_data = { referencia,
 // user_id } (el webhook lo recibe de vuelta). Si Paddle responde un rechazo DEFINITIVO la
 // fila queda 'anulada' (no cuenta para el cap); si la red murió sin respuesta, queda
 // 'pendiente' y el reintento la reutiliza. El checkout se abre en Paddle.js con el ID de la
-// transacción. Preflight CORS + cabeceras en toda respuesta (functions.invoke manda
+// transacción. Preflight CORS (permiso previo entre orígenes) + cabeceras en toda respuesta (functions.invoke manda
 // Authorization/apikey).
 
 import {
@@ -73,9 +73,11 @@ import {
 const entornoPaddle: 'sandbox' | 'production' =
   PADDLE_API_BASE === 'https://sandbox-api.paddle.com' ? 'sandbox' : 'production';
 
-/** Rol del payload de un JWT de Supabase (los 3 segmentos son base64url: alfabeto '-'/'_' sin
- *  padding — atob() lanza con esos caracteres, hay que convertir a base64 estándar antes).
- *  @param authHeader cabecera Authorization completa ('Bearer eyJ...'); @returns 'authenticated' | 'anon' | undefined. */
+/** Rol guardado en un JWT (JSON Web Token, credencial de la cuenta) de Supabase: distingue una cuenta autenticada de un visitante anónimo, sin decir qué licencias tiene.
+ *  Los 3 segmentos van en base64url (alfabeto '-'/'_' sin padding): hay que pasarlos a base64 estándar antes de atob(), que no acepta esos caracteres.
+ *  Ej: 'Bearer a.eyJyb2xlIjoiYXV0aGVudGljYXRlZCJ9.b' → 'authenticated'.
+ * @param authHeader Encabezado Authorization completo ('Bearer ...').
+ * @returns 'authenticated', 'anon' o undefined si el token no se puede leer. */
 export function rolDeJwt(authHeader: string): string | undefined {
   const seg = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : authHeader;
   const payloadSeg = seg.split('.')[1];
@@ -92,12 +94,12 @@ export function rolDeJwt(authHeader: string): string | undefined {
 }
 
 Deno.serve(async (req: Request) => {
-  // Preflight CORS: functions.invoke manda Authorization/apikey ⇒ el navegador
+  // Preflight CORS (permiso previo entre orígenes): functions.invoke manda Authorization/apikey ⇒ el navegador
   // exige OPTIONS antes del POST real (sin esto toda llamada browser muere aquí).
   if (req.method === 'OPTIONS') return preflight(req);
   if (req.method !== 'POST') return json({ error: 'metodo_no_permitido' }, 405, req);
 
-  // 1 · Identidad del caller. La ANON KEY es un JWT válido (rol 'anon'): sin este check
+  // 1 · Identidad del solicitante. La clave anónima es un JWT (JSON Web Token) válido (rol 'anon'): sin este check
   //     un atacante sin cuenta quema invocaciones edge + getUser() por request hasta el 401.
   const rolJwt = rolDeJwt(req.headers.get('Authorization') ?? '');
   if (rolJwt !== 'authenticated') return json({ error: 'no_autenticado' }, 401, req);
@@ -265,13 +267,13 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  // 6+7 · Orden reutilizable + fila de pago pendiente vía RPC atómica. El intento IDENTICO
+  // 6+7 · Orden reutilizable + fila de pago pendiente vía RPC (función en la Base de Datos invocada a distancia) atómica. El intento IDENTICO
   //     (módulos/periodo/puestos/monto/modo/tipo) con una orden 'pendiente' sin txn de las
   //     últimas 2 h reutiliza su referencia: no se inserta otra fila y NO se consume el cap
   //     de 5 intenciones/h — los reintentos tras un fallo de red ya no queman el cupo con
   //     órdenes huérfanas. Un intento distinto (u orden >2 h) inserta fila nueva: advisory
-  //     lock por usuario + cap en UNA transacción (el check-then-insert en TS tenía
-  //     TOCTOI: N requests paralelas pasaban todas el cap). puestos por módulo SOLO de
+  //     lock por usuario + cap en UNA transacción (el comprobar-e-insertar en TS tenía
+  //     TOCTOU (ventana entre comprobar e insertar): N requests paralelas pasaban todas el cap). puestos por módulo SOLO de
   //     los módulos pedidos, saneado ≥1.
   const puestosPorModulo: Record<string, number> = {};
   for (const m of modulos) puestosPorModulo[m] = puestosDe(puestos, m);
@@ -327,6 +329,7 @@ Deno.serve(async (req: Request) => {
   //     concilia por custom_data.referencia antes de crear otra. Ítem NO-CATÁLOGO (precio
   //     inline: la venta es multi-módulo con descuentos compuestos), tax_mode 'internal'
   //     (el impuesto va INCLUIDO en el precio anunciado) y unit_price.amount STRING.
+  // Timeout de 20 s por llamada a Paddle: sin respuesta definitiva, la creación queda no definitiva y la reserva pasa a 'incierto' para conciliar en el siguiente intento.
   const fetchPaddle = async (url: string, init: RequestInit): Promise<Response> => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20_000);

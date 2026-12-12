@@ -1,3 +1,8 @@
+// Contratos del perfil obligatorio al crear proyecto CivilFlow (PGlite + migraciones
+// reales sobre esqueleto mínimo): sesión, permiso, cuota de 200 por cuenta y rollback
+// entero si el perfil viola el CHECK del fixture. El segundo test reaplica su migración
+// dos veces a propósito (idempotencia) y comprueba que el material del montante sobrevive
+// al guardado de un cliente anterior que no lo envía.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -116,6 +121,7 @@ test('el material de un montante viaja en el guardado y sobrevive un cliente ant
     `);
     const migration = await readFile(new URL('../migrations/20261126000001_cf_standpipe_material.sql', import.meta.url), 'utf8');
     await db.exec(migration);
+    // Segunda aplicación a propósito: la migración debe ser idempotente.
     await db.exec(migration);
     async function save(montante) {
       await db.query('select public.save_plano_data_impl(1, $1)', [JSON.stringify({ bajantes: [montante] })]);

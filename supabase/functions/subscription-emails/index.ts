@@ -1,7 +1,15 @@
+// subscription-emails — avisos por correo de suscripciones (Supabase Edge), pensados para dispararse en horario con una tarea externa.
+//
+// Solo entra quien presente el secreto compartido en el encabezado X-Subscription-Email-Secret (comparación en tiempo constante); sin él → 401 y no se reclama ningún correo.
+// Con autorización: barre los avisos agotados, reclama un lote (RPC (función en la Base de Datos invocada a distancia) reclamar_correos_suscripcion) y envía cada aviso con clave de idempotencia por entorno y clave.
+// El aviso de pago fallido solo sale si la orden sigue 'pendiente' y Paddle confirma estado fallido o cancelado; si el cobro entró después, el aviso se cierra con rastro sin enviarse.
+// Ej: petición sin el secreto → { error: 'no_autorizado' } (401); con el secreto y el lote vacío → { enviados: 0, fallidos: 0 }.
+
 import { timingSafeEqual } from 'node:crypto';
 import { clienteAdmin, json, PADDLE_API_BASE } from '../_shared/payment_utils.ts';
 import { paddle } from '../_shared/paddleSdk.ts';
 
+/** Aviso ya reclamado de la cola: clave, tipo, intentos al reclamarlo, correo destino, módulos, referencia de la orden y fin de vigencia (fecha_fin) si aplica. */
 interface Correo {
   clave: string;
   tipo: 'pago' | 'pago_fallido' | 'vencimiento';
@@ -31,6 +39,8 @@ const vencimiento = new Intl.DateTimeFormat('es-CO', {
   timeZone: 'America/Bogota',
 });
 
+/** Arma el contenido de UN aviso reclamado: texto con fecha para vencimiento, o plantilla del proveedor para pago y pago fallido.
+ *  Ej: 'vencimiento' con fecha_fin → texto con la fecha en hora de Bogotá; 'pago_fallido' sin plantilla configurada → lanza 'plantilla_no_configurada' y el aviso cuenta como fallido para reintentar. */
 async function mensaje(correo: Correo, admin: ReturnType<typeof clienteAdmin>) {
   const modulos = correo.modulos
     .map((m) => (m === 'flow' ? 'Civil Flow' : 'Civil Manager'))

@@ -4,11 +4,12 @@
 //
 // AVISO: estos números son solo el FALLBACK BOOTSTRAP. La verdad es la tabla app_precios (BD):
 // cambiar un precio = UPDATE en SQL Editor, sin deploy. Si la lectura de app_precios falla entera,
-// crear-checkout es fail-closed y no cobra con estos literales.
+// crear-checkout es fail-closed (ante la duda no cobra) y no usa estos literales.
 export type ModuloId = 'flow' | 'manage';
 export type Periodo = 'mensual' | 'semestral' | 'anual';
 
-/** Precios LISTA por módulo y periodo, en centavos de USD (la pasarela Paddle Billing cobra USD). */
+/** Precios LISTA por módulo y periodo, en centavos USD (dólares estadounidenses; la pasarela Paddle Billing cobra en USD).
+ *  Ej: flow mensual → 2500 centavos USD. */
 export const CATALOGO_LISTA: Record<
   ModuloId,
   { mensual: number; semestral: number; anual: number }
@@ -23,7 +24,7 @@ export const DESCUENTO_BASE: Record<Periodo, number> = { mensual: 0, semestral: 
 /** 10 % extra por cada módulo adicional al primero (2 módulos → +10 %, 3 → +20 %…). */
 export const DESCUENTO_POR_MODULO = 0.1;
 
-/** Descuento por comprar VARIOS puestos (asientos) a la vez. */
+/** Descuento por comprar VARIOS puestos (asientos) a la vez. Ej: 5 puestos totales → pct 0.15 (15 %). */
 export const DESCUENTO_POR_PUESTOS: { min: number; max: number; pct: number }[] = [
   { min: 2, max: 4, pct: 0.1 },
   { min: 5, max: 9, pct: 0.15 },

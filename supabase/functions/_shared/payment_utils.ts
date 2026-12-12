@@ -1,4 +1,4 @@
-// Helpers compartidos de las 3 funciones de pago (Paddle Billing).
+// Utilidades compartidas de las funciones de pago y avisos (Paddle Billing): checkout, verificación, webhook, portal y correos de suscripción.
 // Deno: import con ruta relativa '../_shared/payment_utils.ts'.
 
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -13,7 +13,8 @@ export const PADDLE_WEBHOOK_SECRET = Deno.env.get('PADDLE_WEBHOOK_SECRET') ?? ''
 export const PADDLE_API_BASE = Deno.env.get('PADDLE_API_BASE');
 const PADDLE_SANDBOX_USER_ID = Deno.env.get('PADDLE_SANDBOX_USER_ID');
 
-/** En sandbox, restringe los pagos que dan acceso al usuario de pruebas configurado. */
+/** En sandbox (entorno de pruebas) solo la cuenta de pruebas configurada puede pagar y obtener acceso; en producción pasa cualquiera.
+ *  Ej: base de sandbox con otra cuenta → false; base de producción → true. */
 export function usuarioPaddlePermitido(userId: unknown): boolean {
   return (
     PADDLE_API_BASE === 'https://api.paddle.com' ||
@@ -24,7 +25,8 @@ export function usuarioPaddlePermitido(userId: unknown): boolean {
   );
 }
 
-/** Acepta solo una clave del entorno configurado. Ej: sandbox requiere pdl_sdbx_apikey_. */
+/** Acepta solo si la clave API pertenece al mismo entorno que la URL base configurada.
+ *  Ej: URL base de producción con clave de producción → true; URL base de sandbox con clave de producción → false. */
 export function paddleConfigurado(): boolean {
   return (
     (PADDLE_API_BASE === 'https://sandbox-api.paddle.com' &&
@@ -33,7 +35,7 @@ export function paddleConfigurado(): boolean {
   );
 }
 
-/** URL base del sitio para el redirect del checkout (setear como secret SITE_URL). */
+/** URL base del sitio para volver tras el checkout (variable SITE_URL). Ej: sin configurarla → https://civilcardex.com. */
 export const SITE_URL = Deno.env.get('SITE_URL') ?? 'https://civilcardex.com';
 
 /** Orígenes extra permitidos además de SITE_URL (secret opcional CORS_DEV_ORIGINS,
@@ -48,13 +50,9 @@ if (DOMINIOS_CIVILCARDEX.includes(SITE_URL)) {
   for (const origin of DOMINIOS_CIVILCARDEX) ORIGENES_PERMITIDOS.add(origin);
 }
 
-/** Cabeceras CORS para llamadas desde el navegador: supabase-js (functions.invoke) envía
- *  Authorization + apikey + Content-Type (no safelisted) ⇒ el navegador exige preflight
- *  OPTIONS y cabeceras en CADA respuesta. Se refleja el Origin solo si es de confianza; a
- *  los demás se les devuelve SITE_URL y el navegador bloquea la lectura. Sin '*': las
- *  funciones de pago exigen JWT, pero un origen ajeno no debe poder leer la respuesta.
- *  Las server-to-server (paddle-webhook, subscription-emails) no envían Origin y reciben
- *  SITE_URL — inofensivo, el navegador no participa. */
+/** Cabeceras CORS (Cross-Origin Resource Sharing, compartir recursos entre orígenes) para llamadas desde el navegador.
+ *  Refleja el Origin solo si está en la lista de confianza; a los demás devuelve SITE_URL y el navegador bloquea la lectura — sin '*' aunque la función exija JWT (JSON Web Token, credencial de la cuenta en Authorization).
+ *  Las llamadas servidor a servidor (webhook y correos) no envían Origin y reciben SITE_URL, inofensivo porque no hay navegador. */
 export function corsHeaders(req?: Request): Record<string, string> {
   const origin = req?.headers.get('Origin') ?? '';
   return {
@@ -64,7 +62,6 @@ export function corsHeaders(req?: Request): Record<string, string> {
   };
 }
 
-/** Respuesta a un preflight OPTIONS (204 sin cuerpo). */
 export function preflight(req?: Request): Response {
   return new Response(null, { status: 204, headers: corsHeaders(req) });
 }
@@ -81,7 +78,8 @@ export function json(body: unknown, status = 200, req?: Request): Response {
   });
 }
 
-/** Cliente con la identidad del caller (para auth.getUser y lecturas RLS). */
+/** Cliente con la identidad de la cuenta que llama, tomada de su encabezado Authorization: confirma la sesión y lee solo lo que los permisos de esa cuenta permiten.
+ *  Ej: petición de la cuenta A → sus lecturas quedan limitadas a lo permitido para A por RLS (Row Level Security, seguridad por fila en la Base de Datos). */
 export function clienteUsuario(req: Request): SupabaseClient {
   return createClient(SUPABASE_URL, ANON_KEY, {
     global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
@@ -89,7 +87,8 @@ export function clienteUsuario(req: Request): SupabaseClient {
   });
 }
 
-/** Cliente service-role: inserta app_pagos y llama RPCs con candados propios. */
+/** Cliente service-role (rol total de servicio en la Base de Datos): no representa a ninguna cuenta.
+ *  Úsalo solo comprobando titular, referencia y alcance antes de leer o escribir, o delegando en una RPC (función en la Base de Datos invocada a distancia) con candados propios. */
 export function clienteAdmin(): SupabaseClient {
   return createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 }

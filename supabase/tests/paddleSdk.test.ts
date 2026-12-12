@@ -1,3 +1,7 @@
+// Contratos DENO del SDK de Paddle (npm:@paddle/paddle-node-sdk): verifica la firma HMAC
+// del webhook sobre el cuerpo CRUDO, enruta el espejo cliente/suscripción a sus RPC
+// (llamadas a procedimientos remotos) y registra el evento final. La API key y el secreto
+// son ficticios de sandbox; sin red ni servicios.
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { Environment, EventName, Paddle } from 'npm:@paddle/paddle-node-sdk@3.12.0';
@@ -8,6 +12,8 @@ const sdk = new Paddle('pdl_sdbx_apikey_fixture', { environment: Environment.san
 const secreto = 'secreto-de-firma-de-prueba';
 const fecha = '2026-11-24T18:11:05.000Z';
 
+/** Firma Paddle: HMAC-SHA256 (hash con clave) de `ts:cuerpo` con el secreto del destino,
+ *  en formato `ts=<segundos>;h1=<hex>`. Ej: firmar('{"a":1}', 1730000000) lleva ese ts. */
 function firmar(raw: string, ts = Math.floor(Date.now() / 1000)) {
   return `ts=${ts};h1=${createHmac('sha256', secreto).update(`${ts}:${raw}`).digest('hex')}`;
 }

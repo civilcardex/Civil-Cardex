@@ -1,3 +1,6 @@
+// Contratos PUROS de pagos (sin BD): la matemática de precios del edge, el candado 409 de
+// importe esperado y el procesador de eventos de Paddle con store simulado. Los montos van
+// en centavos USD (dólares estadounidenses × 100): ej. flow mensual lista = 2500.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { processPaymentEvent } from '../functions/paddle-webhook/paymentEvent.ts';
@@ -148,6 +151,8 @@ const paid = {
 };
 const completed = { ...paid, eventType: 'transaction.completed' };
 
+/** Orden sintética `order-1` (pendiente, 2500 centavos USD) con store en memoria:
+ *  `failNext()` hace fallar la siguiente activación una sola vez, para probar el reintento. */
 function fixture() {
   const row = {
     id: 1,

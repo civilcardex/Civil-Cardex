@@ -1,3 +1,8 @@
+// Contrato del código de país canónico (PE, CO...) sobre PGlite: la escena importa el
+// ORDEN — primero un proyecto legado con «México» fuera de catálogo, después la migración
+// 20261202000000 (su código queda null, sin inventar Colombia) y el guardado ya normaliza.
+// El RPC (llamada a procedimiento remoto) cm_save_project_state vacío es requisito de la
+// migración 20261202000003, no parte del contrato: este arnés aísla Flow sin montar CM.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';

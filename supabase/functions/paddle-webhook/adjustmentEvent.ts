@@ -2,7 +2,7 @@
 // 2026-12-03). El dinero volvió → el acceso que esa compra financió muere (revocación de
 // tramos en la RPC registrar_ajuste_pago, migración 20261203000005).
 //
-// Forma del evento tomada de @paddle/paddle-node-sdk 3.12.0 (dist/types, interfaces
+// Forma del evento tomada del kit de desarrollo de Paddle (@paddle/paddle-node-sdk 3.12.0, dist/types, interfaces
 // IAdjustmentNotificationResponse / AdjustmentCreatedEvent):
 //   eventType: 'adjustment.created' | 'adjustment.updated'   (NO existe transaction.adjusted)
 //   data: { id 'adj_…', action, type, status, transactionId, reason,
@@ -30,7 +30,7 @@ export interface AjusteEvento {
   } | null;
 }
 
-/** Datos que recibe la RPC registrar_ajuste_pago (política SQL de 20261203000005). */
+/** Datos que recibe la RPC (función en la Base de Datos invocada a distancia) registrar_ajuste_pago (política en SQL (lenguaje de consultas de la Base de Datos) de 20261203000005). */
 export interface AjusteEntrante {
   adjustmentId: string;
   txnId: string;
@@ -41,7 +41,7 @@ export interface AjusteEntrante {
   occurredAt: string | null;
 }
 
-/** Persistencia mockeable: la RPC es idempotente por adjustment_id y devuelve el
+/** Persistencia simulable en pruebas: la RPC (función en la Base de Datos invocada a distancia) es idempotente por adjustment_id y devuelve el
  *  resultado de la política junto con la marca de reenvío. Un fallo de infraestructura se
  *  propaga (throw) para que Paddle reintente la entrega. */
 export interface AjusteStore {
@@ -81,7 +81,7 @@ export function clasificarAjuste(action: string, type: string | null | undefined
  * Procesa un evento de ajuste ya autenticado y devuelve la etiqueta para
  * app_webhook_eventos. Un fallo de persistencia debe rechazar la entrega.
  *
- * Resultados (los que la política SQL puede devolver, más los filtros del edge):
+ * Resultados (los que la política SQL (lenguaje de consultas de la Base de Datos) puede devolver, más los filtros del edge):
  *   · 'tramos_revocados'        — reembolso total o contracargo: acceso de esa orden muerto.
  *   · 'revision'                — reembolso parcial: tramos intactos, revisión manual.
  *   · 'revertido'               — contracargo ganado: tramos restaurados.

@@ -1,9 +1,9 @@
 // Reserva y creación de la transacción de Paddle — LÓGICA PURA (ronda H-02, 2026-12-04).
 //
 // Problema (H-02): dos requests paralelas de crear-checkout podían pasar juntas el paso de
-// orden reutilizable con la MISMA orden 'pendiente' sin txn, llamar AMBAS a Paddle y dejar
+// orden reutilizable con la MISMA orden 'pendiente' sin txn (sin identificador de transacción de Paddle), llamar AMBAS a Paddle y dejar
 // DOS transacciones cobrables para una orden. Solución: la creación se RESERVA en la fila
-// (RPC reservar_creacion_transaccion, migración 20261204000001) y solo la request que
+// (RPC (función en la Base de Datos invocada a distancia) reservar_creacion_transaccion, migración 20261204000001) y solo la request que
 // obtiene la reserva llama a Paddle; las demás reciben señal de "en curso" y el cliente
 // reintenta solo (cuando la ganadora vinculó, la reserva responde 'vinculada' con el txn).
 //
@@ -11,7 +11,7 @@
 // (las RPCs de reserva y los fetch a Paddle viven en index.ts) — así los contratos se
 // testean con un store simulado sin Deno (paymentContracts.test.mjs).
 
-/** Respuesta de reservar_creacion_transaccion (migración 20261204000001). */
+/** Respuesta de la RPC (función en la Base de Datos invocada a distancia) reservar_creacion_transaccion (migración 20261204000001). */
 export interface ReservaRemota {
   estado: 'vinculada' | 'preparando' | 'conciliar' | 'reservada';
   /** Presente en 'vinculada' y en 'conciliar' cuando la orden ya lleva txn atado. */
@@ -38,7 +38,7 @@ export type Conciliacion =
   | { estado: 'sin_coincidencia' }
   | { estado: 'inconclusa' };
 
-/** Efectos que la lógica necesita del edge: RPCs de reserva (BD) + llamadas a Paddle. */
+/** Efectos que la lógica necesita del edge: RPCs (funciones en la Base de Datos invocadas a distancia) de reserva + llamadas a Paddle. Nada de acceso directo: todo efecto entra por esta interfaz. */
 export interface StoreCreacion {
   reservar: (referencia: string) => Promise<ReservaRemota>;
   /** Lee creacion_en/txn_id de la orden: define la VENTANA de búsqueda de la conciliación. */

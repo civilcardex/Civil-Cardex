@@ -1,3 +1,7 @@
+// Contrato del país/economía POR PROYECTO de CivilManager sobre PGlite: esqueleto mínimo
+// (tablas cm_* con la forma que las migraciones esperan y empresa_* simulados) + las 2
+// migraciones reales de economía. Un trigger inventado (reject_bad_economy) prueba que un
+// fallo al guardar no deja rastro: el contador de cm_guardado_prueba no se mueve.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';

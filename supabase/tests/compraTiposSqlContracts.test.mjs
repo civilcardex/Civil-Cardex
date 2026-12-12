@@ -1,0 +1,399 @@
+// Contratos SQL de los TIPOS DE COMPRA (ronda 3 de suscripciones/pagos, 2026-12-03),
+// extraídos verbatim de compraTiposContracts.test.mjs: registrar_intencion_pago con
+// modo/tipo persiste; confirmar_pago_paddle crea tramos con el tipo correcto
+// (renovación acumula, ampliación cupo extra hasta el fin del base, cambio_plan cierra
+// base+ampliaciones a historico y abre hoy); compatibilidad de 6/7 argumentos intacta.
+// Base desechable PGlite (mismos fixtures), sin servicios.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  PGlite,
+  bootstrapSubscriptions,
+  migrationRunner,
+  replaySubscriptionBase,
+  migrationsDir,
+} from './subscriptionFixtures.mjs';
+import { readdirSync } from 'node:fs';
+
+// ── Bloque B: contratos SQL reales (PGlite) ──────────────────────────────────────────────
+
+test('registrar_intencion_pago con modo/tipo persiste y los tramos salen con el tipo correcto', async () => {
+  const db = new PGlite();
+  const owner = '20000000-0000-4000-8000-000000000001';
+  const member = '20000000-0000-4000-8000-000000000002';
+  const email = (uid) => `${uid.slice(-12)}@test.local`;
+
+  const apply = migrationRunner(db);
+  const filas = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const entero = async (sql, params = []) => (await filas(sql, params))[0].n;
+  const rechaza = async (promesa, patron) =>
+    await assert.rejects(promesa, (error) => {
+      assert.match(String(error.message ?? error), patron);
+      return true;
+    });
+
+  try {
+    // Bootstrap sintético idéntico al de vigenciaTramosContracts (roles, auth, storage).
+    await bootstrapSubscriptions(db);
+    await db.exec(`
+      insert into auth.users (id, email) values
+        ('${owner}', '${email(owner)}'),
+        ('${member}', '${email(member)}');
+    `);
+
+    // Replay REAL mínimo del dominio de pagos (igual selección que vigenciaTramosContracts).
+    await replaySubscriptionBase(db, apply);
+    await apply('20261203000004_vigencia_tramos');
+    // 00005 es del agente paralelo (puede NO existir aún cuando corre este test): glob condicional.
+    const presentes = readdirSync(migrationsDir)
+      .filter((n) => /^20261203000005.*\.sql$/.test(n))
+      .sort();
+    for (const nombre of presentes) {
+      await apply(nombre.replace(/\.sql$/, ''));
+    }
+    await apply('20261203000006_compra_tipos');
+
+    assert.equal(
+      String((await filas('select public.deployment_schema_version() as v'))[0].v),
+      '20261203000006',
+    );
+
+    // ══ Fase 1: compra base mensual (6 argumentos, la firma MÁS VIEJA sigue viva) ═══════
+    const compraOk = (
+      await filas(
+        "select public.registrar_intencion_pago($1, 'ref-base', array['flow'], 'mensual', 2500::bigint, '{\"flow\":1}'::jsonb) as ok",
+        [owner],
+      )
+    )[0].ok;
+    assert.equal(compraOk, true);
+    const filaBase = (
+      await filas("select modo, tipo_compra from public.app_pagos where referencia = 'ref-base'")
+    )[0];
+    assert.equal(filaBase.modo, null, 'sin modo → null (compatibilidad)');
+    assert.equal(filaBase.tipo_compra, null);
+    // El edge vincula el txn de Paddle a la orden pendiente ANTES del webhook (simularlo).
+    await db.query("update public.app_pagos set txn_id = 'txn_base' where referencia = 'ref-base'");
+    assert.equal(
+      (await filas("select public.confirmar_pago_paddle('ref-base', 'txn_base', 'ctm_01m87kb8may8jn1z4yvbh4gpps', 'production') as r"))[0].r,
+      'activado',
+    );
+    const tramoBase = (
+      await filas(`
+        select tipo_compra, cupo from public.app_vigencia_tramos
+          where user_id = $1 and modulo = 'flow' and estado = 'vigente'`, [owner])
+    )[0];
+    assert.deepEqual([tramoBase.tipo_compra, Number(tramoBase.cupo)], ['compra', 1]);
+
+    // ══ Fase 2: ampliación prorrateada — tramo adicional alineado al fin del base ═══════
+    await db.exec(`
+      insert into public.app_pagos
+        (referencia, user_id, modulos, periodo, monto_centavos, estado, txn_id,
+         puestos_por_modulo, paddle_entorno, modo, tipo_compra)
+      values ('ref-amp', '${owner}', array['flow'], 'anual', 12000, 'pendiente', 'txn_amp',
+              '{"flow":3}'::jsonb, 'production', 'empresarial', 'ampliacion');
+    `);
+    await db.query("select public.activar_suscripciones('ref-amp', 'txn_amp')");
+    const ampliacion = (
+      await filas(`
+        select tipo_compra, cupo, inicio, fin,
+               extract(epoch from (fin - (select fin from public.app_vigencia_tramos
+                                          where user_id = $1 and modulo = 'flow' and tipo_compra = 'compra'))) as delta_base
+          from public.app_vigencia_tramos
+          where user_id = $1 and modulo = 'flow' and tipo_compra = 'ampliacion'`, [owner])
+    )[0];
+    assert.equal(ampliacion.tipo_compra, 'ampliacion');
+    assert.equal(Number(ampliacion.cupo), 2, '3 pedidos − 1 actual = 2 adicionales');
+    assert.ok(Math.abs(Number(ampliacion.delta_base)) < 60, 'fin de la ampliación = fin del base');
+    assert.ok(
+      Math.abs(ampliacion.inicio.getTime() - Date.now()) < 60_000,
+      'la ampliación arranca hoy',
+    );
+    // La proyección suma el cupo y conserva el fin del base.
+    const proyeccion = (
+      await filas("select puestos from public.app_suscripciones where user_id = $1 and modulo = 'flow'", [owner])
+    )[0];
+    assert.equal(Number(proyeccion.puestos), 3);
+    // 8 argumentos (sin tipo) y 6 argumentos siguen insertando (defaults null).
+    assert.equal(
+      (
+        await filas(
+          "select public.registrar_intencion_pago($1, 'ref-7args', array['flow'], 'mensual', 2500::bigint, '{\"flow\":1}'::jsonb, 'production', 'empresarial') as ok",
+          [owner],
+        )
+      )[0].ok,
+      true,
+    );
+    // Tipo inválido → rechaza.
+    await rechaza(
+      db.query(
+        "select public.registrar_intencion_pago($1, 'ref-bad', array['flow'], 'mensual', 2500::bigint, '{}'::jsonb, 'production', 'empresarial', 'upgrade')",
+        [owner],
+      ),
+      /tipo_compra_invalido/,
+    );
+    await rechaza(
+      db.query(
+        "select public.registrar_intencion_pago($1, 'ref-bad2', array['flow'], 'mensual', 2500::bigint, '{}'::jsonb, 'production', 'familiar', null)",
+        [owner],
+      ),
+      /modo_invalido/,
+    );
+
+    // ══ Fase 3: renovación anticipada con tipo explícito — acumula desde fecha_fin ══════
+    await db.exec(`
+      insert into public.app_pagos
+        (referencia, user_id, modulos, periodo, monto_centavos, estado, txn_id,
+         puestos_por_modulo, paddle_entorno, modo, tipo_compra)
+      values ('ref-ren', '${owner}', array['flow'], 'mensual', 2500, 'pendiente', 'txn_ren',
+              '{"flow":3}'::jsonb, 'production', 'empresarial', 'renovacion');
+    `);
+    await db.query("select public.activar_suscripciones('ref-ren', 'txn_ren')");
+    const renovacion = (
+      await filas(`
+        select tipo_compra, cupo, extract(epoch from (inicio - now())) as inicio_delta
+          from public.app_vigencia_tramos
+          where user_id = $1 and modulo = 'flow' and tipo_compra = 'renovacion'`, [owner])
+    )[0];
+    assert.equal(renovacion.tipo_compra, 'renovacion');
+    assert.equal(Number(renovacion.cupo), 3, 'renovación fija el cupo base completo, no delta');
+    assert.ok(renovacion.inicio_delta > 25 * 86400, 'arranca en la fecha_fin acumulada (~1 mes)');
+
+    // ══ Fase 4: cambio de plan — base+ampliación a historico y tramo nuevo HOY ══════════
+    const finManageLegado = Date.now() + 86_400_000;
+    await db.exec(`
+      insert into public.app_suscripciones (user_id, modulo, periodo, fecha_fin, puestos)
+        values ('${member}', 'manage', 'mensual', to_timestamp(${Math.floor(finManageLegado / 1000)}), 1);
+      insert into public.app_pagos
+        (referencia, user_id, modulos, periodo, monto_centavos, estado, txn_id,
+         puestos_por_modulo, paddle_entorno, modo, tipo_compra)
+      values ('ref-cambio', '${member}', array['manage'], 'anual', 30000, 'pendiente', 'txn_cambio',
+              '{"manage":5}'::jsonb, 'production', 'empresarial', 'cambio_plan');
+    `);
+    await db.query("select public.activar_suscripciones('ref-cambio', 'txn_cambio')");
+    const cambioNuevo = (
+      await filas(`
+        select tipo_compra, cupo, extract(epoch from (inicio - now())) as inicio_delta,
+               extract(epoch from (fin - now())) as fin_delta
+          from public.app_vigencia_tramos
+          where user_id = $1 and modulo = 'manage' and estado = 'vigente'`, [member])
+    )[0];
+    assert.deepEqual([cambioNuevo.tipo_compra, Number(cambioNuevo.cupo)], ['cambio_plan', 5]);
+    assert.ok(Math.abs(Number(cambioNuevo.inicio_delta)) < 60, 'el cambio arranca HOY');
+    assert.ok(
+      Number(cambioNuevo.fin_delta) > 364 * 86400 && Number(cambioNuevo.fin_delta) < 366 * 86400,
+      'un año calendario (el reloj NO se acumula en cambio de plan)',
+    );
+    const proyeccionCambio = (
+      await filas("select periodo, puestos from public.app_suscripciones where user_id = $1 and modulo = 'manage'", [member])
+    )[0];
+    assert.deepEqual([proyeccionCambio.periodo, Number(proyeccionCambio.puestos)], ['anual', 5]);
+
+    // ══ Fase 5: ampliación de usuario LEGADO (proyección sin tramos) — materializa base ══
+    await db.exec(`
+      insert into public.app_suscripciones (user_id, modulo, periodo, fecha_fin, puestos)
+        values ('${member}', 'flow', 'semestral', now() + interval '90 days', 2);
+    `);
+    await db.query(
+      "select public.activar_modulo_tramos($1, 'flow', 'ampliacion', 2, 'mensual', null, 'production')",
+      [member],
+    );
+    const legado = await entero('select public.cupo_efectivo_en($1, \'flow\', now()) as n', [member]);
+    assert.equal(legado, 4, 'base legado 2 (materializado) + ampliación 2');
+    const tramoLegado = (
+      await filas(`
+        select tipo_compra, extract(epoch from (fin - now())) as fin_delta
+          from public.app_vigencia_tramos
+          where user_id = $1 and modulo = 'flow' and tipo_compra = 'compra'`, [member])
+    )[0];
+    assert.ok(
+      Number(tramoLegado.fin_delta) > 89 * 86400,
+      'el base legado se materializa hasta la fecha_fin de la proyección',
+    );
+
+    console.log('Contratos compra-tipos: modo/tipo persistidos, ampliación al fin del base, cambio de plan y compat OK');
+
+    await apply('20261005000021_mis_accesos');
+    await apply('20261203000007_equipo');
+    // Ronda H-01: reserva de creación (H-02) + alcance aceptado.
+    await apply('20261204000001_reserva_creacion');
+    await apply('20261204000002_alcance_aceptado');
+    await db.exec(`
+      update public.app_config set valor = true where clave = 'suscripciones_activas';
+      insert into public.cf_proyectos (id, user_id, codigo, nombre)
+      values ('30000000-0000-4000-8000-000000000001', '${owner}', 'CF-EQUIPO', 'Proyecto sintético');
+      insert into auth.users (id, email)
+      values ('10000000-0000-4000-8000-000000000003', 'editor@test.local'),
+             ('10000000-0000-4000-8000-000000000004', 'lector@test.local'),
+             ('10000000-0000-4000-8000-000000000005', 'externo@test.local');
+    `);
+    const editor = '10000000-0000-4000-8000-000000000003';
+    const lector = '10000000-0000-4000-8000-000000000004';
+    const externo = '10000000-0000-4000-8000-000000000005';
+    const proyecto = '30000000-0000-4000-8000-000000000001';
+    const rol = async (uid) => {
+      await db.exec('reset role; set role authenticated');
+      await db.query("select set_config('request.jwt.claim.sub', $1, false)", [uid]);
+    };
+    const equipo = async (id) => (await filas('select public.equipo_suscripcion($1) as data', [id]))[0].data;
+    const acceso = async () => (await filas(
+      "select public.mis_accesos_detalle('flow', $1) as data", [proyecto],
+    ))[0].data;
+    const suscripcion = await entero(
+      "select id as n from public.app_suscripciones where user_id = $1 and modulo = 'flow'", [owner],
+    );
+    await rol(owner);
+    const asignar = async (correo) => (await filas(
+      'select public.asignar_puesto($1, $2) as data', [suscripcion, correo],
+    ))[0].data;
+    assert.equal((await asignar('lector@test.local')).puede_editar, false);
+    assert.equal((await filas('select public.asignar_puesto($1, $2, true) as data',
+      [suscripcion, 'editor@test.local']))[0].data.puede_editar, true);
+    await rechaza(db.query('select public.cambiar_permiso_miembro($1, $2, null)', [suscripcion, lector]), /permiso_requerido/);
+    await db.query('select public.cambiar_permiso_miembro($1, $2, true)', [suscripcion, lector]);
+    await db.query('select public.cambiar_permiso_miembro($1, $2, false)', [suscripcion, lector]);
+    assert.equal((await equipo(suscripcion)).historial.length, 4);
+    await rol(editor);
+    assert.equal((await acceso()).proyecto.puede_editar, true);
+    await rechaza(db.query('select public.equipo_suscripcion($1)', [suscripcion]), /no_autorizado/);
+    await rol(lector);
+    assert.deepEqual((await acceso()).proyecto, { puede_leer: true, puede_editar: false, motivo: 'solo_lectura' });
+    await rol(externo);
+    assert.equal((await acceso()).proyecto.puede_leer, false);
+    await db.exec('reset role');
+    await db.query(
+      "select public.activar_modulo_tramos($1, 'flow', 'ampliacion', 2, 'mensual', null, 'production')", [owner],
+    );
+    const antes = await entero("select public.cupo_efectivo_en($1, 'flow', now()) as n", [owner]);
+    await db.query(
+      "select public.activar_modulo_tramos($1, 'flow', 'renovacion', 2, 'mensual', null, 'production')", [owner],
+    );
+    assert.ok(antes > 2);
+    assert.equal(await entero("select public.cupo_efectivo_en($1, 'flow', now()) as n", [owner]), 2);
+    await rol(owner);
+    assert.ok((await equipo(suscripcion)).excedentes_desde);
+    await rol(editor);
+    assert.equal((await acceso()).proyecto.motivo, 'excedente');
+    assert.equal((await filas('select public.mis_accesos() as data'))[0].data.includes('flow'), false);
+    await rol(owner);
+    await db.query('select public.quitar_puesto($1, $2)', [suscripcion, lector]);
+    assert.equal((await equipo(suscripcion)).historial[0].evento, 'retiro');
+    await rol(editor);
+    assert.equal((await acceso()).proyecto.puede_editar, true);
+    console.log('Contratos Equipo: lectura por defecto, rol explícito, auditoría, cupo y acceso por proyecto OK');
+
+    // ══ H-01 · alcance aceptado: se aplica lo cotizado o la orden va a revisión ═════════
+    await db.exec('reset role');
+    const h1 = '40000000-0000-4000-8000-000000000001';
+    const h2 = '40000000-0000-4000-8000-000000000002';
+    const h3 = '40000000-0000-4000-8000-000000000003';
+    const h4 = '40000000-0000-4000-8000-000000000004';
+    await db.exec(`
+      insert into auth.users (id, email) values
+        ('${h1}', 'h1@test.local'), ('${h2}', 'h2@test.local'),
+        ('${h3}', 'h3@test.local'), ('${h4}', 'h4@test.local');
+    `);
+    const crearBase = async (uid, modulo, cupo) =>
+      (
+        await filas(
+          "select public.activar_modulo_tramos($1, $2, 'compra', $3, 'anual', null, 'production') as fin",
+          [uid, modulo, cupo],
+        )
+      )[0].fin;
+    const alcanceJson = (modulos) => JSON.stringify({ version: 1, modulos });
+    const crearOrden = async (uid, ref, modulosArr, puestos, tipo, alcance) =>
+      db.query(
+        `select public.registrar_intencion_pago($1, $2, $3::text[], 'anual', 12000::bigint,
+           $4::jsonb, 'production', 'empresarial', $5, $6::jsonb) as ok`,
+        [uid, ref, modulosArr, JSON.stringify(puestos), tipo, alcance],
+      );
+    const confirmar = async (ref, txn) =>
+      (
+        await filas(
+          "select public.confirmar_pago_paddle($1, $2, 'ctm_01m87kb8may8jn1z4yvbh4gpps', 'production') as r",
+          [ref, txn],
+        )
+      )[0].r;
+    const tramosPago = async (ref) =>
+      filas(
+        `select t.tipo_compra, t.cupo, t.inicio, t.fin
+           from public.app_vigencia_tramos t
+           join public.app_pagos p on p.id = t.pago_id
+          where p.referencia = $1 order by t.id`,
+        [ref],
+      );
+
+    // 1) Ampliación: aplica incremento y ventana GUARDADOS (aunque el webhook llegue después).
+    const finBase1 = await crearBase(h1, 'flow', 3);
+    const fechaEfecto1 = new Date(Date.now() - 60_000).toISOString();
+    await crearOrden(h1, 'ref-h1', ['flow'], { flow: 5 }, 'ampliacion', alcanceJson({
+      flow: {
+        tipo: 'ampliacion', cupoBase: 3, incremento: 2, cupoObjetivo: 5,
+        fechaEfecto: fechaEfecto1, finCotizado: finBase1.toISOString(),
+        importeCentavos: 2000, moneda: 'USD', entorno: 'production',
+      },
+    }));
+    await db.query("update public.app_pagos set txn_id = 'txn_h1' where referencia = 'ref-h1'");
+    assert.equal(await confirmar('ref-h1', 'txn_h1'), 'activado');
+    const ampH1 = (await tramosPago('ref-h1'))[0];
+    assert.equal(ampH1.tipo_compra, 'ampliacion');
+    assert.equal(Number(ampH1.cupo), 2);
+    assert.ok(Math.abs(ampH1.inicio.getTime() - Date.parse(fechaEfecto1)) < 2000, 'inicio = fecha aceptada');
+    assert.equal(ampH1.fin.getTime(), finBase1.getTime(), 'fin = fin cotizado');
+    // Duplicado: no extiende ni duplica el tramo.
+    assert.equal(await confirmar('ref-h1', 'txn_h1'), 'ya_vinculado');
+    assert.equal((await tramosPago('ref-h1')).length, 1);
+
+    // 2) Cupo cambiado entre cotización y pago → revisión, CERO tramos.
+    const finBase2 = await crearBase(h2, 'flow', 3);
+    await db.query(
+      "select public.activar_modulo_tramos($1, 'flow', 'ampliacion', 1, 'anual', null, 'production')",
+      [h2],
+    );
+    await crearOrden(h2, 'ref-h2', ['flow'], { flow: 5 }, 'ampliacion', alcanceJson({
+      flow: {
+        tipo: 'ampliacion', cupoBase: 3, incremento: 2, cupoObjetivo: 5,
+        fechaEfecto: new Date().toISOString(), finCotizado: finBase2.toISOString(),
+        importeCentavos: 2000, moneda: 'USD', entorno: 'production',
+      },
+    }));
+    await db.query("update public.app_pagos set txn_id = 'txn_h2' where referencia = 'ref-h2'");
+    assert.equal(await confirmar('ref-h2', 'txn_h2'), 'revision');
+    assert.equal((await tramosPago('ref-h2')).length, 0, 'nada se aplica si el alcance no cuadra');
+    assert.deepEqual(
+      (await filas("select estado, motivo_revision from public.app_pagos where referencia = 'ref-h2'"))[0],
+      { estado: 'revision', motivo_revision: 'alcance_incompatible:flow:cupo_cambiado' },
+    );
+
+    // 3) Orden de 2 módulos: uno incompatible → ninguno se aplica (todo o nada).
+    const finF3 = await crearBase(h3, 'flow', 2);
+    const finM3 = await crearBase(h3, 'manage', 2);
+    await crearOrden(h3, 'ref-h3', ['flow', 'manage'], { flow: 3, manage: 2 }, 'ampliacion', alcanceJson({
+      flow: {
+        tipo: 'ampliacion', cupoBase: 2, incremento: 1, cupoObjetivo: 3,
+        fechaEfecto: new Date().toISOString(), finCotizado: finF3.toISOString(),
+        importeCentavos: 1000, moneda: 'USD', entorno: 'production',
+      },
+      manage: {
+        tipo: 'ampliacion', cupoBase: 99, incremento: 1, cupoObjetivo: 100,
+        fechaEfecto: new Date().toISOString(), finCotizado: finM3.toISOString(),
+        importeCentavos: 1000, moneda: 'USD', entorno: 'production',
+      },
+    }));
+    await db.query("update public.app_pagos set txn_id = 'txn_h3' where referencia = 'ref-h3'");
+    assert.equal(await confirmar('ref-h3', 'txn_h3'), 'revision');
+    assert.equal((await tramosPago('ref-h3')).length, 0, 'ni el módulo válido se aplica');
+
+    // 4) Orden SIN alcance (pre-migración): conserva la inferencia anterior.
+    await crearBase(h4, 'flow', 2);
+    await crearOrden(h4, 'ref-h4', ['flow'], { flow: 4 }, 'ampliacion', null);
+    await db.query("update public.app_pagos set txn_id = 'txn_h4' where referencia = 'ref-h4'");
+    assert.equal(await confirmar('ref-h4', 'txn_h4'), 'activado');
+    const ampH4 = (await tramosPago('ref-h4'))[0];
+    assert.equal(ampH4.tipo_compra, 'ampliacion');
+    assert.equal(Number(ampH4.cupo), 2, '4 pedidos − 2 actuales');
+
+    console.log('Contratos H-01: alcance aplicado exacto, cupo cambiado a revisión sin tramos, 2 módulos todo-o-nada y orden sin alcance inferida OK');
+  } finally {
+    await db.close();
+  }
+});

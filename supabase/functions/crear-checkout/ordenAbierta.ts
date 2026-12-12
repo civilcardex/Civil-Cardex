@@ -3,7 +3,7 @@
 // Problema: cada reintento de crear-checkout insertaba una fila 'pendiente' nueva (cap
 // 5/h de registrar_intencion_pago) aunque el intento fuera idéntico al de hace un
 // minuto — el usuario que choca con un fallo de pasarela agotaba el cap con órdenes
-// huérfanas. Solución: si existe una orden 'pendiente' SIN txn (la pasarela nunca la
+// huérfanas. Solución: si existe una orden 'pendiente' SIN txn (sin identificador de transacción de Paddle; la pasarela nunca la
 // vinculó) con EXACTAMENTE el mismo contenido y con menos de 2 h, se reutiliza su
 // referencia para la nueva transacción de Paddle en vez de insertar otra fila.
 //
@@ -54,7 +54,7 @@ function mismoOpcional(a: string | null | undefined, b: string | null | undefine
 }
 
 /** ¿La orden abierta coincide campo a campo con el intento actual?
- *  Ej: {modulos:['flow'], periodo:'mensual', 2500} reutiliza otra igual de hace 10 min. */
+ *  Ej: {modulos:['flow'], periodo:'mensual', monto 2500 centavos USD} reutiliza otra igual de hace 10 min. */
 export function esMismaOrden(orden: OrdenPendiente, intento: IntentoCompra): boolean {
   return (
     Array.isArray(orden.modulos) &&

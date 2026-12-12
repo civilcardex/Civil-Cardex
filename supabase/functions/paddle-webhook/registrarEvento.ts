@@ -7,13 +7,13 @@
 // payment_failed/customer/subscription/otros) queda registrado con el resultado de su
 // procesamiento antes de responder.
 //
-// Idempotencia: registrar_evento_webhook (RPC SECURITY DEFINER) marca `duplicado: true`
+// Idempotencia: registrar_evento_webhook (RPC (función en la Base de Datos invocada a distancia), SECURITY DEFINER (se ejecuta con permisos elevados del dueño de la función)) marca `duplicado: true`
 // en detalle cuando el event_id ya estaba — el reenvío de Paddle procesa igual (la
 // activación ya es idempotente) pero el registro lo distingue.
 
 import type { clienteAdmin } from '../_shared/payment_utils.ts';
 
-/** Lo que el webhook necesita de un evento ya verificado: shape mínimo compatible con
+/** Lo que el webhook necesita de un evento ya verificado: forma mínima compatible con
  *  EventEntity de @paddle/paddle-node-sdk (los datos varían por tipo de evento). */
 export interface EventoVerificado {
   eventId: string;
@@ -31,11 +31,8 @@ export function referenciaDeEvento(event: EventoVerificado): string | null {
   return typeof referencia === 'string' && referencia ? referencia : null;
 }
 
-/** Registra el evento con su resultado. Lanza si la BD no pudo registrar → el webhook
- *  responde 503 y Paddle reintenta la entrega (nada de eventos desaparecidos).
- *  @param resultado etiqueta del procesamiento: 'activado' | 'revision' | 'duplicado' |
- *  'unbound' | 'entorno_distinto' | 'invalid:<motivo>' | 'ignorado:<motivo>' |
- *  'aviso_pago_fallido' | 'sincronizado'. */
+/** Registra el evento con la etiqueta de su resultado ('activado', 'revision', 'duplicado', 'unbound', 'entorno_distinto', 'invalid:<motivo>', 'ignorado:<motivo>', 'aviso_pago_fallido' o 'sincronizado').
+ *  Lanza si la Base de Datos (BD) no pudo registrar: el webhook responde 503 y Paddle reintenta la entrega, para que ningún evento desaparezca sin rastro. */
 export async function registrarEvento(
   admin: ReturnType<typeof clienteAdmin>,
   event: EventoVerificado,
@@ -55,8 +52,6 @@ export async function registrarEvento(
   return data === true;
 }
 
-/** Traduce el resultado de processPaymentEvent a la etiqueta del registro.
- *  Ej: 'activated' → 'activado'; 'invalid:balance' queda tal cual. */
 export function etiquetaResultado(result: string): string {
   if (result === 'activated') return 'activado';
   if (result === 'review') return 'revision';

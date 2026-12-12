@@ -8,9 +8,10 @@
 //
 // La VERDAD de activación es paddle-webhook (transaction.paid → activar_suscripciones).
 // Esta función es la consulta idempotente del cliente: mira la fila app_pagos
-// PROPIA (referencia + user_id — defensa IDOR) y reporta su estado + el entorno de
+// PROPIA (referencia + user_id: defensa IDOR (que otra cuenta lea tu orden adivinando su referencia)) y reporta su estado + el entorno de
 // pasarela de la orden (ronda pagos 2026-12-03: sandbox vs production, null = histórica
-// de origen incierto). Si el webhook aún no llegó, responde { aprobado: false } y el
+// de origen incierto). Ej: la referencia es de otra cuenta → responde { aprobado: false } igual que si no existiera (no revela estado ni entorno ajenos).
+// Si el webhook aún no llegó, responde { aprobado: false } y el
 // cliente muestra "verificación pendiente".
 
 import { clienteAdmin, clienteUsuario, json, preflight } from '../_shared/payment_utils.ts';
@@ -45,7 +46,7 @@ Deno.serve(async (req: Request) => {
     .single();
   if (error || !pago) return json({ aprobado: false }, undefined, req);
 
-  // Defensa IDOR: la referencia debe ser del caller.
+  // Defensa IDOR (referencia ajena): la referencia debe ser de la cuenta que consulta.
   if (pago.user_id !== user.id) return json({ aprobado: false }, undefined, req);
 
   return json(

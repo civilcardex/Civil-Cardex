@@ -11,7 +11,8 @@ export type ModoCompra = 'individual' | 'empresarial';
 /** Tipo de operación persistido en app_pagos.tipo_compra (CHECK de 20261203000004). */
 export type TipoCompra = 'compra' | 'renovacion' | 'ampliacion' | 'cambio_plan';
 
-/** Fila mínima de suscripción para clasificar el pedido (proyección de app_suscripciones). */
+/** Fila mínima de la licencia (suscripción) de la cuenta titular para clasificar el pedido (proyección de app_suscripciones).
+ *  No habla de permisos de proyecto: solo módulo licenciado, estado, fin de vigencia (fecha_fin) y cupo (puestos). */
 export interface SuscripcionVigente {
   modulo: ModuloId;
   estado: string;
@@ -52,12 +53,10 @@ export interface ClasificacionCompra {
   cambioPlanInvalido: boolean;
 }
 
-/** Valida si un valor crudo corresponde a una modalidad de compra permitida. */
 export function esModoCompra(v: unknown): v is ModoCompra {
   return v === 'individual' || v === 'empresarial';
 }
 
-/** Valida si un valor crudo corresponde a un tipo de compra permitido en app_pagos. */
 export function esTipoCompra(v: unknown): v is TipoCompra {
   return v === 'compra' || v === 'renovacion' || v === 'ampliacion' || v === 'cambio_plan';
 }
@@ -197,8 +196,8 @@ export function ampliacionesDe(
   return mapa;
 }
 
-/** Alcance ACEPTADO de un módulo: lo que el usuario vio al pagar (cupo, fecha y fin
- *  cotizados). Lo sella el edge en app_pagos.alcance y lo aplica/valida la BD al activar. */
+/** Alcance ACEPTADO de un módulo: lo que la cuenta vio y aceptó al pagar (cupo, fecha y fin cotizados).
+ *  Lo sella el edge en app_pagos.alcance y lo aplica o valida la Base de Datos (BD) al activar: si la vigencia real ya no cuadra con lo aceptado, la orden va a revisión en vez de activar con otro alcance. */
 export interface AlcanceModulo {
   tipo: TipoCompra;
   cupoBase: number;
@@ -211,7 +210,7 @@ export interface AlcanceModulo {
   entorno: 'sandbox' | 'production';
 }
 
-/** Alcance de la orden completa, por módulo. `version` permite evolucionar el shape. */
+/** Alcance de la orden completa, por módulo. `version` permite evolucionar la forma guardada del alcance aceptado. */
 export interface AlcanceOrden {
   version: 1;
   modulos: Partial<Record<ModuloId, AlcanceModulo>>;
@@ -225,6 +224,7 @@ export interface AlcanceOrden {
  * @param desglose Desglose del total (subtotal por módulo ya prorrateado).
  * @param entorno Entorno de pasarela de la orden ('sandbox' | 'production').
  * @param ahoraISO Instante de efecto aceptado (por defecto, ahora).
+ * @returns Alcance aceptado versionado, listo para sellar en la orden antes del cobro.
  */
 export function alcanceDe(
   clasificacion: ClasificacionCompra,

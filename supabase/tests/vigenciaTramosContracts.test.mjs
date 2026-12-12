@@ -40,8 +40,17 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
       assert.match(String(error.message ?? error), patron);
       return true;
     });
+  // Estado compartido SOLO donde una fase posterior lo consume (historial secuencial
+  // en UNA base desechable): cupo lo define la fase 5 y as/suscripcionSeats/asignar
+  // la 7; el resto de variables muere dentro de su función.
+  let cupo;
+  let as;
+  let suscripcionSeats;
+  let asignar;
+
 
   try {
+    const prepararBaseHistorica = async () => {
     // ── Bootstrap sintético (roles, auth, storage) + tablas cf mínimas ────────────────
     // Igual al de vigenciaEscrituraContracts: los cuerpos bajo test solo tocan app_*.
     await bootstrapSubscriptions(db);
@@ -73,7 +82,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
               'txn_hist_1', '{"flow":2,"manage":5}'::jsonb, now() - interval '5 days');
     `);
     await apply('20261203000004_vigencia_tramos');
+    };
+    await prepararBaseHistorica();
 
+    const escenarioFase0Backfill = async () => {
     // ══ Fase 0: versión + backfill informativo ═══════════════════════════════════════
     assert.equal(
       String((await filas('select public.deployment_schema_version() as v'))[0].v),
@@ -104,7 +116,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
       false,
       'el tramo histórico no da acceso',
     );
+    };
+    await escenarioFase0Backfill();
 
+    const escenarioFase1Compra = async () => {
     // ══ Fase 1: compra nueva vía confirmar_pago_paddle (cableado real del webhook) ══
     await db.exec(`
       insert into public.app_pagos
@@ -155,7 +170,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
       ),
       1,
     );
+    };
+    await escenarioFase1Compra();
 
+    const escenarioFase2RenovacionAnticipada = async () => {
     // ══ Fase 2: renovación anticipada — arranca en la fecha_fin PROPIA del módulo ══
     await db.exec(`
       insert into public.app_suscripciones (user_id, modulo, periodo, fecha_fin)
@@ -213,7 +231,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
       ),
       0,
     );
+    };
+    await escenarioFase2RenovacionAnticipada();
 
+    const escenarioFase3RenovacionVencida = async () => {
     // ══ Fase 3: renovación con suscripción VENCIDA → compra desde now() ══════════════
     await db.exec(`
       insert into public.app_pagos
@@ -249,7 +270,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
     assert.equal(vencida.tipo_compra, 'compra', 'suscripción vencida → compra nueva');
     assert.ok(Math.abs(vencida.inicio_delta) < 60, 'arranca HOY, no en la fecha vencida');
     assert.equal((await filas('select public.acceso_modulo($1, $2) as a', [memberA, 'flow']))[0].a, true);
+    };
+    await escenarioFase3RenovacionVencida();
 
+    const escenarioFase4DosModulos = async () => {
     // ══ Fase 4: dos módulos en una orden → dos tramos con fechas INDEPENDIENTES ═════
     await db.exec(`
       insert into public.app_suscripciones (user_id, modulo, periodo, fecha_fin)
@@ -282,9 +306,12 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
       'flow arranca en SU fecha_fin (+20 días)',
     );
     assert.ok(Math.abs(tramosMulti[1].inicio_delta) < 60, 'manage arranca hoy');
+    };
+    await escenarioFase4DosModulos();
 
+    const escenarioFase5Ampliacion = async () => {
     // ══ Fase 5: ampliación — cupo extra SOLO mientras dure su ventana ════════════════
-    const cupo = (uid, modulo) =>
+    cupo = (uid, modulo) =>
       entero('select public.cupo_efectivo_en($1, $2, now()) as n', [uid, modulo]);
     assert.equal(await cupo(multi, 'flow'), 3, 'base anual de 3');
     await db.query(
@@ -298,7 +325,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
         where user_id = '${multi}' and modulo = 'flow' and tipo_compra = 'ampliacion';
     `);
     assert.equal(await cupo(multi, 'flow'), 3, 'vencida la ampliación vuelve el cupo base');
+    };
+    await escenarioFase5Ampliacion();
 
+    const escenarioFase6CambioPlan = async () => {
     // ══ Fase 6: cambio de plan — base a historico y tramo nuevo desde hoy ════════════
     const baseManage = (
       await filas(`
@@ -338,7 +368,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
     )[0];
     assert.equal(proyeccionManage.puestos, 10);
     assert.ok(Math.abs(proyeccionManage.fin_delta - planNuevo.fin_delta) < 60);
+    };
+    await escenarioFase6CambioPlan();
 
+    const escenarioFase7TitularOcupaPuesto = async () => {
     // ══ Fase 7: el TITULAR ocupa 1 puesto ════════════════════════════════════════════
     await db.exec(`
       insert into public.app_pagos
@@ -349,12 +382,12 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
     `);
     await db.query("select public.activar_suscripciones('ref-6', 'txn_6')");
     await db.exec('set role authenticated');
-    const as = (id) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
+    as = (id) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
     await as(seats);
-    const suscripcionSeats = (
+    suscripcionSeats = (
       await filas('select id from public.app_suscripciones where user_id = $1 and modulo = $2', [seats, 'manage'])
     )[0].id;
-    const asignar = (emailDestino) =>
+    asignar = (emailDestino) =>
       db.query('select public.asignar_puesto($1, $2) as m', [suscripcionSeats, emailDestino]);
     await rechaza(
       asignar(email(memberA)),
@@ -377,7 +410,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
     const asignado = (await asignar(email(memberA))).rows[0].m;
     assert.equal(asignado.puede_editar, true, 'puede_editar nace true (R4 lo cambia, no esta ronda)');
     await rechaza(asignar(email(memberB)), /sin_puestos_disponibles/, 'cupos 2 → titular + 1');
+    };
+    await escenarioFase7TitularOcupaPuesto();
 
+    const escenarioFase8CarreraUltimoPuesto = async () => {
     // ══ Fase 8: carrera al último puesto — el invariante count <= asignables ═════════
     // PGlite es de una sola conexión: las dos llamadas se ejecutan serializadas, que es
     // exactamente lo que el FOR UPDATE de la fila de app_suscripciones provoca en
@@ -407,7 +443,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
       2,
       'invariante: miembros (2) <= asignables (2)',
     );
+    };
+    await escenarioFase8CarreraUltimoPuesto();
 
+    const escenarioFase9AsientosCupo = async () => {
     // ══ Fase 9: asientos por cupo en empresa_lectura / empresa_escritura ═════════════
     // El 3º miembro (asignación MÁS NUEVA) queda fuera del cupo de 3 (titular + 2).
     await db.exec('reset role');
@@ -452,7 +491,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
       true,
       'cupos 4 → titular + 3: el 3º miembro vuelve a tener asiento',
     );
+    };
+    await escenarioFase9AsientosCupo();
 
+    const escenarioFase10EntornoSandbox = async () => {
     // ══ Fase 10: entorno — un tramo sandbox NO da acceso con config production ═══════
     await db.exec('reset role');
     await db.exec(`
@@ -487,7 +529,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
     assert.equal(await cupo(sandboxUser, 'flow'), 2);
     await db.exec("update public.app_config set valor_texto = 'production' where clave = 'entorno_pagos'");
     assert.equal((await filas('select public.acceso_modulo($1, $2) as a', [sandboxUser, 'flow']))[0].a, false);
+    };
+    await escenarioFase10EntornoSandbox();
 
+    const escenarioFase11VentaManual = async () => {
     // ══ Fase 11: venta manual de 25 puestos — cuenta SIEMPRE, en cualquier entorno ══
     const refManual = (
       await filas(
@@ -533,7 +578,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
       ),
       /referencia_duplicada/,
     );
+    };
+    await escenarioFase11VentaManual();
 
+    const escenarioFase12KillSwitch = async () => {
     // ══ Fase 12: kill-switch — flag apagado → acceso on (patrón vigenciaEscritura) ══
     await db.exec(`
       update public.app_config set valor = false where clave = 'suscripciones_activas';
@@ -544,7 +592,10 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
       update public.app_config set valor = true where clave = 'suscripciones_activas';
     `);
     assert.equal((await filas('select public.acceso_modulo($1, $2) as a', [memberB, 'flow']))[0].a, false);
+    };
+    await escenarioFase12KillSwitch();
 
+    const escenarioFase13CompatLegado = async () => {
     // ══ Fase 13: compatibilidad legado — fila de proyección SIN tramos sigue entrando ══
     await db.exec(`
       insert into public.app_suscripciones (user_id, modulo, periodo, fecha_fin)
@@ -556,6 +607,9 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
       'brazo legado: proyección vigente sin tramos (usuarios históricos del backfill)',
     );
     assert.equal(await cupo(memberB, 'flow'), 1, 'cupo legado leído de la proyección');
+    };
+    await escenarioFase13CompatLegado();
+
 
     console.log('Contratos de tramos: compra/renovación/ampliación/cambio de plan, cupo, titular, entorno, venta manual OK');
   } finally {

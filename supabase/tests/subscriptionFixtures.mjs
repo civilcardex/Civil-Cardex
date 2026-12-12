@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 export const { PGlite } = createRequire(import.meta.url)('@electric-sql/pglite');
 export const migrationsDir = fileURLToPath(new URL('../migrations/', import.meta.url));
 
+/** Aplica UNA migración del repo a la base PGlite (PostgreSQL en WebAssembly, en memoria),
+ *  quitando solo `create extension pgcrypto` (PGlite ya trae gen_random_uuid). Ej:
+ *  `await apply('20261203000004_vigencia_tramos')` con el runner de migrationRunner(db). */
 export function migrationRunner(db) {
   return async (name) => {
     const sql = await readFile(`${migrationsDir}${name}.sql`, 'utf8');
@@ -16,7 +19,8 @@ export function migrationRunner(db) {
   };
 }
 
-/** Prepara roles, usuarios y almacenamiento para los contratos SQL (Lenguaje de Consulta Estructurada). */
+/** Prepara roles, usuarios y almacenamiento para los contratos SQL (Lenguaje de Consulta Estructurada).
+ *  Ej: sin este bootstrap, replaySubscriptionBase no puede crear las tablas de suscripción. */
 export async function bootstrapSubscriptions(db) {
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
@@ -47,7 +51,9 @@ export async function bootstrapSubscriptions(db) {
   `);
 }
 
-/** Aplica la base común, con las migraciones de pasarela cuando el caso prueba pagos. */
+/** Aplica la base común, con las migraciones de pasarela cuando el caso prueba pagos.
+ *  Con `pagos=false` la cadena se corta tras empresa/hardening: sin USD de Lemon ni correos.
+ *  Ej: `replaySubscriptionBase(db, apply)` deja registrar_intencion_pago lista para llamar. */
 export async function replaySubscriptionBase(db, apply, pagos = true) {
   await apply('20260730000002_civilflow_storage');
   await apply('20260814000001_cm_schema');
