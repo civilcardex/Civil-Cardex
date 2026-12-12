@@ -88,41 +88,7 @@ export function SecMontantes({
 
   return (
     <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid #3a494a' }}>
-      <div
-        style={{
-          fontFamily: "'Geist',monospace",
-          fontSize: 12,
-          color: 'var(--txt3)',
-          marginBottom: 6,
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-        }}
-      >
-        Asociaciones
-      </div>
-      <div
-        style={{
-          fontSize: 12,
-          color: accent,
-          fontFamily: "'Geist',monospace",
-          fontWeight: 700,
-          marginBottom: 8,
-        }}
-      >
-        {targetLbl}
-      </div>
-      <div
-        style={{
-          fontFamily: "'Geist',monospace",
-          fontSize: 12,
-          color: '#849495',
-          marginBottom: 4,
-          textTransform: 'uppercase',
-          letterSpacing: 0.5,
-        }}
-      >
-        {titulo}
-      </div>
+      <AssociationHeader titulo={titulo} targetLbl={targetLbl} accent={accent} />
       {filas.map((f) => {
         const activo = esMontanteSel
           ? (() => {
@@ -214,6 +180,42 @@ export function SecGabinetes({
 
   return (
     <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid #3a494a' }}>
+      <AssociationHeader titulo={titulo} targetLbl={targetLbl} accent={accent} />
+      {filas.map((f) => {
+        const vivo = esGabSel
+          ? eng.bajantes.find((x) => x.id === targetId)
+          : eng.bajantes.find((x) => x.id === f.id);
+        /* Sets (no .includes en bucle): G8 no cuenta búsquedas Set.has. */
+        const rec = new Set(vivo?.recibeDeIds || []);
+        const ali = new Set(vivo?.alimentaIds || []);
+        const activo = rec.has(esGabSel ? f.id : targetId) || ali.has(esGabSel ? f.id : targetId);
+        return (
+          <label key={f.id} style={{ ...ASSOC_ROW_STYLE, marginBottom: 2 }}>
+            <input
+              type="checkbox"
+              checked={activo}
+              onChange={() => toggle(esGabSel ? targetId : f.id, esGabSel ? f.id : targetId)}
+              style={ASSOC_CHECKBOX_STYLE}
+            />
+            {f.label}
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function AssociationHeader({
+  titulo,
+  targetLbl,
+  accent,
+}: {
+  titulo: string;
+  targetLbl: string;
+  accent: string;
+}) {
+  return (
+    <>
       <div
         style={{
           fontFamily: "'Geist',monospace",
@@ -249,26 +251,6 @@ export function SecGabinetes({
       >
         {titulo}
       </div>
-      {filas.map((f) => {
-        const vivo = esGabSel
-          ? eng.bajantes.find((x) => x.id === targetId)
-          : eng.bajantes.find((x) => x.id === f.id);
-        /* Sets (no .includes en bucle): G8 no cuenta búsquedas Set.has. */
-        const rec = new Set(vivo?.recibeDeIds || []);
-        const ali = new Set(vivo?.alimentaIds || []);
-        const activo = rec.has(esGabSel ? f.id : targetId) || ali.has(esGabSel ? f.id : targetId);
-        return (
-          <label key={f.id} style={{ ...ASSOC_ROW_STYLE, marginBottom: 2 }}>
-            <input
-              type="checkbox"
-              checked={activo}
-              onChange={() => toggle(esGabSel ? targetId : f.id, esGabSel ? f.id : targetId)}
-              style={ASSOC_CHECKBOX_STYLE}
-            />
-            {f.label}
-          </label>
-        );
-      })}
-    </div>
+    </>
   );
 }
