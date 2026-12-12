@@ -2,7 +2,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act } from 'react';
 import { renderEnJsdom } from '../../../../test/render.tsx';
-import { RciSlStrip } from './ViewerStage.tsx';
+import { RciSlStrip } from './RciSlStrip.tsx';
 import type { RciStripLectura } from './rciStripState.ts';
 
 // R-07 (revisión 2026-12-11): Escape debe descartar SIN escribir (el blur posterior ya no

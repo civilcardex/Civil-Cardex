@@ -11,10 +11,11 @@ import { devError } from '../../../../utils/devError.ts';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { escalaDeLamina, paginaDeDoc } from '../../utils/planScale.ts';
 import { guardarAlDesmontar } from './persistStrokes.ts';
+import { instalaEventosDelMotor } from './viewerEngineEvents.ts';
 import { useRenderLamina, type CallbacksVisor } from './engineInit/renderLamina.ts';
 import { useParsePdf } from './engineInit/parsePdf.ts';
 
-interface UsePdfViewerEngineParams {
+interface UsePdfViewerEngineParams extends CallbacksVisor {
   currentFile: File | null;
   /** Todos los planos del proyecto: para precalentar el parse de sus PDFs tras la 1ª entrada
    *  y que los cambios de piso no re-parseen nada (cambio fluido, ped. usuario). */
@@ -24,28 +25,11 @@ interface UsePdfViewerEngineParams {
   cwRef: React.RefObject<HTMLDivElement | null>;
   drawCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   pdfCanvasRef: React.RefObject<HTMLCanvasElement | null>;
-  onStatus: (msg: string) => void;
-  onDirty: (eng: PlanoEngine) => void;
-  onSelect: (el: Record<string, unknown> | null) => void;
-  onDelete: (ids: string[]) => void;
-  onToolChange: (tool: string) => void;
-  onRequestText: (x: number, y: number, cb: (text: string) => void) => void;
-  onAlert: (title: string, msg: string) => void;
-  onAccesorioModal: (data: {
-    ramalId: string;
-    angleDeg: number;
-    junctionIndex: number;
-    point: number[];
-    net: string;
-    isTee?: boolean;
-  }) => void;
-  /** Decisión ÚNICA de una unión rci (Red Contra Incendio) ambigua (diálogo del visor). */
-  onTeeDecision: (data: { punto: number[]; opciones: string[] }) => void;
-  setActiveNet: (net: string) => void;
+
   setScaleM: (sm: string) => void;
   setLoading: (v: boolean) => void;
   setError: (e: string | null) => void;
-  onReady?: () => void;
+
   engineRef?: React.MutableRefObject<PlanoEngine | null>;
   loadingPlanRef?: React.MutableRefObject<boolean>;
 }
@@ -256,23 +240,7 @@ export function usePdfViewerEngine({
     }
     const initialId = currentIdRef.current || '';
     eng._loadedPlanId = initialId || null;
-    eng.onSelect((el) => callbacksRef.current.onSelect(el));
-    eng.onStatus((msg) => callbacksRef.current.onStatus(msg));
-    eng.onDelete((ids) => callbacksRef.current.onDelete(ids));
-    eng.onActiveNetChange((net) => callbacksRef.current.setActiveNet(net));
-    eng.onAlert((title, msg) => callbacksRef.current.onAlert(title, msg));
-    eng.onAccesorioModal((data) => callbacksRef.current.onAccesorioModal(data));
-    eng.onTeeDecision((data) => callbacksRef.current.onTeeDecision(data));
-    eng.onDirty(() => {
-      eng._dirty = true;
-      callbacksRef.current.onDirty(eng);
-    });
-    eng.onRequestText((x, y, cb) => callbacksRef.current.onRequestText(x, y, cb));
-    const origSetTool = eng.setTool.bind(eng);
-    eng.setTool = (t) => {
-      origSetTool(t);
-      callbacksRef.current.onToolChange(t);
-    };
+    const desinstalarEventos = instalaEventosDelMotor(eng, callbacksRef);
     setEngineReady(true);
     // ponytail: load trazados (draw elements) immediately from local cache, INDEPENDENT of PDF render.
     // Previously elements only appeared after renderPage finished the heavy pdfjs render (line ~185),
@@ -351,7 +319,7 @@ export function usePdfViewerEngine({
       // React durante el cambio de ruta y deja la pantalla congelada en el visor (la URL
       // sí cambia; solo una recarga la recupera — orig. usuario).
       try {
-        eng.setTool = origSetTool;
+        desinstalarEventos();
         eng.destroy();
       } catch (e) {
         devError('[CLEANUP] destroy error', e);

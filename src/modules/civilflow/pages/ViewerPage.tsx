@@ -1,5 +1,7 @@
-/** Página del visor de planos (ruta /dibujoRedes/:proyectoId): monta el visor con cambio de piso, redes activas, subida de PDFs y validación al cerrar — hermana ligera del área de trabajo.
- * Ej: activar ac (Agua Caliente) desde otra pestaña se re-sincroniza aquí por NETS_CHANGED, no con el snapshot del montaje. */
+/** Página del visor de planos (ruta /dibujoRedes/:proyectoId): monta el visor con cambio de piso,
+ * redes activas, subida de PDFs y validación al cerrar; hermana ligera del área de trabajo. Ej:
+ * activar ac (Agua Caliente) en otra pestaña llega aquí por el evento NETS_CHANGED_EVENT: el
+ * catálogo NETS (catálogo de redes del motor) cambió, no hace falta remontar. */
 import React, {
   useState,
   useRef,
@@ -31,14 +33,8 @@ import { CargandoProyecto } from '../components/shared/LoadingProject';
 import { useProyectoCargado } from '../hooks/useProjectLoaded';
 import { useProyectoPorUrl } from '../../../hooks/useProyectoPorUrl.ts';
 import { useTour } from '../../../components/tour/useTour.tsx';
-import {
-  ViewerPage_S2,
-  ViewerPage_S3,
-  ViewerPage_S4,
-  ViewerPage_S5,
-  ViewerPage_S6,
-  VIEWER_JSONLD,
-} from './viewerStyles.ts';
+import { ViewerPage_S2, ViewerPage_S3, VIEWER_JSONLD } from './viewerStyles.ts';
+import { ViewerPlanList } from './ViewerPlanList.tsx';
 import { ViewerPlanSteps } from '../components/pdfViewer/ViewerDrawingActions.tsx';
 import { usePuedeEditar } from '../../../components/shared/WriteGuard.tsx';
 
@@ -59,7 +55,10 @@ const pdfReadyStore = {
   listeners: new Set<() => void>(),
 };
 
-/** Visor (/visor): dibujo de redes sobre la lámina PDF del piso activo — carga de planos, overlay de carga única, selector de pisos y hand-off con el área de trabajo; la lógica pesada (motor, raster, responsive) vive en components/PdfViewer y aquí queda la orquestación de página. */
+/** Página del visor en /dibujoRedes/:proyectoId (la ruta legada /visor redirige aquí): dibujo de
+ * redes sobre la lámina PDF del piso activo, con carga de planos, overlay de carga única y
+ * selector de pisos. Ej: abrir el proyecto 42 monta esta página con el último piso usado; el
+ * motor y el raster viven en PdfViewer. */
 export default function ViewerPage() {
   const { plans, addPlans, restoreDone, cloudRestoreDone } = usePlans();
   const { pisos } = useProject();
@@ -220,6 +219,11 @@ export default function ViewerPage() {
     setActiveIndex(idx);
     setDropdownOpen(false);
   }, []);
+
+  const onIrPlanosInline = () => {
+    const pid = getActiveProyectoId();
+    navigate(pid ? `/civilflowareatrabajo/${pid}` : '/civilflowareatrabajo');
+  };
 
   // Datos globales: gate compartido con el workarea (planos+trazos+sync+tramos).
   const { listo } = useProyectoCargado();
@@ -389,110 +393,14 @@ export default function ViewerPage() {
               <span style={{ fontSize: 12, color: '#8AB4D6' }}>▼</span>
             </button>
             {dropdownOpen && (
-              <div role="listbox" aria-label="Seleccionar plano" style={ViewerPage_S4}>
-                {plans.length === 0 && (
-                  <div
-                    style={{
-                      padding: '12px 16px',
-                      color: '#8AB4D6',
-                      fontFamily: 'Geist, monospace',
-                      fontSize: 12,
-                      textAlign: 'center',
-                    }}
-                  >
-                    No hay planos cargados
-                  </div>
-                )}
-                {plans.map((p, i) => (
-                  <div
-                    key={p.id}
-                    className="viewer-plan-control"
-                    role="option"
-                    aria-selected={i === activeIndex}
-                    tabIndex={0}
-                    onClick={() => handleSelectPlan(i)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleSelectPlan(i);
-                      }
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '8px 12px',
-                      cursor: 'pointer',
-                      background: i === activeIndex ? 'rgba(0,220,229,0.06)' : 'transparent',
-                      borderLeft: i === activeIndex ? '3px solid #00dce5' : '3px solid transparent',
-                      transition: 'background-color 0.12s, border-color 0.12s',
-                    }}
-                    onMouseEnter={(e) => {
-                      if (i !== activeIndex)
-                        e.currentTarget.style.background = 'rgba(255,255,255,0.03)';
-                    }}
-                    onMouseLeave={(e) => {
-                      if (i !== activeIndex) e.currentTarget.style.background = 'transparent';
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 12, color: '#00dce5' }}>📄</span>
-                      <span
-                        style={{
-                          fontFamily: 'Geist, monospace',
-                          fontSize: 12,
-                          color: '#e2e2e8',
-                          maxWidth: 180,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {p.name}
-                      </span>
-                    </div>
-                    {i === activeIndex && (
-                      <span
-                        style={{ fontFamily: 'Geist, monospace', fontSize: 12, color: '#00dce5' }}
-                      >
-                        ●
-                      </span>
-                    )}
-                  </div>
-                ))}
-                <div
-                  style={{
-                    borderTop: '1px solid #3a494a',
-                    padding: '6px 12px',
-                    display: 'flex',
-                    gap: 8,
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={handleAddPlan}
-                    disabled={!puedeEditar}
-                    title={
-                      puedeEditar
-                        ? undefined
-                        : 'Solo lectura: tu cuenta no tiene permiso de edición.'
-                    }
-                    style={ViewerPage_S5}
-                  >
-                    + Agregar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const pid = getActiveProyectoId();
-                      navigate(pid ? `/civilflowareatrabajo/${pid}` : '/civilflowareatrabajo');
-                    }}
-                    style={ViewerPage_S6}
-                  >
-                    📐 Planos
-                  </button>
-                </div>
-              </div>
+              <ViewerPlanList
+                plans={plans}
+                activeIndex={activeIndex}
+                onSelect={handleSelectPlan}
+                onAddPlan={handleAddPlan}
+                puedeEditar={puedeEditar}
+                onIrPlanos={onIrPlanosInline}
+              />
             )}
           </nav>
           <ViewerPlanSteps index={activeIndex} count={plans.length} onSelect={handleSelectPlan} />

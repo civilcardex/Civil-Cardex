@@ -7,11 +7,10 @@ import type {
   SetStateAction,
 } from 'react';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
-import { useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../../../../hooks/useMediaQuery.ts';
 import { hitDelSeleccionado } from './drawingElementContextMenu/menuHit.ts';
-import { escribirSl, faltaGabineteDibujado, type RciStripLectura } from './rciStripState.ts';
-import { useRciStripSync, type RocCuenta } from './useRciStripSync.ts';
+import { useRciStripSync } from './useRciStripSync.ts';
+import { RciSlStrip } from './RciSlStrip.tsx';
 import { ViewerDrawingActions } from './ViewerDrawingActions.tsx';
 import type { ElementItem } from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoElement, PlanoNet } from '../../lib/PlanoEngine/PlanoState.ts';
@@ -36,14 +35,10 @@ import { RciTeeDecisionModal } from './RciTeeDecisionModal.tsx';
 import { PdfViewerRightSidebar } from './PdfViewerRightSidebar.tsx';
 import { usePuedeEditar } from '../../../../components/shared/WriteGuard.tsx';
 
-/**
- * El escenario del visor: barra de redes, control de grosor, sidebars, canvas del PDF, diálogos
- * y botones de colapso — el DOM exacto que vivía en el return de PdfViewer, ahora recibiendo
- * todo por props. Solo presentación: los handlers se definen en el orquestador.
- *
- * Ejemplo: el clic en "◀" del borde derecho llama a setRightCollapsed(true) del orquestador,
- * que recomputa dynamicRightStyle y la sidebar se pliega igual que siempre.
- */
+/** El escenario del visor: barra de redes, grosor de líneas, paneles laterales, canvas del PDF,
+ * diálogos y botones de colapso, todo recibido por props desde PdfViewer (el orquestador); los
+ * clics se delegan en los handlers que trae PdfViewer. Ej: clic en «◀» → llama a
+ * setRightCollapsed(true), PdfViewer recomputa el ancho y el panel derecho se pliega. */
 interface ViewerStageProps {
   // ── Barra de redes ──
   finalVisibleNets: PlanoNet[];
@@ -194,7 +189,9 @@ const PdfViewer_S5: CSSProperties = {
 // toolbar en PdfViewerToolbar.tsx. La usa también el orquestador (ancho de dynamicLeftStyle).
 export const LEFT_COLLAPSED_WIDTH = 44;
 
-/** El escenario en sí: pinta el visor completo pieza por pieza con las props de arriba, sin lógica propia (cada clic delega en el handler que trae el orquestador). */
+/** Dibuja el visor completo (barras, paneles, canvas y diálogos) con las props recibidas; cada clic
+ * se delega en el handler que pasa PdfViewer. Ej: clic en «◀» del borde derecho →
+ * setRightCollapsed(true) y el panel se pliega, sin lógica propia de guardado ni de motor. */
 export function ViewerStage(props: ViewerStageProps) {
   const coarsePointer = useMediaQuery('(any-pointer: coarse)');
   const puedeEditar = usePuedeEditar();
@@ -652,140 +649,5 @@ export function ViewerStage(props: ViewerStageProps) {
         </button>
       </div>
     </div>
-  );
-}
-
-/* ── Franja RCI: mismos fondos/bordes/tipografía que el control de grosor para no romper
-   la línea de la barra. ── */
-/* Estilos de la franja S/L movidos a controls.css (.rci-strip-*): pills, foco azul RCI,
- * separador degradado — la estética del resto del visor (ped. usuario 2026-12-04). */
-
-/** Inputs S/L + contadores dentro de la franja del visor: escribe en la TIPOLOGÍA BASE vía
- *  escribirSl (commit al salir del campo o con Enter; acepta coma decimal). Sin tipología
- *  (piso que no calcula rociadores) los inputs se deshabilitan con title explicativo. */
-export function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuenta: RocCuenta }) {
-  const [borrador, setBorrador] = useState<{ k: 'S' | 'L'; val: string } | null>(null);
-  const [error, setError] = useState<{ k: 'S' | 'L'; msg: string } | null>(null);
-  /** R-07: salida ya resuelta (Enter confirmó / Escape canceló). El blur que provocamos a
-   *  continuación NO debe volver a confirmar con el borrador del render anterior. Se limpia
-   *  al ENTRAR al campo (onFocus) y al cambiar de piso: una marca vieja jamás puede tragarse
-   *  el primer blur de la sesión siguiente. */
-  const salidaRef = useRef<'enter' | 'escape' | null>(null);
-  /* Cambiar de piso descarta el borrador inválido pendiente: el aviso pertenece al piso anterior. */
-  useEffect(() => {
-    setBorrador(null);
-    setError(null);
-    salidaRef.current = null;
-  }, [lectura.planId]);
-  const conTipo = !!lectura.tipologia;
-  const valorDe = (k: 'S' | 'L'): string => {
-    if (borrador && borrador.k === k) return borrador.val;
-    const v = lectura.fila[k];
-    return v === undefined || v === null || v === '' ? '' : String(v);
-  };
-  /** Confirma el borrador de S/L. Devuelve false si quedó fuera de rango: NO se guarda y el
-   *  error queda visible (Escape cancela y restaura el valor vigente). */
-  const comprometer = (k: 'S' | 'L'): boolean => {
-    if (!borrador || borrador.k !== k) return true;
-    const txt = borrador.val.trim();
-    if (txt === '') {
-      /* vacío = sin cambio (el placeholder ya muestra la global) */
-      setBorrador(null);
-      setError(null);
-      return true;
-    }
-    const res = escribirSl(lectura.planId, k, txt);
-    if (!res.ok) {
-      setError({ k, msg: res.motivo });
-      return false;
-    }
-    setBorrador(null);
-    setError(null);
-    /* El EV_RCI_VIVO_SAVED que escribirSl emite relee el espejo en ViewerStage. */
-    return true;
-  };
-  const input = (k: 'S' | 'L') => {
-    const etiqueta =
-      k === 'S' ? 'S (m): separación entre rociadores' : 'L (m): separación entre ramales';
-    const titleTip = conTipo
-      ? `Tipología: ${lectura.nombreTipologia} — edita la base y propaga a los pisos del nivel tipo`
-      : 'Piso sin tipología (¿riesgo «Sin rociadores»?): asígnele criterios en la pestaña RCI';
-    const errK = error && error.k === k ? error.msg : null;
-    return (
-      <input
-        type="text"
-        inputMode="decimal"
-        value={valorDe(k)}
-        placeholder={k === 'S' ? lectura.globalS : lectura.globalL}
-        aria-label={`${etiqueta} — ${conTipo ? lectura.nombreTipologia : 'sin tipología'}`}
-        title={errK ? `${titleTip} · ${errK}` : titleTip}
-        disabled={!conTipo}
-        onFocus={() => {
-          salidaRef.current = null;
-        }}
-        onChange={(e) => {
-          setBorrador({ k, val: e.target.value });
-          setError(null);
-        }}
-        onBlur={() => {
-          if (salidaRef.current) {
-            salidaRef.current = null;
-            return;
-          }
-          /* Sin re-enfocar al fallar (trampa de teclado, WCAG 2.1.2): el error queda
-           * visible y el usuario sale del campo cuando quiera; el borrador no se guardó. */
-          comprometer(k);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            if (comprometer(k)) {
-              salidaRef.current = 'enter';
-              e.currentTarget.blur();
-            }
-          } else if (e.key === 'Escape') {
-            salidaRef.current = 'escape';
-            setBorrador(null);
-            setError(null);
-            e.currentTarget.blur();
-          }
-        }}
-        className={errK ? 'rci-strip-input rci-strip-err' : 'rci-strip-input'}
-      />
-    );
-  };
-  return (
-    <>
-      <div className="rci-strip-group">
-        <span className="rci-strip-label">S (m)</span>
-        {input('S')}
-        <div className="rci-strip-sep" aria-hidden="true" />
-        <span className="rci-strip-label">L (m)</span>
-        {input('L')}
-        {/* Aviso VISIBLE del rango (no solo el borde rojo/tooltip): el valor no se guarda
-            hasta que entre en el rango del riesgo o se cancele con Escape. */}
-        {error ? (
-          <span role="alert" className="rci-strip-msg-err">
-            {error.msg}
-          </span>
-        ) : null}
-      </div>
-      {lectura.tipologia ? (
-        <div className="rci-strip-badge" title={`Tipología: ${lectura.nombreTipologia}`}>
-          Requeridos <b>{lectura.tipologia.roc.Nreq}</b>
-        </div>
-      ) : null}
-      <div className="rci-strip-badge">
-        Dibujados <b>{cuenta.dibujados}</b> · En flujo <b>{cuenta.enFlujo}</b>
-      </div>
-      {faltaGabineteDibujado(lectura.fila, cuenta.gabDibujado) ? (
-        <div
-          className="rci-strip-badge rci-strip-warn"
-          title="Este piso tiene salida definida en Pisos del edificio, pero no hay gabinete dibujado en este plano. Dibújelo con la herramienta Gabinete (tecla J)."
-        >
-          ⚠ Falta dibujar el gabinete
-        </div>
-      ) : null}
-    </>
   );
 }
