@@ -9,10 +9,10 @@ SPA React 19 + Vite con **dos productos** en un solo repo:
 
 | Módulo | Qué es | Tamaño |
 |---|---|---:|
-| `src/modules/civilflow` | Diseño hidrosanitario tipo CAD sobre planos (agua, sanitaria, lluvias, gas, RCI, EP) + cálculo normativo + visores 3D | 1042 archivos |
-| `src/modules/civilmanager` | Presupuestos y APU (Análisis de Precios Unitarios) de obra civil | 66 archivos |
+| `src/modules/civilflow` | Diseño hidrosanitario tipo CAD sobre planos (agua, sanitaria, lluvias, gas, RCI, EP) + cálculo normativo + visores 3D | 1324 archivos |
+| `src/modules/civilmanager` | Presupuestos y APU (Análisis de Precios Unitarios) de obra civil | 79 archivos |
 
-Persistencia: **Supabase** (Postgres con RLS + RPCs SECURITY DEFINER + Edge Functions) con espejo **IndexedDB**. Deploy: **Vercel** con prerender SSR de las rutas públicas (`seo/routeMeta.ts`). Total: 1213 archivos `.ts/.tsx` (306 son tests).
+Persistencia: **Supabase** (Postgres con RLS + RPCs SECURITY DEFINER + Edge Functions) con espejo **IndexedDB**. Deploy: **Vercel** con prerender SSR de las rutas públicas (`seo/routeMeta.ts`). Total: 1560 archivos `.ts/.tsx` (481 son tests).
 
 ## Raíz — configuración
 
@@ -53,12 +53,12 @@ src/
 │  ├─ learn/           4              #   "Aprende": artículos Hunter/NTC 1500 y fuerza tractiva
 │  └─ pricing/         3
 ├─ seo/                3              # prerenderEntry.tsx (SSR), routeMeta.ts (fuente única de rutas)
-├─ styles/            18              # CSS por dominio (tokens, tables, landing, dialogs…)
+├─ styles/            21              # CSS por dominio (tokens, tables, landing, dialogs…)
 ├─ test/              18              # infra de test: renderEnJsdom, axe, domStubs, fixtures (glbFixture: GLB intercalado de prueba)
 └─ utils/              6              # saveToCloud, devError, exportLoaders, authMessage…
 ```
 
-## `src/modules/civilflow` — diseño hidrosanitario (1042 archivos)
+## `src/modules/civilflow` — diseño hidrosanitario (1324 archivos)
 
 ```
 civilflow/
@@ -86,7 +86,7 @@ civilflow/
 │  ├─ rci/            14              # motor de cálculo hidráulico RCI (network, pump, checks)
 │  └─ shared/          4              # projectTypes, geometry, connectionGraph
 ├─ services/          18              # projectsService, projectDataService, storageService
-│  └─ storage/         5              # strokesDb (trazos→BD), localStorage, strokesJournal
+│  └─ storage/         8              # strokesDb (trazos→BD), localStorage, strokesJournal, planPayload, planRowMappers, strokesArbitration, strokesSaveQueue, validateDocStrokes
 ├─ utils/             262             # cálculos y filas por disciplina (rain*, san*, gas*, water*),
 │                                     #   reportes PDF/DOCX/Excel, drawingSync*, asociaciones
 ├─ constants/         26              # engineeringData* (aparatos/materiales/gas), countryStandards
@@ -98,7 +98,7 @@ civilflow/
 └─ styles/             1              # sharedTableStyles (SI/TH/TD de las tablas de diseño)
 ```
 
-## `src/modules/civilmanager` — presupuestos y APU (66 archivos)
+## `src/modules/civilmanager` — presupuestos y APU (79 archivos)
 
 ```
 civilmanager/
