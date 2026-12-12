@@ -1,11 +1,10 @@
+import { TEES_ACC_MED } from '../../utils/sanFittingsCatalog.ts';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
 import { pisoLbl } from '../../constants';
 import { loadFromStorage, type PlanTrazos } from '../../services/storageService.ts';
 import { APARATOS_BY_TRAMO_KEY } from '../../constants/storage-keys.ts';
-import { distToPolyline } from '../../lib/shared/geometry';
 import { leerDocDePlan } from '../../utils/readPlanDrawing';
-import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
 import { distanciaMaximaMuroRci } from '../../lib/rci/tables.ts';
 import {
   engineDeDoc,
@@ -15,6 +14,13 @@ import {
   type MuroLike,
   type RamalRciIn,
 } from './closeValidationRciFloor.ts';
+import {
+  revisarDiametros,
+  resolverReceptoresCubiertos,
+  type DiamBajantes,
+  type DiamRamales,
+  type RevisarRamalInput,
+} from './ramalCloseRules.ts';
 
 export { peoresParejasBajoMinimo };
 export type { IncidenciaRci } from './closeValidationRciFloor.ts';
@@ -25,22 +31,6 @@ import { RCI_ESTADO_VIVO_KEY } from '../../constants/storage-keys.ts';
 // Bloquea el cierre (con alerta) mientras haya ramales sin UC/UD, elementos sin diámetro o
 // bajantes con diámetro inferior al del ramal conectado. Devuelve true si el dibujo puede
 // guardarse y cerrarse, false si se levantó alguna alerta.
-type RevisarRamalInput = {
-  net?: string;
-  id?: string;
-  label?: string;
-  tipo?: string;
-  uc?: number;
-  aparatoInicio?: string;
-  aparatoFin?: string;
-  accesorioInicio?: string;
-  accesorioFin?: string;
-  fixtures?: Record<string, number>;
-  pts?: number[][];
-  ini?: string;
-  _tribReversed?: boolean;
-  mergesFrom?: unknown;
-};
 
 type BajanteAIndexar = {
   net?: string;
@@ -50,8 +40,8 @@ type BajanteAIndexar = {
   ucAplicado?: Record<string, unknown>;
 };
 
-/** Validación de cierre del visor: alerta si hay ramales sin UC (Unidades de Consumo)/UD (Unidades de Desague), elementos sin diámetro
- * o bajantes con diámetro menor al del ramal conectado. */
+/** Validación de cierre del visor: alerta y bloquea el cierre si hay ramales sin UC (Unidades de Consumo)/UD (Unidades de Desague), elementos sin diámetro, bajantes con diámetro menor al del ramal conectado o ramales rci (Red Contra Incendio) tipo ramal sin un único material por piso. Ej: ramal RS1 sin UC/UD ni aparatos → onAlert('UC/UD pendientes', …) y false.
+ */
 export function validateBeforeClose(
   eng: PlanoEngine,
   planos: PlanItem[] | undefined,
@@ -76,17 +66,7 @@ export function validateBeforeClose(
   // UC/UD). Los tramos auto-creados por splits (mergesFrom) NO se excluyen: acumulan el
   // UC de la cadena y deben aparecer si nadie les asignó aparatos. Lo demás — un extremo
   // con codo, un tributario sin derivación visible, etc. — SÍ se lista si no tiene UC/UD.
-  const TEE_END_IDS = new Set([
-    'teeDirecto',
-    'teeReduccion',
-    'teeLado',
-    'teeSube',
-    'teeBaja',
-    'teeTapon',
-    'teeLlaveTerminal',
-    'te_linea',
-    'te_ramal',
-  ]);
+
   const sinUc: { label: string; r: RevisarRamalInput; planFor: number | string | null }[] = [];
   // Tramos CON carga propia (uc/aparatos/fixtures/mapa): alimentadores potenciales del grafo.
   const conUd: { r: RevisarRamalInput; planFor: number | string | null }[] = [];
@@ -107,7 +87,7 @@ export function validateBeforeClose(
     }
   };
   indexarBajantes(eng.bajantes);
-  /** true = el tramo queda cubierto (tiene carga o no se puede evaluar); false = quedó marcado como pendiente. */
+  /** true = el tramo queda cubierto (tiene carga o no se puede evaluar) y no se marca pendiente; false = quedó marcado pendiente. Ej: ramal de red vent (Ventilacion) → true sin revisar carga. */
   const revisarRamal = (r: RevisarRamalInput, planFor: number | string | null): boolean => {
     if (!r.net || !r.id) return true;
     // Los tramos auto-creados por suma de flujo (mergesFrom, continuación de una
@@ -148,7 +128,7 @@ export function validateBeforeClose(
       conUd.push({ r, planFor });
       return true;
     }
-    if (TEE_END_IDS.has(r.accesorioInicio || '') || TEE_END_IDS.has(r.accesorioFin || ''))
+    if (TEES_ACC_MED.has(r.accesorioInicio || '') || TEES_ACC_MED.has(r.accesorioFin || ''))
       return true;
     {
       // Cobertura por id Y por etiqueta: datos históricos podem keyear aparatos con la
@@ -221,41 +201,7 @@ export function validateBeforeClose(
       }
     }
   }
-  // Alineado con las tablas: un tramo sin carga PROPIA pero que RECIBE la descarga de otro
-  // tramo CON UD no produce fila vacía (su UD llega por el grafo) — no se avisa. Sin esto,
-  // receptores con UD visible agregada disparaban el aviso (orig. usuario). Dos refinamientos
-  // del mismo reporte ("tramos con UD autosumada por flujo salían en la alerta"):
-  // (1) la recepción se detecta por CUALQUIER extremo del alimentador — un ramal dibujado
-  //     "al revés" descarga por pts[0] y el chequeo direccional (dest = último punto) nunca
-  //     lo veía;
-  // (2) cierre TRANSITIVO hasta punto fijo — en la cadena T(con aparatos)→RS1→RS2, RS1
-  //     recibe de T y RS2 recibe de RS1; el pase único dejaba a RS2 marcado.
-  const receptos = [...sinUc];
-  const cargados = [...conUd];
-  const extremoToca = (o: RevisarRamalInput, rPts: number[][]): boolean => {
-    const oPts = o.pts;
-    if (!oPts || oPts.length < 2) return false;
-    return distToPolyline(oPts[0], rPts) < 2.0 || distToPolyline(oPts[oPts.length - 1], rPts) < 2.0;
-  };
-  let propagado = true;
-  while (propagado) {
-    propagado = false;
-    for (let i = receptos.length - 1; i >= 0; i--) {
-      const { r, planFor } = receptos[i];
-      const rPts = r.pts;
-      if (!rPts || rPts.length < 2) continue;
-      const alimentado = cargados.some(
-        ({ r: o }) => o.net === r.net && o.id !== r.id && extremoToca(o, rPts),
-      );
-      if (alimentado) {
-        // El receptor queda cubierto y a su vez alimenta a los suyos en la próxima pasada.
-        cargados.push({ r, planFor });
-        receptos.splice(i, 1);
-        propagado = true;
-      }
-    }
-  }
-  const vivos = receptos;
+  const vivos = resolverReceptoresCubiertos(sinUc, conUd);
   if (vivos.length > 0) {
     // Lista COMPLETA — recortarla a 8 ocultaba elementos pendientes (reporte: "la
     // alerta no muestra todos los elementos con UC/UD pendientes").
@@ -356,65 +302,13 @@ export function validateBeforeClose(
   return true;
 }
 
-type DiamRamales = Array<{
-  id?: string;
-  label?: string;
-  diametro?: string;
-  esCanalId?: string | null;
-}>;
-type DiamBajantes = Array<{
-  id?: string;
-  code?: string;
-  tipo?: string;
-  net?: string;
-  dNominal?: string;
-  recibeDeIds?: string[];
-}>;
-
-/** Lista recortada a 8 elementos con sufijo "y N más" — mismo formato en piso local y global. */
+/** Lista recortada a 8 elementos con sufijo "y N más", mismo formato en piso local y global, para acotar el texto de las alertas. Ej: 10 elementos → "a, b, c, d, e, f, g, h y 2 más". */
 function formatLista(items: string[]): string {
   return `${items.slice(0, 8).join(', ')}${items.length > 8 ? ` y ${items.length - 8} más` : ''}`;
 }
 
-/** Lee la caché local de trazos de un piso (acepta JSON en crudo); null si no hay o está rota. */
 function leerTrazos(id: string | number): PlanTrazos | null {
   return leerDocDePlan<PlanTrazos>(String(id));
-}
-
-/** Revisión de diámetros de un conjunto de trazos: elementos sin diámetro y bajantes/montantes con diámetro inferior al del ramal conectado. */
-function revisarDiametros(ramales: DiamRamales, bajantes: DiamBajantes) {
-  const sinDiam = [
-    ...ramales
-      .filter((r) => !r.diametro && !r.id?.startsWith('LD_') && !r.esCanalId)
-      .map((r) => r.label || r.id || ''),
-    ...bajantes
-      /* El montante RCI no lleva Ø en el dibujo (vive en Entradas → Montantes, ped.
-       * usuario 2026-12-10): sin dNominal no es un diámetro pendiente. */
-      .filter(
-        (b) =>
-          (b.tipo === 'bajante' || b.tipo === 'montante') &&
-          !b.dNominal &&
-          !(b.net === 'rci' && b.tipo === 'montante'),
-      )
-      .map((b) => b.code || b.id || ''),
-  ].filter(Boolean);
-  const inferior: string[] = [];
-  for (const b of bajantes) {
-    if (b.tipo !== 'bajante' && b.tipo !== 'montante') continue;
-    if (!b.dNominal) continue;
-    const bIn = diamPulgFromLabel(String(b.dNominal).replace(/-/g, ' '));
-    if (bIn <= 0) continue;
-    for (const rid of b.recibeDeIds || []) {
-      const ram = ramales.find((r) => r.id === rid);
-      if (!ram || !ram.diametro) continue;
-      const ramIn = diamPulgFromLabel(String(ram.diametro).replace(/-/g, ' '));
-      if (ramIn > 0 && ramIn > bIn) {
-        inferior.push(`${b.code || b.id} (${ram.label || ram.id} ${ram.diametro})`);
-        break;
-      }
-    }
-  }
-  return { sinDiam, inferior };
 }
 
 /* ── Verificación RCI (Red Contra Incendio) al «Cerrar dibujo» ────────────────────────────
@@ -426,13 +320,13 @@ function revisarDiametros(ramales: DiamRamales, bajantes: DiamBajantes) {
  * entre ramales) como MÁXIMO por rociador contra el ramal paralelo más cercano de cada lado.
  * Ej: ramal con un rociador a 0,05 m del muro → [{ regla: 'Distancia mínima a muro', ... }]. */
 
-/** Número positivo de un valor del espejo (acepta coma decimal); null si no trae dato válido. */
+/** Positivo finito de un valor del espejo (acepta coma decimal), o null si no trae dato válido, para que el llamante caiga a su respaldo. Ej: '4,3' → 4.3; 'abc', 0 o -1 → null. */
 function numPositivo(v: unknown): number | null {
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.'));
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** Fila del espejo «rci_estado_vivo»: S/L/riesgo/tipo por planId más los globales del proyecto. */
+/** Fila del espejo «rci_estado_vivo»: S/L/riesgo/tipo por planId más los globales del proyecto; espejo que la pestaña de diseño lee sin el visor abierto. Ej: {pisos:{rows:[{planId:'P1', S:4.3}]}, roc:{S:4.3}}. */
 type EstadoVivoRci = {
   clas?: { riesgo?: string };
   pisos?: {
@@ -449,7 +343,6 @@ type EstadoVivoRci = {
   roc?: { S?: unknown; L?: unknown; Dmuro?: unknown };
 };
 
-/** Lee el espejo del estado vivo RCI (S/L/riesgo por piso que siembra la pestaña de diseño); null si storage está bloqueado o vacío. */
 function leerEstadoVivo(): EstadoVivoRci | null {
   return loadFromStorage<EstadoVivoRci | null>(RCI_ESTADO_VIVO_KEY, null);
 }
@@ -464,11 +357,9 @@ function filaDeEstado(
   );
 }
 
-/** Valor de la CELDA de un campo S/L/riesgo para un piso del espejo, con la herencia del
- *  «Nivel tipo» (ped. usuario 2026-12-04: los herederos NO repiten el dato — vive en la fila
- *  BASE del tipo, el ★/primero que lo definió): fila propia → primera fila de su mismo
- *  pisoTipo con dato → global del proyecto. Ej: piso heredero con S '' y base 'OFICINAS'
- *  con S 4.3 → 4.3. */
+/** Valor de la celda de un campo S/L/riesgo de un piso del espejo, con herencia del «Nivel tipo»: los herederos no repiten el dato, vive en la fila base.
+ *  Ej: piso heredero con S '' y base con S 4.3 → 4.3; sin dato en ninguna fila → global roc/clas.
+ */
 function celdaDeEstado(
   est: EstadoVivoRci | null,
   planId: string,
@@ -494,27 +385,23 @@ function celdaDeEstado(
   return est?.clas?.riesgo || '';
 }
 
-/** S del piso (celda propia o heredada del «Nivel tipo»; vacío = la global del proyecto). */
 function sDeEstado(est: EstadoVivoRci | null, planId: string): number | null {
   return numPositivo(celdaDeEstado(est, planId, 'S'));
 }
 
-/** L del piso (celda propia o heredada del «Nivel tipo»; vacío = la global del proyecto). */
 function lDeEstado(est: EstadoVivoRci | null, planId: string): number | null {
   return numPositivo(celdaDeEstado(est, planId, 'L'));
 }
 
-/** Dmuro adoptado del piso (celda propia o heredada; vacío = la global del proyecto). */
 function dmuroDeEstado(est: EstadoVivoRci | null, planId: string): number | null {
   return numPositivo(celdaDeEstado(est, planId, 'Dmuro'));
 }
 
-/** Riesgo del piso para la DMR (celda propia o heredada; vacío = el global de clasificación). */
 function riesgoDeEstado(est: EstadoVivoRci | null, planId: string): string {
   return String(celdaDeEstado(est, planId, 'riesgo') || '');
 }
 
-/** Nombre de piso para el resumen: nombre del plano, si no «Piso N» (pisoLbl), si no el id. */
+/** Nombre de piso para el resumen: nombre del plano, si no la etiqueta de pisoLbl(nivel), si no «Plano <id>», para que cada incidencia lleve su piso. Ej: plan sin nombre y nivel 2 → pisoLbl(2). */
 function pisoDePlan(plan: PlanItem | undefined, idKey: string): string {
   const nombre = (plan?.name || '').trim();
   if (nombre) return nombre;
@@ -523,10 +410,8 @@ function pisoDePlan(plan: PlanItem | undefined, idKey: string): string {
 }
 
 /**
- * Verificación RCI al «Cerrar dibujo»: revisa el piso ACTIVO con el estado vivo del engine y los
- * DEMÁS planos confirmados con su doc guardado, y devuelve la lista de incidencias de muros y
- * separaciones (resumen modal; NO alerta en paso). onAlertHandler queda reservado — el resultado
- * se devuelve como lista y el que llama decide cómo mostrarlo.
+ * Verificación rci (Red Contra Incendio) al «Cerrar dibujo»: revisa el piso activo con el estado vivo del engine y los demás planos confirmados con su doc guardado, y devuelve incidencias de muros y separaciones para resumen (onAlertHandler reservado, sin uso); no alerta en paso.
+ * Ej: sin incidencias en todos los pisos → [].
  */
 export function revisarRciCierre(
   eng: PlanoEngine,
