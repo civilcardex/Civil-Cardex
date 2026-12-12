@@ -30,10 +30,8 @@ export interface GasContadoresProps {
   plans: PlanItem[];
 }
 
-/**
- * Tabla de contadores y calentadores de gas: diámetro de conexión y capacidad de cada equipo, editables y escritos al dibujo.
- * Ej: 2 contadores -> 2 filas con diámetro (pulg) y conexión; 1 calentador -> capacidad del catálogo.
- */
+/** Tabla de contadores y calentadores de gas (Gas): diámetro de conexión y capacidad de cada equipo, editables y escritos al dibujo del equipo (planId+id).
+ * Ej: 2 contadores -> 2 filas con diámetro (pulg) y conexión; 1 calentador -> capacidad del catálogo. */
 export function GasContadores(props: GasContadoresProps) {
   const { equipos, edit, setEdit, plans } = props;
   if (equipos.length === 0) return null;

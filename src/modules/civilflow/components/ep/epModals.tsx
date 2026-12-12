@@ -1,10 +1,9 @@
-/** Los 3 modales de referencia del EPC (ped. 2026-11-20 — port de mdl-modal del HTML de referencia),
- *  todos sobre ModalShell (regla del repo):
- *  - EpAparatosModal: tabla de 20 aparatos con 3 niveles [Mínima|Confort|Máxima]; click en
- *    una fila carga el confort en Pmin y cierra (igual que setAparato del HTML).
- *  - EpSimbologiaModal: 32 símbolos en 6 grupos, filtrados por montaje.
- *  - EpCisternaModal: usos+geometría+notas a la izquierda y Corte/Planta SVG + tabla
- *    cis-res a la derecha (el contenido del modal usos-modal). */
+// Contenido: EpAparatosModal, tabla de 20 aparatos con 3 niveles [Mínima|Confort|Máxima];
+// EpSimbologiaModal, 32 símbolos en 6 grupos filtrados por montaje; EpCisternaModal, usos y
+// geometría a la izquierda y Corte/Planta SVG + tabla cis-res a la derecha.
+/** Los 3 modales de referencia del EPC sobre ModalShell: aparatos, simbología y cisterna.
+ *  Al pulsar un aparato se carga su confort en Pmin y el modal cierra.
+ *  Ej: <EpAparatosModal ... onPick={...} /> carga el confort elegido en Pmin. */
 import React from 'react';
 import { ModalShell } from '../../../../components/shared/ModalShell.tsx';
 import { EP_APARATOS } from './epAparatos.ts';

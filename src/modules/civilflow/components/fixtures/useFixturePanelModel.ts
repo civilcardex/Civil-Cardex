@@ -25,12 +25,9 @@ export interface MotorPanel {
 export type RefMotorPanel = { current: MotorPanel | null };
 
 /**
- * Tramo con herencia propagada (RAF3): sus UD las trae aguas arriba — el panel se vuelve SOLO
- * LECTURA (opaco); la edición es en los ramales/montante fuente. Criterio POR RED: presión
- * (af/ac/gas) lee los DOS libros del propagador — heredados (uniones/montante) y plegado de
- * TRIBUTARIOS; san/ll son receptores si (a) su clave aparece como DESTINO en el libro
- * ucAplicado de algún bajante del piso, (b) son SALIDA de un bajante, o (c) tienen
- * TRIBUTARIOS conectados que traen aparatos (DFS por `padre`).
+ * Tramo con herencia propagada: sus UD (Unidades de Desague) vienen aguas arriba, así que
+ * el panel es SOLO LECTURA (opaco); la edición va en los ramales/montante fuente.
+ * Ej: RAF3 con UD heredadas → true (panel opaco).
  */
 export function esTramoPropagado(p: {
   storageKey: string | null;
@@ -56,6 +53,8 @@ export function esTramoPropagado(p: {
       const d = loadFromStorage<{
         bajantes?: Array<{ ucAplicado?: Record<string, Record<string, number>> }>;
       } | null>(TRAZOS_PREFIX + String(planId ?? ''), null);
+      // Criterio (a): su clave es DESTINO en el libro ucAplicado de algún bajante del piso;
+      // (b) salida de un bajante y (c) tributarios con aparatos se ven más abajo.
       for (const b of d?.bajantes || []) {
         const e = (b.ucAplicado || {})[storageKey];
         if (e && Object.keys(e).some((k) => (e[k] || 0) > 0)) return true;

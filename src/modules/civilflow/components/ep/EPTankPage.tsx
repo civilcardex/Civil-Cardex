@@ -1,9 +1,9 @@
-/** Página Cisterna del diseño de ep (Equipo de Presión) — doctrina EPC (F2, ped. 2026-11-19):
- *  tabla de usos con dotaciones referenciales editables (12 categorías), geometría
- *  (altura útil / sedimentos / borde libre / 2 compartimentos), sumergencia ANSI/HI 9.8,
- *  reserva RCI bajo la toma, volumen construido con cotas (fondo/toma/NAM/NAV/losa),
- *  reposición (Q acometida ≥ Q reposición) y SVGs de planta y corte. El cálculo vive en
- *  epEngine.calcularEpc (única fuente); NPSH usa Patm por altitud y Pv Antoine (sin digitado). */
+// Contenido: usos con dotaciones editables (12 categorías), geometría (útil/sedimentos/borde
+// libre, 2 compartimentos), sumergencia ANSI/HI 9.8, reserva RCI bajo la toma, volumen con
+// cotas (fondo/toma/NAM/NAV/losa) y reposición (Q acometida ≥ Q reposición); SVGs planta/corte.
+/** Página Cisterna del ep (Equipo de Presion): usos, geometría y SVGs de planta/corte.
+ *  El cálculo vive en epEngine.calcularEpc (única fuente); NPSH usa Patm por altitud y Pv Antoine.
+ *  Ej: cada tabla sale de calcEpc(ep) — la página no recalcula por su cuenta. */
 import React from 'react';
 import Card from '../shared/Card.tsx';
 import Tbl from '../shared/Tbl';

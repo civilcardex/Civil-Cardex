@@ -13,6 +13,10 @@ import { useStickyThead2Offset } from '../shared/useStickyThead2Offset';
 import { TablaTipologiasConfirmDel, TablaTipologiasHeader } from './typologiesChrome.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 
+/** Tabla de rejillas por sector (24 columnas): cada sector es una fila con sus aparatos en
+ *  subfilas editables y su estado frente a la norma; quitar un aparato se arma con el modo
+ *  eliminar y pide confirmación celda a celda, para que un clic en la fila no borre nada.
+ *  Ej: sin sectores dibujados, la tabla muestra «Sin sectores» e indica crear el Área de gas. */
 export function TablaTipologias({
   filas,
   resultados,

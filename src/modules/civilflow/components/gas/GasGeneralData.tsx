@@ -36,7 +36,8 @@ export interface GasDatosGeneralesProps {
   tramos: Array<{ id: string; planId: string | number }>;
 }
 
-/** Página 1 del diseño de gas: datos del sitio y factores de corrección. Ej: 2600 msnm -> Q de diseño global. */
+/** Página 1 del diseño de gas (Gas): datos del sitio (altitud, temperatura, densidad) y factores de corrección; Patm automática por altitud salvo edición manual persistida, y Q (Caudal) global por Renouard (fórmula de pérdida en gas) contando cada aparato UNA vez.
+ * Ej: altitud 2600 msnm -> factores de sitio y Q de diseño global en m³/h. */
 export function GasDatosGenerales(props: GasDatosGeneralesProps) {
   const {
     alt,

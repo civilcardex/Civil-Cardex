@@ -37,6 +37,10 @@ import {
   EV_STORAGE,
 } from '../../utils/fixtureEvents.ts';
 
+/** Datos del módulo Rejillas: filas por sector desde las áreas de gas del visor, resultados
+ *  de la NTC (Norma Técnica Colombiana) 3631, ajustes por sector (overrides) y tipo de gas;
+ *  al montar hidrata desde la base de datos sin pisar lo ya editado y empuja con debounce.
+ *  Ej: editar un override reempuja el blob de rejillas del proyecto sin cerrar la tabla. */
 export function useRejillasData() {
   const { proy } = useProject();
   const { plans } = usePlans();

@@ -41,17 +41,16 @@ export interface FixtureMutationCtx {
  *  (solo lectura, espejo, unión), permite un solo aparato y dibuja el glifo en el
  *  extremo libre. Escribe primero en disco para no perderlo si la página se recarga,
  *  y propaga el cambio por la red de af (Agua Fria)/ac (Agua Caliente). */
-/** Aplica un ajuste de conteo a una clave: disco-primero (persistencia síncrona antes del
- *  snapshot — el useEffect que guarda es asíncrono y el redo restauraría geometría nueva con
- *  conteos viejos) con fallback al estado React cuando no hay storage (tests). Una clave que
- *  queda vacía se conserva como {} (lápida): el merge del loader la distingue de "nunca tuvo"
- *  y no resucita los aparatos desde la BD.
+/** Aplica un ajuste de conteo a una clave disco-primero: persiste síncrono antes del snapshot
+ *  (el redo no restaura geometría nueva con conteos viejos) y cae a estado React sin storage.
  *  Ej: mutarConteo(clave, setCounts, (cur) => ({ ...cur, lav: (cur.lav || 0) + 1 })). */
 function mutarConteo(
   storageKey: string,
   setCounts: Dispatch<SetStateAction<CountsMap>>,
   ajusta: (cur: Record<string, number>) => Record<string, number>,
 ): void {
+  // Clave vacía queda como {} (lápida): el merge del loader la distingue de «nunca tuvo»
+  // y no resucita los aparatos desde BD (base de datos).
   try {
     const disk = loadAll();
     const nextDisk = { ...disk, [storageKey]: ajusta({ ...(disk[storageKey] || {}) }) };

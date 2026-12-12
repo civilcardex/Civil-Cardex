@@ -1,9 +1,6 @@
-/** Adaptador EPData → motor EPC (ped. 2026-11-19, F1.3): convierte los strings del formulario
- *  (con coma decimal) a EpcIn (numbers en m.c.a. SIEMPRE — la unidad del proyecto convierte en
- *  la UI), corre calcularEpc y expone el resultado con los nombres que los paneles de
- *  verificación ya consumen (alias compatibles: Pon/Poff/PN2/Vu/Vt/autoNema/…). Los campos
- *  legacy qasc/hfacs (diseño ACS aparte) NO alimentan el motor EPC: el equipo abastece la red
- *  de agua fría + calentadores con UN caudal (doctrina del HTML de referencia). */
+/** Adaptador de EPData al motor EPC: pasa los strings del formulario (coma decimal) a
+ *  números en m.c.a. siempre — la unidad del proyecto convierte en la UI, no aquí.
+ *  Ej: epEngineIn(ep).qac = 12.8 con ep.qac '12,80'. */
 import { dec } from '../../utils/parseDecimal.ts';
 import { calcularEpc, EP_USO_CAT, type EpcDn, type EpcIn, type EpcR } from './epEngine.ts';
 import { apMatch } from './epAparatos.ts';
@@ -15,6 +12,8 @@ const nO = (v: string): number | null => (v.trim() === '' ? null : dec(v));
 /** EPData → EpcIn en m.c.a. Ej: epEngineIn(ep).qac = 12.8 con ep.qac '12,80'. */
 export function epEngineIn(ep: EPData): EpcIn {
   const apsel = ep.apsel.trim() === '' ? apMatch(ep.apcrit) : parseInt(ep.apsel, 10) || -1;
+  // qasc/hfacs (diseño ACS aparte) no entran al motor: el equipo abastece agua fría +
+  // calentadores con UN caudal; los alias del panel se derivan en calcEpc, no aquí.
   return {
     modo: ep.modo === 'cisterna' ? 'cis' : 'red',
     qac: n(ep.qac),

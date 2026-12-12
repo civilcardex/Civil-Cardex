@@ -1,9 +1,8 @@
-/** Esquema GUÍA del EPC (ped. 2026-11-20 — port de svgGuia del HTML de referencia): corte de referencia
- *  con edificio/piso crítico/cuarto de bombas/cisterna y el recorrido real de presiones. Cada
- *  dato tiene un grupo `id="g-*"` (g-hf Hf_ac · g-hfo Hf_otros · g-pred Pred · g-zcis z_cis ·
- *  g-hfs Hf_suc · g-pm Pmin/aparato · g-zb z_bomba · g-zt z_top · g-hg Hg · g-lift elevación)
- *  que el panel flotante RESALTA con hover/click en los ⓘ de los campos. Función PURA sobre
- *  EpcR + apcrit — string SVG con contenido numérico formateado. Ej: svgGuia(calc,'Ducha'). */
+// Grupos resaltables (hover/click en ⓘ): g-hf Hf_ac · g-hfo Hf_otros · g-pred Pred · g-zcis z_cis ·
+// g-hfs Hf_suc · g-pm Pmin/aparato · g-zb z_bomba · g-zt z_top · g-hg Hg · g-lift elevación.
+/** Esquema guía del EPC: corte con edificio, piso crítico, cuarto de bombas y cisterna,
+ *  con el recorrido real de presiones. Función pura sobre EpcR + aparato crítico.
+ *  Ej: svgGuia(calc, 'Ducha') → string SVG; cada dato lleva grupo id="g-*". */
 import type { EpcR } from './epEngine.ts';
 
 const C = {

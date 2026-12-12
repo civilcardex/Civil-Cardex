@@ -1,15 +1,11 @@
-/** MOTOR EPC (ped. 2026-11-19): port EXACTO de calcular() del HTML de referencia
- *  (CIVILFLOW_EPC_Modulo) a TypeScript puro — sin React, sin DOM. La UI (ep/) solo lo
- *  pinta. Paridad verificada contra la prueba de aceptación de la HU (docs del 10/11/2026):
- *  caso red → P mín 53,23 · arranque/objetivo/parada 56,0/58,5/61,0 · Hf_otros 1,43 ·
- *  HMT 49,93 · hcero 51,0 · NPSH 19,82 · 8,11 HP · tanque 449 L · PSV 67,1 · DN 150/100 ·
- *  0 alertas; variante cisterna → HMT 61,85 · NPSH 7,90 · 12,5 HP · 2×3,80×1,90 m · H 5,25 ·
- *  75,7 m³. Las diferencias vs el motor viejo (epCalcs.ts): control con variador real
- *  (arranque redondeado, setpoint, banda, Boyle CON precarga), Hf del cuarto método K,
- *  NPSH de red con Patm por altitud y Pv Antoine, 6 materiales con presión admisible y PSV,
- *  aparato crítico con tabla de 3 niveles, cisterna EPC completa (usos, compartimentos,
- *  sumergencia ANSI/HI 9.8, reposición). TODO en m.c.a. — la unidad del proyecto es solo
- *  presentación (regla de la HU). */
+// Paridad verificada (HU 10/11/2026): red → arranque/objetivo/parada 56,0/58,5/61,0 m.c.a.,
+// Hf_otros 1,43 m, hcero 51,0 m, NPSH 19,82 m, 8,11 HP, tanque 449 L, PSV 67,1, DN 150/100,
+// 0 alertas; cisterna → HMT 61,85 m, NPSH 7,90 m, 12,5 HP, 2×3,80×1,90 m, H 5,25 m, 75,7 m³.
+// Vs epCalcs.ts: variador real (Boyle con precarga), Hf método K, NPSH con Patm por altitud
+// y Pv Antoine, 6 materiales con presión admisible/PSV, aparato crítico 3 niveles, cisterna ANSI/HI 9.8.
+/** Motor EPC en TypeScript puro (sin React ni DOM): calcula el ep (Equipo de Presion)
+ *  y la UI solo lo pinta — todo va en m.c.a. y la unidad del proyecto es solo presentación.
+ *  Ej: caso red de aceptación → P mín 53,23 m.c.a. y HMT 49,93 m.c.a. */
 import { diagnosticarEpc } from './epDiagnostics.ts';
 import { selectDn, type EpcDn } from './epPipeSizing.ts';
 import { calcularCisterna, type EpcCis } from './epCistern.ts';

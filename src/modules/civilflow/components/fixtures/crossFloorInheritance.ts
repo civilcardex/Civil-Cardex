@@ -12,12 +12,9 @@ import { loadFromStorage, saveToStorage, saveTrazosToDB } from '../../services/s
 import { bajanteDePisoEn, bajanteLocalQueCumple } from '../../utils/bajanteLocal.ts';
 import { pisoLbl } from '../../constants/helpers.ts';
 
-/** Propagación EN VIVO de la herencia entre pisos (todos los `propNet`): la clave del
- *  Ldesvio y el LIBRO del bajante destino reciben el agregado del superior — la misma
- *  verdad que el apply (collectSourceAgg). Solo escribe el extremo SUPERIOR del enlace
- *  (guard por npt): el inferior nunca re-empuja hacia arriba (trinquete). La herencia
- *  viaja SOLO por libro + Ldesvio — nunca al disco de los ramales destino (doctrina
- *  libro-solo: escribirlo ahí la re-sumaba en cada pase, +1 aparato por cambio de piso). */
+/** Herencia entre pisos en vivo: la clave LD_ (ramal desvio entrepisos) y el libro del
+ *  destino reciben el agregado del superior (collectSourceAgg), solo por el extremo superior.
+ *  Ej: bajar de piso con el superior cargado → el libro del inferior se actualiza en vivo. */
 export function heredarEntrePisos(
   p: PaseEspejos,
   planPorId: Map<string, { nivel?: number | null }>,

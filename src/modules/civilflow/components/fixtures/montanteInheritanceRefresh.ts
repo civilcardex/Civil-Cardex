@@ -24,11 +24,8 @@ export interface MontanteLinkLike {
 }
 
 /**
- * Paridad con bajantes: un montante de presión del piso ABIERTO que es el ASOCIADO (inferior,
- * `origenId` apunta al de arriba) re-computa su libro heredado leyendo el storage del piso
- * superior. El bloque de espejos grande solo lo hace con el piso de arriba cargado; trabajando
- * abajo, un libro rancio no se refrescaba nunca y el panel lo seguía mostrando.
- * Escribe SOLO el montante del motor (el autosave persiste) — nunca el piso de arriba.
+ * Refresca el libro heredado del montante asociado (inferior) del piso ABIERTO leyendo el
+ * storage del piso superior — escribe SOLO el montante del motor, nunca el piso de arriba.
  * Ej: MAC1-P2 asociado a MAC1-P3 → su libro pasa a {lav:4.5} sin re-asociar.
  * @returns true si cambió algo (el llamador marca dirty).
  */

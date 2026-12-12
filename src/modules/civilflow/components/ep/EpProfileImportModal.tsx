@@ -1,9 +1,6 @@
-/** Modal de importación del Perfil de presiones al EPC (ped. 2026-11-20, port del imp-modal
- *  del HTML de referencia): revisión TODO-O-NADA de los 7 datos. Fuente: el doc que el Perfil V32
- *  publica en localStorage 'civilflow_perfil_epc' (otra pestaña) o la tabla pegada
- *  («Copiar para Excel»). Un dato ausente, en cero o incoherente bloquea TODA la carga;
- *  las advertencias de diseño no bloquean. «Ignorar estos datos» guarda el ts del Perfil
- *  para que el aviso no vuelva hasta que cambie. */
+/** Importa los 7 datos del Perfil de presiones al EPC con revisión todo-o-nada: un dato
+ *  ausente, en cero o incoherente bloquea toda la carga; las advertencias no bloquean.
+ *  Ej: doc en localStorage 'civilflow_perfil_epc' (otra pestaña) o tabla pegada de Excel. */
 import React, { useMemo, useState } from 'react';
 import { ModalShell } from '../../../../components/shared/ModalShell.tsx';
 import { apLim, apMatch } from './epAparatos.ts';

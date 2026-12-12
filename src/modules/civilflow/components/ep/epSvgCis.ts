@@ -1,10 +1,9 @@
-/** SVGs esquemáticos de la cisterna EPC (F2, ped. 2026-11-19): planta (dimensiones internas,
- *  compartimentos, llenado/succión/desagüe por compartimento, tapa, caja de descarga) y corte
- *  (bandas a escala: sedimentos/RCI/sumergencia/útil/borde libre, NAM/NAV, toma con campana,
- *  rebose, cotas). Port de svgPlanta/svgCorte del HTML de referencia — funciones PURAS sobre
- *  EpcCis + cotas, string SVG listo para dangerouslySetInnerHTML (todo el contenido numérico
- *  sale de F() con toLocaleString — sin texto de usuario sin escapar). Ej: svgCorte(r) dentro
- *  de un <div dangerouslySetInnerHTML>. */
+// Planta: dimensiones internas, compartimentos, llenado/succión/desagüe por compartimento,
+// tapa y caja de descarga. Corte: bandas a escala (sedimentos/rci (Red Contra Incendio)/
+// sumergencia/útil/borde libre), NAM/NAV, toma con campana, rebose y cotas.
+/** SVGs esquemáticos de la cisterna EPC: planta con compartimentos y corte con bandas a escala.
+ *  Funciones puras sobre EpcCis + cotas; todo número sale de F() formateado, sin texto de usuario.
+ *  Ej: svgCorteCis(r) se inserta con dangerouslySetInnerHTML en un <div>. */
 
 const C = { suc: '#2E6DA4', ink: '#1A3A5C', gr: '#888780', rd: '#A32D2D', azl: '#D6E4F0' };
 const F = (n: number, d = 2): string =>

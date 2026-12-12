@@ -64,10 +64,8 @@ export interface GasTablaRedProps {
   pais: string | undefined;
 }
 
-/**
- * Tabla de diseño de gas: una fila por tramo con material, diámetro, accesorios y cálculo (Le = longitud equivalente, ΔP = pérdida de carga).
- * Ej: 6 tramos -> 6 filas con velocidad (m/s) y chequeo O.K./NO.
- */
+/** Tabla de diseño de gas (Gas): una fila por tramo con material, diámetro, accesorios y cálculo (Le (longitud equivalente), ΔP = pérdida de carga); sube/baja y tapón cuentan en Le aunque no son columnas.
+ * Ej: 6 tramos -> 6 filas con velocidad (m/s) y chequeo O.K./NO. */
 export function GasTablaRed(props: GasTablaRedProps) {
   const {
     tramos,
