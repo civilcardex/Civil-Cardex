@@ -35,8 +35,8 @@ export function trazosBdGanaALocalVacia(local: unknown, db: unknown): boolean {
 export type DecisionCarga = 'bd' | 'local-contenido' | 'local-ts' | 'nada';
 
 /** Decide qué copia manda al abrir un piso: primero anti-vacío (un vacío nunca pisa contenido) y después el mayor `ts` (marca de tiempo en ms); complementa el LWW (ultima escritura gana) del guardado.
- *  Ej: local ts 1000 vs BD ts 2000 → `'bd'`; local con R1 (ts 100) vs BD vacía (ts 999) → `'local-contenido'`; empate → `'nada'`.
- *  @param localData/dbData documentos leídos (local o `null`); @param localTs/dbTs ts en ms (`null`/`undefined` = 0). @returns una `DecisionCarga` para el loader. */
+ * Ej: local ts 1000 vs BD (Base de Datos) ts 2000 → 'bd'; local con R1 (ts 100) vs BD vacía (ts 999) → 'local-contenido'; empate con ambas copias presentes → 'nada'.
+ * @param localData copia local o null; @param dbData copia BD o null; @param localTs/dbTs ts en ms (null/undefined = 0). @returns una DecisionCarga para el loader. */
 export function arbitrarCarga(
   localData: unknown,
   dbData: unknown,
@@ -55,27 +55,31 @@ export function arbitrarCarga(
   return 'nada';
 }
 
-/** Efectos de escritura de cada `DecisionCarga`, derivados SOLO de la etiqueta (sin segunda regla): quién gana, qué documento manda y qué se escribe en la caché, para que el loader no reinterpret la regla.
- *  Ej: local atrasada (ts 1000) vs BD (ts 2000) → gana la BD, se escribe la caché con el doc de la BD y `pisaCacheLocal` queda `true` (había copia local).
- *  Ojo: `pisaCacheLocal` solo describe la escritura en caché; NO manda a borrar la copia local leída: el loader puede fusionar asociaciones desde ella (`restaurarAsociacionesDesdeLocal`) y re-subir el doc fusionado, y esa fusión no es arbitraje (aquí `subirCacheLocalABd` queda `false`). */
+/** Efectos de escritura derivados solo de la etiqueta DecisionCarga, para que el loader no reinterpret la regla: quién gana, qué doc manda y qué entra a caché.
+ * Ej: local ts (marca de tiempo en ms) 1000 vs BD (Base de Datos) ts 2000 → gana BD y pisaCacheLocal=true si había copia local.
+ * Ojo: pisar caché no borra la copia local leída; el loader aún puede fusionar desde ella (subirCacheLocalABd queda false). */
 export interface DecisionArbitrajeCarga {
-  /** Etiqueta de `arbitrarCarga`, tal cual: la consume el diario de trazos y el loader. */
   decision: DecisionCarga;
-  /** Lado que prevalece; `null` en `'nada'` (nadie sobrescribe a nadie). */
+  /** Lado que prevalece, para que el loader abra la copia ganadora; null en 'nada' (ninguno sobrescribe).
+   * Ej: 'bd'→'bd'; 'local-ts'→'local'; 'nada'→null. */
   gana: 'bd' | 'local' | null;
-  /** Documento que prevalece (la misma referencia recibida); `null` en `'nada'`. */
+  /** Documento ganador con la misma referencia recibida (sin copiar), para abrir/re-subir justo lo arbitrado; null en 'nada'.
+   * Ej: decision 'bd' → documentoGanador === dbData recibido. */
   documentoGanador: unknown;
-  /** `'bd'` = escribir la caché local con el documento BD; `null` = la caché no se toca. */
+  /** 'bd' manda escribir en caché local el doc de BD (Base de Datos) (porque ganó); null = no tocar caché.
+   * Ej: decision 'bd' → 'bd'; 'local-contenido' → null. */
   escribirCacheLocal: 'bd' | null;
-  /** `true` = re-subir la copia local ganadora a la BD (`'local-contenido'` y `'local-ts'`). */
+  /** true re-sube la copia local ganadora a BD (Base de Datos), solo en 'local-contenido'/'local-ts'.
+   * Ej: local con datos vs BD vacía → true; decision 'bd'/'nada' → false. */
   subirCacheLocalABd: boolean;
-  /** `true` = había copia local y escribir el documento BD en la caché la pisa (local atrasada o vacía). NO implica descartar la copia local leída: el loader puede fusionar asociaciones desde ella antes de escribir (ver nota de la interfaz). Ej: local ts 1000 vs BD ts 2000 → `true`; sin copia local → `false`. */
+  /** true solo si decision 'bd' con copia local presente: al escribir BD (Base de Datos) en caché queda pisada, sin mandar borrar la leída (el loader puede fusionar desde ella).
+   * Ej: local ts (marca de tiempo en ms) 1000 vs BD ts 2000 → true; sin copia local → false. */
   pisaCacheLocal: boolean;
 }
 
-/** Arbitra la carga y traduce la etiqueta a efectos de escritura, para que quien abre el piso no reinterpret la regla.
- *  Ej: `arbitrarCargaDetalle(localVieja, bdNueva, 1000, 2000)` → `{ decision: 'bd', gana: 'bd', escribirCacheLocal: 'bd', subirCacheLocalABd: false, pisaCacheLocal: true }`.
- *  @param localData/dbData documentos (local o `null`); @param localTs/dbTs ts en ms (`null`/`undefined` = 0). @returns la decisión con sus efectos derivados de `arbitrarCarga`. */
+/** Arbitra con arbitrarCarga y traduce la etiqueta a efectos, para que quien abre el piso no reinterpret la regla.
+ * Ej: arbitrarCargaDetalle(localVieja, bdNueva, 1000, 2000) → {decision:'bd', gana:'bd', escribirCacheLocal:'bd', subirCacheLocalABd:false, pisaCacheLocal:true}.
+ * @param localData copia local o null; @param dbData copia BD (Base de Datos) o null; @param localTs/dbTs ts (marca de tiempo en ms) (null/undefined=0). @returns decisión con efectos. */
 export function arbitrarCargaDetalle(
   localData: unknown,
   dbData: unknown,

@@ -53,7 +53,8 @@ import {
 export { trazosDocHasContent, trazosLocalGanaABdVacia, trazosBdGanaALocalVacia, arbitrarCarga };
 export type { DecisionArbitrajeCarga, DecisionCarga };
 
-/** Guardado a BD OK — apaga la alerta roja del visor (franja vuelve al estado normal). */
+/** Avisa que el guardado a BD (Base de Datos) salió bien para apagar la alerta roja del visor.
+ * Ej: tras subir el plano 501 dispara el evento 'civilflow_bd_save_ok'. */
 function emitBdSaveOk(): void {
   try {
     window.dispatchEvent(new CustomEvent('civilflow_bd_save_ok'));
@@ -85,7 +86,8 @@ function conservarBorrador(scope: WorkspaceWriteScope, planoId: string, datos: u
   reportWorkspaceSave(scope, planoId, ok ? 'draft' : 'draft-failed');
 }
 
-/** Recupera el respaldo de un plano de esta cuenta al volver a editar. Ej: el plano 501 conserva el borrador tras renovar. */
+/** Recupera el borrador de rescate de un plano de esta cuenta al volver a editarlo, para no perder trabajo pausado.
+ * Ej: loadPausedFlowDraft('P1','501') → PlanTrazos guardado, o null sin sesión, sin proyecto activo o sin acceso confirmado. */
 export async function loadPausedFlowDraft(
   proyectoId: string,
   planoId: string,
@@ -104,9 +106,9 @@ const colaGuardadoTrazos = crearColaGuardadoTrazos((planoId, envio) =>
   doSaveTrazosToDB(planoId, envio.data, envio.proyectoId, envio.generacion),
 );
 
-/** Pide guardar los trazos de un plano en la nube (BD, Base de Datos) por la cola por plano: si hay un guardado en vuelo, este lo reemplaza (gana el último) y los llamadores comparten promesa.
- *  Ej: `saveTrazosToDB('501', { ramales: [...], ts: Date.now() })` → `true` si subió; `false` (nunca rechaza) si quedó en borrador local por sin sesión/proyecto, tumba anti-vacío o error.
- *  Histórico: sube por RPC (llamada a procedimiento remoto de Supabase) `save_plano_data` con LWW (ultima escritura gana, decisión de producto 2026-12-11); el detalle vive en `doSaveTrazosToDB`. */
+/** Pide guardar los trazos de un plano en la BD (Base de Datos) por su cola: un pedido reemplaza al pendiente para que no aterricen fuera de orden.
+ * Cada doc lleva ts (marca de tiempo en ms); sube por RPC (llamada a procedimiento remoto de Supabase) save_plano_data con LWW (ultima escritura gana).
+ * Ej: saveTrazosToDB('501',{ramales:[...],ts:Date.now()}) → true si subió; false si no pudo (no siempre deja borrador). */
 export function saveTrazosToDB(planoId: string, data: unknown): Promise<boolean> {
   return colaGuardadoTrazos.encolar(String(planoId), {
     data,
@@ -115,8 +117,8 @@ export function saveTrazosToDB(planoId: string, data: unknown): Promise<boolean>
   });
 }
 
-/** Envío real único de la cola: valida la generación de sesión y el proyecto capturados al pedir el guardado, aplica la tumba anti-vacío, sube por RPC (llamada a procedimiento remoto de Supabase) `save_plano_data` con LWW (ultima escritura gana) y, si no puede subir, conserva el borrador de rescate de este usuario; nunca lanza (`false` = quedó local).
- *  Ej: pidió el plano 501 con el proyecto A y ya se abrió el B → `false` sin tocar la BD, con el documento en su borrador de rescate. */
+/** Envío real de la cola: valida generación/proyecto tomados al pedirlo, frena el push vacío que borraría el piso y sube por RPC (llamada a procedimiento remoto de Supabase) save_plano_data con LWW (ultima escritura gana); nunca lanza.
+ * Ej: pedido 501 con proyecto A y ya abierto B → false sin tocar la BD (Base de Datos); el doc queda en borrador de rescate. */
 async function doSaveTrazosToDB(
   planoId: string,
   data: unknown,
@@ -251,7 +253,8 @@ supabase.auth.onAuthStateChange?.((event) => {
   if (event === 'SIGNED_OUT') generacionAuth++;
 });
 
-/** Limpia la cola en memoria de guardados para aislar pruebas unitarias (bajo LWW — ultima escritura gana — no se guarda reloj de versión en cliente). */
+/** Reinicia la cola en memoria para aislar tests: un pendiente del test anterior no debe cruzar al siguiente.
+ * Sin reloj de versión en cliente bajo LWW (ultima escritura gana). Ej: con encolar(501) pendiente → su promesa se cierra false. */
 export function resetConcurrenciaParaTest(): void {
   colaGuardadoTrazos.reiniciar();
 }
