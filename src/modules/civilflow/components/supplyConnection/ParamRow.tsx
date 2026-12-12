@@ -1,5 +1,6 @@
 /** Fila de parámetro de la acometida (conexión al acueducto): etiqueta + input numérico
- *  perezoso (LazyNum) con la unidad del parámetro. */
+ *  perezoso (LazyNum) con la unidad del parámetro.
+ *  Ej: la etiqueta del parámetro va a la izquierda y su valor editable, con unidad, a la derecha. */
 import { LazyNum } from './LazyNum';
 import { estiloPlano } from './styles.ts';
 

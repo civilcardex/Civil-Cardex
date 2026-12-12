@@ -1,4 +1,6 @@
-/** Guarda el soporte de una revisión manual en el proyecto. Ej: expediente de incendios de Quito. */
+/** Guarda el soporte (aplica sí/no + referencia) de una revisión manual de las reglas de
+ *  rci (Red Contra Incendio) EC-RCI-VISTO / PE-RCI-OBLIG en el proyecto activo; sin proyecto
+ *  avisa y no guarda. Ej: expediente de incendios de Quito. */
 import { useState } from 'react';
 import type { useWorkAreaState } from '../useWorkAreaState.ts';
 import { getActiveProyectoId } from '../../services/storageService.ts';

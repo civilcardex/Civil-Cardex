@@ -22,6 +22,8 @@ export type IsoBajante = PlanoBajante & {
  * valor), de modo que una dimensión de 1 m abarca ISO_SCALE unidades iso. */
 export const ISO_SCALE = 150;
 
+/** Proyecta un punto iso (unidades con 1 m = 150) a px de pantalla: rota rotZ/rotX en grados, aplica scaleZ solo a Z, luego zoom+desplazamiento+centro.
+ * Ej: project(150, 0, 0, 0, 0, 1, 1, 0, 0, 400, 300) -> {sx: 550, sy: 300}. Con rotX=-45 un Z mayor baja en pantalla (signo que usan prof/npt). */
 function project(
   x: number,
   y: number,
@@ -51,6 +53,8 @@ interface StoredDrawing {
   crossFloorGhosts?: CrossFloorGhost[];
 }
 
+/** Lee la caché local de dibujo de cada piso y agrupa ramales/tributarios y bajantes por red pedida, con escala y origen por nivel; los fantasmas entre pisos (XFG (fantasma entrepisos)) entran en segunda pasada como bajantes sintéticas _isCrossFloorGhost que no suman totales.
+ * Ej: piso sin caché en esta sesión no aporta nada hasta que el prefetch la llena (datos tardíos: ver IsometryGeneral). */
 function readDrawingAll(plans: PlanItem[], netIds: string[]) {
   const dataByNet: Record<string, { ramales: IsoRamal[]; bajantes: IsoBajante[] }> = {};
   for (const nid of netIds) dataByNet[nid] = { ramales: [], bajantes: [] };
@@ -136,6 +140,8 @@ function readDrawingAll(plans: PlanItem[], netIds: string[]) {
   return { dataByNet, scaleMap, origenMap };
 }
 
+/** Rasteriza la primera página del PDF del plano a escala 1.5 (recurso externo: IndexedDB + pdf.js) y devuelve canvas y viewport en px; null si el archivo no existe o la carga/render falla (el fondo simplemente no se dibuja).
+ * Ej: plano confirmado sin PDF guardado -> null y la isometría sigue solo con redes. */
 async function loadPlanImage(
   plan: PlanItem,
 ): Promise<{ nivel: number; img: HTMLCanvasElement; w: number; h: number } | null> {

@@ -157,7 +157,7 @@ export async function parseGLB(
   const readAcc = (idx: number): Float32Array | Uint32Array | Uint16Array | Uint8Array =>
     leerAccesorGlb(json, idx, bin);
 
-  // Geometría de una primitiva: solo position/normal/index (lo que fusiona igual para todas)
+  /** Geometría de UNA primitiva: position/normal/index tal cual vienen; sin índice genera el secuencial y sin normal la calcula, para que todas fusionen igual por material. */
   function buildGeom(prim: {
     attributes: Record<string, number | undefined>;
     indices?: number;
@@ -193,6 +193,7 @@ export async function parseGLB(
   const meshes = json.meshes ?? [];
   const worldOf = new Map<number, THREE_NS.Matrix4>();
   const identity = new THREE.Matrix4();
+  /** Matriz de mundo por nodo por recursión desde las raíces de la escena (horneado de transforms: matriz del nodo o TRS); la fusión multiplica cada primitiva por esta matriz. */
   const computeWorld = (i: number, parent: THREE_NS.Matrix4): void => {
     const n = nodes[i];
     const local = new THREE.Matrix4();

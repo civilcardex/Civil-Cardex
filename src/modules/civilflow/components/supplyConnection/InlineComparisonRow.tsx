@@ -1,5 +1,6 @@
 /** Fila de parámetro con comparación inline (nuevo vs guardado): muestra el valor anterior al
- *  lado del editado para que el cambio sea visible sin abrir la tabla. */
+ *  lado del editado para que el cambio sea visible sin abrir la tabla.
+ *  Ej: el valor anterior va en verde o rojo según si cumple, junto al input del nuevo valor. */
 import { LazyNum } from './LazyNum';
 import { fmt } from '../../utils/formatUtils.ts';
 import { estiloPlano } from './styles.ts';

@@ -60,7 +60,8 @@ interface Opts {
   onReady: () => void;
 }
 
-/** Monta la escena 3D del EPC sobre el canvas y carga los modelos. Corre una vez por montaje. */
+/** Monta la escena 3D del EPC (Equipo de Presión Constante) y carga sus 3 GLB en secuencia, una vez por montaje; render bajo demanda (pinta si la cámara se movió) y pose ISO fija en metros, sin botones de zoom (la rueda hace zoom).
+ * Ej: desmonte en la carrera de StrictMode -> reutiliza el mismo canvas/contexto en vez de perderlo con forceContextLoss. */
 export function useEpc3DScene({
   canvas,
   lblCanvas,

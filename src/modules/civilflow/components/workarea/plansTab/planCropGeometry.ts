@@ -1,9 +1,5 @@
-/**
- * Geometría del recorte de planos (revisión 2026-12-11): normaliza el rectángulo dibujado,
- * convierte el puntero a fracción de página y calcula las esquinas de redimensión. PURA:
- * el modal solo aplica los resultados.
- * Ej: arrastrar de (0,8,0,9) a (0,2,0,1) → rect {x:0,2,y:0,1,w:0,6,h:0,8}.
- */
+/** Geometría PURA del recorte de planos: normaliza el rectángulo dibujado, convierte el puntero a fracción de página y calcula las esquinas de redimensión; el modal solo aplica los resultados.
+ * Ej: arrastrar de (0.8,0.9) a (0.2,0.1) -> rect {x:0.2,y:0.1,w:0.6,h:0.8}. */
 export interface RectPagina {
   x0: number;
   y0: number;
@@ -29,11 +25,7 @@ export function normalizarRect(rect: RectPagina | null): RectNorm | null {
   };
 }
 
-/**
- * Fracción 0..1 de un eje con guardas: sin denominador finito positivo o sin
- * numerador finito no hay posición válida, así que cae a 0 (nunca NaN).
- * Ej: numerador 50 y denominador 200 -> 0.25; denominador 0 -> 0.
- */
+/** Fracción 0..1 de un eje con guardas: sin denominador finito positivo o sin numerador finito cae a 0 (nunca NaN). Ej: 50/200 -> 0.25; denominador 0 -> 0. */
 function fraccionAcotada(numerador: number, denominador: number): number {
   if (!Number.isFinite(numerador) || !Number.isFinite(denominador) || denominador <= 0) return 0;
   return Math.min(1, Math.max(0, numerador / denominador));

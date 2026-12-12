@@ -17,6 +17,9 @@ interface Deferred {
 const pendientes = new Map<string, Deferred[]>();
 const fetches: Record<string, number> = {};
 
+// Fetch falso que NUNCA resuelve solo: cada pedido queda pendiente en una cola por URL
+// hasta que el caso llama responder(url, bytes) o lo rechaza — así se controla qué llega
+// segundo (single-flight, desalojo con una entrada aún en vuelo), no solo el resultado.
 function mockFetchConDeferred(): void {
   vi.stubGlobal('fetch', (url: string | URL | Request) => {
     const key = String(url);

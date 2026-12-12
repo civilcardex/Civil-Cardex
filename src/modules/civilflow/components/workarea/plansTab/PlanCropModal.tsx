@@ -2,7 +2,7 @@
  *  por plano. Ej: seleccionar el área útil -> los pisos abren ya sin márgenes. */
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import type { PlanCrop } from '../../../utils/planCrop.ts';
-import { getPdfjs } from '../../../utils/lazyPdfjs.ts';
+import { usePlanRaster } from './usePlanRaster.ts';
 import { useTour } from '../../../../../components/tour/useTour.tsx';
 import {
   setAyudaContext,
@@ -37,11 +37,8 @@ const modalSecondaryBtnStyle: React.CSSProperties = {
   fontWeight: 700,
 };
 
-// Editor de recorte a pantalla completa — se abre desde el panel pequeño para que haya espacio
-// para arrastrar un rectángulo preciso. Solo afecta a la isometría; la vista previa principal y
-// el visor de dibujo quedan intactos. Se renderiza el plano sobre un canvas (vía pdf.js) en vez
-// de un <embed> para poder desplazarlo y hacer zoom — un <embed> solo muestra la primera vista
-// ajustada al contenedor de la página, lo que dejaba el rectángulo de recorte pegado a esa zona.
+/** Editor de recorte a pantalla completa: se rasteriza el plano en canvas (pdf.js) en vez de <embed> para poder desplazar/zoom y arrastrar el rectángulo con precisión; solo afecta a la isometría, el visor de dibujo queda intacto.
+ * Ej: recorte guardado -> los pisos abren en isometría ya sin los márgenes fuera del rectángulo. */
 export function PlanCropModal({
   planFile,
   initialCrop,
@@ -94,27 +91,26 @@ export function PlanCropModal({
         }
       : null,
   );
-  const [pageCanvas, setPageCanvas] = useState<HTMLCanvasElement | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Raster de la primera página (carga + re-raster por densidad), con cancelación por token
+  // al cambiar de archivo o cerrar: vive en usePlanRaster; aquí solo se pinta y se encuadra.
+  const { pageCanvas, loadError, rasterScale, rasterizarSiHaceFalta } = usePlanRaster(planFile);
   const [isPanning, setIsPanning] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef({ zoom: 1, offX: 0, offY: 0 });
-  // Página viva + escala del raster actual: el raster NACÍA a escala fija 2 y el drawImage lo
-  // estiraba con el zoom → difuminado permanente por encima de 2× (ped. usuario). Ahora se
-  // re-rasteriza cuando la densidad pedida (zoom × dpr) supera la del raster con margen.
-  const paginaRef = useRef<{
-    page: import('pdfjs-dist').PDFPageProxy | null;
-    scale: number;
-    baseW: number;
-    baseH: number;
+  // Último raster ya encuadrado/ajustado (archivo + canvas + escala): distingue la primera
+  // carga de un plano (encuadre inicial) de un re-raster del mismo archivo (solo se
+  // reescala el zoom, sin tocar la vista). Ej: re-raster de escala 2 a 7,5 con zoom 1,5 →
+  // zoom 1,5×(2/7,5) = 0,4 y la imagen queda igual de grande en pantalla, pero nítida.
+  const encuadradoRef = useRef<{
+    planFile: File | null;
+    pageCanvas: HTMLCanvasElement | null;
+    escala: number;
   }>({
-    page: null,
-    scale: 0,
-    baseW: 0,
-    baseH: 0,
+    planFile: null,
+    pageCanvas: null,
+    escala: 0,
   });
-  const rasterizandoRef = useRef(false);
   const dragRef = useRef<{ kind: 'pan' | 'rect' | 'resize'; lastX: number; lastY: number } | null>(
     null,
   );
@@ -124,47 +120,37 @@ export function PlanCropModal({
   const [, setTick] = useState(0);
   const rerender = () => setTick((n) => n + 1);
 
-  // Carga la primera página del PDF en un canvas fuera de pantalla (la guarda viva para
-  // poder re-rasterizar a mayor densidad cuando el zoom la supere).
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const buf = await planFile.arrayBuffer();
-        const pdfjsLib = await getPdfjs();
-        const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
-        const page = await pdf.getPage(1);
-        const base = page.getViewport({ scale: 1 });
-        paginaRef.current = { page, scale: 2, baseW: base.width, baseH: base.height };
-        const vp = page.getViewport({ scale: 2 });
-        const c = document.createElement('canvas');
-        c.width = Math.floor(vp.width);
-        c.height = Math.floor(vp.height);
-        await page.render({ canvas: c, viewport: vp }).promise;
-        if (cancelled) return;
-        setPageCanvas(c);
-      } catch {
-        if (!cancelled) setLoadError('No se pudo cargar el plano.');
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [planFile]);
-
-  // Ajusta la vista cuando la página y el contenedor ya están listos.
+  // Encuadra SOLO en la primera carga de cada plano; ante un re-raster del mismo archivo
+  // conserva la vista: el zoom se reescala por (escala anterior / escala nueva) y el
+  // desplazamiento queda intacto, así el tamaño en pantalla no salta (el canvas crece en
+  // la misma proporción en que baja el zoom) y las conversiones a fracción de página
+  // (denominador ancho×zoom) quedan coherentes.
   useEffect(() => {
     if (!pageCanvas || !containerRef.current) return;
-    const cw = containerRef.current.clientWidth || 1;
-    const ch = containerRef.current.clientHeight || 1;
-    const zoom = Math.min(cw / pageCanvas.width, ch / pageCanvas.height) * 0.95;
-    viewRef.current = {
-      zoom,
-      offX: (cw - pageCanvas.width * zoom) / 2,
-      offY: (ch - pageCanvas.height * zoom) / 2,
-    };
+    const previo = encuadradoRef.current;
+    if (previo.planFile === planFile && previo.pageCanvas === pageCanvas) {
+      // Mismo raster ya tratado (p. ej. el contenedor se montó después): nada que ajustar.
+      encuadradoRef.current = { ...previo, escala: rasterScale };
+      return;
+    }
+    if (previo.planFile === planFile && previo.escala > 0 && rasterScale > 0) {
+      // Re-raster del mismo plano: sin encuadre nuevo, solo compensar el zoom. No se acota
+      // a [0.2, 10]: ese rango es del zoom de rueda por píxel de raster y acotar aquí
+      // haría saltar el tamaño en pantalla (el zoom puede quedar <0,2 con raster denso).
+      viewRef.current.zoom *= previo.escala / rasterScale;
+    } else {
+      const cw = containerRef.current.clientWidth || 1;
+      const ch = containerRef.current.clientHeight || 1;
+      const zoom = Math.min(cw / pageCanvas.width, ch / pageCanvas.height) * 0.95;
+      viewRef.current = {
+        zoom,
+        offX: (cw - pageCanvas.width * zoom) / 2,
+        offY: (ch - pageCanvas.height * zoom) / 2,
+      };
+    }
+    encuadradoRef.current = { planFile, pageCanvas, escala: rasterScale };
     rerender();
-  }, [pageCanvas]);
+  }, [pageCanvas, rasterScale, planFile]);
 
   const rectNorm = normalizarRect(rect);
 
@@ -180,41 +166,11 @@ export function PlanCropModal({
     ctx.fillStyle = '#141416';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (pageCanvas) {
-      // Re-raster bajo demanda: si la densidad pedida (zoom × dpr) supera la del raster con
-      // 20% de margen, se vuelve a rasterizar la página a la escala necesaria (presupuesto:
-      // lado ≤9000px, área ≤40MP — herramienta de escritorio). El dibujo actual queda en
-      // pantalla mientras tanto; al terminar, setPageCanvas redibuja nítido.
-      const { page, scale: escalaActual, baseW, baseH } = paginaRef.current;
-      const necesita = viewRef.current.zoom * (window.devicePixelRatio || 1);
-      const tope = Math.min(
-        8,
-        baseW > 0 ? 9000 / Math.max(baseW, baseH) : 8,
-        baseW > 0 ? Math.sqrt(40e6 / (baseW * baseH)) : 8,
-      );
-      if (
-        page &&
-        !rasterizandoRef.current &&
-        necesita > escalaActual * 1.2 &&
-        escalaActual < tope
-      ) {
-        const nueva = Math.min(necesita * 1.25, tope);
-        rasterizandoRef.current = true;
-        void (async () => {
-          try {
-            const vp = page.getViewport({ scale: nueva });
-            const c = document.createElement('canvas');
-            c.width = Math.floor(vp.width);
-            c.height = Math.floor(vp.height);
-            await page.render({ canvas: c, viewport: vp }).promise;
-            paginaRef.current = { ...paginaRef.current, scale: nueva };
-            setPageCanvas(c);
-          } catch {
-            /* el raster actual sigue en pantalla */
-          } finally {
-            rasterizandoRef.current = false;
-          }
-        })();
-      }
+      // Re-raster bajo demanda (lógica en usePlanRaster): el dibujo actual queda en pantalla
+      // mientras tanto; al terminar, setPageCanvas redibuja nítido. Se pasa el zoom en
+      // puntos PDF (px de pantalla por punto PDF = zoom por píxel de raster × escala del
+      // raster), que es la unidad que el hook compara contra su escala interna.
+      rasterizarSiHaceFalta(viewRef.current.zoom * rasterScale);
       const { zoom, offX, offY } = viewRef.current;
       ctx.drawImage(pageCanvas, offX, offY, pageCanvas.width * zoom, pageCanvas.height * zoom);
       if (rectNorm) {
@@ -274,6 +230,8 @@ export function PlanCropModal({
     }
   });
 
+  /** Píxel de pantalla (clientX/clientY) -> fracción de página 0–1 con el zoom/desplazamiento vigentes: la única entrada de coordenadas de los gestos.
+   * Ej: clic en el centro de la página visible -> (0.5, 0.5) aunque haya zoom 3. */
   const toPageFrac = useCallback(
     (clientX: number, clientY: number) => {
       const canvas = canvasRef.current;
@@ -339,6 +297,7 @@ export function PlanCropModal({
     return () => canvas.removeEventListener('wheel', onWheel);
   }, [onWheel]);
 
+  /** Precedencia al presionar: botón central o Shift siempre desplaza (pan) sin soltar el rectángulo; si no, agarrar una esquina (≤10 px pantalla) redimensiona con la opuesta fija; en otro caso empieza un rectángulo nuevo en fracción de página. */
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!pageCanvas) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -378,6 +337,7 @@ export function PlanCropModal({
     setRect({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
     dragRef.current = { kind: 'rect', lastX: e.clientX, lastY: e.clientY };
   };
+  /** Arrastre según el modo fijado al presionar (pan / resize desde el ancla / rect nuevo), todo en fracción de página; sin arrastre solo actualiza el cursor (esquina a ≤10 px) y la retícula. */
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!pageCanvas) return;
     const canvas = canvasRef.current;

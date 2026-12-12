@@ -29,6 +29,8 @@ const ANEXO_PDF_URL = '/docs/detalle-instalacion-aparatos-hsg.pdf';
 // en otras partes del dibujo).
 const ANEXO_ROTULO_HEIGHT_PT = 185;
 
+/** Descarga el anexo de aparatos: baja el PDF fijo (recurso externo, cancelable por AbortSignal), lo rasteriza con lado mayor ≤2200 px (escala ≤2.5) y recorta el rótulo inferior de la hoja (constante de 185 pt: la fuente embebida corrompe el texto extraído, no se puede buscar por palabra) antes de incrustarlo en un PDF a medida en px.
+ * Ej: hoja 1701×2551 pt -> el PDF final sale sin la franja del rótulo y sin depender del texto del PDF. */
 async function downloadAnexoPdf(signal?: AbortSignal): Promise<void> {
   const r = await fetch(ANEXO_PDF_URL, { signal });
   if (!r.ok) throw new Error('No se encontró el anexo.');
@@ -182,6 +184,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
   const normChecks = tables.normChecks;
   const buildBombaTables = tables.buildBombaTables;
   const buildEpTables = tables.buildEpTables;
+  /** Genera la memoria final en el formato elegido con las tablas de las redes activas Y chequeadas: el mismo selector "Redes a descargar" gobierna memorias y planos (las no activas nunca entran); Cancelar aborta entre tablas vía ExportCancelada y se traga en silencio. */
   const handleDescargarMemoria = async () => {
     setMemoriaBusy(true);
     cancelMemoriaRef.current = false;

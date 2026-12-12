@@ -18,6 +18,8 @@ interface ExportParams {
   totals: { ramales: number; bajantes: number; len: string };
 }
 
+/** Arma el PDF de la isometría: captura el lienzo como PNG y lo centra en A3 horizontal (jsPDF) conservando la proporción entre márgenes de 14 mm, con cabecera (proyecto/redes activas) y pie (rotaciones en grados, zoom %, totales y fecha es-CO); sin lienzo o con ancho <10 px no hace nada.
+ * Ej: lienzo 1600×900 px -> imagen dentro del área útil ~389×218 mm sin deformar. */
 export async function exportPdf({
   canvasRef,
   size,
@@ -85,6 +87,7 @@ export async function exportPdf({
   );
 }
 
+/** Descarga directa del lienzo como PNG (sin pasar por el PDF), con el mismo nombre civilflow_isometria_<proyecto>_<fecha> que exportPdf; sin lienzo o con ancho <10 px no hace nada. */
 export function exportPng({
   canvasRef,
   size,

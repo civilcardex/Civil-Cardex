@@ -1,7 +1,5 @@
-/**
- * Vista isométrica del edificio: proyecta los ramales/bajantes de TODAS las redes y pisos a un lienzo isométrico (cada piso a la altura de su nivel), con navegación, sidebar de redes y exportación PDF/PNG.
- * Ej: activar solo san apila los bajantes sanitarios de todos los pisos para ver el edificio completo de un vistazo.
- */
+/** Vista isométrica del edificio: proyecta los ramales/bajantes de TODAS las redes y pisos a un lienzo isométrico (cada piso a la altura de su nivel), con navegación, sidebar de redes y exportación PDF/PNG.
+ * Ej: activar solo san (Sanitaria) apila los bajantes sanitarios de todos los pisos para ver el edificio completo de un vistazo. */
 import { splitPtr } from '../../utils/keys.ts';
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { NETS } from '../../lib/PlanoEngine/PlanoState.ts';
@@ -10,6 +8,7 @@ import { loadFromStorage } from '../../services/storageService.ts';
 import { prefetchAllTrazos } from '../../utils/prefetchStrokes.ts';
 import { readDrawingAll, loadPlanImage, type ProjPt, project } from './isometry/geometry';
 import { buildTramoTree } from './isometry/tramoTree.ts';
+import { buildIsometryDataMaps } from './isometry/isometryDataMaps.ts';
 import { bajanteVisible } from './isometry/painters/networks.ts';
 import { useIsometriaRender } from './isometry/useIsometryRender.ts';
 import { useIsometriaInteraction } from './isometry/useIsometryInteraction.ts';
@@ -143,53 +142,20 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [plans, sortedNets, trazosPrefetchTick],
   );
-  const { dataByNet, scaleMap: readScaleMap, origenMap: readOrigenMap } = result;
-
-  const nptMap = useMemo(() => {
-    const m: Record<number, number> = {};
-    const pisosArr = pisos || [];
-    const defaultSpacingMm = 2700;
-    // z+ se renderiza ABAJO en pantalla (project() con rotX=-45). Altura REAL por piso (orig.
-    // usuario: cubierta y sótano quedaban con huecos invertidos/dobles): el NPT de cada piso
-    // (el del generador: C=4 m, P2=2, P1=0, S1=-2) manda → z = -npt·1000 (NPT mayor = más
-    // arriba; sótano con NPT negativo cae bajo el suelo). Fallback POR PISO: sin NPT (dato
-    // viejo/import con NPT parcial) o proyecto entero sin NPTs → apilado índice de siempre
-    // (pisos arriba, cubierta encima de todos, sótanos abajo) — antes un piso sin NPT colapsaba
-    // a z=0 y se solapaba con P1.
-    const nSobreSuelo = pisosArr.filter((p) => p.n >= 0 && p.n < 90).length;
-    const sinNpt = pisosArr.every((p) => !Number(p.npt));
-    // NPT usable del piso: hay dato y es numérico (''/null/NaN = sin dato; 0 SÍ es dato —
-    // el suelo). Number('') es 0, por eso el chequeo de vacío va antes.
-    const nptNum = (p: { npt: number | string }) => {
-      if (p.npt === '' || p.npt == null) return null;
-      const n = Number(p.npt);
-      return Number.isFinite(n) ? n : null;
-    };
-    for (const p of pisosArr) {
-      const npt = sinNpt ? null : nptNum(p);
-      if (npt != null) {
-        m[p.n] = -npt * 1000;
-      } else if (p.n >= 0 && p.n < 90) {
-        m[p.n] = -p.n * defaultSpacingMm;
-      } else if (p.n === 99) {
-        m[p.n] = -(nSobreSuelo + 1) * defaultSpacingMm;
-      } else {
-        m[p.n] = Math.abs(p.n) * defaultSpacingMm;
-      }
-    }
-    return m;
-  }, [pisos]);
-
-  const profByNet = useMemo(() => {
-    const m: Record<string, number> = {};
-    (profs || []).forEach((p) => {
-      m[p.id] = p.prof ?? 0;
-    });
-    // Ventilación comparte la profundidad de sanitaria (decisión usuario 2026-10-23):
-    // sin fila propia caía a 0/NPT y se dibujaba a ras.
-    if (m.san != null) m.vent = m.san;
-    return m;
-  }, [profs]);
+  // Armaje puro de datos (isometry/isometryDataMaps.ts): niveles (nptMap), profundidades
+  // por red (profByNet, con vent←san) y los mapas de la lectura (dataByNet y escalas). El
+  // lienzo, la cámara y los gestos siguen siendo de este componente; getIsoCoords/getZPix
+  // permanecen como única ruta de coordenadas para fitView y el dibujo. Cada mapa va en su
+  // propio memo con las dependencias que de verdad lee al construirse (la lectura solo
+  // `result`, los niveles solo `pisos`, las profundidades solo `profs`): filtrar redes
+  // cambia `result` sin reconstruir nptMap/profByNet ni romper su identidad aguas abajo.
+  const {
+    dataByNet,
+    scaleMap: readScaleMap,
+    origenMap: readOrigenMap,
+  } = useMemo(() => buildIsometryDataMaps({ result }), [result]);
+  const nptMap = useMemo(() => buildIsometryDataMaps({ pisos }).nptMap, [pisos]);
+  const profByNet = useMemo(() => buildIsometryDataMaps({ profs }).profByNet, [profs]);
 
   const [collapsedNets, setCollapsedNets] = useState<Set<string>>(() => {
     try {
@@ -246,6 +212,8 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
     [plans],
   );
 
+  /** Convierte px de plano a unidades iso: resta el origen (px) del piso, pasa a metros con scaleM (escala metros por pixel) y multiplica por 150 (1 m = 150 unidades iso, ISO_SCALE).
+   * Ej: 96 px desde el origen con scaleM 0.01 m/px -> 0.0254 m -> 3.81 unidades iso. Única ruta de coordenadas de fitView, pintor y selección. */
   const getIsoCoords = useCallback(
     (px: number, py: number, nivel: number) => {
       const plan = confirmedPlanos.find(
@@ -320,6 +288,8 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
     };
   }, [confirmedPlanos]);
 
+  /** Encuadra lo visible (redes activas y pisos visibles, como el pintor: ramales, bajantes y esquinas de lámina) ajustando zoom (0.1–10) y desplazamiento con 60 px de margen; sin puntos no mueve nada y devuelve false.
+   * Ej: proyecto sin trazos visibles -> fitView() = false y la cámara queda como estaba. */
   const fitView = useCallback(() => {
     const W = size.w,
       H = size.h;

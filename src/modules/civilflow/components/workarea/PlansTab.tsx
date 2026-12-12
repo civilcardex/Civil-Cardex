@@ -1,9 +1,5 @@
-/**
- * Pestaña "Planos" del área de trabajo: lista de pisos con su plano asignado (asignar PDF, calibrar escala, copiar el dibujo de otro piso, abrir el visor) y guardado de trazos a BD.
- * Ej: asignar el plano "Piso 2.pdf" al nivel 2 calibra scaleM (metros por pixel) y habilita dibujar esa red ahí.
- * Orquestador: la calibración vive en plansTab/PlansCalibracion, los requisitos en plansTab/PlansRequirements
- * y la columna central (drag & drop + preview) en plansTab/PlansUpload.
- */
+/** Pestaña "Planos": pisos con su plano asignado (asignar PDF, calibrar escala, copiar dibujo de otro piso, abrir visor) y guardado de trazos a BD; delega a plansTab/PlansCalibracion, PlansRequirements y PlansUpload.
+ * Ej: asignar "Piso 2.pdf" al nivel 2 calibra scaleM (escala metros por pixel) y habilita dibujar esa red ahí. */
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -122,6 +118,8 @@ function PlanosTab({ state }: PlanosTabProps) {
   // realmente alineadas. El badge en la fila de "Cargados" guía a re-marcar el origen.
   const origenesCompartidos = useMemo(() => computeOrigenesCompartidos(plans), [plans]);
 
+  /** Asigna el plano al nivel heredando la ESCALA global si existe, pero nunca clona el origen de otro piso (cada lámina cae en px distintos y el desfase quedaba 0): sin origen propio abre primero el modal que lo explica.
+   * Ej: cancelar ese modal y reintentar vuelve a abrirlo (origen sembrado null no cuenta como propio). */
   const handleAsignarPiso = (planId: number, nivel: number) => {
     // Con la calibración ya global (primera calibración confirmada con el modal), asignar piso
     // hereda la ESCALA del proyecto, pero el ORIGEN ya NO se clona: las láminas del mismo
@@ -166,6 +164,8 @@ function PlanosTab({ state }: PlanosTabProps) {
     setCalibrating(true);
   };
 
+  /** Guarda la calibración en meta y la estampa sobre el doc: captura el frame anterior antes de pisarlo y, si la caché local falta, baja el doc de BD primero — fabricar un doc solo-config bloquearía el prefetch y el piso abriría vacío.
+   * Ej: doc en BD sin copia local -> se le montan origen/scaleM y recién ahí se persiste. */
   const handleSaveConfig = (config: CalibrationData & { planId: number }) => {
     // Frame ANTERIOR del plan (meta/doc): el saneador lo necesita ANTES de estampar el nuevo.
     const prevOrigen = origenDePlan(String(config.planId));

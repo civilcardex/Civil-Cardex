@@ -3,9 +3,7 @@ import type { PlanItem } from '../../../../context/PlansContext.tsx';
 import type { PlanCrop } from '../../../../utils/planCrop.ts';
 import type { VistaIso } from './isoView.ts';
 
-/** Pase 1 de la isometría: pinta las láminas de fondo (el PDF de cada piso) como imágenes
- * semitransparentes acostadas en el piso que les corresponde (NPT, nivel de piso topográfico),
- * con su etiqueta (P1, S2, C). Va PRIMERO para que toda tubería de red quede dibujada encima.
+/** Pase 1 de la isometría: pinta las láminas (PDF de cada piso) semitransparentes en su NPT (nivel de piso topográfico) con etiqueta (P1, S2, C), PRIMERO para que la tubería quede encima; el recorte normalizado 0–1 se aplica deformando al marco real de los elementos, no recortando la imagen.
  * Ej: con 2 pisos cargados, la lámina del P1 se ve tenue detrás de sus ramales de af (Agua Fría). */
 export function pintaLaminasFondo(args: {
   ctx: CanvasRenderingContext2D;

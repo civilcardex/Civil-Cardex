@@ -1,14 +1,13 @@
+/** Pestaña Isometría del área de trabajo: 5 sub-pestañas de estado local —Isometría general,
+ *  Aparatos 3D, Cuarto bomba rci (Red Contra Incendio), ep (Equipo de Presion) solo en esquema 3D
+ *  y Red rci 3D—, cada una con su tour y su ayuda contextual; el diseño del ep (Equipo de Presion)
+ *  queda en Redes. Ej: clic en «Aparatos» monta perezoso el visor 3D de detalle, sin cargar los demás. */
 import React, { Suspense, useEffect, useState } from 'react';
 import { useTour } from '../../../../components/tour/useTour.tsx';
 import PageNav from '../PageNav.tsx';
 import { IsometriaGeneral, type IsometryProjectState } from './IsometryGeneral.tsx';
 import { setAyudaContext } from '../../../../components/help/helpContext.ts';
 import './isometry.css';
-
-// Pestaña Isometría con 4 sub-pestañas (orig. usuario): Isometría (el contenido histórico),
-// Aparatos (visor 3D del detalle de instalación), Bomba red contra incendio (solo el visor 3D
-// del cuarto de bombas) y Equipo de presión constante (solo el esquema 3D — el diseño EP queda
-// en Redes). Estado local de sub-pestaña (variante PressureEquipmentDesign).
 
 const Aparatos3D = React.lazy(() => import('../aparatos3d/DetailAparatosViewer.tsx'));
 const RciCuartoBombasViewer = React.lazy(() => import('../rci3d/RCIViewer'));

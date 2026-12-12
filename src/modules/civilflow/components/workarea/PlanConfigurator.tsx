@@ -46,6 +46,8 @@ export interface ExistingCal {
   definedScale?: number | null;
 }
 
+/** Modal de configuración del plano: rasteriza el archivo y marca origen + escala (scaleM (escala metros por pixel)) midiendo dos puntos por eje en px de pantalla convertidos a plano; la rueda amplía anclada al cursor y todo guardado exige nivel, origen y escala.
+ * Ej: puerta de 0.9 m medida en 90 px -> factor 0.9/(90/96*2.54) m/px para ese eje. */
 function PlanoConfiguratorBase({
   planFile,
   planName,
@@ -215,6 +217,7 @@ function PlanoConfiguratorBase({
     preScaleM,
   ]);
 
+  /** Precedencia al presionar (con la imagen ya cargada): botón central o Shift desplaza; modo origen fija el punto; en calibración X/Y el segundo clic cierra la medida (recorrido <5 px se cancela); sin modo, desplaza. */
   const onMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     if (loading || !imgLoaded) return;
@@ -274,6 +277,7 @@ function PlanoConfiguratorBase({
     panStartRef.current = { x, y, ox: offset.x, oy: offset.y };
   };
 
+  /** Actualiza la posición en px de plano y, al arrastrar, desplaza la vista o prévisualiza la medida bloqueada al eje en curso (solo varía X o solo Y). */
   const onMouseMove = (e: React.MouseEvent) => {
     const { x, y } = getCursorPos(e);
     const pp = canvasToPlane(x, y);
@@ -326,6 +330,7 @@ function PlanoConfiguratorBase({
     return 'grab';
   };
 
+  /** Puerta del guardado: exige nivel asignado, origen marcado y al menos un eje calibrado, y bloquea si |factorX−factorY|/scaleM supera 5 % (posible distorsión); si es la primera calibración del proyecto pide confirmación antes de ejecutarGuardado. */
   const guardarConfig = () => {
     if (planNivel === null || planNivel === undefined) {
       showToast('Asigne un nivel antes de guardar (Paso 1)', 'err');

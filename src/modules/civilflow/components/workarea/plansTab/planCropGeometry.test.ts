@@ -26,7 +26,6 @@ describe('puntoPaginaNormalizado', () => {
   it('convierte el puntero a fracción de página y recorta a 0..1', () => {
     const base = { zoom: 2, offX: 0, offY: 0, pageW: 100, pageH: 100 };
     expect(puntoPaginaNormalizado({ ...base, sx: 100, sy: 50 })).toEqual({ x: 0.5, y: 0.25 });
-    // Fuera del área visible: se recorta.
     expect(puntoPaginaNormalizado({ ...base, sx: -50, sy: 999 })).toEqual({ x: 0, y: 1 });
   });
 

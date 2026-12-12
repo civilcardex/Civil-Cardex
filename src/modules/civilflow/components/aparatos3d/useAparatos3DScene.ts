@@ -40,7 +40,8 @@ export interface Aparatos3DApi {
 
 export type Aparatos3DApiRef = React.MutableRefObject<Aparatos3DApi | null>;
 
-/** Monta el visor de aparatos y pinta cuando cambia la escena o se mueve la cámara. */
+/** Monta el visor de aparatos sobre threeStage y pinta solo cuando cambia la escena o se mueve la cámara; conserva el drawing buffer (captura PNG) y sombras básicas (algunos drivers rechazan el sampler de comparación y dejan el modelo en blanco).
+ * Ej: desmonte en la carrera de StrictMode -> reutiliza el mismo canvas/contexto en vez de perderlo con forceContextLoss. */
 export function useAparatos3DScene(
   wrapRef: React.RefObject<HTMLDivElement | null>,
   canvasRef: React.RefObject<HTMLCanvasElement | null>,

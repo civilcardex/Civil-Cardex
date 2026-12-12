@@ -1,4 +1,5 @@
-/** Pestaña "Redes" del área de trabajo: elige la red (san/ll/af/ac/gas/ep/bom) y monta su pantalla de diseño con lazy loading + prefetch al hover. Ej: clic en "Sanitario" monta CalculoUD; el hover ya descargó el chunk. */
+/** Pestaña "Redes" del área de trabajo: elige la red (san (Sanitaria), ll (Lluvias), af (Agua Fría), ac (Agua Caliente), gas (Gas), ep (Equipo de Presión), bom (Bomba)) y monta su pantalla de diseño con carga diferida + prefetch al hover.
+ * Ej: clic en "Sanitario" monta CalculoUD; el hover ya descargó el chunk. */
 import { Suspense, lazy } from 'react';
 import PageNav from '../PageNav.tsx';
 import { DIAMETROS_AF, DIAMETROS_AC } from '../../constants/hydraulicsData.ts';

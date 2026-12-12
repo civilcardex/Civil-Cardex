@@ -10,14 +10,7 @@ import { pintaRedes } from './painters/networks.ts';
 import { pintaEjes } from './painters/axes.ts';
 import type { VistaIso } from './painters/isoView.ts';
 
-/**
- * Orquestador del pintado isométrico: prepara el lienzo (ctx, dpr, fondo) y delega cada pase a
- * un pintor de painters/, SIEMPRE en el mismo orden — el orden de pintado es regla de negocio
- * (lo último dibujado queda encima). Ej: los canales van ANTES de las redes para que la cara
- * opaca de la canaleta no tape los bajantes que caen dentro.
- *
- * Orden: 1) láminas de fondo → 2) canales → 3) redes (ramales + bajantes) → 4) ejes/rótulo.
- */
+/** Parámetros del pintado isométrico: lienzo, datos por red, cámara y conversores de coordenadas que aporta IsometryGeneral. */
 interface UseIsometriaRenderParams {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   planImagesRef: RefObject<Map<number, { img: HTMLCanvasElement; w: number; h: number }>>;
@@ -42,6 +35,8 @@ interface UseIsometriaRenderParams {
   pisosVisibles?: Set<number> | null;
 }
 
+/** Orquestador del pintado isométrico: prepara ctx/dpr/fondo y delega a los pintores SIEMPRE en este orden (regla de negocio: lo último queda encima) — 1 láminas → 2 canales → 3 redes → 4 ejes/rótulo.
+ * Ej: los canales van ANTES de las redes para que su cara opaca no tape los bajantes que caen dentro. Deja los segmentos pintados en el lienzo para la prueba de aciertos. */
 export function useIsometriaRender({
   pisosVisibles = null,
   canvasRef,

@@ -62,6 +62,8 @@ export function zoomAnclado(v: Camara, factor: number, ancla: Punto, delta: Punt
   };
 }
 
+/** Gestos del lienzo isométrico: 1 dedo/arrastre gira, Shift o botón central desplaza, 2 dedos amplían anclados al centro del gesto y la rueda amplía anclada al cursor (zoom 0.05–2); un toque sin arrastrar selecciona el tramo bajo el dedo (14 px táctil, 6 px ratón).
+ * Ej: pellizco fuera del centro -> el punto bajo los dedos no salta. La cámara de la rueda vive en ref porque React aún no re-renderizó entre eventos seguidos. */
 export function useIsometriaInteraction({
   canvasRef,
   rotX,

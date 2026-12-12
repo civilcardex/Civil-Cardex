@@ -1,4 +1,5 @@
-/** Tablas y estado del Informe (pestaña Informe): agrega las tablas de todas las redes (san/ll/af/ac/gas/bom/ep), los items de resumen y el estado global de cumplimiento. Ej: allOk=true solo si toda red activa pasó sus chequeos. */
+/** Tablas y estado del Informe: compone por red activa los hooks de tablas (san (Sanitaria), ll (Lluvias), af (Agua Fría), ac (Agua Caliente), gas (Gas), bom (Bomba), ep (Equipo de Presión)) más resumen y cumplimiento global; una red inactiva no aporta tablas.
+ * Ej: allOk = true solo si toda red activa pasó sus chequeos. */
 import { useMemo } from 'react';
 import { useSanTables } from './useSanTables.ts';
 import { useLlTables } from './useLlTables.ts';
@@ -24,6 +25,7 @@ import type { useWorkAreaState } from '../useWorkAreaState.ts';
 
 type WorkAreaState = ReturnType<typeof useWorkAreaState>;
 
+/** Compone las tablas del Informe delegando cada red a su hook (useSanTables/useLlTables/useAfTables/useAcTables…) y calculando ítems de resumen y estado por red; las redes sin activar se omiten por completo. */
 export function useInfTablas(state: WorkAreaState) {
   const {
     proy,

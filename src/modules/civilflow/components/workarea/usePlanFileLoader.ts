@@ -11,6 +11,8 @@ interface UsePlanFileLoaderParams {
   onLoaded: () => void;
 }
 
+/** Carga el archivo del plano en el lienzo: imagen a su tamaño natural en px, o PDF rasterizado a escala 1 × dpr (recurso externo pdf.js, con cancelación si cambia el archivo) y publica pageW/pageH en refs antes de avisar onLoaded.
+ * Ej: PDF de 842×595 pt con dpr 2 -> lienzo 1684×1190 px mostrándose a 842×595 px CSS. */
 export function usePlanFileLoader({
   planFile,
   pageWRef,

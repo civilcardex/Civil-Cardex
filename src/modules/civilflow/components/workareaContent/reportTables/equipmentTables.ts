@@ -1,9 +1,6 @@
-/** Tablas de los equipos del Informe: bom (Bomba) y ep (Equipo de Presion). computeBombaTables/
- *  computeEpTables (equipmentRows.ts) reconstruyen cada tabla desde todas las páginas de la
- *  pantalla en fresco al momento de descargar — mismo patrón de "sin dependencia de visitar
- *  pantallas, sin useMemo obsoleto" que buildAcometidaTables, y una tabla por tarjeta en vez
- *  de un resumen único aplanado (coincide con lo que las pantallas reales
- *  BombaARDesign/EPInputPage/EPVerificationPage muestran en sus páginas). */
+/** Tablas del Informe para bom (Bomba) y ep (Equipo de Presion): se reconstruyen en fresco
+ *  al descargar, sin depender de haber visitado cada pantalla ni de useMemo obsoleto.
+ *  Ej: buildEpTables() → computeEpTables(pais), una tabla por tarjeta sin resumen aplanado. */
 import { useCallback, useMemo } from 'react';
 import type { MemoriaTable } from '../../../utils/exportReportFinal.ts';
 import { computeBombaTables, computeEpTables, bombaAlertas } from '../../../utils/equipmentRows.ts';

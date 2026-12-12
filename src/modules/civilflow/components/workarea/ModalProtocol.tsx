@@ -1,5 +1,6 @@
 /** Modal de protocolo de calibración: pasos guiados (clic en 2 puntos + medida real) para
- *  fijar scaleM (escala metros por pixel) del plano activo. */
+ *  fijar scaleM (escala metros por pixel) del plano activo.
+ *  Ej: medir una puerta de 0,9 m entre 2 puntos del plano deja su factor en m/px para ese eje. */
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
 const ModalProtocolo_S1: React.CSSProperties = {
   background: 'var(--bg)',

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { resuelveDestinoBajante } from './bajanteTarget.ts';
 import type { IsoBajante, IsoRamal } from '../geometry.ts';
 
-// Extra (revisión 2026-12-11): resolver de destino entre pisos, puro.
+/** Destino isométrico entre pisos, puro. Prep mínima: baj()/ram() fakes con
+ *  planNivel/planId, NPT = npt (nivel de piso topografico) por piso {1:100, 2:200, 3:300}
+ *  y claves compuestas 'planId|elementoId'. Ej: B1 (piso 2) sin asociación → targetZ 200. */
 
 const baj = (over: Partial<IsoBajante> = {}): IsoBajante =>
   ({
