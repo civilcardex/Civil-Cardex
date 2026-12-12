@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+/** En tableta (820×620), cada red activa desplaza SOLO su hoja: la barra inferior «Redes
+ *  activas» queda fija. La siembra va en addInitScript (proyecto activo, redes y tour
+ *  visto) y el desbordamiento se fuerza con 60 filas sintéticas en el DOM, sin guardar.
+ *  Ej: `civilflow_trazos_bomba-prueba` se siembra al llegar a la red de bomba. */
+
 test.use({ viewport: { width: 820, height: 620 }, hasTouch: true });
 
 test('en tableta la sección desplaza las filas sin mover la barra de redes', async ({

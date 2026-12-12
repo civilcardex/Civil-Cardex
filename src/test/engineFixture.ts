@@ -5,6 +5,8 @@ import type { IPlanoEngineCore } from '../modules/civilflow/lib/PlanoEngine/Plan
 
 export type EngineOverrides = Partial<IPlanoEngineCore>;
 
+/** Motor falso mínimo para tests: solo los campos que la lógica lee en runtime, y los
+ *  overrides que pases ganan sobre el default. Ej: makeEngine({ ramales: [miRamal] }) -> motor con ese ramal y el resto en vacío. */
 export function makeEngine(overrides: EngineOverrides = {}): IPlanoEngineCore {
   const base: EngineOverrides = {
     ramales: [],

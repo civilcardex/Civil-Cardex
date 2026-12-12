@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+/** Recorrido de EQUIPO sobre el fixture de compra (`?fixture=equipo`): el beforeEach aborta
+ *  toda petición fuera del origen local y siembra la sesión falsa; el spec alterna claves
+ *  `fixture-e2e-*` (error de lectura de un solo uso, cupo reducido) y dispara `focus` para
+ *  forzar la revalidación, como al volver a la pestaña. Ej: cupo=1 → «Sin acceso por cupo». */
+
 test.beforeEach(async ({ page, baseURL }) => {
   const origen = new URL(baseURL!).origin;
   await page.route('**/*', (route) =>

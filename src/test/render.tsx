@@ -46,7 +46,10 @@ export async function renderEnJsdom(ui: React.ReactNode): Promise<RenderResult> 
   return { container, unmount, flush };
 }
 
-/** Monta, ejecuta y desmonta: para tests que solo quieren ver el resultado. */
+/**
+ * Monta y deja montado (con flush ya aplicado): devuelve el contenedor para
+ * inspeccionarlo. Ojo: NO desmonta — es para tests de una sola mirada.
+ */
 export async function renderYVer(ui: React.ReactNode): Promise<HTMLElement> {
   const r = await renderEnJsdom(ui);
   await r.flush();

@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 
+/** Celda APU (Análisis de Precios Unitarios) sobre el fixture mínimo apuCell.html: el padre
+ *  real monta UN selector a la vez y aquí la aserción es el FOCO tras Enter/Escape/Tab. El
+ *  modo `?volatil` simula que la fila desmonta al cerrar (paginación) y el foco cae al body. */
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/e2e/apuCell.html');
 });

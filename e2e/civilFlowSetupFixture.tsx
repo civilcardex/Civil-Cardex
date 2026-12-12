@@ -23,6 +23,9 @@ const key = 'fixture-cf-proyecto';
 const read = () => JSON.parse(sessionStorage.getItem(key) ?? 'null');
 const redesScroll = new URLSearchParams(location.search).has('redes-scroll');
 
+/** Instala la sesión falsa y los RPC (llamadas a procedimientos remotos) simulados que
+ *  esta fixture necesita; `save_proyecto` persiste en sessionStorage
+ *  (`fixture-cf-proyecto`) para que la recarga del spec recupere el proyecto creado. */
 export async function stubCivilFlowSetup() {
   if (redesScroll) {
     await import('../src/index.css');

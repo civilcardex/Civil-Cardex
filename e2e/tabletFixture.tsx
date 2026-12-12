@@ -27,11 +27,19 @@ import CatalogMasterPage from '../src/modules/civilflow/pages/CatalogMasterPage.
 import '../src/styles/controls.css';
 import '../src/styles/tables.css';
 
+/** Multi-fixture de tablet.html: la escena se elige por query/ruta al montar — dibujo por
+ *  defecto (motor real sobre lienzo de 500×250 px), contra incendio `?rci-drawing=tee|dmr`,
+ *  `?rci-entradas`/`?rci-zonas`, `?catalogo-friccion`, `?cf-setup=1` y la ruta CivilManager
+ *  con RPC (llamadas a procedimientos remotos) de mentira en sessionStorage. Ej: `?rci-zonas`
+ *  persiste su estado entre recargas vía `tablet-rci-zonas`. */
+
 // RPC simulados tipados contra el contrato generado de la BD (src/lib/database.types.ts):
 // un nombre mal escrito no compila y cada rama trabaja con sus Args reales.
 type RpcNombre = 'cm_get_data' | 'cm_save_project_state';
 type RpcArgs<N extends RpcNombre> = Database['public']['Functions'][N]['Args'];
 
+/** Entradas contra incendio (rci: Red Contra Incendio) reales sobre el ejemplo de
+ *  verificación; `?rci-zonas` cambia a tipologías y persiste en sessionStorage. */
 function RciInputsFixture() {
   const zonas = new URLSearchParams(location.search).has('rci-zonas');
   const [estado, editar] = useState(() => {
@@ -109,6 +117,8 @@ function RciInputsFixture() {
   );
 }
 
+/** Lienzo de dibujo real (PlanoEngine) cuyos contadores el spec lee por data-testid y
+ *  `data-topology`/`data-gesture` en el canvas. */
 function FlowFixture() {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);

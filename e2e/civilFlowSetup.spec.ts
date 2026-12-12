@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
 
+/** Tres recorridos sobre el multi-fixture tablet.html (`?cf-setup=1`, `?rci-entradas`):
+ *  catálogo táctil, zonas de almacenamiento contra incendio (rci: Red Contra Incendio) por
+ *  piso y creación de proyecto. Todos abortan la red externa; el que entra directo al
+ *  workspace siembra antes `fixture-cf-proyecto` y el tour visto, o el fixture montaría el
+ *  diálogo «Nuevo proyecto» en su lugar. */
+
 test.describe('Acceso táctil al catálogo', () => {
   test.use({ hasTouch: true });
 

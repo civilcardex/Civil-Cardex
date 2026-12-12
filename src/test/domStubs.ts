@@ -3,6 +3,8 @@
  *  - ResizeObserver (useStickyThead2Offset, tablas con cabecera pegajosa)
  *  - window.matchMedia (diseño responsive)
  *  - canvas 2D: jsdom no implementa getContext('2d') -> un Proxy no-op con measureText
+ *  - IntersectionObserver y requestAnimationFrame (aparición al hacer scroll, animaciones)
+ *  - <dialog>: showModal/show/close (los modales de la app los llaman al montar)
  *
  * Se aplican solo en los tests que declaran `// @vitest-environment jsdom`.
  */

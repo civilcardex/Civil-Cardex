@@ -95,7 +95,15 @@ test('visitante elige plan, paga, la orden sobrevive la recarga y se confirma co
   expect(pedidoCheckout?.periodo).toBe('semestral');
 
   // 5) Orden viva en localStorage + banner «Verificando» con la referencia; borrador fuera.
-  const orden = await page.evaluate(() => localStorage.getItem('civilflow_pago_pendiente'));
+  // La orden se guarda AISLADA POR CUENTA (clave civilflow_pago_pendiente_<userId>, A-03):
+  // se busca la referencia en cualquier clave, no solo en la base histórica.
+  const orden = await page.evaluate((ref) => {
+    for (let i = 0; i < localStorage.length; i++) {
+      const valor = localStorage.getItem(localStorage.key(i)!);
+      if (valor?.includes(ref)) return valor;
+    }
+    return null;
+  }, REFERENCIA);
   expect(orden).toContain(REFERENCIA);
   const banner = page.locator('[data-estado-pago]');
   await expect(banner).toHaveAttribute('data-estado-pago', 'verificando', { timeout: 20_000 });
@@ -123,7 +131,14 @@ test('visitante elige plan, paga, la orden sobrevive la recarga y se confirma co
   await expect(bannerFinal).toContainText('Civil Manager');
   await expect(bannerFinal).toContainText(/Activo hasta/);
 
-  // 8) URL limpia (el ?ref= se borró AL RESOLVER) y orden local resuelta (borrada).
+  // 8) URL limpia (el ?ref= se borró AL RESOLVER) y orden local resuelta (borrada en su clave por cuenta).
   await expect(page).toHaveURL(/\/pricing$/);
-  expect(await page.evaluate(() => localStorage.getItem('civilflow_pago_pendiente'))).toBeNull();
+  const ordenFinal = await page.evaluate((ref) => {
+    for (let i = 0; i < localStorage.length; i++) {
+      const valor = localStorage.getItem(localStorage.key(i)!);
+      if (valor?.includes(ref)) return valor;
+    }
+    return null;
+  }, REFERENCIA);
+  expect(ordenFinal).toBeNull();
 });

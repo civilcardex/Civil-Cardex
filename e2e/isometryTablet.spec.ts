@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+/** Isometría táctil sobre isometry.html, en dos escenas: (1) un driver WebGL que NO activa
+ *  la comparación de texturas de profundidad —se simula parcheando texParameteri antes de
+ *  cargar la app— no debe emitir errores GL ni dejar el lienzo en blanco; (2) gestos de
+ *  tableta por CDP (giro, pellizco, cancelación) a 744×1133 y 1180×820. Solo red local. */
+
 test('Aparatos dibuja con sombras sin comparación de profundidad del driver', async ({
   page,
   baseURL,

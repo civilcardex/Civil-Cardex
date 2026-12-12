@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
 
+/** Dibujo táctil y de escritorio sobre el multi-fixture tablet.html: el beforeEach aborta
+ *  toda petición fuera del origen local; los modos contra incendio `?rci-drawing=tee|dmr`
+ *  fijan red y distancia a muro en el motor del fixture, y el bloque CivilManager sirve el
+ *  mismo fixture bajo la ruta real. Ej: en 820×1180 táctil el ramal se cierra con doble
+ *  toque, sin botón «Terminar». */
+
 test.beforeEach(async ({ page, baseURL }) => {
   const local = new URL(baseURL!).origin;
   await page.route('**/*', (route) =>

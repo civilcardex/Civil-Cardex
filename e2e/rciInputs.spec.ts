@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+/** Catálogo de fricción y entradas contra incendio (rci: Red Contra Incendio) sobre
+ *  tablet.html (`?catalogo-friccion=1` / `?rci-entradas=1`), sin red externa: la escena de
+ *  entradas trabaja sobre el ejemplo de verificación del motor. Ej: el acero al carbono
+ *  trae C de Hazen-Williams (coeficiente de fricción) 120 en húmedo y 100 en seco. */
+
 test('Catálogo maestro integra las tres series en la tabla original de fricción', async ({
   page,
 }) => {
