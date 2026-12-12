@@ -1,9 +1,5 @@
-/**
- * Carga y parseo del PDF del piso vigente (useParsePdf): cache hit (sin spinner) o FileReader +
- * getDocument de pdfjs (PDF.js) y raster inmediato. El spinner se baja cuando termina
- * la carga vigente.
- * Ej: volver a un piso ya visitado cae en pdfCache.ts y no re-parsea nada.
- */
+/** Carga y parseo del PDF del piso vigente (useParsePdf): acierto de caché (sin spinner) o FileReader + getDocument de pdf.js (PDF.js) y raster inmediato; el spinner solo baja al terminar la carga VIGENTE.
+ * Ej: volver a un piso ya visitado cae en pdfCache y no re-parsea nada. */
 import { useEffect, useRef } from 'react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 import { getPdfjs } from '../../../utils/lazyPdfjs.ts';

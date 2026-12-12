@@ -10,14 +10,9 @@ import { persistTrazosSnapshot } from './persistStrokes.ts';
 import type { ProbedElement } from './tramoEditor/context.ts';
 
 /**
- * Ciclo de guardado del visor: autosave (1.5 s tras editar), el snapshot de trazos que corre
- * en cada onDirty del motor, el sweep de aparatos inviables y la franja roja de error de
- * guardado. Extraído de PdfViewer en el MISMO orden en que sus piezas se ejecutan — el
- * código de guardado no se reescribe, solo cambia de archivo.
- *
- * Ejemplo: el usuario mueve un ramal → engine._emitDirty → onDirtyHandler marca sucio
- * (markDirtyRef), refresca el panel, barre aparatos inviables, persiste el snapshot local y
- * sincroniza los dibujos; 1.5 s después el autosave de usePdfAutoSave sube a BD.
+ * Ciclo de guardado del visor: snapshot en cada onDirty, sweep de aparatos inviables y
+ * franja de error; el autosave a BD (base de datos) corre 1.5 s tras editar (usePdfAutoSave).
+ * Ej: mover un ramal → onDirty marca sucio y persiste el snapshot; 1.5 s después sube a BD.
  */
 export function useViewerPersistence(args: {
   engineRef: React.MutableRefObject<PlanoEngine | null>;

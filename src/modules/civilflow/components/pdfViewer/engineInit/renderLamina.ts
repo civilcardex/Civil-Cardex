@@ -1,10 +1,5 @@
-/**
- * Raster de la lámina del PDF al canvas de fondo (useRenderLamina): calcula el viewport a la
- * escala del doc, recorta la densidad extra a un presupuesto de memoria (lado ≤6000px, área
- * ≤40MP), corre el render de pdfjs (PDF.js) y al terminar sincroniza el motor (tamaño de
- * página, re-encuadre y trazos del piso).
- * Ej: entrar a un piso llama renderPage(1, escalaDelDoc, mount) y deja la hoja completa pintada.
- */
+/** Raster de la lámina del PDF al canvas de fondo (useRenderLamina): viewport a la escala del doc con densidad recortada a presupuesto de memoria (lado ≤6000 px, área ≤40 MP), render de pdf.js (PDF.js) y al terminar sincroniza el motor (tamaño de página, re-encuadre y trazos).
+ * Ej: entrar a un piso llama renderPage(1, escalaDelDoc, mount) y deja la hoja completa pintada. */
 import { useCallback, useEffect, useRef } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
@@ -56,10 +51,7 @@ interface RenderLaminaParams {
   setError: (e: string | null) => void;
 }
 
-/**
- * Rasteriza la lámina (renderPage) sobre el canvas del PDF y sincroniza el motor al terminar;
- * expone `hayRasterEnVuelo` para que el velo de carga no se baje con rasters pendientes.
- */
+/** Rasteriza la lámina (renderPage) sobre el canvas del PDF y sincroniza el motor al terminar; expone hayRasterEnVuelo para que el velo de carga no baje con rasters pendientes. */
 export function useRenderLamina({
   pdfDocRef,
   pdfCanvasRef,

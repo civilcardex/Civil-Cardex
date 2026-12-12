@@ -1,10 +1,6 @@
-/** Dónde se tocó el elemento seleccionado (extremo, cuerpo o fantasma): el MISMO cálculo del
- *  clic derecho, para que el botón «Opciones» de las tablets abra el menú con las secciones de
- *  ese punto. Primero prueba el último toque sobre el lienzo; si no cayó en este elemento (p. ej.
- *  se eligió desde la lista), busca un punto de su cuerpo. Sin punto, el menú abre sin las
- *  secciones que dependen de él. Coordenadas: entra y sale en px de PANTALLA (lienzo) — los pts
- *  del motor (px del plano) pasan por engine.toCvs (zoom+pan) antes del test. Ej: toque en la
- *  punta de un ramal sanitario → ese extremo. */
+/** Punto tocado del elemento seleccionado (extremo, cuerpo o fantasma) para el menú contextual.
+ *  Entra y sale en px de PANTALLA (lienzo); los pts del motor van en px del plano vía toCvs.
+ *  Ej: toque en la punta de un ramal sanitario → ese extremo (`ramalEndpoint`). */
 import { hitTestRightClick } from '../../../lib/PlanoEngine/PlanoEngineHitTesting.ts';
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoElement } from '../../../lib/PlanoEngine/PlanoState.ts';
@@ -30,6 +26,9 @@ export function hitDelSeleccionado(
   const d = toque ?? engine._lastDown;
   let hit = d ? prueba(d.x, d.y) : null;
   const pts = (element as { pts?: number[][] }).pts;
+  // Sin acierto en el toque (p. ej. elegido desde la lista), se busca un punto del cuerpo;
+  // sin punto, hit = {} y el menú abre sin las secciones que dependen de él. Mismo cálculo
+  // del clic derecho, para que «Opciones» en tablets abra las secciones de ese punto.
   for (let i = 0; !hit && pts && i < pts.length - 1; i++) {
     const c = engine.toCvs((pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
     hit = prueba(c.x, c.y);

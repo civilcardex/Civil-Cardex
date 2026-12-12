@@ -1,8 +1,5 @@
-/**
- * Red activa del visor: init lazy (redes activas del proyecto → storage → 'af' default) y
- * sincronía cuando el proyecto cambia las redes visibles. Extraído verbatim de PdfViewer.
- * Ej: proyecto solo con san/vent arranca con 'san', no con la default 'af'.
- */
+/** Red activa del visor: init lazy (redes activas del proyecto -> storage -> 'af' (Agua Fría) por defecto) y resincronía si el proyecto deja de incluir la red en uso; ep (Equipo de Presión) y bom (Bomba) nunca son red activa de dibujo.
+ * Ej: proyecto solo con san (Sanitaria)/vent (Ventilación) arranca en 'san', no en la 'af' por defecto. */
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { loadFromStorage } from '../../services/storageService.ts';
 import { ACTIVE_NETS_KEY } from '../../constants/storage-keys.ts';

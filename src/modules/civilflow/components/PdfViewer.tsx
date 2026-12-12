@@ -1,15 +1,10 @@
 /* eslint-disable no-empty */
+// No reordenar los efectos: cámara, re-base de escala y ciclo de guardado dependen de la
+// secuencia heredada del monolito; cambiarla exige repro del visor.
 /**
- * Orquestador del visor de planos: monta el motor (usePdfViewerEngine) y conecta las piezas
- * extraídas en components/pdfViewer/ — persistencia (useViewerPersistence), puente motor↔React
- * (useEngineBridge), menú contextual (useViewerMenus), undo/fit (useViewerShortcuts) y el DOM
- * (ViewerStage). El ORDEN de los efectos de este archivo es el mismo que cuando era el monolito:
- * no reordenar sin repro de visor (la cámara, el re-base de escala y el ciclo de guardado
- * dependen de esa secuencia).
- *
- * Ejemplo: el usuario traza un ramal → el motor emite onDirty → useViewerPersistence marca
- * sucio y persiste el snapshot; 1.5 s después el autosave sube a BD y la franja del toolbar
- * pasa a "Guardado".
+ * Orquestador del visor de planos: monta el motor y conecta persistencia, puente
+ * motor↔React, menú contextual, atajos y el DOM (ViewerStage) en components/pdfViewer/.
+ * Ej: trazo nuevo → onDirty → snapshot local; 1.5 s después el autosave sube a BD (base de datos).
  */
 import { memo, useState, useRef, useEffect, useCallback, useMemo, type CSSProperties } from 'react';
 import { usePlanLoadSwitch } from './pdfViewer/usePlanLoadSwitch.ts';

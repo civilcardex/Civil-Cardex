@@ -1,3 +1,8 @@
+/**
+ * Caché con topes diminutos a propósito (2 documentos, 4 bytes): los archivos miden 2, 2
+ * y 3 bytes, así que al entrar el tercero se expulsan primero el más viejo y después el
+ * otro — todavía sumaban 5 bytes > 4 bytes — mientras el recién puesto sobrevive hasta clear().
+ */
 import { expect, it, vi } from 'vitest';
 import { crearCachePdf } from './pdfCache.ts';
 import type { PDFDocumentProxy } from 'pdfjs-dist';

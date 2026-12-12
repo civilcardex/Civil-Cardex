@@ -250,17 +250,15 @@ function puntoSobreCuerpoDeRamal(eng: PlanoEngine, pt: [number, number], net: st
   );
 }
 
-/** ¿Hay que voltear el ramal que se crea desde una guía? La respuesta depende la red, igual que
- *  el sentido de un trazo manual: en presión (af/ac/gas/rci) el ramal SALE de la unión (el agua va
- *  del tronco al aparato) y en san/ll DRENA hacia la conexión.
- *  `resolveRamalEndsFromGuide` deja el cruce al final — correcto para san/ll, pero en presión eso
- *  deja el ramal ENTRANDO a la T: el motor no puede deducir el sentido y abre el modal "Sentido
- *  del tramo nuevo" (regla 5). Voltearlo antes del split lo resuelve en silencio.
- *  Ej: guía af que termina sobre el cuerpo de un tronco af → true. */
+/** ¿Voltear el ramal de una guía? En presión el ramal SALE de la unión (del tronco al aparato);
+ *  en drenaje (sanitaria/lluvias) va hacia la conexión — el cruce queda al final de la guía.
+ *  Ej: guía de Agua Fría (af) sobre el cuerpo de un tronco af → true, sin modal de sentido. */
 export function debeVoltearRamalDeGuia(eng: PlanoEngine, pts: number[][], net: string): boolean {
   if (pts.length < 2) return false;
   const first: [number, number] = [pts[0][0], pts[0][1]];
   const last: [number, number] = [pts[pts.length - 1][0], pts[pts.length - 1][1]];
+  // En presión, cruce al final = ramal ENTRANDO a la T: el motor no deduce el sentido y abre
+  // el modal «Sentido del tramo nuevo» (regla 5); voltear antes del split lo resuelve en silencio.
   if (REDES_PRESION.has(net)) {
     return puntoSobreCuerpoDeRamal(eng, last, net) && !guideEndTouchesNetwork(eng, first, net);
   }

@@ -30,7 +30,8 @@ interface UsePlanoLoadSwitchParams {
   setScaleM: React.Dispatch<React.SetStateAction<string>>;
 }
 
-/** Piso entrante SIN datos guardados → resetea el motor vacío (ramales/bajantes a cero). */
+/** Cambio de piso del visor: guarda el saliente ANTES de reasignar el id y carga el entrante con token anti-carrera (una carga vieja tardía no pisa el motor ni baja el flag vigente); el velo solo cae cuando no queda raster en vuelo (techo 3 s) y un piso ya cargado no se recarga.
+ * Ej: respuesta lenta del piso viejo llegando tras cambiar -> se ignora, nunca aterriza bajo el id nuevo. */
 export function usePlanLoadSwitch({
   engineRef,
   engineReady,

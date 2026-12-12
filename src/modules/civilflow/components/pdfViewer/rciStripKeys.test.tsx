@@ -25,6 +25,9 @@ const lectura = {
 
 const cuenta = { dibujados: 0, enFlujo: 0, gabDibujado: false };
 
+// Escribir el valor con el setter nativo del prototipo (no input.value =): React trae su
+// propio tracker y, si ve el mismo valor, NO dispararía onChange. Ej: teclear(input, '4.2', 'Escape').
+// editar() usa la misma escritura, pero sin el keydown final.
 async function teclear(input: HTMLInputElement, v: string, key: 'Enter' | 'Escape') {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
   input.dispatchEvent(new Event('input', { bubbles: true }));

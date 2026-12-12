@@ -1,9 +1,6 @@
 /**
- * Resumen de verificaciones RCI (Red Contra Incendio) al pulsar «Cerrar dibujo»: lista las
- * incidencias de muros y separaciones agrupadas por piso. MISMO ESTILO Y REDACCIÓN que las
- * alertas del visor (GlobalAlertDialog): título ámbar con ⚠️ y borde inferior, texto en
- * gris azulado y botón ámbar en mayúsculas. «Aceptar» cierra el modal dejando el
- * visor abierto para corregir (el cierre NO guarda ni navega hasta cumplir).
+ * Resumen RCI (Red Contra Incendio) al «Cerrar dibujo»: incidencias de muros y separaciones por piso.
+ * «Aceptar» solo cierra el modal y deja el visor abierto para corregir — no guarda ni navega.
  * Ej: <RciCloseSummaryModal incidencias={lista} onClose={editar} />.
  */
 import { ModalShell } from '../../../../components/shared/ModalShell.tsx';

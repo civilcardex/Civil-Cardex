@@ -1,9 +1,5 @@
-/**
- * Cierre del visor: prefetch de todos los pisos (tope 4 s), validación pre-cierre con alerta,
- * guardado final y navegación de vuelta al área de trabajo con el proyecto en la URL.
- * Extraído verbatim de PdfViewer. Idempotente: el doble click no re-dispara el flujo.
- * Ej: cerrar con ramales sin UC dispara la alerta y NO navega hasta corregir o confirmar.
- */
+/** Cierre del visor: prefetch de todos los pisos (tope 4 s), validación pre-cierre con alerta, guardado final y navegación al área de trabajo con el proyecto en la URL; idempotente ante doble clic.
+ * Ej: cerrar con ramales sin UC (Unidades de Consumo) dispara la alerta y NO navega hasta corregir o confirmar. */
 import { useCallback, type MutableRefObject, type RefObject } from 'react';
 import { useNavigate } from 'react-router';
 import PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';

@@ -16,6 +16,8 @@ import {
   type WorkspaceWriteChange,
 } from '../../../../lib/subscriptions/writeAccess.ts';
 
+/** Autosave del visor: apaga _dirty ANTES de persistir (si no, el cleanup del motor reescribe el mismo doc) y solo publica "saved" si el intento sigue vigente y el piso cargado no cambió en el await — una respuesta tardía nunca marca guardado el piso nuevo.
+ * Ej: cambiar de piso durante el guardado -> el estado del piso entrante no hereda el ✔ del anterior. */
 export function usePdfAutoSave(
   engineRef: React.MutableRefObject<PlanoEngine | null>,
   currentIdRef: React.MutableRefObject<string | number | undefined>,

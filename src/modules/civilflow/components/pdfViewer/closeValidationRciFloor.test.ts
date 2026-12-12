@@ -12,6 +12,9 @@ import { cmToPlanePx } from '../../lib/PlanoEngine/planoCoords.ts';
 // límites como entradas — sin estado vivo (localStorage) ni documentos de planos. La
 // integración completa sigue viviendo en closeValidation.test (revisarRciCierre).
 
+// Escala de prueba: 0,05 m por px de plano. PX(m) convierte metros a px de plano con
+// cmToPlanePx (la conversión del motor); muroH/muroV son muros de 4000 px y ctxDe trae
+// dmM en 2,3 m (el tope de distancia máxima a muro de los casos), con sM/lM en null.
 const SC = 0.05;
 const PX = (m: number) => cmToPlanePx(SC, m * 100);
 const muroH = (y: number) => ({

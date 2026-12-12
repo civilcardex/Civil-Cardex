@@ -1,10 +1,7 @@
 /**
- * Inyección de material/Ø de los ramales rci al motor: el motor jamás lee storage — cuando la
- * pestaña Hidráulica RCI cambia el material de la red (o el Ø) y escribe el doc de trazos
- * (EV_TRAZOS_SAVED), el canvas vivo aplica los cambios SIN recargar el piso (ped. usuario
- * 2026-11-21: el cambio debe verse en dibujo de redes). También al cambiar de piso
- * (EV_PLAN_LOADED) y entre pestañas (EV_STORAGE). Idempotente: solo pinta si difiere.
- * Espejo de useDmuroRciInjection (mismo patrón de eventos).
+ * Inyecta material y Ø de ramales rci (Red Contra Incendio) al motor vivo sin recargar el
+ * piso: el motor jamás lee storage, así que el cambio de la pestaña se ve en el dibujo.
+ * Ej: cambiar el material en Hidráulica RCI → EV_TRAZOS_SAVED → canvas actualizado.
  */
 import { useEffect, type MutableRefObject } from 'react';
 import PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
@@ -48,6 +45,7 @@ export function useMaterialRciInjection(
       }
     };
     inyectar();
+    // También al cambiar de piso (EV_PLAN_LOADED) y entre pestañas (EV_STORAGE); solo pinta si difiere.
     window.addEventListener(EV_TRAZOS_SAVED, inyectar);
     window.addEventListener(EV_PLAN_LOADED, inyectar);
     window.addEventListener(EV_STORAGE, inyectar);

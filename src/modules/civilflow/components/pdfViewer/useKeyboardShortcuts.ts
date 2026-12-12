@@ -16,7 +16,7 @@ interface UseKeyboardShortcutsParams {
   puedeEditar: boolean;
 }
 
-/** Atajos de teclado del visor: r ramal principal, t tributario, c texto, h grilla, g snap y Suprimir borra la selección fantasma (el borrado del resto de elementos lo maneja el propio engine en su keydown).
+/** Atajos de teclado del visor: r ramal principal, t tributario, c texto, h grilla, g snap y Suprimir borra la selección fantasma (el resto del borrado lo maneja el engine en su keydown); nunca actúan dentro de un INPUT/SELECT/TEXTAREA (foco en un campo) ni en solo lectura.
  * Los valores se leen vía ref para que el listener registrado una sola vez siempre vea el estado actual. */
 export function useKeyboardShortcuts({
   setSnapOn,

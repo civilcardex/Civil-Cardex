@@ -1,3 +1,7 @@
+/** Franjas de acciones del visor de planos bajo el lienzo: Terminar/Cancelar el trazado en
+ *  curso y Opciones (menú contextual táctil); Deshacer/Guardar solo en escritorio, porque en
+ *  tablet el guardado es automático. La segunda franja cambia de plano (‹ ›) sin salir del dibujo.
+ *  Ej: Terminar con menos de 2 puntos no crea nada y anuncia el rechazo real del motor. */
 import { useState, type KeyboardEvent, type RefObject } from 'react';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 

@@ -11,14 +11,9 @@ import { emitAparatosClear } from '../../utils/fixtureEvents.ts';
 import type { ProbedElement } from './tramoEditor/context.ts';
 
 /**
- * Puente motor↔React: los callbacks que el visor registra en PlanoEngine (onDelete, onSelect,
- * onAlert) y syncEngine, que empuja a cada cambio relevante las elecciones de la UI
- * (herramienta, red, diámetro, material, nivel) hacia el motor. Extraído de PdfViewer verbatim;
- * el REGISTRO en el motor sigue ocurriendo en usePdfViewerEngine y en los efectos del
- * orquestador (mismos puntos que antes).
- *
- * Ejemplo: el usuario elige 4" en el panel → cambia diamSel → syncEngine corre (efecto del
- * orquestador) → eng.setRamalDefaults hace que el PRÓXIMO ramal nazca con ese diámetro.
+ * Puente motor↔React: registra onDelete/onSelect/onAlert en el motor y syncEngine empuja
+ * las elecciones de la UI (herramienta, red, diámetro, material, nivel) hacia el motor.
+ * Ej: elegir 4" en el panel → syncEngine → el PRÓXIMO ramal nace con ese diámetro.
  */
 export function useEngineBridge(args: {
   engineRef: React.RefObject<PlanoEngine | null>;
@@ -56,6 +51,8 @@ export function useEngineBridge(args: {
     puedeEditar,
   } = args;
 
+  // El REGISTRO de estos callbacks en el motor sigue en usePdfViewerEngine y en los efectos
+  // del orquestador (PdfViewer), en los mismos puntos que antes de extraer este puente.
   const onDeleteHandler = useCallback(
     (ids: string[]) => {
       // Ventana anti-alerta durante el borrado + limpieza del dedupe (el renumerado

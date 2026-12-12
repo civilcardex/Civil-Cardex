@@ -1,7 +1,5 @@
-/**
- * Página del visor de planos (ruta /dibujoRedes/:proyectoId): monta el visor con cambio de piso, selección de redes activas, subida de PDFs y validación al cerrar — la vista de dibujo completa, hermana ligera del área de trabajo.
- * Ej: activar la red ac (Agua Caliente) desde otra pestaña se re-sincroniza aquí por el evento NETS_CHANGED (no se queda con el snapshot del mount).
- */
+/** Página del visor de planos (ruta /dibujoRedes/:proyectoId): monta el visor con cambio de piso, redes activas, subida de PDFs y validación al cerrar — hermana ligera del área de trabajo.
+ * Ej: activar ac (Agua Caliente) desde otra pestaña se re-sincroniza aquí por NETS_CHANGED, no con el snapshot del montaje. */
 import React, {
   useState,
   useRef,
@@ -61,12 +59,7 @@ const pdfReadyStore = {
   listeners: new Set<() => void>(),
 };
 
-/**
- * Visor (/visor): dibujo de redes sobre la lámina PDF del piso activo — carga de planos,
- * overlay de carga única, selector de pisos y hand-off con el workarea. La lógica pesada
- * (motor, raster, responsive) vive en components/PdfViewer y sus submódulos; aquí queda
- * la orquestación de la página.
- */
+/** Visor (/visor): dibujo de redes sobre la lámina PDF del piso activo — carga de planos, overlay de carga única, selector de pisos y hand-off con el área de trabajo; la lógica pesada (motor, raster, responsive) vive en components/PdfViewer y aquí queda la orquestación de página. */
 export default function ViewerPage() {
   const { plans, addPlans, restoreDone, cloudRestoreDone } = usePlans();
   const { pisos } = useProject();

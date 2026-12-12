@@ -27,6 +27,9 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+/** Motor falso mínimo del loader: loadWork imita el merge del motor real (asigna el doc
+ *  y fija workVersion = v) y los setters de escala solo guardan el valor, para ejercitar
+ *  la carga de trazos sin montar el motor completo. abrir() monta, espera el flush y desmonta. */
 async function abrir(plano: Partial<PlanItem>) {
   const motor = {
     _loadedPlanId: plano.id,
