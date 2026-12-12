@@ -122,47 +122,8 @@ export function RectFuegoMenu() {
   );
 }
 
-/** Menú contextual de un área del plano: reutiliza el editor de código/etiqueta genérico
- *  (ElementCodeEditor) para el elemento seleccionado. */
-export function AreaMenu() {
-  const ctx = useDrawingElementContextMenu();
-  return (
-    <ElementCodeEditor
-      element={ctx.element}
-      engineRef={ctx.engineRef}
-      selElement={ctx.selElement}
-      setSelElement={ctx.setSelElement}
-      setContextMenuState={ctx.setContextMenuState}
-      mats={ctx.mats}
-      activeNet={ctx.activeNet}
-      setDiamSel={ctx.setDiamSel}
-      planosCtx={ctx.planosCtx}
-    />
-  );
-}
-
-/** Menú contextual de un contador de agua del plano: editor de código del elemento
- *  (ElementCodeEditor). */
-export function ContadorMenu() {
-  const ctx = useDrawingElementContextMenu();
-  return (
-    <ElementCodeEditor
-      element={ctx.element}
-      engineRef={ctx.engineRef}
-      selElement={ctx.selElement}
-      setSelElement={ctx.setSelElement}
-      setContextMenuState={ctx.setContextMenuState}
-      mats={ctx.mats}
-      activeNet={ctx.activeNet}
-      setDiamSel={ctx.setDiamSel}
-      planosCtx={ctx.planosCtx}
-    />
-  );
-}
-
-/** Menú contextual de un calentador de agua del plano (equipo de ac (Agua Caliente)): editor de
- *  código del elemento (ElementCodeEditor). */
-export function CalentadorMenu() {
+/** Edita el código del área, contador o calentador seleccionado. */
+export function CodeMenu() {
   const ctx = useDrawingElementContextMenu();
   return (
     <ElementCodeEditor

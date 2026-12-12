@@ -10,57 +10,31 @@ import { aparatoEnExtremoInvalido } from '../../../lib/PlanoEngine/PlanoEngineDr
 import { moveAllAparatoCounts } from '../../../utils/syncExtremeAccessory.ts';
 import { writeHydroDrawingSync } from '../../../utils/drawingSync.ts';
 import UcMoveModal, { type UcMoveModalState } from '../UcMoveModal.tsx';
-import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
+
 import type {
   PlanoBajante,
   PlanoElement,
   PlanoRamal,
 } from '../../../lib/PlanoEngine/PlanoState.ts';
-import type { Piso } from '../../../lib/shared/projectTypes.ts';
-import type { PlanItem } from '../../../context/PlansContext.tsx';
-import type { MaterialItem } from '../../../context/ProjectContext.tsx';
+
 import {
   DrawingElementContextMenuCtx,
   useDrawingElementContextMenu,
+  type SharedMenuProps,
   type ContextMenuState,
-  type LowerFloorRamales,
   type ProbedElement,
 } from './context.ts';
 import { BajanteMenu } from './bajanteMenu';
 import { BombaAsociarBajantesSection } from './pumpMenu';
 import { GabineteMenu } from './cabinetMenu';
-import {
-  AreaMenu,
-  ContadorMenu,
-  CalentadorMenu,
-  CanalMenu,
-  RectFuegoMenu,
-  MuroMenu,
-} from './otherMenus.tsx';
+import { CodeMenu, CanalMenu, RectFuegoMenu, MuroMenu } from './otherMenus.tsx';
 import { GuideLineMenu } from './guideLineMenu.tsx';
 import { RamalMenu } from './ramalMenu';
 import { assertNever } from '../../../lib/PlanoEngine/nodeTypes.ts';
 
-interface DrawingElementContextMenuProps {
+interface DrawingElementContextMenuProps extends SharedMenuProps {
   contextMenuState: ContextMenuState | null;
-  setContextMenuState: React.Dispatch<React.SetStateAction<ContextMenuState | null>>;
-  selectedNivel: number | null;
-  pisos: Piso[];
-  engineRef: React.MutableRefObject<PlanoEngine | null>;
-  selElement: PlanoElement | null;
-  setSelElement: (el: PlanoElement | null) => void;
-  lowerFloorsRamales: LowerFloorRamales[];
-  upperFloorGroup: LowerFloorRamales | null;
-  planosCtx: { plans: PlanItem[] };
-  mats: Record<string, MaterialItem[]>;
-  activeNet: string;
-  setDiamSel: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  triggerConfirm: (
-    title: string,
-    message: string,
-    onConfirm: () => void,
-    confirmLabel?: string,
-  ) => void;
+
   /** Pantalla táctil (tablet): si el menú no cabe, scrollea por dentro. */
   tablet?: boolean;
 }
@@ -449,9 +423,8 @@ function DrawingElementContextMenuInner() {
   const menuPorTipoNodo = () => {
     switch (tipo) {
       case 'contador':
-        return <ContadorMenu />;
       case 'calentador':
-        return <CalentadorMenu />;
+        return <CodeMenu />;
       case 'canal':
         return <CanalMenu />;
       case 'bajante':
@@ -543,7 +516,7 @@ function DrawingElementContextMenuInner() {
           /* Área de la red rci (ped. usuario): SOLO la sección rectángulo de fuego. */
           <RectFuegoMenu />
         ) : isArea ? (
-          <AreaMenu />
+          <CodeMenu />
         ) : isGuide && (element as { esMuro?: boolean }).esMuro ? (
           /* MURO (guía esMuro): menú reducido — solo «Quitar muro» (ped. usuario). */
           <MuroMenu />

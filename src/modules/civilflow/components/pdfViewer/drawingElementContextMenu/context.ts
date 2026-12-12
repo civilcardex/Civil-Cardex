@@ -51,15 +51,8 @@ export interface LowerFloorRamales {
   isCurrent: boolean;
 }
 
-/** Lo que el menú contextual (y sus submenús) necesitan del raíz del visor: estado del menú,
- *  pisos/plans/materiales para sus selects, y las acciones que viven portaleadas (modal UC,
- *  inversión de dirección). */
-export interface DrawingElementContextMenuContextValue {
-  contextMenuState: ContextMenuState;
-  /** Pantalla táctil (tablet): el menú scrollea por dentro si no cabe en pantalla. */
-  tablet: boolean;
+export interface SharedMenuProps {
   setContextMenuState: React.Dispatch<React.SetStateAction<ContextMenuState | null>>;
-  element: PlanoElement;
   selectedNivel: number | null;
   pisos: Piso[];
   engineRef: React.MutableRefObject<PlanoEngine | null>;
@@ -81,6 +74,16 @@ export interface DrawingElementContextMenuContextValue {
     onConfirm: () => void,
     confirmLabel?: string,
   ) => void;
+}
+
+/** Lo que el menú contextual (y sus submenús) necesitan del raíz del visor: estado del menú,
+ *  pisos/plans/materiales para sus selects, y las acciones que viven portaleadas (modal UC,
+ *  inversión de dirección). */
+export interface DrawingElementContextMenuContextValue extends SharedMenuProps {
+  contextMenuState: ContextMenuState;
+  /** Pantalla táctil (tablet): el menú scrollea por dentro si no cabe en pantalla. */
+  tablet: boolean;
+  element: PlanoElement;
   /** Abre el modal "Cambio de dirección de flujo" y CIERRA el menú contextual (el modal vive
    *  portaleado a body, fuera del menú — el plano queda visible y el modal movible). */
   openUcMove: (state: UcMoveModalState) => void;

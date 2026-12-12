@@ -40,6 +40,7 @@ import { useSessionVisorPrefs } from './pdfViewer/useSessionViewerPrefs.ts';
 import { useNetColorsInit } from './pdfViewer/useNetColorsInit.ts';
 import { useActiveNetsVisibility } from './pdfViewer/useActiveNetsVisibility.ts';
 import { useFloorRamales } from './pdfViewer/useFloorRamales.ts';
+import { useGuideSelection } from './pdfViewer/useGuideSelection.ts';
 import { useTrazosLoader } from './pdfViewer/useStrokesLoader.ts';
 import { useKeyboardShortcuts } from './pdfViewer/useKeyboardShortcuts.ts';
 import { useViewerPersistence } from './pdfViewer/useViewerPersistence.ts';
@@ -219,28 +220,7 @@ function PdfViewer_({
     currentIdRef,
   });
 
-  useEffect(() => {
-    /* Las GUÍAS son anotaciones neutrales (ped. usuario): seleccionarlas NO cambia la red
-     * activa — su menú resuelve la red en vivo según lo que cruzan (effectiveNet). Sin esto,
-     * una guía dibujada con af activa mandaba el selector a af en cada selección.
-     * Estructural: es guía si su id vive en engine.guideLines (no sniffing del prefijo del id). */
-    const esGuia =
-      !!selElement && !!engineRef.current?.guideLines.some((g) => g.id === selElement.id);
-    if (selElement?.net && !esGuia) setActiveNet(selElement.net);
-    if (selElement?.id) {
-      // Seleccionar la propia línea guía (para su menú contextual de rotar/crear-ramal) no debe
-      // sacar al usuario del modo guía — de lo contrario la barra lateral bloqueada reaparece en
-      // cuanto interactúa con algo mientras la herramienta está activa.
-      if (
-        engineRef.current &&
-        engineRef.current.tool !== 'sel' &&
-        engineRef.current.tool !== 'guide'
-      )
-        engineRef.current.setTool('sel');
-      if (tool !== 'sel' && tool !== 'guide') setTool('sel');
-    }
-    // setActiveNet es el setState del hook (identidad estable).
-  }, [selElement, tool, setTool, setActiveNet]);
+  useGuideSelection({ selElement, tool, setTool, setActiveNet, engineRef });
 
   // El límite a muro se sincroniza con el riesgo del piso activo y requiere su separación S.
   useDmuroRciInjection(engineRef, currentId);
