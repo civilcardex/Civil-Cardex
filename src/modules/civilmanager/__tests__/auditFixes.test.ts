@@ -1,3 +1,4 @@
+import { resetStorage as resetLS } from '../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { migrateState, defaultState } from '../storage.ts';
 import { calcAPU, parseNum, parseNumInput } from '../calc.ts';
@@ -7,22 +8,6 @@ import type { Apu, Insumo } from '../types.ts';
 
 // Fixes de la auditoría 2026-09-14: RPC con forma inesperada no debe tumbar la carga;
 // 0 es un valor legítimo de consumo/desperdicio; el diámetro del contador viaja a la FILA editada.
-
-function resetLS() {
-  (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
-    const m = new Map<string, string>();
-    return {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => m.set(k, String(v)),
-      removeItem: (k: string) => m.delete(k),
-      clear: () => m.clear(),
-      key: (_i: number) => null,
-      get length() {
-        return m.size;
-      },
-    };
-  })();
-}
 
 describe('migrateState con forma inesperada del RPC', () => {
   beforeEach(resetLS);

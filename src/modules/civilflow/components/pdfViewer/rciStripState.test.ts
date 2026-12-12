@@ -1,3 +1,4 @@
+import { resetStorage as resetLocalStorage } from '../../../../test/browserFixture.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ejemploVerificacion } from '../../lib/rci/example.ts';
 import { RCI_ESTADO_VIVO_KEY } from '../../constants/storage-keys.ts';
@@ -26,19 +27,7 @@ const UUID = '11111111-1111-4111-8111-111111111111';
 
 /** localStorage crudo con un Map (entorno node): misma técnica que closeValidation.test. */
 function resetStorage() {
-  (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
-    const m = new Map<string, string>();
-    return {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => m.set(k, String(v)),
-      removeItem: (k: string) => m.delete(k),
-      clear: () => m.clear(),
-      key: (_i: number) => null,
-      get length() {
-        return m.size;
-      },
-    };
-  })();
+  resetLocalStorage();
   /* emitRciVivoSaved (y los listeners) pasan por window: stub mínimo de despacho. */
   (globalThis as unknown as { window: unknown }).window = {
     dispatchEvent: vi.fn(),

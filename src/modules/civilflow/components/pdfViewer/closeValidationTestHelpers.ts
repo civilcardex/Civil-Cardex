@@ -5,21 +5,7 @@ import type { PlanoRamal } from '../../lib/PlanoEngine/PlanoState.ts';
 // el módulo no guarda estado — cada suite crea su colector de alertas con makeAlertas()
 // y resetea localStorage en su beforeEach, igual que en el archivo único original.
 
-export function resetStorage() {
-  (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
-    const m = new Map<string, string>();
-    return {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => m.set(k, String(v)),
-      removeItem: (k: string) => m.delete(k),
-      clear: () => m.clear(),
-      key: (_i: number) => null,
-      get length() {
-        return m.size;
-      },
-    };
-  })();
-}
+export { resetStorage } from '../../../../test/browserFixture.ts';
 export const setLS = (k: string, v: unknown) =>
   (globalThis as unknown as { localStorage: Storage }).localStorage.setItem(k, JSON.stringify(v));
 

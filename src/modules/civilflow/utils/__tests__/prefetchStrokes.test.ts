@@ -1,3 +1,4 @@
+import { resetStorage as resetLocalStorage } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { prefetchAllTrazos } from '../prefetchStrokes.ts';
 import { readSanDrawingSync } from '../drawingSync.ts';
@@ -6,19 +7,7 @@ import { loadFromStorage } from '../../services/storageService.ts';
 // Prefetch global de trazos: con TODOS los pisos ya en caché local no toca la BD y deja las
 // claves de sync re-escritas + la migración de asociaciones aplicada (marca assocLayout: 2).
 function resetStorage() {
-  (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
-    const m = new Map<string, string>();
-    return {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => m.set(k, String(v)),
-      removeItem: (k: string) => m.delete(k),
-      clear: () => m.clear(),
-      key: (_i: number) => null,
-      get length() {
-        return m.size;
-      },
-    };
-  })();
+  resetLocalStorage();
   // saveTrazosToDB/supabase referencian window en runtime — node no lo tiene.
   (globalThis as unknown as { window: unknown }).window = globalThis;
 }

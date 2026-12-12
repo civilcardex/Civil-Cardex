@@ -1,3 +1,4 @@
+import { resetStorage as resetLocalStorage } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { computeAccesoriosTable } from '../sanFittingsRows.ts';
 import type { Tramo } from '../../context/tramosReducer';
@@ -13,19 +14,7 @@ function setLocalStorage(key: string, val: unknown) {
 describe('Resumen accesorios sanitarios — sifones y codo 90', () => {
   beforeEach(() => {
     // localStorage stub
-    (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
-      const m = new Map<string, string>();
-      return {
-        getItem: (k: string) => m.get(k) ?? null,
-        setItem: (k: string, v: string) => m.set(k, String(v)),
-        removeItem: (k: string) => m.delete(k),
-        clear: () => m.clear(),
-        key: (_i: number) => null,
-        get length() {
-          return m.size;
-        },
-      };
-    })();
+    resetLocalStorage();
     // trazos storage — ramal RS1 + tributario T1RS1 with sifon + codo90
     setLocalStorage('trazos_1', {
       v: 3,

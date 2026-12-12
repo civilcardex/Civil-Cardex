@@ -1,3 +1,4 @@
+import { resetStorage as resetLS } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   writeSanDrawingSync,
@@ -11,22 +12,6 @@ import { TRAZOS_PREFIX, APARATOS_BY_TRAMO_KEY } from '../../constants/storage-ke
 // huérfanas se guía por las cachés locales; si la caché del piso cargado quedó vieja, las
 // claves de aparatos de ramales recientes parecían huérfanas y se borraban. Con el guard,
 // una clave del piso cargado cuyo id está vivo en el engine nunca se borra.
-
-function resetLS() {
-  (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
-    const m = new Map<string, string>();
-    return {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => m.set(k, String(v)),
-      removeItem: (k: string) => m.delete(k),
-      clear: () => m.clear(),
-      key: (_i: number) => null,
-      get length() {
-        return m.size;
-      },
-    };
-  })();
-}
 
 const PLANS = [{ id: '2', name: 'P2', nivel: 1, npt: 320, status: 'confirmed' }] as never;
 
