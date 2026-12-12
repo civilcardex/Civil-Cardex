@@ -1,3 +1,4 @@
+import { splitRamal as R, splitTributario as T } from './ramalFixtures.ts';
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import { deleteSelected } from '../deleteSelected.ts';
@@ -48,52 +49,6 @@ function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   };
   return engine as IPlanoEngineCore;
 }
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [],
-    totalL: 0,
-    label: o.id || 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
-const T = (id: string, pts: number[][], o: Partial<PlanoRamal> = {}): PlanoRamal =>
-  ({
-    id,
-    net: 'san',
-    tipo: 'tributario',
-    padre: o.padre ?? 'P1',
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
 
 describe('#3 borrar división completa con tecla Delete (selId)', () => {
   it('seleccionar una mitad de división y borrar elimina TODA la división', () => {

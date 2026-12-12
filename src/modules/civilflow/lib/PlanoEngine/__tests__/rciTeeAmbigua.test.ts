@@ -1,3 +1,4 @@
+import { mkRamal } from './ramalFixtures.ts';
 import { describe, it, expect, vi } from 'vitest';
 import { finishRamal, handleLineDown } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
@@ -10,32 +11,6 @@ import { markDirty } from '../dirtyPipeline.ts';
 // - el conector entre dos ramales parte AMBOS cuerpos (2 uniones claras, cada una evaluada
 //   una vez) y el cruce de dos ramales colineales pide UNA decisión (sin bloquear el trazo);
 // - los cruces en planta sin unión siguen sin unirse (alerta de cruce, sin split).
-
-function mkRamal(
-  id: string,
-  net: string,
-  pts: number[][],
-  extra: Partial<PlanoRamal> = {},
-): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    material: '',
-    diametro: '',
-    bloqueado: false,
-    ...extra,
-  } as PlanoRamal;
-}
 
 function makeEngine(ramales: PlanoRamal[], net = 'rci'): IPlanoEngineCore {
   const engine = {

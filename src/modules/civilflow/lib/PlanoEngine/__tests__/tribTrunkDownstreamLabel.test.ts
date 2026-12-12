@@ -1,3 +1,4 @@
+import { sanRamal as mk } from './ramalFixtures.ts';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
 import PlanoEngineCtor from '../PlanoEngine.ts';
@@ -9,30 +10,6 @@ import type PlanoEngine from '../PlanoEngine.ts';
 
 beforeAll(installCanvasGlobals);
 
-function mk(id: string, label: string, pts: number[][], extra: Record<string, unknown> = {}) {
-  return {
-    id,
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...extra,
-  };
-}
 function makeEngine(): PlanoEngine {
   const canv = makeCanvas();
   const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };

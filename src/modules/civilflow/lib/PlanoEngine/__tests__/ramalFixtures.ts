@@ -1,0 +1,80 @@
+import type { PlanoRamal } from '../PlanoState.ts';
+
+/** Ramal de la red indicada, por ejemplo un trazo de dos puntos que termina en otra tubería. */
+export function mkRamal(
+  id: string,
+  net: string,
+  pts: number[][],
+  extra: Partial<PlanoRamal> = {},
+): PlanoRamal {
+  return {
+    id,
+    net,
+    tipo: 'ramal',
+    padre: null,
+    pts,
+    totalL: 0,
+    label: id,
+    ini: '',
+    fin: '',
+    piso: '',
+    dz: '',
+    uc: 0,
+    material: '',
+    diametro: '',
+    bloqueado: false,
+    ...extra,
+  } as PlanoRamal;
+}
+
+/** Ramal sanitario con etiqueta independiente para probar divisiones y tributarios. */
+export function sanRamal(
+  id: string,
+  label: string,
+  pts: number[][],
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    id,
+    net: 'san',
+    tipo: 'ramal',
+    padre: null,
+    pts,
+    totalL: 0,
+    label,
+    ini: '',
+    fin: '',
+    piso: '',
+    dz: '',
+    uc: 0,
+    labelX: 0,
+    labelY: 0,
+    labelAngle: 0,
+    material: '',
+    diametro: '',
+    pendiente: 2,
+    bloqueado: false,
+    ...extra,
+  };
+}
+
+export const ramalConPendiente = (o: Partial<PlanoRamal>): PlanoRamal =>
+  sanRamal(
+    'R',
+    'R',
+    [
+      [0, 0],
+      [10, 0],
+    ],
+    { diametro: '2"', ...o },
+  ) as PlanoRamal;
+
+export const splitRamal = (o: Partial<PlanoRamal>): PlanoRamal =>
+  sanRamal('R', o.id || 'R', [], o) as PlanoRamal;
+
+export const splitTributario = (
+  id: string,
+  pts: number[][],
+  o: Partial<PlanoRamal> = {},
+): PlanoRamal =>
+  sanRamal(id, id, pts, { tipo: 'tributario', padre: o.padre ?? 'P1', ...o }) as PlanoRamal;

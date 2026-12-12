@@ -1,3 +1,4 @@
+import { ramalConPendiente as R } from './ramalFixtures.ts';
 import { describe, expect, it } from 'vitest';
 import { handleCajaDown, CAJA_NETS } from '../drawingCreations.ts';
 import { puedeConectarRamalABajante } from '../bajanteRules.ts';
@@ -41,32 +42,6 @@ function makeEngine(ramales: PlanoRamal[] = [], bajantes: PlanoBajante[] = []): 
   };
   return engine as IPlanoEngineCore;
 }
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [10, 0],
-    ],
-    totalL: 0,
-    label: 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '2"',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
 
 // Ítems 5/6: cajas CAN (san) y CALL (ll) — nodos reales de conexión con máximo 1 ramal.
 

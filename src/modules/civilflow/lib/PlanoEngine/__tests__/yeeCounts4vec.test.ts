@@ -1,44 +1,9 @@
+import { junctionEngine as makeEngine } from './sanJunctionFixtures.ts';
 import { describe, it, expect } from 'vitest';
 import { calcSanitaryAccessories } from '../networkSanitary.ts';
 import { loadFromStorage } from '../../../services/storageService.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import type { PlanoRamal } from '../PlanoState.ts';
 
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    textAnnots: [],
-    areas: [],
-    guideLines: [],
-    selId: null,
-    activeNet: 'san',
-    zoom: 1,
-    _loadedPlanId: 1,
-    _hiddenNets: new Set(),
-    _netCounts: {
-      san: { ramal: 1, tributario: 0 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 0, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-      vent: { ramal: 0, tributario: 0 },
-      rci: { ramal: 0, tributario: 0 },
-    },
-    toPlane: (x, y) => ({ x, y }),
-    toCvs: (x, y) => ({ x, y }),
-    pxToM: (px: number) => px,
-    render: () => {},
-    _markDirty: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-  };
-  return engine as IPlanoEngineCore;
-}
 const R = (o: Partial<PlanoRamal>): PlanoRamal =>
   ({
     id: 'RS1',

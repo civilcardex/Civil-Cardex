@@ -1,3 +1,4 @@
+import { splitRamal as R, splitTributario as T } from './ramalFixtures.ts';
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
@@ -50,52 +51,6 @@ function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   (engine as unknown as { calls: string[] }).calls = calls;
   return engine as IPlanoEngineCore;
 }
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [],
-    totalL: 0,
-    label: o.id || 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
-const T = (id: string, pts: number[][], o: Partial<PlanoRamal> = {}): PlanoRamal =>
-  ({
-    id,
-    net: 'san',
-    tipo: 'tributario',
-    padre: o.padre ?? 'P1',
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
 
 describe('san trib-trib split (ya no se bloquea por flujo)', () => {
   it('un tributario san que cae sobre otro tributario san lo parte sin alerta de flujo', () => {

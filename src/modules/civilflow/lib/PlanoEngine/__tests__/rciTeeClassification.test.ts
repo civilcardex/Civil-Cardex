@@ -1,32 +1,7 @@
+import { mkRamal } from './ramalFixtures.ts';
 import { describe, it, expect } from 'vitest';
-import type { PlanoRamal } from '../PlanoState.ts';
-import { clasificarUnionesRci } from '../intersectionTrim.ts';
 
-function mkRamal(
-  id: string,
-  net: string,
-  pts: number[][],
-  extra: Partial<PlanoRamal> = {},
-): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    material: '',
-    diametro: '',
-    bloqueado: false,
-    ...extra,
-  } as PlanoRamal;
-}
+import { clasificarUnionesRci } from '../intersectionTrim.ts';
 
 describe('clasificarUnionesRci — agrupación por punto', () => {
   const dentro = () => false;

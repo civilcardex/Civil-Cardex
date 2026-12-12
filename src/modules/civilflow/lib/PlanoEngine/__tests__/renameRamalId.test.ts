@@ -1,3 +1,4 @@
+import { resetStorage } from '../../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renameRamalId } from '../networkRenumber.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
@@ -9,22 +10,6 @@ function setLocalStorage(key: string, val: unknown) {
     'civilflow_' + key,
     JSON.stringify(val),
   );
-}
-
-function resetStorage() {
-  (globalThis as unknown as { localStorage: Storage }).localStorage = (() => {
-    const m = new Map<string, string>();
-    return {
-      getItem: (k: string) => m.get(k) ?? null,
-      setItem: (k: string, v: string) => m.set(k, String(v)),
-      removeItem: (k: string) => m.delete(k),
-      clear: () => m.clear(),
-      key: (_i: number) => null,
-      get length() {
-        return m.size;
-      },
-    };
-  })();
 }
 
 function getStore(key: string): Record<string, unknown> {

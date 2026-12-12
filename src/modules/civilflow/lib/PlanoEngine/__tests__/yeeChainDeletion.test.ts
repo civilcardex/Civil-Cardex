@@ -1,76 +1,13 @@
+import { makeEngine } from './yeeFixtures.ts';
+import { ramalConPendiente as R } from './ramalFixtures.ts';
 import { describe, expect, it } from 'vitest';
 import { eraseRamalAt } from '../drawingErase.ts';
-import { deleteSelected as _deleteSelected } from '../deleteSelected.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+
+import type { IPlanoEngineCore } from '../PlanoState.ts';
 
 // Cadena completa del usuario: yee doble (tronco partido por los splits + 2 laterales) →
 // borrar el 4º brazo → queda yee simple → borrar el lateral restante ("el trazo que creó la
 // yee simple"). Esperado: sin tapón en ningún paso, y al final tronco SIN codo 45 fantasma.
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    textAnnots: [],
-    areas: [],
-    guideLines: [],
-    selId: null,
-    activeNet: 'san',
-    zoom: 1,
-    _loadedPlanId: 1,
-    _hiddenNets: new Set(),
-    _netCounts: {
-      san: { ramal: 5, tributario: 0 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 0, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-      vent: { ramal: 0, tributario: 0 },
-      rci: { ramal: 0, tributario: 0 },
-    },
-    toPlane: (x, y) => ({ x, y }),
-    toCvs: (x, y) => ({ x, y }),
-    pxToM: (px: number) => px,
-    render: () => {},
-    _markDirty: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    deleteSelected: function (ids?: string[], opts?: { noMerge?: boolean }) {
-      _deleteSelected(this as unknown as IPlanoEngineCore, ids, opts);
-    },
-  };
-  return engine as IPlanoEngineCore;
-}
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [10, 0],
-    ],
-    totalL: 0,
-    label: 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '2"',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
 
 const codosEn = (eng: IPlanoEngineCore): string[] => {
   const out: string[] = [];

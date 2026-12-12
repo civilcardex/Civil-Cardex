@@ -1,3 +1,4 @@
+import { mkRamal as mk } from './ramalFixtures.ts';
 import { describe, it, expect, vi } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
@@ -6,27 +7,6 @@ import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 // en el extremo LIBRE de otro ramal rci con dirección distinta se FUSIONA como continuación
 // (un solo ramal con quiebre interior a 90° acomodado, el arco se dibuja por geometría de
 // esquina). El conector cuyo otro extremo toca otra red sigue naciendo como ramal nuevo.
-
-function mk(id: string, net: string, pts: number[][], extra: Partial<PlanoRamal> = {}): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    material: '',
-    diametro: '',
-    bloqueado: false,
-    ...extra,
-  } as PlanoRamal;
-}
 
 function makeEngine(net: string, ramales: PlanoRamal[]): IPlanoEngineCore {
   const engine: Partial<IPlanoEngineCore> = {

@@ -1,3 +1,4 @@
+import { mkRamal } from './ramalFixtures.ts';
 import { describe, it, expect, vi } from 'vitest';
 import { autoSplitJunctionAndSumFlow } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
@@ -7,31 +8,6 @@ import { markDirty } from '../dirtyPipeline.ts';
 
 // 'Conexión sin entrada' RETIRADA (orig. usuario: lavamanos+tina con flechas hacia sus
 // extremos = ninguna pieza ENTRA a la T — el split igual se forma para propagar al rack).
-function mkRamal(
-  id: string,
-  net: string,
-  pts: number[][],
-  extra: Partial<PlanoRamal> = {},
-): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    material: '',
-    diametro: '',
-    bloqueado: false,
-    ...extra,
-  } as PlanoRamal;
-}
 
 function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   return {

@@ -1,3 +1,4 @@
+import { ramalConPendiente as R } from './ramalFixtures.ts';
 import { describe, it, expect } from 'vitest';
 import { eraseRamalAt } from '../drawingErase.ts';
 import { deleteSelected as _deleteSelected } from '../deleteSelected.ts';
@@ -47,32 +48,6 @@ function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   };
   return engine as IPlanoEngineCore;
 }
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [10, 0],
-    ],
-    totalL: 0,
-    label: 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '2"',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
 
 describe('borrar el tributario que llega a la esquina fusiona los dos restantes', () => {
   it('T1RS2 fuera → T2RS1 y T3RS1 se fusionan en UN tributario', () => {

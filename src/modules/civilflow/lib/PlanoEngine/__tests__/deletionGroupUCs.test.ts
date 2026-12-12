@@ -1,3 +1,4 @@
+import { ramalConPendiente as R } from './ramalFixtures.ts';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { deleteSelected as _deleteSelected } from '../deleteSelected.ts';
 import { applyBajanteAssociation } from '../../../utils/bajanteAssociation';
@@ -47,32 +48,6 @@ function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[] = []): IPlan
   };
   return engine as IPlanoEngineCore;
 }
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [10, 0],
-    ],
-    totalL: 0,
-    label: 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '2"',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
 
 /* ── 1. Borrado en conjunto arrastra conectados ── */
 describe('borrado en conjunto con conectados', () => {
