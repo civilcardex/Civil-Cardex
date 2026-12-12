@@ -14,7 +14,7 @@ import {
   type Periodo,
   type PuestosPorModulo,
 } from '../../lib/subscriptions/catalog.ts';
-import { cotizarAmpliacion } from '../../lib/subscriptions/cotizacionCliente.ts';
+import { cotizarAmpliacion } from '../../../supabase/functions/_shared/pricing.ts';
 import {
   ampliacionesDe,
   clasificarCompra,
@@ -105,7 +105,7 @@ function precioVigenteEntrada(id: ModuloId, periodo: Periodo, precios: EstadoPre
     : precioDePeriodo(modulo, periodo);
 }
 
-/** Unitario de una ampliación: prorrateado a los días restantes del tramo base al instante inyectado; sin fecha válida, período completo (misma regla que precioUnitarioOrden). */
+/** Unitario de una ampliación: prorrateado a los días restantes del tramo base al instante inyectado; sin fecha válida, período completo. */
 function precioUnitarioCotizado(
   unitarioPeriodoCentavos: number,
   periodo: Periodo,
