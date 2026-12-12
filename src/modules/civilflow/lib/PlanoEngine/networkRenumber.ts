@@ -25,9 +25,16 @@ import {
   numDeBajante,
 } from '../../utils/keys.ts';
 import { EV_STORAGE } from '../../utils/fixtureEvents.ts';
+import {
+  construirAsignacionesIds,
+  numerosOcupadosPorLdesvio,
+  ordenarRamalesPorNumero,
+} from './ramalIdMap.ts';
 export { keyPlanSuffixOf, isPlanKeyFor };
 
-/** Acceso al almacenamiento del renumerado (localStorage en la app; un fake en tests). */
+/** Acceso inyectable al guardado del renumerado: en la app usa el almacenamiento
+ *  real y en tests una copia en memoria, para probar sin tocar datos.
+ *  Ej: `{ load: (k, d) => datos[k] ?? d, save: (k, v) => { datos[k] = v; } }`. */
 export interface AlmacenRedes {
   load<T>(clave: string, defecto: T): T;
   save(clave: string, valor: unknown): void;
@@ -36,8 +43,6 @@ const almacenDefecto = (): AlmacenRedes => ({
   load: (clave, defecto) => loadFromStorage(clave, defecto),
   save: (clave, valor) => saveToStorage(clave, valor),
 });
-
-/** Renumeración de la red: consecutivos sin huecos para ramales, bajantes, montantes y áreas, migrando TODO lo que cuelga del id (extremos ini/fin, punteros entre pisos, claves de UD (Unidades de Desague)) para que el renombre no deje referencias huérfanas. */
 
 /** Renumera ramales y tributarios de una red sin huecos (RAF1, RAF3, RAF4 → RAF1, RAF2, RAF3) y arrastra las claves de UD (Unidades de Desagüe) de cada uno, para que los conteos no queden en el id viejo.
  * Ej: tras borrar RAF2, el RAF3 pasa a RAF2 sin perder sus aparatos.
@@ -54,22 +59,9 @@ export function _renumberRamales(
   const ramalesNet = engine.ramales.filter(
     (r) => r.net === netId && r.tipo !== 'tributario' && !isLdesvioRamalId(r.id),
   );
-  ramalesNet.sort((a, b) => {
-    const na = parseInt((a.id || '').replace(pfx, ''), 10) || 0;
-    const nb = parseInt((b.id || '').replace(pfx, ''), 10) || 0;
-    return na - nb;
-  });
-  // Los Ldesvio conservan su label como un ramal manual más: sus números quedan ocupados y la
-  // renumeración de los ramales reales salta esos huecos (nunca se les roba el número).
-  const ldesvioTaken = new Set<number>();
-  for (const r of engine.ramales) {
-    if (r.net !== netId || r.tipo === 'tributario') continue;
-    if (!isLdesvioRamalId(r.id)) continue;
-    const m = (r.label || r.id)?.match(new RegExp('^' + pfx + '(\\d+)$'));
-    if (!m) continue;
-    ldesvioTaken.add(parseInt(m[1], 10));
-  }
-  const used = new Set<number>(ldesvioTaken);
+  ordenarRamalesPorNumero(ramalesNet, pfx);
+  const ocupados = numerosOcupadosPorLdesvio(engine.ramales, netId, pfx);
+  const { asignaciones, usados } = construirAsignacionesIds(ramalesNet, pfx, ocupados);
   const keepIds = new Set(ramalesNet.map((r) => r.id));
 
   const cleanOrphans = (storageKey: string) => {
@@ -131,12 +123,7 @@ export function _renumberRamales(
     }
   }
 
-  ramalesNet.forEach((r) => {
-    let n = 1;
-    while (used.has(n)) n++;
-    used.add(n);
-    const oldId = r.id;
-    const newId = pfx + n;
+  for (const { ramal: r, oldId, newId } of asignaciones) {
     if (oldId !== newId) {
       const migrateKeys = (storageKey: string) => {
         try {
@@ -265,14 +252,14 @@ export function _renumberRamales(
         ];
       }
     }
-  });
+  }
   // Un solo guardado por blob (antes: uno por ramal).
   for (const sk of storeDirty) {
     const data = storeCache.get(sk);
     if (data) almacen.save(sk, data);
   }
   let maxN = 0;
-  for (const n of used) if (n > maxN) maxN = n;
+  for (const n of usados) if (n > maxN) maxN = n;
   engine._netCounts[netId].ramal = maxN;
   try {
     window.dispatchEvent(new Event(EV_STORAGE));
@@ -281,9 +268,9 @@ export function _renumberRamales(
   }
 }
 
-/** Renumera los bajantes de una red sin huecos (BAN1, BAN3 → BAN1, BAN2) y actualiza las
- *  referencias que apuntan a ellos, incluidas las de otros pisos y las del menú de asociación.
- *  Ej: al borrar un bajante, los siguientes suben un número y siguen enlazados. */
+/** Renumera los bajantes de una red sin huecos (BAN1, BAN3 → BAN1, BAN2) y actualiza
+ *  las referencias a ellos, incluidas las de otros pisos y las del menú de asociación.
+ *  Ej: al borrar BAN1, el BAN3 pasa a BAN2 y conserva sus enlaces. */
 export function _renumberBajantes(engine: IPlanoEngineCore, netId: string): void {
   const net = NETS.find((n) => n.id === netId);
   const pfx = net ? net.bmPfx : 'BAJ';
@@ -464,11 +451,8 @@ export function _renumberMontantes(
   }
 }
 
-/** Cambia el nombre de una tubería y arregla todas las referencias para que nada quede colgando:
- *  la genealogía del split (mergesFrom) y las listas de ramales que llegan (recibeDeIds). */
-/** Mueve la entrada from→to en el libro de storage key (mover-o-fusionar); sin entrada en from o claves iguales = no-op. El choque lo decide fusion (default: MAX por aparato — sumar duplicaba las UD al reconvertir el mismo ramal).
- * Ej: migrarClave(APARATOS…, "af_R1_p1", "af_T1_p1").
- */
+/** Mueve una clave de un libro guardado de `from` a `to`; sin entrada en `from` o con claves iguales no hace nada; si `to` existe fusiona con `fusion` o con el máximo por aparato, para no duplicar UD (Unidades de Desague) al reconvertir.
+ *  Ej: migrarClave(APARATOS_BY_TRAMO_KEY, 'af_R1_p1', 'af_T1_p1'). */
 function migrarClave<T>(
   key: string,
   from: string,
@@ -499,9 +483,9 @@ function migrarClave<T>(
   }
 }
 
-/** Renombra el id de un ramal en TODO el sistema (motor + storage): sus claves de UDs/
- *  hidráulica, las referencias de otros ramales y los punteros de asociación. Ej:
- *  renameRamalId(eng,'RAC3','RAC7') deja RAC7 con la misma carga y asociaciones de RAC3. */
+/** Renombra el id de un ramal en el motor y en lo guardado: mueve sus claves de
+ *  UD (Unidades de Desague) e hidráulica y las referencias de otros ramales,
+ *  para que nada siga apuntando al id viejo. Ej: renameRamalId(engine, 'RAC3', 'RAC7') deja RAC7 con la carga de RAC3. */
 export function renameRamalId(
   engine: IPlanoEngineCore,
   oldId: string,
@@ -608,8 +592,9 @@ export function renameRamalId(
   }
 }
 
-/** Renumera las áreas de cada red (A1, A3 → A1, A2) según su orden en el dibujo, que es el orden en
- *  que las ve el usuario al recorrer la tubería. */
+/** Compacta los rótulos automáticos AREA<n> de cada red (AREA1, AREA3 → AREA1, AREA2)
+ *  y deja intactos los rótulos escritos a mano, para que borrar un área no deje
+ *  saltos ni pierda nombres. Ej: en una red solo con AREA1 y AREA3 → AREA1 y AREA2. */
 export function _renumberAreas(engine: IPlanoEngineCore): void {
   engine.areas.sort((a, b) => {
     const na =
