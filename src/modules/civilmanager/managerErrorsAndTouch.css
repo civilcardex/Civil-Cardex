@@ -1,0 +1,35 @@
+.cm-num-error {
+  display: block;
+  font-size: 11px;
+  color: var(--err, #f04545);
+  white-space: normal;
+  line-height: 1.2;
+}
+
+@media (any-pointer: coarse) {
+  .cm-nav button,
+  .cm-btn,
+  .cm-btn-icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .cm-touch-edit {
+    display: inline-grid;
+    place-items: center;
+  }
+  .cm-ni,
+  .cm-sel {
+    font-size: 16px;
+    scroll-margin-block: 1rem;
+  }
+  .cm-xl-scroll {
+    overscroll-behavior-x: contain;
+  }
+}
+
+@media (any-pointer: coarse) and (min-width: 640px) and (max-width: 1366px) {
+  /* La pestaña desplaza las filas y deja el desplazamiento horizontal en cada tabla. */
+  .cm-xl-scroll {
+    max-height: none;
+  }
+}

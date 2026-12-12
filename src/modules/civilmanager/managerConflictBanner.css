@@ -1,0 +1,19 @@
+/* Banner de conflicto de versiones y del respaldo legado (H-02/H-08): ámbar, no bloqueante. */
+.cm-conflicto {
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  border-left: 4px solid #d97706;
+  border-radius: 6px;
+  background: rgba(217, 119, 6, 0.12);
+}
+.cm-conflicto p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--txt, #e2e2e8);
+}
+.cm-conflicto-acciones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

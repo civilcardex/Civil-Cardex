@@ -1,0 +1,48 @@
+/* APU (Análisis de Precios Unitarios) editor: cabecera, totales y grilla (antes inline en ApuEditor.tsx). */
+.cm-apu-head {
+  padding: 10px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cm-apu-code {
+  font-size: 11px;
+  color: var(--txt3);
+}
+.cm-ni-w260 {
+  max-width: 260px;
+}
+.cm-apu-check {
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cm-apu-total-line {
+  font-size: 13px;
+  font-weight: 700;
+}
+.cm-acc {
+  color: var(--acc);
+}
+.cm-apu-summary {
+  padding: 10px;
+  font-size: 11px;
+}
+.cm-apu-grid {
+  display: grid;
+  /* Desktop: 4 columnas fijas (el "Total directo" con span 2 queda estable); en móvil no caben. */
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+@media (max-width: 767px) {
+  .cm-apu-grid {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+}
+/* Mantiene alineados los importes del editor de precios unitarios. Ej: el total directo ocupa dos columnas en la distribución de escritorio. */
+.cm-apu-total-cell {
+  grid-column: span 2;
+  font-weight: 700;
+}
