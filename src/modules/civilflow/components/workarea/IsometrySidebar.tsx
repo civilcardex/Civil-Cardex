@@ -40,6 +40,57 @@ export default function IsometriaSidebar({
   setSelTramo,
   totals,
 }: IsometriaSidebarProps) {
+  function opcion(
+    net: IsometriaSidebarProps['tramoTree'][number],
+    elemento: IsoRamal | IsoBajante,
+    etiqueta: string,
+    detalle: string | null,
+  ) {
+    const selKey = `${net.netId}:${elemento.planId}:${elemento.id}`;
+    const isSel = selKey === selTramo;
+    const alternar = () => setSelTramo((prev) => (prev === selKey ? null : selKey));
+    return (
+      <li
+        key={selKey}
+        role="option"
+        tabIndex={0}
+        aria-label={`Seleccionar ${selKey}`}
+        aria-selected={isSel}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            alternar();
+          }
+        }}
+        onClick={alternar}
+        style={{
+          padding: '3px 10px 3px 26px',
+          cursor: 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 4,
+          background: isSel ? '#2563EB22' : 'transparent',
+          borderLeft: isSel ? '2px solid ' + net.netColor : '2px solid transparent',
+          fontFamily: 'Geist,monospace',
+          fontSize: 12,
+        }}
+      >
+        <span
+          style={{
+            color: net.netColor,
+            fontWeight: 600,
+            flex: 1,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {etiqueta}
+        </span>
+        {detalle !== null && <span style={{ fontSize: 12, color: '#5a6a6b' }}>{detalle}</span>}
+      </li>
+    );
+  }
   return (
     <div
       className="iso-network-sidebar"
@@ -171,57 +222,9 @@ export default function IsometriaSidebar({
                           aria-label="Ramales"
                           style={{ listStyle: 'none', margin: 0, padding: 0 }}
                         >
-                          {nv.ramales.map((r) => {
-                            const selKey = `${net.netId}:${r.planId}:${r.id}`;
-                            const isSel = selKey === selTramo;
-                            return (
-                              <li
-                                key={selKey}
-                                role="option"
-                                tabIndex={0}
-                                aria-label={`Seleccionar ${selKey}`}
-                                aria-selected={isSel}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    setSelTramo((prev) => (prev === selKey ? null : selKey));
-                                  }
-                                }}
-                                onClick={() =>
-                                  setSelTramo((prev) => (prev === selKey ? null : selKey))
-                                }
-                                style={{
-                                  padding: '3px 10px 3px 26px',
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                  background: isSel ? '#2563EB22' : 'transparent',
-                                  borderLeft: isSel
-                                    ? '2px solid ' + net.netColor
-                                    : '2px solid transparent',
-                                  fontFamily: 'Geist,monospace',
-                                  fontSize: 12,
-                                }}
-                              >
-                                <span
-                                  style={{
-                                    color: net.netColor,
-                                    fontWeight: 600,
-                                    flex: 1,
-                                    whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                  }}
-                                >
-                                  {r.label || r.id}
-                                </span>
-                                <span style={{ fontSize: 12, color: '#5a6a6b' }}>
-                                  L={r.totalL}m
-                                </span>
-                              </li>
-                            );
-                          })}
+                          {nv.ramales.map((r) =>
+                            opcion(net, r, r.label || r.id, 'L=' + r.totalL + 'm'),
+                          )}
                         </ul>
                         <ul
                           role="listbox"
@@ -229,59 +232,16 @@ export default function IsometriaSidebar({
                           style={{ listStyle: 'none', margin: 0, padding: 0 }}
                         >
                           {nv.bajantes.map((b) => {
-                            const selKey = `${net.netId}:${b.planId}:${b.id}`;
-                            const isSel = selKey === selTramo;
                             const dInches = b.dNominal ? Math.round(Number(b.dNominal) / 25.4) : 0;
                             const lbl =
                               dInches > 0 ? `${b.code || b.id}:${dInches}"` : b.code || b.id;
-                            return (
-                              <li
-                                key={selKey}
-                                role="option"
-                                tabIndex={0}
-                                aria-label={`Seleccionar ${selKey}`}
-                                aria-selected={isSel}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    setSelTramo((prev) => (prev === selKey ? null : selKey));
-                                  }
-                                }}
-                                onClick={() =>
-                                  setSelTramo((prev) => (prev === selKey ? null : selKey))
-                                }
-                                style={{
-                                  padding: '3px 10px 3px 26px',
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                  background: isSel ? '#2563EB22' : 'transparent',
-                                  borderLeft: isSel
-                                    ? '2px solid ' + net.netColor
-                                    : '2px solid transparent',
-                                  fontFamily: 'Geist,monospace',
-                                  fontSize: 12,
-                                }}
-                              >
-                                <span
-                                  style={{
-                                    color: net.netColor,
-                                    fontWeight: 600,
-                                    flex: 1,
-                                    whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                  }}
-                                >
-                                  {lbl}
-                                </span>
-                                {!(b.tipo === 'contador' || b.tipo === 'calentador') && (
-                                  <span style={{ fontSize: 12, color: '#5a6a6b' }}>
-                                    h={b.hVert}m
-                                  </span>
-                                )}
-                              </li>
+                            return opcion(
+                              net,
+                              b,
+                              lbl,
+                              b.tipo === 'contador' || b.tipo === 'calentador'
+                                ? null
+                                : 'h=' + b.hVert + 'm',
                             );
                           })}
                         </ul>
