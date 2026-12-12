@@ -1,5 +1,6 @@
 /** Diálogo de creación de proyecto (nombre, datos básicos): comparte lógica con el gating de
- *  suscripciones — sin módulo activo muestra el aviso pero la BD es el candado real. */
+ *  suscripciones — sin módulo activo muestra el aviso pero la BD es el candado real.
+ *  Ej: sin nombre o sin país, el diálogo marca el campo y no crea nada. */
 import { useState, useContext, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router';

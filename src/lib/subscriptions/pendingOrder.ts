@@ -1,8 +1,6 @@
-/** Borrador de compra de /pricing (pedido pendiente): guarda en localStorage lo que el visitante
- *  eligió ANTES de ir a login/registro, para restaurarlo al volver (sin sesión se perdía la
- *  selección). Vence a 24 h y se valida estricto al leer: un borrador corrupto nunca siembra un
- *  precio o módulo inventado. Ej: pagar() sin sesión guarda {modulos:['flow'],periodo:'anual'}
- *  y tras iniciar sesión /pricing restaura la selección y avisa «Recuperamos tu pedido». */
+/** Borrador de compra de /pricing: guarda en localStorage lo elegido ANTES de ir a login/registro para restaurarlo al volver; vence a las 24 h y se valida estricto al leer.
+ *  Un borrador corrupto nunca siembra un precio o módulo inventado.
+ *  Ej: pagar() sin sesión guarda {modulos:['flow'],periodo:'anual'} y tras iniciar sesión /pricing restaura la selección y avisa «Recuperamos tu pedido». */
 import {
   PUESTOS_TOPE_AUTOMATICO,
   type ModuloId,

@@ -66,9 +66,7 @@ export const plans = Object.freeze([
   },
 ]);
 
-/** Preguntas frecuentes REALES de la modalidad de venta (licencia por módulo con renovación manual).
- *  Es la fuente ÚNICA: la UI las muestra como acordeones y el FAQPage JSON-LD las deriva de aquí,
- *  así el texto visible y el dato estructurado para SEO nunca divergen.
+/** Preguntas frecuentes reales de la venta por módulo con renovación manual: fuente ÚNICA de la UI (acordeones) y del FAQPage JSON-LD, así texto visible y dato estructurado nunca divergen.
  *  Ej: '¿La renovación es automática?' → 'No: pago único por período y renovación manual.' */
 export const FAQ_ITEMS: ReadonlyArray<{ q: string; a: string }> = Object.freeze([
   {

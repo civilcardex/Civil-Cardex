@@ -100,6 +100,7 @@ export function useProfileData({ user }: UseProfileDataArgs) {
     setEditError(null);
   }
 
+  /** Guarda el campo en edición mandando el perfil COMPLETO: save_perfil (RPC: llamada a procedimiento remoto en Supabase) hace upsert del conjunto y un campo omitido se rescribiría a NULL. Si falla, el editor queda abierto con el borrador intacto. */
   async function handleEditSave(field: string) {
     if (editValue === (perfil as Record<string, string>)[field]) {
       handleEditCancel();

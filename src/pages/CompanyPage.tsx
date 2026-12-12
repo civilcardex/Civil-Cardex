@@ -41,6 +41,7 @@ const formatoHistorial = new Intl.DateTimeFormat('es-CO', {
   timeStyle: 'short',
 });
 
+/** Historial de cambios de puestos (asignación, retiro y cambio de rol) con fecha en hora de Bogotá: el correo sale del estado actual si el cambio no guardó el suyo (miembro ya retirado). */
 function HistorialEquipo({ equipo, titular }: { equipo: EquipoSuscripcion; titular?: string }) {
   if (!equipo.historial?.length) return null;
   const emails = new Map(equipo.miembros.map((m) => [m.user_id, m.email]));
@@ -76,6 +77,9 @@ function HistorialEquipo({ equipo, titular }: { equipo: EquipoSuscripcion; titul
   );
 }
 
+/** Panel del titular para UNA suscripción: muestra el cupo efectivo (el titular ocupa 1 puesto), la vigencia (`fecha_fin` y `proximo_cambio`) y qué miembros tienen asiento hoy frente a los excedentes por cupo.
+ *  El rol de cada miembro (solo lectura/editor) es el permiso de edición y es distinto de tener asiento: sin asiento no hay acceso aunque el rol sea editor.
+ *  Ej: cupo 5 con titular + 3 miembros con asiento → «4 de 5 puestos en uso · 1 libre». */
 function PanelSuscripcion({
   sus,
   titular,
@@ -162,6 +166,7 @@ function PanelSuscripcion({
       : `Los ${proximosExcedentes} miembros asignados más recientemente perderán el puesto.`;
   const bloqueado = Boolean(ejemplo) || operacion !== null || errorCarga;
 
+  /** Ejecuta UNA operación de equipo a la vez (guard `ocupada`): ante error muestra el mensaje mapeado de MSG_ERROR; tras éxito o fallo incierto recarga el equipo para pintar el estado real del servidor. */
   async function modificar(
     clave: string,
     solicitud: () => Promise<{ error: { message: string } | null }>,
@@ -197,6 +202,7 @@ function PanelSuscripcion({
     }
   }
 
+  /** Asigna un puesto por correo (solo cuentas ya registradas) con el rol elegido — solo lectura por defecto — y solo si hay puestos libres; la validación final la hace el servidor. */
   function asignar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     const correo = email.trim();

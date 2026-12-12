@@ -27,6 +27,7 @@ export default function ProjectCreateDialogCM({ open, onClose }: Props) {
   const navigate = useNavigate();
   const { activos, bloqueando: subsBloqueando, estadoAcceso, reintentar } = useSuscripciones();
 
+  /** Crea el proyecto con el país elegido, lo deja como activo en localStorage y navega al área de trabajo; el guard `creating` evita el doble alta por doble clic. */
   async function handleCreate(name: string) {
     if (!name || creating || !esCodigoPais(pais)) return;
     setCreating(true);

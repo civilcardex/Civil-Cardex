@@ -1,4 +1,11 @@
 // @vitest-environment jsdom
+/**
+ * Vigencia en vivo dentro de un proyecto abierto: la factory `respuesta()` arma el RPC de
+ * acceso con el reloj fijo en 2026-12-03T12:00:00Z (para que `proximo_cambio` venza a los
+ * 5 s del caso) y `abrir()` monta el guard en /dibujoRedes/<id>. Ej: respuesta({ permiso:
+ * 'vencido', acceso: false }) abre con aviso y sin cachear la denegación (R-05). El
+ * beforeEach limpia la caché de acceso entre casos para que nada se filtre.
+ */
 import { act } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

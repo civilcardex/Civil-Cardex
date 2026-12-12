@@ -46,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // ProtectedRuta devuelve null para siempre -> pantalla en blanco en toda ruta protegida.
     // El listener de onAuthStateChange se registra en el `finally` para que la app siempre
     // reaccione a login/logout, incluso si la carga inicial falló.
+    /** Carga inicial de la sesión (getUser): pone el usuario actual y SIEMPRE baja `loading` en el finally, registrando ahí el listener de cambios de sesión.
+     *  Ej: con la red caída, `loading` baja igual y la app no queda en blanco; al cerrar sesión se limpia el workspace local. */
     const initAuth = async () => {
       try {
         const {

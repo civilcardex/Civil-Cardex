@@ -23,6 +23,7 @@ interface Props {
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
+/** Resuelve el proyecto a verificar: UUID de ruta (UUID: identificador único universal) válido; si no hay parámetro, primero el splat y luego el proyecto activo (solo si es un UUID válido); un UUID de ruta inválido devuelve undefined sin fallback. Sin ninguno, undefined y el acceso se juzga solo por la licencia del módulo. */
 function proyectoParaAcceso(modulo: ModuloId, proyectoId?: string, splat?: string) {
   if (proyectoId) return UUID.test(proyectoId) ? proyectoId : undefined;
   const ruta = modulo === 'flow' ? parseFlowSplat(splat) : parseManagerSplat(splat);
@@ -76,6 +77,9 @@ function mostrarMotivo(motivo: MotivoAcceso | undefined, conProyecto: boolean) {
   return motivo;
 }
 
+/** Distingue la licencia del módulo (`acceso`, o sistema apagado) del permiso del proyecto (`puede_leer`/`puede_editar`): con lectura autorizada la vista queda navegable aunque no haya edición (WriteGuard bloquea la edición y la BD es el candado real).
+ *  Mientras la verificación no confirma, la escritura queda en pausa (`checking`); al confirmar se fija `allowed`/`denied` por módulo y por proyecto.
+ *  Ej: licencia vigente + permiso de solo lectura → se consulta, no se guarda. */
 function ConfirmarAcceso({
   modulo,
   children,

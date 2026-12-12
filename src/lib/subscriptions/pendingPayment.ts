@@ -1,10 +1,6 @@
-/** Orden de pago viva en este navegador (la referencia que devolvió crear-checkout + qué se
- *  pidió): /pricing y /welcome la leen para seguir el estado del pago tras RECARGAR o cerrar
- *  la pestaña — sin esto, la referencia solo vivía en el URL (?ref=) y en memoria, y una
- *  recarga a mitad de verificación la perdía. La VERDAD del estado siempre la comprueba el
- *  servidor (verificar-pago valida que la orden sea del usuario que pregunta), así que basta
- *  una clave simple sin userId. Ej: abrir el checkout guarda {referencia:'REF-42', modulos:
- *  ['flow'], periodo:'anual'}; al recargar /pricing el banner «Verificando tu pago» reaparece. */
+/** Orden de pago viva en este navegador (referencia de crear-checkout + qué se pidió): /pricing y /welcome la leen tras recargar o reabrir la pestaña para seguir el estado del pago.
+ *  La VERDAD del estado siempre la comprueba el servidor (verificar-pago valida que la orden sea del usuario que pregunta), así que basta una clave simple sin userId.
+ *  Ej: abrir el checkout guarda {referencia:'REF-42', modulos:['flow'], periodo:'anual'}; al recargar /pricing el banner «Verificando tu pago» reaparece. */
 import {
   PUESTOS_TOPE_AUTOMATICO,
   type ModuloId,
@@ -14,9 +10,7 @@ import {
 import { devError } from '../../utils/devError.ts';
 import { crearBorradorStore } from './draftStore.ts';
 
-/** Clave base en localStorage (el sufijo por cuenta se añade al guardar/leer con `cuenta`).
- *  A-03 (revisión 2026-12-11): la orden local se aísla por cuenta para que dos usuarios del
- *  mismo navegador no hereden la referencia del otro. */
+/** Clave base en localStorage; por cuenta se añade el sufijo `_<userId>` (A-03) para que dos usuarios del mismo navegador no hereden la referencia del otro. */
 export const CLAVE_PAGO_PENDIENTE = 'civilflow_pago_pendiente';
 
 /** Días que vive el registro local de la orden (7 d en ms): el ledger app_pagos es la verdad,

@@ -87,11 +87,9 @@ const estiloBotonSecundario = {
   cursor: 'pointer',
 } as const;
 
-/** Banner del estado de un pago (lo comparten /pricing y /welcome): verifica la referencia con
- *  `verificar-pago`, sondea cada 15 s (UNA consulta en vuelo, tope de intentos) y distingue
- *  pendiente / aprobado (con «Activo hasta» por módulo) / en revisión / anulada / error de
- *  conexión (rojo, reintentable — nunca «verificando» eterno). Ej: <EstadoPago referencia={ref}
- *  orden={ordenGuardada} onResuelta={limpiar} onReintentar={reabrirCheckout} />. */
+/** Banner del estado de un pago (compartido por /pricing y /welcome): sondea `verificar-pago` cada 15 s (una consulta en vuelo, tope 20 intentos ≈ 5 min) y distingue pendiente / aprobado con «Activo hasta» / revisión / anulada.
+ *  Una respuesta sin estado o un error de conexión es «error» visible y reintentable, nunca «verificando» eterno.
+ *  Ej: <EstadoPago referencia={ref} orden={ordenGuardada} onResuelta={limpiar} onReintentar={reabrirCheckout} />. */
 export default function EstadoPago({
   referencia,
   orden = null,
@@ -135,6 +133,7 @@ export default function EstadoPago({
       onResueltaRef.current?.('aprobado');
     }
 
+    /** Una consulta de sondeo: guarda «en vuelo» para no solapar; `pendiente` sigue sondeando, sin estado/error marca «error» reintentable y al llegar al tope corta (el botón manual reinicia el ciclo). */
     async function consultar() {
       if (cancelado || enVueloRef.current) return;
       enVueloRef.current = true;
@@ -191,6 +190,19 @@ export default function EstadoPago({
       enVueloRef.current = false;
     };
   }, [referencia, ciclo, maxIntentos, intervaloMs]);
+
+  // La orden puede conocerse DESPUÉS de resolver (la sesión se hidrata más lento que el
+  // sondeo): sin sus módulos las líneas quedaron vacías; al llegar se recalculan una vez.
+  useEffect(() => {
+    if (fase !== 'aprobado' || lineas.length > 0 || !orden?.modulos.length) return;
+    let cancelado = false;
+    void lineasAprobado(orden, () => cancelado).then((nuevas) => {
+      if (!cancelado) setLineas(nuevas);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [fase, orden, lineas.length]);
 
   function volverAConsultar() {
     intentosRef.current = 0;

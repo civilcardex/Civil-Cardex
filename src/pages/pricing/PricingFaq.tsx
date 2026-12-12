@@ -1,10 +1,6 @@
-/**
- * Cierre de la página de precios: preguntas frecuentes reales (licencia por módulo con renovación
- * manual), módulos "Próximamente" y la nota final de precios en USD. La lista visible es
- * FAQ_ITEMS de pricingData.ts — la MISMA que alimenta el JSON-LD, así el texto y el dato
- * estructurado nunca divergen. Solo presentación; sin estado.
- * Ej: "¿La renovación es automática?" responde que no: el usuario paga cada período cuando quiere.
- */
+/** Cierre de /pricing, solo presentación (sin estado): preguntas frecuentes de la licencia por módulo (renovación manual), «Próximamente» si hay lista y nota de precios en USD (dólares estadounidenses).
+ *  La lista visible es FAQ_ITEMS de pricingData.ts, la misma del JSON-LD: texto y dato nunca divergen.
+ *  Ej: «¿La renovación es automática?» responde que no: se paga cada período cuando se quiere. */
 import { Link } from 'react-router';
 import { FAQ_ITEMS } from '../pricingData.ts';
 

@@ -29,14 +29,9 @@ interface AlcanceAcceso {
   pausarEscritura?: () => void;
 }
 
-/**
- * Última verificación CONFIRMADA por alcance (usuario+módulo+proyecto) en esta pestaña.
- * Al volver a entrar al mismo módulo/proyecto (área de trabajo ↔ dibujo, que montan
- * RequireModule por separado) la vista abre sin el spinner de «Verificando
- * suscripción…» y revalida en silencio: la verificación a pantalla completa es solo al
- * abrir el módulo/proyecto por primera vez. Ej: salir del dibujo a la raíz y volver no
- * re-verifica a pantalla completa; el vencimiento se sigue detectando en segundo plano.
- */
+/** Última verificación permitida y confirmada por alcance (usuario+módulo+proyecto) en esta pestaña: al reentrar al mismo alcance la vista abre sin el spinner de «Verificando suscripción…» y revalida en silencio.
+ *  La verificación a pantalla completa ocurre solo en la primera apertura de cada alcance; el vencimiento se sigue detectando en segundo plano.
+ *  Ej: salir del dibujo a la raíz y volver no re-verifica a pantalla completa. */
 const cacheAcceso = new Map<string, ConsultaAcceso>();
 
 /** Vacía la caché de accesos (tests). */
@@ -79,6 +74,7 @@ export function useAccesoSuscripcion({
     let secuencia = 0;
     let temporizador: number | undefined;
 
+    /** Revalida el alcance: con `suspender` pausa la escritura ANTES de consultar; una respuesta vieja (turno/secuencia) se descarta y un detalle `null` (fallo de lectura) conserva el detalle previo pero pausa igual, sin confundirlo con vencimiento. */
     async function verificar(uid: string, suspender: boolean, motivo?: Event): Promise<void> {
       const turno = ++secuencia;
       if (suspender) {
@@ -187,6 +183,7 @@ interface FilasSuscripciones {
 const filasEnCurso = new Map<string, Promise<SuscripcionRow[] | null>>();
 let cacheFilas: FilasSuscripciones | null = null;
 
+/** Comparte la lectura de filas en vuelo por cuenta: un solo `leerSuscripciones()` por usuario a la vez; al resolverse se libera para la siguiente recarga. */
 function consultarFilas(userId: string): Promise<SuscripcionRow[] | null> {
   const previa = filasEnCurso.get(userId);
   if (previa) return previa;
@@ -207,6 +204,7 @@ export function useSuscripciones() {
     if (!SUSCRIPCIONES_ACTIVAS || !userId) return;
     let activo = true;
 
+    /** Recarga las filas visibles: éxito reemplaza la caché de la cuenta; `null` (fallo de consulta) conserva las filas previas de esa cuenta y marca error para reintentar. */
     async function cargar(uid: string) {
       const rows = await consultarFilas(uid);
       if (!activo) return;

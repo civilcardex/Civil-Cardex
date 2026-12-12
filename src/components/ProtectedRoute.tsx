@@ -2,11 +2,9 @@ import { Navigate, Outlet } from 'react-router';
 import { useAuth } from '../context/AuthContext.tsx';
 import { CargandoProyecto } from '../modules/civilflow/components/shared/LoadingProject';
 
-/** Puerta de las rutas que exigen sesión.
- *  - Mientras la sesión se resuelve: pantalla de carga (NUNCA null: un null deja la página
- *    en blanco y el usuario no sabe si la app arrancó).
- *  - Sin sesión: redirección al login.
- *  - Con sesión: deja pasar al Outlet. */
+/** Puerta de rutas con sesión: mientras carga muestra pantalla (nunca null, evita página
+ *  en blanco); sin sesión redirige a /login y con sesión deja pasar al Outlet.
+ *  Ej: loading=true → «Comprobando sesión…»; sin user → /login. */
 export function ProtectedRoute() {
   const { user, loading } = useAuth();
 

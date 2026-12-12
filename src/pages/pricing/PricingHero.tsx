@@ -1,9 +1,5 @@
-/**
- * Encabezado de la página de precios (modo suscripciones): título, toggle individual/
- * empresarial y selector de período (mensual/semestral/anual con su % de descuento).
- * Solo presentación: el estado vive en PricingPage y baja por props.
- * Ej: elegir "anual" pinta el 15% junto al botón y el texto de descuentos abajo cambia.
- */
+/** Encabezado de /pricing (modo suscripciones), solo presentación: título, toggle individual/empresarial y selector mensual/semestral/anual con su % base.
+ *  El estado vive en PricingPage y baja por props. Ej: elegir «anual» pinta −15% junto al botón. */
 import {
   DESCUENTO_BASE,
   DESCUENTO_POR_MODULO,

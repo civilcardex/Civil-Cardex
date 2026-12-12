@@ -23,6 +23,7 @@ export function cargarPaddle(): Promise<Paddle> {
   return inicializacion;
 }
 
+/** Valida el entorno y el token de Paddle antes de inicializar (entorno `sandbox`|`production` y prefijo `test_`|`live_` acorde): cualquier desajuste lanza Error, sin abrir un checkout con credenciales del otro entorno. */
 async function inicializar(): Promise<Paddle> {
   const environment = import.meta.env.VITE_PADDLE_ENVIRONMENT;
   const token = import.meta.env.VITE_PADDLE_CLIENT_TOKEN;

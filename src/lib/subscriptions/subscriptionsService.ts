@@ -80,9 +80,7 @@ export function diasParaVencer(fechasFin: string[], ahora: Date = new Date()): n
 // depende de la zona: fijarla en Bogotá da el mismo número para todos los usuarios.
 const FORMATO_VENCIMIENTO = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota' });
 
-/** Fecha de VENCIMIENTO de una suscripción lista para pintar, en hora de Bogotá y con etiqueta
- *  explícita — quien está en otro país no debe leerla como su hora local (H-08). Solo para
- *  vencimientos: las fechas civiles (creación, informes) se quedan en la zona del visitante.
+/** Fecha de VENCIMIENTO lista para pintar, en hora de Bogotá y con etiqueta explícita: quien está en otro país no debe leerla como su hora local (H-08); las fechas civiles se quedan en la zona del visitante.
  *  Ej: '2026-03-01T02:30:00Z' -> '28/2/2026 (hora de Bogotá)' — 21:30 del 28 en Bogotá. */
 export function fechaVencimiento(fechaFin: string): string {
   return `${FORMATO_VENCIMIENTO.format(new Date(fechaFin))} (hora de Bogotá)`;
@@ -123,10 +121,7 @@ export function vigenciaDe(
   };
 }
 
-/**
- * Consulta el acceso efectivo del usuario al módulo, propio o por un asiento dentro del cupo.
- * Devuelve `null` si falla la consulta para que el consumidor distinga fallo de red de `false` (sin acceso). Ej: `await verificarAccesoModulo('manage')` → `true | false | null`.
- */
+/** Consulta el acceso efectivo al módulo (propio o por un asiento dentro del cupo): `null` = fallo de consulta, distinguible de `false` (sin acceso). Ej: `await verificarAccesoModulo('manage')` → `true | false | null`. */
 export async function verificarAccesoModulo(modulo: ModuloId): Promise<boolean | null> {
   return (await leerDetalleAcceso({ modulo }))?.modulos[modulo]?.acceso ?? null;
 }
@@ -202,12 +197,10 @@ export async function cambiarPermisoMiembro(
 
 // ─── Pago: edge functions de Paddle ───
 
-/** Timeout de los invokes de pago (20 s): un edge colgado no puede dejar la UI eterna en
- *  «verificando». El race devuelve `{ data: null, error: { message: 'timeout-pago' } }`:
- *  `edgePagoNoDesplegada` NO matchea ese mensaje, así que la página lo trata como «webhook
- *  aún en vuelo» y el polling de 15 s sigue intentando. */
+/** Timeout de los invokes de pago (20 s): un edge colgado no puede dejar la UI eterna en «verificando». El race devuelve `{ data: null, error: { message: 'timeout-pago' } }`: `edgePagoNoDesplegada` NO lo reconoce, así que la página lo trata como «webhook aún en vuelo» y el sondeo de 15 s sigue intentando. */
 const EDGE_TIMEOUT_MS = 20000;
 
+/** Corta un invoke de pago a los 20 s (EDGE_TIMEOUT_MS): si gana el temporizador devuelve error 'timeout-pago' (el invoke subyacente sigue su curso). Ej: un edge colgado no deja la UI en «verificando» para siempre. */
 async function edgeConTimeout<T>(
   invocar: () => Promise<{ data: T | null; error: { message: string } | null }>,
 ): Promise<{ data: T | null; error: { message: string } | null }> {
@@ -225,12 +218,9 @@ async function edgeConTimeout<T>(
   }
 }
 
-/**
- * Consulta el estado de un pago al volver del checkout vía edge function `verificar-pago` (solo lectura de la fila propia, nunca activa).
- * Aplica timeout de 20 s (`error.message === 'timeout-pago'`) para que el consumidor siga sondeando en vez de mostrar pasarela caída.
- * `estado` distingue pendiente/aprobado/revision/anulada; SIN `estado` (o con error) el lector debe mostrar fallo de consulta, no «verificando».
- * Ej: `verificarPago('REF-123')` → `{ data: { aprobado: true, estado: 'aprobado', entorno: 'sandbox' }, error: null }`.
- */
+/** Consulta el estado de un pago al volver del checkout vía edge function `verificar-pago` (edge function: función de servidor de Supabase; solo lee la fila propia, nunca activa una suscripción).
+ *  Corte a 20 s con 'timeout-pago' para seguir sondeando en vez de mostrar pasarela caída; SIN `estado` (o con error) el lector debe mostrar fallo de consulta, no «verificando».
+ *  Ej: `verificarPago('REF-123')` → `{ data: { aprobado: true, estado: 'aprobado', entorno: 'sandbox' }, error: null }`. */
 export async function verificarPago(referencia: string) {
   return edgeConTimeout(() =>
     supabase.functions.invoke<{
@@ -243,14 +233,9 @@ export async function verificarPago(referencia: string) {
   );
 }
 
-/**
- * Solicita a la edge function `crear-checkout` una transacción de Paddle con precios calculados en servidor desde `app_precios` (timeout 20 s → `'timeout-pago'`).
- * `importeEsperadoCentavos` es lo que el cliente MOSTRÓ en /pricing: si difiere del total REAL,
- * la edge responde 409 `{error:'precio_cambiado', totalCentavos, moneda, desglose}` sin crear
- * transacción (FunctionsHttpError con `context.json()`). `modo` y `tipoCompra` (opcionales)
- * acompañan la clasificación del server: la edge valida ambos contra las suscripciones reales.
- * Ej: `crearCheckout(['flow'], 'anual', { flow: 3 }, 25500, 'empresarial', 'ampliacion')` → `{ data: { transactionId, referencia, totalCentavos, tipoCompra }, error: null }`.
- */
+/** Solicita a la edge function `crear-checkout` una transacción de Paddle con precios calculados en servidor desde `app_precios` (timeout 20 s → 'timeout-pago').
+ *  `importeEsperadoCentavos` es lo que el cliente MOSTRÓ en /pricing (centavos USD): si difiere del total REAL, la edge responde 409 'precio_cambiado' sin crear transacción; `modo` y `tipoCompra` se validan contra las suscripciones reales.
+ *  Ej: `crearCheckout(['flow'], 'anual', { flow: 3 }, 25500, 'empresarial', 'ampliacion')` → `{ data: { transactionId, referencia, totalCentavos, tipoCompra }, error: null }`. */
 export async function crearCheckout(
   modulos: ModuloId[],
   periodo: Periodo,
@@ -281,10 +266,7 @@ export async function crearCheckout(
   );
 }
 
-/**
- * Pide a la edge function `paddle-portal` una URL temporal del portal de facturación del usuario autenticado (timeout 20 s → `'timeout-pago'`).
- * Ej: `await abrirPortalFacturacion()` → `{ data: { url: 'https://...' }, error: null }`.
- */
+/** Pide a la edge function `paddle-portal` una URL temporal del portal de facturación del usuario autenticado (timeout 20 s → 'timeout-pago'). Ej: `await abrirPortalFacturacion()` → `{ data: { url: 'https://...' }, error: null }`. */
 export function abrirPortalFacturacion() {
   return edgeConTimeout(() =>
     supabase.functions.invoke<{ url: string }>('paddle-portal', { method: 'POST' }),
@@ -306,11 +288,8 @@ export interface PagoRow {
   aprobado_at: string | null;
 }
 
-/**
- * Trae las ÓRDENES del usuario (RLS: solo las suyas) más recientes primero, tope 20.
- * Ante fallo de lectura devuelve [] sin lanzar (la sección muestra su vacío, no un error crudo).
- * Ej: `fetchPagos(user.id)` → [{referencia:'REF-42', estado:'pendiente', …}].
- */
+/** Trae las ÓRDENES del usuario (RLS: seguridad a nivel de fila; solo las suyas), más recientes primero, tope 20; ante fallo devuelve [] sin lanzar (la sección muestra su vacío, no un error crudo).
+ *  Ej: `fetchPagos(user.id)` → [{referencia:'REF-42', estado:'pendiente', monto_centavos:25500, …}]. */
 export async function fetchPagos(userId: string): Promise<PagoRow[]> {
   try {
     const { data, error } = await supabase

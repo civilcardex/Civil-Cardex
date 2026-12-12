@@ -114,6 +114,8 @@ export default function ModulePage({ moduleId }: ModulePageProps) {
   const Hero = HERO_BY_LAYOUT[cfg.customLayout ?? 'flow'];
   const ctaDisabled = cargandoSesion || (!!userId && !decidido) || verificandoAcceso;
 
+  /** Abre el diálogo de creación del módulo: sin sesión va a login guardando el destino; con el candado activo re-verifica la licencia al pulsar (`null` = error reintentable visible, `false` = sin acceso → /pricing del módulo).
+   *  Solo con acceso confirmado abre el diálogo que corresponde al módulo (flow o manage). */
   async function iniciarProyecto() {
     if (ctaDisabled || comprobacion.current || (moduleId !== 'flow' && moduleId !== 'manage'))
       return;

@@ -1,4 +1,9 @@
 // @vitest-environment jsdom
+/**
+ * Diálogo nativo (<dialog> con showModal): jsdom no produce el Escape de teclado ni ve el
+ * valor asignado directamente, así que la secuencia es foco real + evento `cancel` manual
+ * y texto escrito con el setter nativo de value + evento `input` (el tracker de React lo ignoraría).
+ */
 import { act, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { NombreProyectoDialog } from '../../components/shared/NombreProyectoDialog.tsx';

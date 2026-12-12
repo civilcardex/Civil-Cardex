@@ -9,19 +9,18 @@ import {
   leerPagoPendiente,
   limpiarPagoPendiente,
 } from '../../lib/subscriptions/pendingPayment.ts';
-import {
-  limpiarPedidoPendiente,
-  leerPedidoPendiente,
-} from '../../lib/subscriptions/pendingOrder.ts';
+import { limpiarPedidoPendiente } from '../../lib/subscriptions/pendingOrder.ts';
 import type { SuscripcionRow } from '../../lib/subscriptions/subscriptionsService.ts';
 
 /**
- * Recuperación de la ORDEN de pago en /pricing (ronda 2 de pagos):
+ * Recuperación de la ORDEN de pago en /pricing: hidratación y referencia.
  *  1. orden guardada en localStorage SIN ?ref= → el banner «Verificando» reaparece (recarga);
  *  2. con ?ref= y orden pendiente, el URL NO se limpia hasta RESOLVER (antes se borraba en la
  *     primera verificación y una recarga perdía la orden);
- *  3. al aprobarse: storage + URL limpios y el mensaje aprobado sigue visible con «Activo hasta»;
- *  4. al ABRIR el checkout se guarda la orden {referencia, modulos, periodo} (onExitoso).
+ *  3. una referencia NUEVA no hereda módulos ni período de la orden guardada de otra compra;
+ *  4. H-08: con la sesión hidratándose, la orden se relee por cuenta al llegar el usuario.
+ * El reintento de anuladas vive en pricingPaymentRetry.test.tsx y la limpieza al aprobarse
+ * (más el guardado al abrir el checkout) en pricingPaymentApproval.test.tsx.
  */
 
 const mockRpc: Mock = vi.fn();
@@ -86,6 +85,8 @@ function SondaRuta() {
   );
 }
 
+/** Remonta /pricing como módulo fresco: stubEnv + resetModules + import dinámico, porque
+ *  el entorno se lee al cargar el módulo; el flush sondea hasta que aparece el banner. */
 async function montarPricing(urlInicial = '/pricing') {
   vi.stubEnv('VITE_SUSCRIPCIONES', 'true');
   vi.resetModules();
@@ -145,33 +146,6 @@ async function montarPricingHidratable(urlInicial = '/pricing') {
   return { ...vista, flush, hidratar };
 }
 
-/** verificar-pago responde «anulada» (el banner muestra «Intentar de nuevo» si hay CTA). */
-function mockPagoAnulado() {
-  mockInvoke.mockImplementation((nombre: string) => {
-    if (nombre === 'verificar-pago') {
-      return Promise.resolve({
-        data: { aprobado: false, estado: 'anulada', entorno: 'sandbox' },
-        error: null,
-      });
-    }
-    return Promise.resolve(RESP_PENDIENTE);
-  });
-}
-
-/** Espera hasta que el banner llegue a la fase `anulada` (sondeo mock de por medio). */
-async function esperarAnulada(container: HTMLElement, flush: () => Promise<void>) {
-  for (let i = 0; i < 30; i++) {
-    if (
-      container.querySelector('[data-estado-pago]')?.getAttribute('data-estado-pago') === 'anulada'
-    )
-      break;
-    await flush();
-  }
-  expect(container.querySelector('[data-estado-pago]')?.getAttribute('data-estado-pago')).toBe(
-    'anulada',
-  );
-}
-
 function rutaDe(container: HTMLElement): string {
   return container.querySelector('[data-testid="ruta"]')?.textContent ?? '';
 }
@@ -194,11 +168,6 @@ function resultadoFrom(filas: unknown[]) {
 
 function bannerDe(container: HTMLElement): HTMLElement | null {
   return container.querySelector<HTMLElement>('[data-estado-pago]');
-}
-
-function botonPorTexto(container: HTMLElement, rx: RegExp): HTMLButtonElement | null {
-  const botones = [...container.querySelectorAll('button')];
-  return botones.find((b) => rx.test(b.textContent ?? '')) ?? null;
 }
 
 beforeEach(() => {
@@ -264,81 +233,6 @@ describe('PricingSuscripciones: orden de pago recuperable', () => {
     await unmount();
   });
 
-  it('al APROBARSE: limpia storage + URL y el mensaje aprobado sigue visible con «Activo hasta»', async () => {
-    const fechaFin = new Date(Date.now() + 20 * 86_400_000).toISOString();
-    mockRows = [
-      { id: 1, modulo: 'flow', periodo: 'mensual', estado: 'activa', fecha_fin: fechaFin },
-    ];
-    mockInvoke.mockResolvedValue({
-      data: { aprobado: true, estado: 'aprobado', entorno: 'sandbox' },
-      error: null,
-    });
-    guardarPagoPendiente({ referencia: 'REF-OK', modulos: ['flow'], periodo: 'mensual' });
-    const { container, flush, unmount } = await montarPricing('/pricing?ref=REF-OK');
-
-    const banner = bannerDe(container);
-    expect(banner?.getAttribute('data-estado-pago')).toBe('aprobado');
-    expect(banner?.textContent).toContain('¡Pago aprobado!');
-    expect(banner?.textContent).toContain('Civil Flow');
-    expect(banner?.textContent).toContain('Activo hasta');
-    // Orden resuelta fuera de storage; URL sin ?ref= (mismo componente montado: banner vivo).
-    expect(leerPagoPendiente()).toBeNull();
-    expect(rutaDe(container)).toBe('/pricing');
-    await flush();
-
-    await unmount();
-  });
-
-  it('al abrir el checkout se GUARDA la orden (referencia + módulos + período) y aparece el banner', async () => {
-    mockUser = { id: 'u-1', email: 'ana@civilcardex.com' };
-    mockInvoke.mockImplementation((nombre: string) => {
-      if (nombre === 'crear-checkout') {
-        return Promise.resolve({
-          data: {
-            transactionId: 'txn_01E2ETEST00000000000000000',
-            referencia: 'REF-N2',
-            totalCentavos: 2500,
-            moneda: 'USD',
-          },
-          error: null,
-        });
-      }
-      return Promise.resolve(RESP_PENDIENTE);
-    });
-    const { container, flush, unmount } = await montarPricing('/pricing');
-
-    // Selecciona Civil Flow y paga (usuario con sesión → botón «Pagar ahora»).
-    const tarjetaFlow = [...container.querySelectorAll<HTMLElement>('[role="checkbox"]')].find(
-      (t) => t.textContent?.includes('Civil Flow'),
-    );
-    await act(async () => {
-      tarjetaFlow?.click();
-    });
-    await flush();
-    const pagar = botonPorTexto(container, /Pagar ahora/);
-    expect(pagar?.disabled).toBe(false);
-    await act(async () => {
-      pagar?.click();
-    });
-    await flush();
-
-    // El checkout abrió (mock de Paddle): orden registrada con la selección VIVA.
-    expect(mockAbrirCheckout).toHaveBeenCalledTimes(1);
-    // A-03: la orden se guarda aislada por cuenta.
-    const orden = leerPagoPendiente(Date.now(), mockUser?.id ?? null);
-    expect(orden?.referencia).toBe('REF-N2');
-    expect(orden?.modulos).toEqual(['flow']);
-    expect(orden?.periodo).toBe('mensual');
-    expect(orden?.modo).toBe('individual');
-    expect(orden?.puestos).toBeUndefined();
-    // El borrador ya no hace falta y el banner de verificación quedó montado.
-    expect(leerPedidoPendiente()).toBeNull();
-    expect(bannerDe(container)?.textContent).toContain('REF-N2');
-    expect(bannerDe(container)?.getAttribute('data-estado-pago')).toBe('verificando');
-
-    await unmount();
-  });
-
   it('H-08 · hidratación asíncrona SIN ?ref=: al llegar el usuario se relee la orden de su cuenta', async () => {
     mockAuthLoading = true;
     mockUser = null;
@@ -385,115 +279,6 @@ describe('PricingSuscripciones: orden de pago recuperable', () => {
     expect(orden?.modo).toBe('empresarial');
     expect(orden?.puestos).toEqual({ flow: 3 });
     expect(leerPagoPendiente()).toBeNull();
-
-    await unmount();
-  });
-
-  it('H-09 · reintentar una anulada empresarial conserva modo y puestos en el checkout', async () => {
-    mockUser = { id: 'u-1', email: 'ana@civilcardex.com' };
-    mockInvoke.mockImplementation(
-      (nombre: string, opciones?: { body?: { referencia?: string } }) => {
-        if (nombre === 'verificar-pago') {
-          // Solo la orden ORIGINAL está anulada; la nueva (REF-N2) queda pendiente: si el
-          // mock la anulara también, EstadoPago resolvería y limpiaría su storage recién creado.
-          const estado = opciones?.body?.referencia === 'REF-ANUL' ? 'anulada' : 'pendiente';
-          return Promise.resolve({
-            data: { aprobado: false, estado, entorno: 'sandbox' },
-            error: null,
-          });
-        }
-        if (nombre === 'crear-checkout') {
-          return Promise.resolve({
-            data: {
-              transactionId: 'txn_01E2ETEST00000000000000000',
-              referencia: 'REF-N2',
-              totalCentavos: 6750,
-              moneda: 'USD',
-            },
-            error: null,
-          });
-        }
-        return Promise.resolve(RESP_PENDIENTE);
-      },
-    );
-    guardarPagoPendiente(
-      {
-        referencia: 'REF-ANUL',
-        modulos: ['flow'],
-        periodo: 'mensual',
-        modo: 'empresarial',
-        puestos: { flow: 3 },
-      },
-      'u-1',
-    );
-    const { container, flush, unmount } = await montarPricing('/pricing?ref=REF-ANUL');
-    await esperarAnulada(container, flush);
-
-    const reintentar = botonPorTexto(container, /Intentar de nuevo/);
-    expect(reintentar).not.toBeNull();
-    await act(async () => {
-      reintentar?.click();
-    });
-    await flush();
-    await flush();
-
-    expect(mockInvoke).toHaveBeenCalledWith('crear-checkout', {
-      body: expect.objectContaining({
-        modulos: ['flow'],
-        periodo: 'mensual',
-        puestosPorModulo: { flow: 3 },
-        modo: 'empresarial',
-      }),
-    });
-    expect(mockAbrirCheckout).toHaveBeenCalledTimes(1);
-    // La nueva orden también persiste modo/puestos: otro reintento conserva la orden.
-    const orden = leerPagoPendiente(Date.now(), 'u-1');
-    expect(orden?.referencia).toBe('REF-N2');
-    expect(orden?.modo).toBe('empresarial');
-    expect(orden?.puestos).toEqual({ flow: 3 });
-
-    await unmount();
-  });
-
-  it('H-09 · anulada empresarial SIN puestos guardados no ofrece reintento directo', async () => {
-    mockUser = { id: 'u-1', email: 'ana@civilcardex.com' };
-    mockPagoAnulado();
-    guardarPagoPendiente(
-      { referencia: 'REF-SIN', modulos: ['flow'], periodo: 'mensual', modo: 'empresarial' },
-      'u-1',
-    );
-    const { container, flush, unmount } = await montarPricing('/pricing?ref=REF-SIN');
-    await esperarAnulada(container, flush);
-
-    expect(botonPorTexto(container, /Intentar de nuevo/)).toBeNull();
-    expect(mockInvoke.mock.calls.some(([nombre]) => nombre === 'crear-checkout')).toBe(false);
-
-    await unmount();
-  });
-
-  it('H-09 · reintento que reduce cupo no abre checkout directo (exige confirmación en página)', async () => {
-    mockUser = { id: 'u-1', email: 'ana@civilcardex.com' };
-    mockRows = [
-      {
-        id: 1,
-        modulo: 'flow',
-        periodo: 'mensual',
-        estado: 'activa',
-        fecha_fin: new Date(Date.now() + 20 * 86_400_000).toISOString(),
-        puestos: 5,
-      },
-    ];
-    mockPagoAnulado();
-    // Orden individual (1 puesto) contra una activa empresarial de 5: reducir cupo.
-    guardarPagoPendiente(
-      { referencia: 'REF-RED', modulos: ['flow'], periodo: 'mensual', modo: 'individual' },
-      'u-1',
-    );
-    const { container, flush, unmount } = await montarPricing('/pricing?ref=REF-RED');
-    await esperarAnulada(container, flush);
-
-    expect(botonPorTexto(container, /Intentar de nuevo/)).toBeNull();
-    expect(mockInvoke.mock.calls.some(([nombre]) => nombre === 'crear-checkout')).toBe(false);
 
     await unmount();
   });

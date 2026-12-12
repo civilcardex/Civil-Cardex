@@ -14,12 +14,9 @@ interface UseProfileOpeningArgs {
   navigate: (to: string) => void;
 }
 
-/**
- * Apertura de un proyecto desde el listado del perfil, en cualquiera de los dos módulos:
- * comprueba el acceso por suscripción (RLS (Row Level Security, seguridad a nivel de fila)
- * server-side via RPC) y ejecuta el traspaso con guard contra aperturas concurrentes.
- * Ej: openProyecto(proy) navega a /civilflowareatrabajo/<id> si el acceso lo permite.
- */
+// Detalle: el server decide con RLS (Row Level Security, seguridad a nivel de fila) vía RPC; sin lectura autorizada, error y no se abre.
+/** Apertura desde el perfil en ambos módulos: comprueba el acceso por suscripción vía RPC (llamada a procedimiento remoto) y traspasa con guard contra aperturas concurrentes.
+ *  Ej: openProyecto(proy) navega a /civilflowareatrabajo/<id> si el acceso lo permite. */
 export function useProfileOpening({ user, projectCtx, plansCtx, navigate }: UseProfileOpeningArgs) {
   const [errorApertura, setErrorApertura] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);

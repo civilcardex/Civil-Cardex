@@ -37,6 +37,7 @@ function LoginPage() {
     'Acceda a su cuenta de CivilCardex para gestionar proyectos de ingeniería civil, diseño hidrosanitario y memorias de cálculo.',
   );
 
+  /** Inicia sesión y navega: con borrador de compra pendiente va primero a /pricing (a restaurar la selección), si no al destino `from` que pidió login (por defecto /perfil); los errores se muestran genéricos para no enumerar cuentas. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');

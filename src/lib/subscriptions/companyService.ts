@@ -1,5 +1,6 @@
 import { supabase } from '../supabase';
 
+/** Miembro asignado a un puesto: `tiene_asiento` = ocupa cupo vigente hoy; `puede_editar` = permiso de edición (independiente: un editor sin asiento no accede). */
 export interface MiembroEquipo {
   user_id: string;
   email: string;
@@ -19,6 +20,7 @@ export interface CambioEquipo {
   creado_en: string;
 }
 
+/** Cupo efectivo y vigencia que devuelve `equipo_suscripcion`: `cupo` incluye al titular, `fecha_fin` es la vigencia y `proximo_cambio`/`cupo_siguiente` anuncian la reducción próxima. Ej: cupo 5 con 3 miembros con asiento → 1 puesto libre. */
 export interface EquipoSuscripcion {
   cupo: number;
   fecha_fin: string | null;

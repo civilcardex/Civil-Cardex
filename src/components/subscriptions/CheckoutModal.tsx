@@ -69,10 +69,9 @@ async function cuerpoDeError(err: unknown): Promise<BodyPrecioCambiado | null> {
   return null;
 }
 
-/** Pide la orden al servidor y la abre en Paddle. Manda el importe que el usuario VIO
- *  (calculado con el catálogo confirmado); si el server responde 409 precio_cambiado muestra
- *  «$X → $Y» y re-confirma UNA sola vez con el total nuevo. Ej: 3 puestos de Civil Flow
- *  conservan su descuento por volumen. */
+/** Pide la orden al servidor y la abre en Paddle, enviando el importe que el usuario VIO (catálogo confirmado, en centavos USD).
+ *  Si el servidor responde 409 precio_cambiado muestra «$X → $Y» y re-confirma UNA sola vez con el total nuevo; un segundo cambio cae al error genérico.
+ *  Ej: 3 puestos de Civil Flow conservan su descuento por volumen. */
 export default function CheckoutModal({
   open,
   onClose,

@@ -24,12 +24,8 @@ interface UseProfileProjectsArgs {
   cerrarConfirmCm: () => void;
 }
 
-/**
- * Listado de proyectos de los dos módulos — CF (CivilFlow) y CM (Civil Manager) — con su
- * carga inicial en paralelo, paginación "cargar más" del listado CM, filtro por módulo y
- * borrado con limpieza del puntero de proyecto activo. Ej: reintentar() vuelve a traer las
- * dos listas tras un error de red.
- */
+/** Listado de proyectos CF (CivilFlow) y CM (Civil Manager): carga inicial en paralelo, paginación «cargar más» CM, filtro por módulo y borrado limpiando el puntero activo.
+ *  Ej: reintentar() vuelve a traer las dos listas tras un error de red. */
 export function useProfileProjects({
   user,
   cerrarConfirmCf,
@@ -80,6 +76,7 @@ export function useProfileProjects({
     };
   }, [proyRetry, user?.id]);
 
+  /** Trae la página siguiente de Civil Manager desde el cursor `cmNext`, sin duplicar ids ya listados; aborta en silencio si el alcance se invalidó (desmontaje o recarga) mientras cargaba. */
   async function loadMoreCm() {
     const scope = cmPageScope.current;
     if (!cmNext || cmLoadingMore || !scope || scope.signal.aborted) return;
@@ -100,6 +97,7 @@ export function useProfileProjects({
     }
   }
 
+  /** Borra un proyecto Civil Flow y, si era el activo, limpia el puntero local: sin esa limpieza el área de trabajo seguiría autoguardando sobre un proyecto inexistente. */
   async function handleDeleteProject(id: string) {
     if (!id) {
       window.alert('No se pudo identificar el proyecto.');

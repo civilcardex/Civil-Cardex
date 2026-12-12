@@ -110,10 +110,8 @@ export function descuentoAplicado(modulos: ModuloId[], periodo: Periodo): number
   return Math.min(1, DESCUENTO_BASE[periodo] + Math.max(0, n - 1) * DESCUENTO_POR_MODULO);
 }
 
-/** Total a cobrar en centavos: Σ(precio×puestos) × (1 − descuento por periodo/módulos) × (1 − descuento por puestos).
- *  Usa el precio VIGENTE (confirmado por BD si el estado es 'confirmado'; literales si no — el
- *  mismo precio que ve la tarjeta). Sin puestos se cobra 1 por módulo.
- *  Ej: calcularTotalCentavos(['flow','manage'], 'anual') → 40500 con los literales. */
+/** Total a cobrar en centavos de USD (dólares estadounidenses): Σ(precio×puestos) × (1−dto. periodo/módulos) × (1−dto. puestos), con precio vigente (confirmado en BD (Base de Datos) o literal, el mismo que ve la tarjeta).
+ *  Sin puestos se cobra 1 por módulo. Ej: calcularTotalCentavos(['flow','manage'], 'anual') → 40500 con los literales. */
 export function calcularTotalCentavos(
   modulos: ModuloId[],
   periodo: Periodo,

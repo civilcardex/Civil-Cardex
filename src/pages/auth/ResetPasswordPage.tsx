@@ -71,6 +71,7 @@ function ResetPasswordPage() {
     }
   };
 
+  /** Guarda la contraseña nueva solo si ambas copias coinciden; el pase a login al mostrar «cambiada» lo agenda el efecto de al lado (1,5 s). */
   const guardarNueva = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');

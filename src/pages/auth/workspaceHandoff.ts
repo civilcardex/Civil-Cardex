@@ -23,10 +23,9 @@ interface AbrirProyectoCfArgs {
   onError: (msg: string) => void;
 }
 
-/** Traspaso del workspace local al proyecto CF elegido: carga PRIMERO (un fallo de red/RLS
- *  no borra lo que hay en pantalla ni navega a un área vacía), luego reset + hand-off por
- *  localStorage y navegación inmediata; los PDFs bajan en paralelo en background.
- *  Devuelve true si se navegó al workarea. */
+/** Traspaso al proyecto CF (CivilFlow) elegido: carga PRIMERO —si falla red/RLS (Row Level Security,
+ *  seguridad a nivel de fila) no borra lo visible ni navega a vacío—; luego reset/hand-off por localStorage.
+ *  Ej: fallo → false sin navegar; ok → true, navega y los PDFs bajan en paralelo en background. */
 export async function abrirProyectoCf({
   proy,
   projectCtx,

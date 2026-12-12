@@ -1,13 +1,9 @@
-/**
- * Tarjetas de módulos y resumen de compra de /pricing (modo suscripciones). Las tarjetas son
- * el control de selección completo (role=checkbox); el resumen arma el total con descuentos
- * y el CTA de pago (o el contacto negociado de 25+ puestos, o el enlace "Crear cuenta" del
- * visitante). El estado vive en PricingPage; los precios pintados son los VIGENTES (app_precios
- * confirmado, o el literal de referencia mientras tanto). Ronda compra-tipos: cada módulo con
- * suscripción activa muestra su tipo real (Renovación / Ampliación prorrateada hasta la fecha
- * de fin / Cambio de plan con efecto hoy) y la reducción de cupo exige confirmación explícita.
- * Ej: clic en la tarjeta "CivilFlow" la marca (borde dorado) y el resumen lista su precio.
- */
+// Decisión: el estado vive en PricingPage; se pintan los precios vigentes (confirmados en
+// app_precios, o el literal de referencia mientras tanto). Con 25+ puestos el CTA es contacto
+// negociado; sin sesión, «Crear cuenta» guarda el pedido. Cada módulo activo muestra su tipo
+// real (renovación/ampliación prorrateada/cambio de plan) y reducir el cupo exige confirmación.
+/** Tarjetas de módulos y resumen de compra de /pricing: la tarjeta es el control de selección completo (role=checkbox) y el resumen arma total, descuentos y pago.
+ *  Ej: clic en «CivilFlow» la marca (borde dorado) y el resumen lista su precio vigente. */
 import { Link } from 'react-router';
 import {
   CATALOGO,

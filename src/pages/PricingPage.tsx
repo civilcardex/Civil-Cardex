@@ -38,18 +38,18 @@ import { PricingPlans, PricingResumen } from './pricing/PricingPlans.tsx';
 import PricingFaq from './pricing/PricingFaq.tsx';
 import { usePaymentRecovery } from './pricing/usePaymentRecovery.ts';
 import {
-  ampliacionesDe,
   clasificarCompra,
   type ClasificacionCompra,
 } from '../../supabase/functions/_shared/purchaseType.ts';
-import { precioUnitarioOrden } from '../lib/subscriptions/cotizacionCliente.ts';
+import { purchaseQuote } from './pricing/purchaseQuote.ts';
 import { leerEquipo, type EquipoSuscripcion } from '../lib/subscriptions/companyService.ts';
 import type { PagoGuardado } from '../lib/subscriptions/pendingPayment.ts';
 
-/** ¿La orden guardada trae los datos CONFIABLES para reintentar sin teclear nada? Individual
- *  basta con su modalidad; empresarial exige puestos válidos en TODOS sus módulos (una orden
- *  vieja sin `modo`, o empresarial sin `puestos`, reabriría el checkout por 1 puesto: fuera).
- *  Ej: {modo:'empresarial', puestos:{flow:3}} → true; {modo:'empresarial'} → false. */
+// Individual basta con su modalidad; empresarial exige puestos válidos (enteros ≥ 1) en TODOS
+// sus módulos: una orden vieja sin `modo`, o empresarial sin `puestos`, reabriría el checkout
+// por 1 puesto — queda fuera.
+/** ¿La orden guardada trae los datos confiables para reintentar sin teclear nada?
+ *  Ej: { modo: 'empresarial', puestos: { flow: 3 } } → true; { modo: 'empresarial' } → false. */
 function ordenConDatosConfiables(datos: PagoGuardado): boolean {
   if (datos.modulos.length === 0) return false;
   if (datos.modo === 'individual') return true;
@@ -60,18 +60,15 @@ function ordenConDatosConfiables(datos: PagoGuardado): boolean {
   });
 }
 
-/** Contenido real de /pricing cuando las suscripciones están activas: selección de módulos y
- *  puestos (con descuentos), el banner del ESTADO del pago (EstadoPago: verifica ?ref= o la
- *  orden guardada en localStorage, sondea con UNA consulta en vuelo y distingue pendiente/
- *  aprobado/revisión/anulada/error), y el borrador de compra (pedido pendiente) que sobrevive
- *  el viaje a login/registro sin sesión. ?ref= NO se borra hasta RESOLVER la orden — recargar
- *  a mitad de verificación no la pierde. El total solo se paga con precios CONFIRMADOS por
- *  app_precios; mientras, se muestra «≈ (precio de referencia)». Ronda compra-tipos: el pedido
- *  se CLASIFICA contra las suscripciones activas (compra/renovación/ampliación prorrateada/
- *  cambio de plan) con la MISMA lógica del server (purchaseType.ts), las tarjetas y el resumen
- *  muestran el tipo, y la reducción de cupo exige confirmación explícita antes de pagar.
- *  Ej: /pricing?ref=X tras pagar muestra «¡Pago aprobado!» con «Activo hasta …»; recargar
- *  muestra el mismo banner sin ?ref=. */
+// Banner EstadoPago: verifica ?ref= o la orden guardada (localStorage), sondea con UNA
+// consulta en vuelo y distingue pendiente/aprobado/revisión/anulada/error. ?ref= NO se borra
+// hasta resolver la orden — recargar a mitad de verificación no la pierde.
+// El total solo se paga con precios confirmados en app_precios; mientras, «≈ (precio de
+// referencia)». El pedido se clasifica contra las suscripciones activas (compra/renovación/
+// ampliación prorrateada/cambio de plan) con la misma lógica del servidor (purchaseType.ts);
+// reducir el cupo exige confirmación explícita antes de pagar.
+/** Contenido real de /pricing con suscripciones activas: selección de módulos y puestos con descuentos, banner del estado del pago y borrador de compra que sobrevive al viaje a login/registro.
+ *  Ej: /pricing?ref=X tras pagar muestra «¡Pago aprobado!» con «Activo hasta …»; al recargar, el mismo banner sin ?ref=. */
 function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   usePageMeta(metaDeRuta('/pricing')?.title, metaDeRuta('/pricing')?.description);
   const { user, loading: authLoading } = useAuth();
@@ -230,10 +227,10 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   const { refPagoActiva, ordenActual, alAbrirCheckout, alResolverOrden, alDescartarOrden } =
     usePaymentRecovery(searchParams, user?.id ?? null, authLoading);
 
-  /** Clasifica la orden ANULADA con SUS propios modo/puestos guardados (no los de la página),
-   *  enriqueciendo las filas con el equipo leído igual que la clasificación normal de abajo.
-   *  H-09: antes se pasaba `modo` actual + `puestos: undefined` y una orden empresarial se
-   *  reabría por 1 puesto saltándose la confirmación de reducción. */
+  // H-09: antes se pasaba el `modo` actual + `puestos: undefined` y una orden empresarial se
+  // reabría por 1 puesto saltándose la confirmación de reducción.
+  /** Clasifica la orden anulada con SUS propios modo/puestos guardados, enriqueciendo las filas con el equipo leído como en la clasificación normal.
+   *  Ej: orden empresarial guardada con 3 puestos → se clasifica con 3, no con los de la página. */
   const clasificarOrdenAnulada = (datos: PagoGuardado): ClasificacionCompra => {
     const suscripciones = rows.map((fila) => {
       const equipo = equipos?.equipos[fila.modulo];
@@ -266,10 +263,10 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
     !clasificacionOrden.cambioPlanInvalido,
   );
 
-  /** «Intentar de nuevo» del estado anulada: relanza el checkout SOLO con los datos de la
-   *  orden que corresponde a la referencia activa (crear-checkout reutiliza la orden abierta
-   *  del mismo intento). El borrador vivo puede ser de otra compra y no se reutiliza; sin
-   *  datos confiables no hay CTA: hay que volver a seleccionar el pedido. */
+  // El borrador vivo puede ser de otra compra y no se reutiliza; sin datos confiables no hay
+  // CTA: hay que volver a seleccionar el pedido.
+  /** «Intentar de nuevo» del estado anulada: relanza el checkout SOLO con los datos de la orden de la referencia activa.
+   *  Ej: el servidor (crear-checkout) reutiliza la orden abierta del mismo intento. */
   const reintentarPagoAnulado = () => {
     const datos = ordenActual && ordenActual.referencia === refPagoActiva ? ordenActual : null;
     if (!user || !datos || !ordenConDatosConfiables(datos)) return;
@@ -310,64 +307,28 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
       (!moduloAmpliar || Boolean(equipoAmpliar?.fin_ampliacion)));
   const preciosConfirmados = precios.estado === 'confirmado';
 
-  const modulosSel = [...seleccionEfectiva];
-  // ── Clasificación del pedido (misma lógica que el server, purchaseType.ts) ──
-  // Vacía sin selección (y el modo del toggle entra como pista de la modalidad pedida).
-  // Segunda pasada: si algún módulo activo CRUZA individual↔empresarial, el cliente MARCA
-  // cambio_plan (el edge lo valida contra la BD; sin cruce real responde 400).
-  const clasificacion = useMemo(() => {
-    if (modulosSel.length === 0) return null;
-    const suscripciones = rows.map((fila) => {
-      const equipo = equipos?.equipos[fila.modulo];
-      if (!equipo) return fila;
-      return { ...fila, puestos: equipo.cupo, fecha_fin: equipo.fin_ampliacion ?? fila.fecha_fin };
-    });
-    const base = clasificarCompra({
-      modulos: modulosSel,
-      modoSolicitado: modo,
-      puestos: modo === 'empresarial' ? (puestos as Record<string, number>) : undefined,
-      suscripciones,
-    });
-    if (!base.esCambioPlan || (solicitudAmpliar && base.tipoCompra === 'ampliacion')) return base;
-    return clasificarCompra({
-      modulos: modulosSel,
-      modoSolicitado: modo,
-      puestos: modo === 'empresarial' ? (puestos as Record<string, number>) : undefined,
-      suscripciones,
-      tipoSolicitado: 'cambio_plan',
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seleccionEfectiva, modo, puestos, rows, equipos, solicitudAmpliar]);
-
-  // ── Total: prorrateo POR MÓDULO de las ampliaciones + período completo del resto ──
-  // Cada ampliación cobra SOLO los puestos adicionales a los días restantes del tramo base
-  // (misma fórmula cotizarAmpliacion que usa el server); sin fecha base se cotiza completo.
-  const total = useMemo(() => {
-    if (!clasificacion) return 0;
-    const ampliaciones = ampliacionesDe(clasificacion);
-    const hayAmpliacion = Object.keys(ampliaciones).length > 0;
-    if (!hayAmpliacion) {
-      return calcularTotalCentavos(
-        modulosSel,
-        periodoEfectivo,
-        modo === 'empresarial' ? puestos : undefined,
-      );
-    }
-    const bruto = modulosSel.reduce((s, id) => {
-      const amp = ampliaciones[id];
-      const unitario = precioUnitarioOrden(id, periodoEfectivo, amp?.fechaFinBaseISO ?? null);
-      const cantidad = amp ? Math.max(1, amp.puestosAdicionales) : 1;
-      return s + unitario * cantidad;
-    }, 0);
-    const dtoBase = descuentoAplicado(modulosSel, periodoEfectivo);
-    const totalPuestosOrden = modulosSel.reduce(
-      (s2, id) => s2 + (modo === 'empresarial' ? (puestos[id] ?? 1) : 1),
-      0,
-    );
-    const dtoVolumen = modo === 'empresarial' ? (descuentoPorPuestos(totalPuestosOrden) ?? 0) : 0;
-    return Math.round(bruto * (1 - dtoBase) * (1 - dtoVolumen));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clasificacion, periodoEfectivo, modo, puestos, precios]);
+  // ── Cotización del pedido (pura, pricing/purchaseQuote.ts) ──
+  // Clasificación con la MISMA lógica que el server (purchaseType.ts; el cliente MARCA
+  // cambio_plan al cruzar individual↔empresarial y el edge lo valida contra la BD) y total
+  // con prorrateo POR MÓDULO de las ampliaciones (cotizarAmpliacion del server). Vacía sin
+  // selección. Los precios entran como estado confirmado o de referencia y la página solo
+  // los pinta (Pagar se bloquea sin confirmar, más abajo).
+  const cotizacion = useMemo(
+    () =>
+      purchaseQuote({
+        modulos: [...seleccionEfectiva],
+        periodo: periodoEfectivo,
+        modo,
+        puestos,
+        suscripciones: rows,
+        equipos: equipos?.equipos,
+        precios,
+        solicitudAmpliar,
+      }),
+    [seleccionEfectiva, periodoEfectivo, modo, puestos, rows, equipos, solicitudAmpliar, precios],
+  );
+  const clasificacion = cotizacion.clasificacion;
+  const total = cotizacion.totalCentavos;
 
   const totalPuestos =
     modo === 'empresarial'
@@ -383,36 +344,27 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
   /** Aviso de CAMBIO DE PLAN (efecto hoy) si algún módulo activo cruza individual↔empresarial,
    *  o de AMPLIACIÓN (prorrateada hasta el fin del tramo base) si sube cupo. */
   const avisoTipo = useMemo(() => {
-    if (!clasificacion) return '';
-    const cambio = clasificacion.detalles.find((d) => d.tipo === 'cambio_plan');
-    if (cambio) {
-      const nombre = CATALOGO.find((c) => c.id === cambio.modulo)?.nombre ?? cambio.modulo;
+    const aviso = cotizacion.avisoTipo;
+    if (!aviso) return '';
+    const nombre = CATALOGO.find((c) => c.id === aviso.modulo)?.nombre ?? aviso.modulo;
+    if (aviso.tipo === 'cambio_plan') {
       return `Cambio de plan para ${nombre}: el nuevo plan comienza al aprobarse el pago y reemplaza el período anterior.`;
     }
-    const amp = clasificacion.detalles.find((d) => d.tipo === 'ampliacion');
-    if (amp && amp.fechaFinBase) {
-      const nombre = CATALOGO.find((c) => c.id === amp.modulo)?.nombre ?? amp.modulo;
-      return `Ampliación de ${nombre} de ${amp.puestosActuales} a ${amp.puestosPedidos} puestos. Pagas los puestos adicionales hasta el ${fechaVencimiento(amp.fechaFinBase)}.`;
-    }
-    return '';
-  }, [clasificacion]);
+    return `Ampliación de ${nombre} de ${aviso.puestosActuales} a ${aviso.puestosPedidos} puestos. Pagas los puestos adicionales hasta el ${fechaVencimiento(aviso.fechaFinBase)}.`;
+  }, [cotizacion]);
 
-  /** Aviso + bloqueo por REDUCCIÓN de cupo: bajar puestos de una suscripción empresarial
-   *  activa (cambio de plan a individual o menos puestos) recorta asientos HOY — los miembros
-   *  con asignación más nueva quedan fuera y los que sobren pasan a solo lectura/sin asiento.
-   *  Exige el checkbox «Entiendo el efecto» antes de habilitar Pagar. */
+  // Los miembros con la asignación más nueva quedan fuera primero (los demás pasan a solo
+  // lectura/sin asiento); el aviso lista los excedentes por módulo.
+  /** Aviso y bloqueo por reducción de cupo: bajar puestos de una suscripción empresarial activa recorta asientos hoy; exige el checkbox «Entiendo el efecto» antes de habilitar Pagar.
+   *  Ej: cambio de plan a individual con miembros de más → aviso con los excedentes y Pagar bloqueado hasta confirmar. */
   const avisoReduccion = useMemo(() => {
-    if (!clasificacion) return null;
-    const reducciones = clasificacion.detalles.filter((d) => d.reduceCupo);
-    if (reducciones.length === 0) return null;
-    const resumen = reducciones.map(({ modulo, puestosPedidos }) => {
+    if (cotizacion.reducciones.length === 0) return null;
+    const resumen = cotizacion.reducciones.map(({ modulo, excedentes }) => {
       const nombre = CATALOGO.find((c) => c.id === modulo)?.nombre ?? modulo;
-      const equipo = equipos?.equipos[modulo];
-      const excedentes = equipo ? Math.max(0, equipo.miembros.length - (puestosPedidos - 1)) : 0;
       return `${nombre}: ${excedentes} ${excedentes === 1 ? 'miembro quedará' : 'miembros quedarán'} sin puesto por cupo`;
     });
     return `${resumen.join('. ')}. El cambio se aplica al aprobarse el pago. Los miembros asignados más recientemente pierden acceso primero.`;
-  }, [clasificacion, equipos]);
+  }, [cotizacion]);
 
   // Un cambio de selección/modo revoca la confirmación previa (el pedido ya no es el mismo):
   // patrón de ajuste de estado durante render (setState en effect lo prohíbe react-hooks).
@@ -432,6 +384,8 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
     setModo(modo);
   }
 
+  /** Alterna un módulo en la selección; en la primera interacción materializa antes lo sembrado por el enlace (?modulo=/?tipo=) para no perder período ni módulo sembrados.
+   *  Ej: entra con ?modulo=flow y toca manage → quedan flow y manage, con el período sembrado. */
   function toggle(id: ModuloId) {
     if (!ignoraUrl) {
       // Primera interacción: materializa lo sembrado por el URL antes de apagar el override
@@ -482,6 +436,8 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
     });
   }
 
+  /** Inicia la compra: con sesión abre el modal de pago con el total cotizado en centavos de USD; sin sesión guarda el borrador y va a /login.
+   *  No arranca si no hay selección, si es negociado (25+ puestos), sin precios confirmados en app_precios o con reducción de cupo sin confirmar. Ej: visitante toca Pagar → borrador guardado y ruta /login. */
   function pagar() {
     if (!hayPago || negociado || pedido) return;
     // Sin precios confirmados por la BD no se inicia cobro alguno (el botón ya está
@@ -509,14 +465,9 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
       periodo: periodoEfectivo,
       puestos: modo === 'empresarial' ? puestos : undefined,
       importeEsperadoCentavos: total,
-      modo: clasificacion?.modo ?? modo,
-      tipoCompra: clasificacion?.tipoCompra ?? 'compra',
-      ampliacionesEsperadas: clasificacion?.detalles
-        .filter((detalle) => detalle.tipo === 'ampliacion')
-        .sort((a, b) => a.modulo.localeCompare(b.modulo))
-        .flatMap(({ modulo, puestosActuales, fechaFinBase }) =>
-          fechaFinBase ? [{ modulo, cupo: puestosActuales, fin: fechaFinBase }] : [],
-        ),
+      modo: cotizacion.modo ?? modo,
+      tipoCompra: cotizacion.tipoCompra ?? 'compra',
+      ampliacionesEsperadas: cotizacion.ampliacionesEsperadas,
     });
   }
 

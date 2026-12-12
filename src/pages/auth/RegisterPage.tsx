@@ -69,6 +69,7 @@ function RegisterPage() {
     { ok: pwdCoinciden, label: 'Contraseñas coinciden' },
   ];
 
+  /** Valida términos, coincidencia y reglas de contraseña en el cliente antes de crear la cuenta; con borrador de compra pendiente navega a /pricing, si no a /perfil; los errores se muestran genéricos para no confirmar si un correo ya existe. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');

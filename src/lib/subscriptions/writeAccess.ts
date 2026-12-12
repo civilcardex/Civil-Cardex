@@ -1,3 +1,4 @@
+/** Decisión de escritura por alcance (módulo+cuenta+proyecto): `allowed` escribe, `checking` pausa sin confirmar y `denied` bloquea; combina la licencia del módulo con el permiso del proyecto. */
 export type WorkspaceWriteDecision = 'allowed' | 'checking' | 'denied';
 export type WorkspaceSaveStatus = 'saved' | 'draft' | 'draft-failed';
 
@@ -75,6 +76,7 @@ export class WorkspaceWritePausedError extends Error {
   }
 }
 
+/** Guard de guardado: si la decisión del alcance no es `allowed`, lanza WorkspaceWritePausedError (pausa de escritura) en vez de subir cambios. Ej: una licencia vencida detiene la cola de guardado. */
 export function assertWorkspaceWriteAccess(scope: WorkspaceWriteScope): void {
   if (getWorkspaceWriteAccess(scope) !== 'allowed') throw new WorkspaceWritePausedError();
 }
@@ -136,6 +138,7 @@ export function notifyWorkspaceWriteRejected(scope: WorkspaceWriteScope, error: 
   return true;
 }
 
+/** Traduce un rechazo de la nube a pausa de escritura: si es de permiso reconocido para este alcance lanza WorkspaceWritePausedError; si no, relanza el error original. Ej: `suscripcion_requerida` pausa los reintentos siguientes. */
 export function rejectWorkspaceWrite(
   scope: WorkspaceWriteScope,
   error: { message: string },

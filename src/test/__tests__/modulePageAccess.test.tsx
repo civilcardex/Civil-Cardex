@@ -1,4 +1,9 @@
 // @vitest-environment jsdom
+/**
+ * La landing de módulo decide con tres mocks mutables (usuario, suscripciones y verificación
+ * de acceso): cada caso toca sus campos y el beforeEach los restaura. Ej: sin sesión
+ * (usuario en null) el click va a /login con la ruta de regreso y NUNCA verifica el acceso.
+ */
 import { act } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

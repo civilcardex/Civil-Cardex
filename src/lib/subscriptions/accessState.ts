@@ -53,6 +53,7 @@ function esFecha(valor: unknown): valor is string {
   return typeof valor === 'string' && Number.isFinite(Date.parse(valor));
 }
 
+/** Valida la respuesta del detalle de acceso (licencia por módulo + permiso por proyecto) y la normaliza; cualquier campo mal formado devuelve `null` (fallo de lectura ≠ denegación). Ej: `puede_editar:true` sin `puede_leer:true` queda en solo lectura. */
 function interpretarDetalle(data: unknown, modulo?: ModuloId): DetalleAcceso | null {
   const respuesta = objeto(data);
   if (typeof respuesta?.sistema_activo !== 'boolean' || !esFecha(respuesta.ahora)) return null;
@@ -99,7 +100,7 @@ function interpretarDetalle(data: unknown, modulo?: ModuloId): DetalleAcceso | n
 
 const enCurso = new Map<string, { evento?: Event; promesa: Promise<DetalleAcceso | null> }>();
 
-/** Consulta el acceso en la base y comparte las consultas simultáneas de una misma cuenta. Ej: al volver a la pestaña, dos paneles verifican Civil Flow en una sola lectura. */
+/** Consulta el acceso en la base (RPC mis_accesos_detalle: llamada a procedimiento remoto en Supabase) y comparte las consultas simultáneas de la misma cuenta+módulo+proyecto. El evento distingue la revalidación por foco de una consulta ya en vuelo: no se reutiliza la ajena. Ej: dos paneles verifican Civil Flow al volver a la pestaña en una sola lectura. */
 export function leerDetalleAcceso(
   { modulo, proyectoId }: SolicitudAcceso,
   userId?: string,

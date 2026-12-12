@@ -1,13 +1,7 @@
-/**
- * Identidad y recuperación de la ORDEN de pago viva en /pricing (M-07, auditoría
- * 2026-12-11): la referencia efectiva sale del URL (?ref=) o de la orden guardada, y
- * una referencia nueva se adopta SIN heredar módulos ni período de otra orden de la
- * misma cuenta. La verdad del estado la comprueba el servidor (verificar-pago valida
- * la titularidad); este hook solo sostiene la identidad local.
- * Ej: /pricing?ref=REF-42 con orden guardada de REF-41 → ordenActual pasa a REF-42
- * con módulos desconocidos ([]) y el banner verificado manda.
- */
-import { useEffect, useState } from 'react';
+// Identidad y recuperación de la ORDEN de pago viva en /pricing (M-07, auditoría 2026-12-11):
+// la referencia efectiva sale del enlace (?ref=) o de la orden guardada, y una referencia
+// nueva se adopta SIN heredar módulos ni período de otra orden de la misma cuenta.
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   guardarPagoPendiente,
@@ -16,6 +10,9 @@ import {
   type PagoGuardado,
 } from '../../lib/subscriptions/pendingPayment.ts';
 
+/** Identidad de la orden de pago viva en /pricing: sigue la referencia del enlace (?ref=) o la orden guardada de la cuenta, sin heredar módulos ni período de otra orden.
+ *  La verdad del estado la comprueba el servidor al verificar el pago; si la sesión aún hidrata, no adopta nada.
+ *  Ej: /pricing?ref=REF-42 con la orden REF-41 guardada → pasa a REF-42 con módulos desconocidos ([]). */
 export function usePaymentRecovery(
   searchParams: URLSearchParams,
   userId: string | null,
@@ -47,6 +44,9 @@ export function usePaymentRecovery(
   // ajuste de estado durante render del repo: sin cascada de effects).
   const [cuentaPrevia, setCuentaPrevia] = useState(userId);
   const [cargandoPrevio, setCargandoPrevio] = useState(authLoading);
+  // Referencia ya RESUELTA en esta montada: si resolvió antes de conocer la cuenta, su
+  // limpieza cayó sobre la clave base; al hidratar la sesión se limpia la clave por cuenta.
+  const resueltaRef = useRef<string | null>(null);
   if (!authLoading && (cargandoPrevio || userId !== cuentaPrevia)) {
     setCargandoPrevio(false);
     setCuentaPrevia(userId);
@@ -54,6 +54,13 @@ export function usePaymentRecovery(
     setOrdenActual(leida);
     setRefSinUrl(leida?.referencia ?? null);
   }
+  // Si la orden resolvió ANTES de conocer la cuenta, su limpieza cayó sobre la clave
+  // base: al conocerla (hidratación o cambio de cuenta) se limpia también la suya.
+  useEffect(() => {
+    if (resueltaRef.current && ordenActual?.referencia === resueltaRef.current) {
+      limpiarPagoPendiente(userId);
+    }
+  }, [ordenActual, userId]);
   const refPagoActiva = refUrl ?? refSinUrl;
   // Adopción de ?ref=: si la referencia del URL es DISTINTA de la orden local (o no hay
   // orden), NO se heredan sus módulos/período: esa orden puede ser de otra compra de la
@@ -83,12 +90,12 @@ export function usePaymentRecovery(
     setRefSinUrl(p.referencia);
   };
 
-  /** Al RESOLVER la orden (aprobado/revisión/anulada): se limpia la orden local y el ?ref= del
-   *  URL; `ordenActual` SIGUE en memoria (el mensaje aprobado nombra sus módulos y «Intentar
-   *  de nuevo» de una anulada la reusa). El banner resuelto sigue visible porque la referencia
-   *  se conserva en `refSinUrl` — se pierde solo al desmontar (navegar fuera), igual que
-   *  cualquier aviso de resultado. */
+  // Decisión: `ordenActual` sigue en memoria (el mensaje aprobado los nombra y «Intentar de
+  // nuevo» de una anulada la reusa); la referencia vive en `refSinUrl` y se pierde solo al desmontar.
+  /** Al resolverse la orden (aprobado/revisión/anulada): limpia la orden local y el ?ref= del enlace, conservando la referencia para que el banner siga visible.
+   *  Ej: aprobado → el banner sigue nombrando sus módulos tras quitar el ?ref=. */
   const alResolverOrden = (): void => {
+    resueltaRef.current = refPagoActiva;
     limpiarPagoPendiente(userId);
     setRefSinUrl(refPagoActiva);
     if (searchParams.has('ref')) navigate('/pricing', { replace: true });

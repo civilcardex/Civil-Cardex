@@ -13,11 +13,9 @@ interface CtxsPausables {
   resumeCloudSync?: () => void;
 }
 
-/** Máquina de estado de "abrir el proyecto de la URL" COMPARTIDA por workarea y visor
- *  (H: los dos copiaban los 3 efectos): reset del ref al asentarse, redirect al activo
- *  cuando la URL viene sin id, y el volcado con pausa/reset/resume del workspace.
- *  `rutaConId` es el builder de ruta de cada página. Ej:
- *  useProyectoPorUrl(proyectoId, (id) => rutaFlow(id, tab), (id) => `/dibujoRedes/${id}`). */
+// Detalle: antes workarea y visor copiaban los 3 efectos; aquí vive la máquina única.
+/** Abre el proyecto de la URL (compartido por workarea y visor): reset del ref al asentarse, redirect al activo si la URL no trae id y volcado con pausa/reset/resume.
+ *  `rutaConId` arma la ruta de cada página. Ej: useProyectoPorUrl(proyectoId, (id) => rutaFlow(id, tab), (id) => `/dibujoRedes/${id}`). */
 export function useProyectoPorUrl(
   proyectoId: string | undefined,
   rutaConId: (id: string) => string,

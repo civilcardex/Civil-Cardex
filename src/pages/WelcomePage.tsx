@@ -4,23 +4,25 @@ import Navbar from '../components/Navbar.tsx';
 import { usePageMeta } from '../hooks/usePageMeta.ts';
 import EstadoPago from '../components/subscriptions/EstadoPago.tsx';
 import { leerPagoPendiente, limpiarPagoPendiente } from '../lib/subscriptions/pendingPayment.ts';
+import { useAuth } from '../context/AuthContext.tsx';
 
-/** Pantalla de vuelta del checkout (successUrl de Paddle con ?ref=): muestra el MISMO banner
- *  de estado que /pricing (EstadoPago) para que la activación se vea aquí mismo — el webhook
- *  puede tardar y antes el usuario tenía que saltar a /pricing para enterarse. Sin ?ref= es
- *  la bienvenida genérica con enlace al perfil. Ej: /welcome?ref=REF-42 → «Verificando tu
- *  pago… Referencia: REF-42» y, al aprobarse, «¡Pago aprobado! … Activo hasta …». */
+/** Vuelta del checkout de Paddle con ?ref=: muestra el mismo banner EstadoPago que /pricing, para ver la activación aquí aunque el webhook tarde.
+ *  Sin ?ref= es bienvenida genérica al perfil. Ej: /welcome?ref=REF-42 → «Verificando tu pago… Referencia: REF-42». */
 export default function WelcomePage() {
   usePageMeta('Gracias por tu compra', 'Consulta el estado de tu compra en CivilCardex.', true);
   const [params] = useSearchParams();
   const referencia = params.get('ref');
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   // Orden guardada localmente al abrir el checkout: nombra los módulos en el mensaje
   // aprobado. Si la referencia llegó de otro navegador, el banner funciona igual sin ella.
+  // Se lee por cuenta (A-03): al hidratar la sesión cambia userId y el memo relee.
   const ordenGuardada = useMemo(() => {
     if (!referencia) return null;
-    const p = leerPagoPendiente();
+    const p = leerPagoPendiente(undefined, userId);
     return p?.referencia === referencia ? p : null;
-  }, [referencia]);
+  }, [referencia, userId]);
+  const limpiarOrden = () => limpiarPagoPendiente(userId);
   const destino = referencia ? `/pricing?${new URLSearchParams({ ref: referencia })}` : '/perfil';
 
   return (
@@ -34,8 +36,8 @@ export default function WelcomePage() {
               <EstadoPago
                 referencia={referencia}
                 orden={ordenGuardada}
-                onResuelta={limpiarPagoPendiente}
-                onDescartar={limpiarPagoPendiente}
+                onResuelta={limpiarOrden}
+                onDescartar={limpiarOrden}
                 mostrarEnlacePerfil
               />
             </div>
