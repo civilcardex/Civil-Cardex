@@ -61,13 +61,9 @@ function loadAps() {
   return APS_DEFAULT.map((a) => ({ ...a }));
 }
 
-/** Entrega la lista de aparatos (el catálogo que usan las tablas). COPIA POR PROYECTO
- *  (plan aparatos 2026-11-30): al montar carga cf_aparatos_proyecto del proyecto activo —
- *  NO el catálogo de la cuenta — y cada edición guarda SOLO ese proyecto. Caché local
- *  identificada por proyecto (`aps_v5:<id>`): abrir otro proyecto del mismo dueño no
- *  muestra el snapshot del anterior ni acepta respuestas cruzadas. Sin proyecto activo
- *  cae al catálogo de la cuenta como lectura. Proyectos legados sin copia: al PRIMER
- *  guardado se crea la copia resuelta del histórico (procedencia 'legado'), no al abrir. */
+/** Entrega la lista de aparatos que usan las tablas, con COPIA POR PROYECTO (plan aparatos 2026-11-30): al montar carga cf_aparatos_proyecto del proyecto activo —no el catálogo de la cuenta— y cada edición guarda SOLO ese proyecto.
+ *  La caché local va por proyecto (`aps_v5:<id>`): abrir otro del mismo dueño no muestra el snapshot anterior ni acepta respuestas cruzadas; sin proyecto activo cae al catálogo de la cuenta en lectura.
+ *  Ej: proyecto legado sin copia → al PRIMER guardado se crea la copia del histórico (`procedencia: 'legado'`), no al abrir. */
 export function ApparatusProvider({ children }: { children?: ReactNode }) {
   const [udBase, setUdBase] = useState<UdBaseItem[]>([...UD_BASE_INIT]);
 
@@ -88,6 +84,7 @@ export function ApparatusProvider({ children }: { children?: ReactNode }) {
      `null` = ausencia confirmada (primera creación / proyecto legado); string = copia existente. */
   const revisionRef = useRef<string | null | undefined>(undefined);
 
+  // Carga al montar o cambiar de proyecto: una respuesta tardía con edición en curso (dirty) no pisa lo editado, y un fallo de carga deja revisionRef en undefined (no se guarda encima).
   useEffect(() => {
     let cancelled = false;
     if (!proyectoId) {
@@ -145,6 +142,7 @@ export function ApparatusProvider({ children }: { children?: ReactNode }) {
     saveToStorage(cacheKey, aps);
   }, [aps, cacheKey]);
 
+  // Guardado debounced (600 ms) de la copia por proyecto: solo con revisión confirmada y si el proyecto sigue siendo el mismo al disparar el timer.
   useEffect(() => {
     if (!proyectoId) return; // sin proyecto: las ediciones NO crean copia ni tocan la cuenta
     if (!dirtyRef.current) return;

@@ -1,7 +1,5 @@
-/** Servicios de catálogo de aparatos: owner del proyecto activo, carga del catálogo
- *  (propietario → base → global con relleno anti-snapshot-parcial) y guardado del snapshot.
- *  El contexto (context/ApparatusContext.tsx) solo orquesta; aquí vive el acceso a BD.
- *  Ej: loadAparatosUsuario() -> {udBase: [lavamanos 2 UD…], aps: [inodoro 4 UC…]} */
+/** Servicios de catálogo de aparatos: owner del proyecto activo y carga del catálogo (propietario → base → global con relleno anti-snapshot-parcial); el contexto solo orquesta, aquí vive el acceso a BD.
+ *  Ej: `loadAparatosUsuario()` → `{ udBase: [lavamanos 2 UD (Unidades de Desague)…], aps: [inodoro 4 UC (Unidades de Consumo)…] }`. */
 import { supabase } from '../../../lib/supabase';
 import { devError } from '../../../utils/devError.ts';
 import { CF_TABLES } from '../constants/tableNames.ts';
@@ -51,11 +49,8 @@ export interface CatalogoGlobalRow {
   blk_ud: boolean;
 }
 
-/** Dueño (user_id) del proyecto activo: en proyectos de empresa el catálogo de aparatos
- *  es del dueño, no del miembro que lo abre — así todos editan la misma lista. null si
- *  no hay proyecto activo, la fila no es visible por las reglas de seguridad por fila
- *  (RLS = Row Level Security, permisos de Postgres fila por fila) o falla la consulta —
- *  el llamador cae a session.user.id. */
+/** Dueño (user_id) del proyecto activo: en proyectos de empresa el catálogo es del dueño, no del miembro que lo abre, así todos editan la misma lista.
+ *  `null` sin proyecto activo, si la fila no es visible por RLS (Row Level Security, permisos fila por fila) o falla la consulta: el llamador cae a su propio usuario. */
 export async function ownerProyectoActivo(): Promise<string | null> {
   const pid = getActiveProyectoId();
   if (!pid) return null;

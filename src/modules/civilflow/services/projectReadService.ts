@@ -14,13 +14,8 @@ import {
  *  escrituras: la apertura solo necesita esto, y el coordinador de projectOpen lo comparte
  *  entre workarea, planos y redes. projectDataService re-exporta por compatibilidad. */
 
-/**
- * Igual que loadProyectoData, pero DISTINGUE "el proyecto no tiene datos" (recién creado:
- * legítimo) de "la carga falló" (sin red, RLS, suscripción vencida) — con un único null el
- * workarea abría VACÍO y el usuario redibujaba encima de un proyecto que sí está en la nube.
- * @param proyectoId id del proyecto.
- * @returns los datos (o null si no hay) y el mensaje de error (o null si no hubo).
- */
+/** Igual que loadProyectoData, pero DISTINGUE «el proyecto no tiene datos» (recién creado, legítimo) de «la carga falló» (sin red, RLS o suscripción vencida): con un solo `null` el workarea abría vacío y el usuario redibujaba encima de datos que sí están en la nube.
+ *  @param proyectoId id del proyecto. @returns `{ data, error }`: datos o `null`, y mensaje de error o `null`. */
 export async function loadProyectoDataConError(
   proyectoId: string,
 ): Promise<{ data: ProyectoDataRow | null; error: string | null }> {

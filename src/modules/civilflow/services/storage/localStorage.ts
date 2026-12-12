@@ -7,10 +7,8 @@ import { journalTrazos } from './strokesJournal.ts';
 
 const PREFIX = 'civilflow_';
 
-/**
- * Enumera las claves crudas de `localStorage` que empiezan por `prefix` (incluyendo `'civilflow_'` cuando corresponda),
- * para recorrer respaldos o trazos sin repetir el bucle manual. Ej: `listRawKeys('civilflow_trazos_')` → `['civilflow_trazos_501']`.
- */
+/** Enumera las claves crudas de `localStorage` que empiezan por `prefix`, para recorrer respaldos o trazos sin repetir el bucle manual.
+ *  Ej: `listRawKeys('civilflow_trazos_')` → `['civilflow_trazos_501']`. */
 export function listRawKeys(prefix: string): string[] {
   const out: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
@@ -20,10 +18,8 @@ export function listRawKeys(prefix: string): string[] {
   return out;
 }
 
-/**
- * Lee y parsea un valor JSON desde `localStorage` bajo `'civilflow_' + key`; devuelve `fallback` si falta o el JSON está roto (no lanza).
- * Ej: `loadFromStorage('trazos_501', null)`.
- */
+/** Lee y parsea un valor JSON desde `localStorage` bajo `'civilflow_' + key`; devuelve `fallback` si falta o el JSON está roto (no lanza).
+ *  Ej: `loadFromStorage('trazos_501', null)`. */
 export function loadFromStorage<T>(key: string, fallback: T): T {
   const fullKey = PREFIX + key;
   try {
@@ -37,11 +33,9 @@ export function loadFromStorage<T>(key: string, fallback: T): T {
 }
 
 const quotaFailedKeys = new Set<string>();
-/**
- * Guarda el dibujo de un piso en `localStorage` preservando la marca `assocLayout` (evita repetir la migración entre pisos al reabrir)
- * y registrando la escritura en el diario de trazos. Devuelve `false` si la cuota local falla (el consumidor debe tratar el guardado local como fallido).
- * Ej: `saveTrazosLocales('501', { ramales: [...], ts: Date.now() })` → `true`.
- */
+/** Guarda el dibujo de un piso en `localStorage` preservando la marca `assocLayout` (evita repetir la migración entre pisos al reabrir) y registrando la escritura en el diario de trazos.
+ *  Devuelve `false` si la cuota local falla: el consumidor debe tratar el guardado como fallido, no darlo por hecho.
+ *  Ej: `saveTrazosLocales('501', { ramales: [...], ts: Date.now() })` → `true`. */
 export function saveTrazosLocales(planId: string | number, doc: Record<string, unknown>): boolean {
   try {
     const previo = loadFromStorage<{ assocLayout?: number } | null>(
@@ -61,14 +55,9 @@ export function saveTrazosLocales(planId: string | number, doc: Record<string, u
   return ok;
 }
 
-/**
- * Compara marcas de tiempo (`ts`, en milisegundos) entre la caché local y la BD (Base de Datos): gana la mayor y una copia sin `ts` cuenta como `0`.
- * Por eso todo guardado local estampa `ts` fresco; si no, la BD sobrescribiría la edición en la siguiente apertura.
- * Ej: `localGanaABdPorTs(2000, 1000)` → `true`; `localGanaABdPorTs(null, 500)` → `false`.
- * @param localTs marca de tiempo en ms de la copia local (`null`/`undefined` = `0`).
- * @param dbTs marca de tiempo en ms de la copia en BD (`null`/`undefined` = `0`).
- * @returns `true` cuando la copia local es estrictamente más reciente.
- */
+/** Compara `ts` (marca de tiempo en ms) entre caché local y BD (Base de Datos): gana la mayor y sin `ts` cuenta como 0; por eso todo guardado local estampa `ts` fresco o la BD pisa la edición al reabrir.
+ *  Ej: `localGanaABdPorTs(2000, 1000)` → `true`; `localGanaABdPorTs(null, 500)` → `false`.
+ *  @param localTs/dbTs marcas en ms (`null`/`undefined` = 0). @returns `true` solo si la local es estrictamente más reciente. */
 export function localGanaABdPorTs(
   localTs: number | null | undefined,
   dbTs: number | null | undefined,
@@ -76,11 +65,8 @@ export function localGanaABdPorTs(
   return Number(localTs ?? 0) > Number(dbTs ?? 0);
 }
 
-/**
- * Serializa a JSON y escribe en `localStorage` bajo `'civilflow_' + key`.
- * Devuelve `false` y dispara `civilflow_local_quota` en `window` si el navegador rechaza la escritura (cuota llena),
- * o `civilflow_local_quota_ok` al recuperarse: el visor escucha ambos para mostrar la alerta roja. Ej: `saveToStorage('trazos_501', doc)` → `true`.
- */
+/** Serializa a JSON y escribe en `localStorage` bajo `'civilflow_' + key`; ante cuota llena devuelve `false` y dispara `civilflow_local_quota` (y `civilflow_local_quota_ok` al recuperarse) para que el visor muestre la alerta roja.
+ *  Ej: `saveToStorage('trazos_501', doc)` → `true`. */
 export function saveToStorage(key: string, data: unknown, opts?: { sinDiario?: boolean }): boolean {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(data));
@@ -124,10 +110,7 @@ export function removeFromStorage(key: string): void {
 /** Expresión para filtrar IDs numéricos pre-conversión (ej: `"42"`) y evitar errores 22P02 en consultas por UUID (Identificador Unico Universal). */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * ID del proyecto activo de ESTA pestaña en memoria (aislado de `localStorage`).
- * `localStorage` se comparte entre pestañas: leerlo en caliente haría que abrir el proyecto B en otra pestaña redirigiera guardados destructivos del RPC (llamada a procedimiento remoto de Supabase) de esta pestaña.
- */
+/** ID del proyecto activo de ESTA pestaña, en memoria y aislado de `localStorage`: leer el storage compartido en caliente haría que abrir el proyecto B en otra pestaña redirigiera los guardados destructivos del RPC (llamada a procedimiento remoto de Supabase) de esta pestaña. */
 let proyectoSesionId: string | null | undefined = undefined;
 
 /** Devuelve el UUID (Identificador Unico Universal) del proyecto activo de esta pestaña o `null` si no hay uno válido (IDs numéricos heredados devuelven `null` sin purgar aquí). Ej: `getActiveProyectoId()` → `'11111111-...' | null`. */
@@ -140,10 +123,8 @@ export function getActiveProyectoId(): string | null {
   return proyectoSesionId;
 }
 
-/**
- * Fija el proyecto activo de esta pestaña y persiste el puntero en `localStorage` (único canal de escritura; si storage está bloqueado manda la sesión en memoria).
- * Ej: `setActiveProyectoId('11111111-1111-4111-8111-111111111111')` al abrir proyecto, o `setActiveProyectoId(null)` al cerrar sesión.
- */
+/** Fija el proyecto activo de esta pestaña y persiste el puntero en `localStorage` (único canal de escritura; si el storage está bloqueado manda la sesión en memoria).
+ *  Ej: `setActiveProyectoId('11111111-1111-4111-8111-111111111111')` al abrir proyecto, o `setActiveProyectoId(null)` al cerrar sesión. */
 export function setActiveProyectoId(id: string | null): void {
   proyectoSesionId = id;
   try {

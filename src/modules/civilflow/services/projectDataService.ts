@@ -22,17 +22,9 @@ export type { ProyectoDataRow } from './projectRows.ts';
 
 export type { GasDatosGenerales } from '../utils/gasRows.ts';
 
-/**
- * Esqueleto común de los guardados RPC (Remote Procedure Call, funciones seguras en la BD):
- * exige sesión (emite 'sin-sesion' si no hay), corre la escritura, emite el error etiquetado
- * y convierte la excepción en false.
- * Ej: conSesion('save-gas', proyectoId, () => supabase.rpc('save_gas_datos', {...})) → true solo si la
- * RPC volvió sin error.
- * @param etiqueta etiqueta corta para el canal de alertas (ej. 'save-core').
- * @param proyectoId proyecto al que pertenece el trabajo.
- * @param fn la escritura; se ejecuta solo con sesión activa.
- * @returns true si la RPC terminó sin error; false sin sesión, con error o con excepción.
- */
+/** Esqueleto común de los guardados RPC (Remote Procedure Call, funciones seguras en la BD): exige sesión, corre la escritura, emite el error etiquetado y convierte la excepción en `false`.
+ *  Ej: `conSesion('save-gas', proyectoId, () => supabase.rpc('save_gas_datos', {...}))` → `true` solo si la RPC volvió sin error.
+ *  @param etiqueta corta de alerta, proyectoId y fn (solo se ejecuta con sesión). @returns `true` si terminó sin error; `false` sin sesión, sin permiso de escritura (solo lectura) o ante error/excepción. */
 async function conSesion(
   etiqueta: string,
   proyectoId: string,
@@ -89,12 +81,8 @@ export async function saveNormativeEvidence(
   );
 }
 
-/**
- * Reemplaza las filas de pisos/proyecto_general/materiales/profundidades/criterios de un
- * proyecto con el snapshot dado, vía RPC seguro en la BD (borra e inserta por tabla en una
- * transacción atómica). Ver supabase/migrations/20260813000002_rls_security_definer_writes.sql.
- * @returns true si el guardado terminó sin error.
- */
+/** Reemplaza pisos/proyecto_general/materiales/profundidades/criterios de un proyecto con el snapshot dado, vía RPC seguro en la BD (borra e inserta por tabla en una transacción atómica; ver migración 20260813000002).
+ *  Ej: guardar el core tras editar pisos y criterios → reemplazar todo o nada. @returns `true` si terminó sin error. */
 export async function saveProyectoCoreData(
   proyectoId: string,
   core: ProyectoCoreData,
@@ -156,11 +144,8 @@ export function saveMaterialDeRed(proyectoId: string, red: string, material: str
   );
 }
 
-/**
- * Actualiza solo la columna `redes_activas` del proyecto vía RPC seguro — no toca el resto
- * de los datos del proyecto. Lo usa el toggle "Redes activas"/"Equipos activos", que es
- * independiente del guardado principal del proyecto.
- */
+/** Actualiza solo `redes_activas` vía RPC seguro, sin tocar el resto del proyecto: lo usa el toggle «Redes activas»/«Equipos activos», independiente del guardado principal.
+ *  Ej: apagar la red `ll` → solo esa columna cambia. */
 export async function saveRedesActivas(proyectoId: string, redes: string[]): Promise<boolean> {
   return conSesion('save-redes', proyectoId, () =>
     supabase.rpc('save_redes_activas', {
@@ -170,10 +155,8 @@ export async function saveRedesActivas(proyectoId: string, redes: string[]): Pro
   );
 }
 
-/**
- * Carga los datos generales de diseño de gas (gas_datos_proyecto, 1:1 con el proyecto).
- * Devuelve null cuando la fila no existe aún — el llamador decide si usar defaults.
- */
+/** Carga los datos generales de diseño de gas (gas_datos_proyecto, 1:1 con el proyecto); `null` si la fila aún no existe (el llamador decide usar defaults).
+ *  Ej: `loadGasDatos('uuid-p1')` → `{ alt, patm, temp, pmin, densRel }` o `null`. */
 
 export async function loadGasDatos(proyectoId: string): Promise<GasDatosGenerales | null> {
   try {
@@ -200,11 +183,8 @@ export async function loadGasDatos(proyectoId: string): Promise<GasDatosGenerale
   }
 }
 
-/**
- * Upsert parcial de gas_datos_proyecto vía RPC SECURITY DEFINER — igual que
- * saveRedesActivas, no toca otras tablas. Lo usa GasDesign (debounced) como fuente de
- * verdad; localStorage queda como caché en vivo.
- */
+/** Upsert parcial de gas_datos_proyecto vía RPC SECURITY DEFINER (como saveRedesActivas, no toca otras tablas): GasDesign lo usa con debounce como fuente de verdad; `localStorage` queda de caché en vivo.
+ *  Ej: editar altitud en GasDesign → solo esa fila de gas se actualiza. */
 export async function saveGasDatos(proyectoId: string, datos: GasDatosGenerales): Promise<boolean> {
   return conSesion('save-gas', proyectoId, () =>
     supabase.rpc('save_gas_datos', {
@@ -220,11 +200,8 @@ export async function saveGasDatos(proyectoId: string, datos: GasDatosGenerales)
   );
 }
 
-/**
- * Chequeo mínimo de que un blob leído de la BD parece un RciState (Red Contra Incendio:
- * estado completo del diseño). Ej: tras cambiar la forma del estado en una fase nueva, el
- * dato viejo no debe colarse — null y listo, sin crashear la carga del proyecto.
- */
+/** Chequeo mínimo de que un blob leído de la BD parece un RciState (estado completo RCI, Red Contra Incendio): si la forma cambió en una fase nueva, el dato viejo no se cuela y la carga no crashea.
+ *  Ej: blob sin `meta`/`pisos` → `false`; el llamador devuelve `null` y listo. */
 function pareceRciState(v: unknown): v is RciState {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
@@ -233,23 +210,15 @@ function pareceRciState(v: unknown): v is RciState {
   );
 }
 
-/**
- * Error de "la tabla/función aún no existe en la BD" (migración sin aplicar): PostgREST lo
- * reporta con código 42P01/PGRST205 (tabla ausente del esquema cacheado) o PGRST202 (función
- * RPC (Remote Procedure Call, funciones seguras en la BD) ausente). Ej: el usuario no corrió
- * 20261102000000 en el SQL Editor → la app sigue sin persistencia RCI, sin pantallas de error.
- */
+/** Detecta «tabla/función aún no existe en la BD» (migración sin aplicar): PostgREST reporta 42P01/PGRST205 (tabla ausente) o PGRST202 (función RPC (Remote Procedure Call, funciones seguras en la BD) ausente).
+ *  Ej: sin correr la migración 20261102000000 → `true` y la app sigue sin persistencia RCI, sin pantallas de error. */
 function esObjetoAusente(err: { message?: string; code?: string }): boolean {
   if (err.code === '42P01' || err.code === 'PGRST205' || err.code === 'PGRST202') return true;
   return /does not exist|could not find the (table|function)/i.test(err.message ?? '');
 }
 
-/**
- * Carga el estado RCI (RciState completo — gris del plano + amarillos digitados) guardado en
- * la BD (cf_rci_datos_proyecto, 1:1 con el proyecto). Devuelve null cuando la fila no existe,
- * cuando el blob no parece un RciState o cuando la migración aún no está aplicada — el
- * llamador decide si usar defaults.
- */
+/** Carga el estado RCI (RciState completo) guardado en la BD (cf_rci_datos_proyecto, 1:1); `null` si la fila no existe, el blob no parece un RciState o la migración no está aplicada (el llamador decide usar defaults).
+ *  Ej: proyecto sin fila RCI aún → `null`, sin romper la apertura. */
 export async function loadRciDatos(proyectoId: string): Promise<RciState | null> {
   try {
     const { data, error } = await supabase
@@ -285,12 +254,8 @@ export async function loadRciDatos(proyectoId: string): Promise<RciState | null>
   }
 }
 
-/**
- * Guarda el estado RCI completo del proyecto vía el RPC save_rci_datos (upsert 1:1; el impl
- * resuelve user_id y updated_at=now()). Last-write-wins (ped. usuario 2026-11-24): se omite
- * p_cliente_ts (default null = el servidor pisa SIEMPRE) — el guardado local gana. Misma
- * tolerancia que load con la migración sin aplicar: false con devError limpio.
- */
+/** Guarda el estado RCI completo vía RPC `save_rci_datos` (upsert 1:1, LWW ultima escritura gana: sin `p_cliente_ts` el servidor pisa siempre, ped. 2026-11-24); con la migración sin aplicar devuelve `false` con devError limpio.
+ *  Ej: guardar el diseño RCI desde el cliente → el servidor resuelve user_id y updated_at. */
 export async function saveRciDatos(proyectoId: string, estado: RciState): Promise<boolean> {
   try {
     const {
@@ -325,10 +290,8 @@ export async function saveRciDatos(proyectoId: string, estado: RciState): Promis
   }
 }
 
-/**
- * Reemplaza las filas `planos` de un proyecto (solo metadatos — los binarios PDF van por
- * pdfStorageService) vía RPC SECURITY DEFINER.
- */
+/** Reemplaza las filas `planos` de un proyecto (solo metadatos; los binarios PDF van por pdfStorageService) vía RPC SECURITY DEFINER.
+ *  Ej: sincronizar la lista de planos tras restaurar → la BD queda con esas metas. */
 export async function saveProyectoPlansMeta(
   proyectoId: string,
   plansMeta: PlanMeta[],

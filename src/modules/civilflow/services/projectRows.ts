@@ -151,6 +151,8 @@ export function proyToProyectoGeneralRow(proy: Proyecto) {
   return row;
 }
 
+/** Fila `planos_meta` de BD → PlanMeta de la app: origen solo si vienen ambas coordenadas px; factor/calibración caen a `null` si faltan.
+ *  Ej: fila con `origen_x_px: 10, origen_y_px: 20` → `origen: { x_px: 10, y_px: 20 }`; sin origen → `null`. */
 export function planoMetaRowToPlanMeta(row: PlanoMetaRow): PlanMeta {
   return {
     id: row.id,

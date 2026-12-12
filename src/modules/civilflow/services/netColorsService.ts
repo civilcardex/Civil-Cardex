@@ -4,10 +4,7 @@ import { NET_COLOR_PREFIX } from '../constants/storage-keys.ts';
 import { NETS } from '../lib/PlanoEngine/PlanoState.ts';
 import { CF_TABLES } from '../constants/tableNames.ts';
 
-/**
- * Caché de la promesa de colores cargados (DB + localStorage) — evita un fetch repetido
- * cuando WorkArea y PdfViewer piden los colores en el mismo mount.
- */
+/** Caché de la promesa de colores cargados (BD + `localStorage`): evita un fetch repetido cuando WorkArea y PdfViewer los piden en el mismo mount. */
 let loaded: Promise<Record<string, string>> | null = null;
 
 function readLocalColor(netId: string): string | null {
@@ -21,19 +18,14 @@ function readLocalColor(netId: string): string | null {
   }
 }
 
-/**
- * Colores válidos para el picker: solo hex #rgb/#rrggbb (input[type=color] exige ese
- * formato — un valor viejo tipo 'gray' guardado en una era anterior disparaba el warning
- * "does not conform to the required format" y dejaba el picker muerto).
- */
+/** Solo acepta hex #rgb/#rrggbb para el picker (`input[type=color]` exige ese formato): un valor viejo como 'gray' disparaba el warning «does not conform to the required format» y dejaba el picker muerto.
+ *  Ej: `colorHexValida('#0af')` → `'#0af'`; `'gray'` → `null`. */
 function colorHexValida(c: string): string | null {
   return /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(c) ? c : null;
 }
 
-/**
- * Carga el mapa { netId: color } fusionando localStorage (caché en vivo) con
- * perfiles.net_colors (fuente de verdad). Ante fallo de red/BD devuelve lo local.
- */
+/** Carga el mapa { netId: color } fusionando `localStorage` (caché en vivo) con perfiles.net_colors (fuente de verdad en BD); ante fallo de red/BD devuelve lo local.
+ *  Ej: `loadNetColors()` → mapa netId→hex de las redes NETS (catálogo de redes del motor); si la BD falla, solo las claves locales válidas. */
 export function loadNetColors(): Promise<Record<string, string>> {
   if (!loaded) {
     loaded = (async () => {
@@ -84,11 +76,9 @@ export function applyNetColors(colors: Record<string, string>): void {
   }
 }
 
-/**
- * Persiste un color de red: actualiza la caché en vivo (localStorage) y hace upsert
- * del mapa completo en perfiles.net_colors vía RPC SECURITY DEFINER. Fire-and-forget
- * desde la UI. Ver supabase/migrations/20260813000002_rls_security_definer_writes.sql.
- */
+/** Persiste un color de red: actualiza la caché en vivo (`localStorage`) y hace upsert del mapa completo en perfiles.net_colors vía RPC SECURITY DEFINER; fire-and-forget desde la UI.
+ *  Ej: `saveNetColor('san', '#8b5cf6')` → la red san queda con ese color en BD y en vivo.
+ *  Origen del RPC: supabase/migrations/20260813000002_rls_security_definer_writes.sql. */
 export async function saveNetColor(netId: string, color: string): Promise<void> {
   loaded = null;
   try {

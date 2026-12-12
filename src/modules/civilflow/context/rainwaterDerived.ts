@@ -32,14 +32,8 @@ export interface AsociacionCanalesLl {
   canalAlimInfo: Record<string, Array<{ code: string; areaDib: number }>>;
 }
 
-/**
- * Asocia cada canal de lluvias (ll (Lluvias)) dibujado con los bajantes que le descargan,
- * leyendo el dibujo crudo de storage por plano. Ej: un ramal ll con un extremo dentro del
- * OBB (bounding box orientado, el canal torcido también cuenta) del canal y el otro a ≤2 px
- * del glifo del bajante marca a ese bajante como alimentador y le pasa su área al canal.
- * Los glifos de canal no pasan por TramosContext/buildTramos.ts (esa tubería solo modela
- * ramales/bajantes con semántica sanitaria), así que se leen directo de storage aquí.
- */
+/** Asocia cada canal de lluvias (ll (Lluvias)) dibujado con los bajantes que le descargan, leyendo el dibujo crudo de storage por plano (los glifos de canal no pasan por buildTramos).
+ *  Ej: un ramal ll con un extremo dentro del OBB (bounding box orientado: el canal torcido también cuenta) y el otro a ≤2 px del glifo del bajante lo marca alimentador y le pasa su área al canal. */
 export function asociarCanalesPorOBB(plans: Pick<PlanItem, 'id' | 'nivel'>[]): AsociacionCanalesLl {
   const canalAreaMap: Record<string, number> = {};
   // Bajantes asociados por canal (ítem 8 usuario): id de canal → chips "BAN1-P1".
@@ -178,14 +172,8 @@ export function asociarCanalesPorOBB(plans: Pick<PlanItem, 'id' | 'nivel'>[]): A
   };
 }
 
-/**
- * Arma las filas AUTO de canal de lluvias (ll) para la tabla: una por glifo dibujado
- * (id "cg_<glifo>") + las filas puramente manuales al final. Ej: canal "CNL1" con los
- * bajantes BALL1 (120 m²) y BALL2 (80 m²) asociados nace con areaParcial 200 y el material
- * común de ambos; editar área en la tabla de canales escribe en los BAJANTES (fan-out).
- * Con bajantes asociados Parcial/Otras/Material SE DERIVAN de los overrides de aquellos
- * (fuente única); sin asociados cae a los fallbacks propios del canal.
- */
+/** Arma las filas AUTO de canal de lluvias (ll (Lluvias)): una por glifo dibujado (`cg_<glifo>`) + las manuales al final; con asociados, Parcial/Otras/Material se DERIVAN de los overrides de los bajantes (fuente única) y sin asociados caen a fallbacks propios del canal.
+ *  Ej: canal CNL1 con BALL1 (120 m²) y BALL2 (80 m²) → areaParcial 200 y material común; editar área en canales escribe en los BAJANTES (fan-out). */
 export function derivarCanalesLlAuto(
   drawnCanalGlyphs: (RawElement & { piso: string; planId: string | number })[],
   canalesLl: CanalLL[],

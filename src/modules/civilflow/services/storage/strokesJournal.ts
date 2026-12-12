@@ -1,14 +1,10 @@
-/** Diario de escrituras del doc de trazos (solo DEV): quién escribió, cuándo y con cuántos
- *  elementos. Es la caja negra del "los elementos no se guardan": el dump `__cfSave` del
- *  2026-10-28 mostró la CUBIERTA con 0 ramales en local Y en BD con el MISMO ts fresco — o
- *  sea que alguien ESCRIBIÓ el vacío y lo subió; sin el nombre del escritor no se puede
- *  arreglar (había 5 candidatos y todos parecían inocentes). Se lee con `__cfJournal()`.
- *
- *  La clave vive FUERA del namespace `civilflow_` a propósito: el reset del workspace borra
- *  todo lo que empieza por `civilflow_` y la caja negra tiene que sobrevivir justo a eso.
- *  En producción no se escribe nada (gate DEV).
+/** Diario de escrituras del doc de trazos (solo DEV): quién escribió, cuándo y con cuántos elementos; es la caja negra del «los elementos no se guardan». Se lee con `__cfJournal()`.
  *  Ej: `journalTrazos('local', 1792625272195678, doc)` deja una línea con ram/baj/gho + stack.
- */
+ *  En producción no se escribe nada (gate DEV). */
+// Origen (2026-10-28): el dump `__cfSave` mostró la CUBIERTA con 0 ramales en local Y en BD con el
+// MISMO ts fresco: alguien ESCRIBIÓ el vacío y lo subió; sin el nombre del escritor no se puede
+// arreglar. La clave vive FUERA del namespace `civilflow_` a propósito: el reset del workspace
+// borra todo lo que empieza por `civilflow_` y la caja negra tiene que sobrevivir justo a eso.
 const JOURNAL_KEY = 'cardex_trazos_journal_v1';
 const MAX_ENTRADAS = 120;
 

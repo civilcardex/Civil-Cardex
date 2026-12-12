@@ -52,11 +52,8 @@ interface CanalOverrideRow {
   h: number | null;
 }
 
-/**
- * Carga los overrides manuales de drenaje pluvial de un proyecto. Devuelve listas vacías
- * cuando aún no hay filas. Los ids efímeros (BLL-n/CLL-n) se regeneran porque dependen del
- * largo de la lista; la clave estable es bajante/sector.
- */
+/** Carga los overrides manuales de drenaje pluvial de un proyecto (listas vacías si aún no hay filas); los ids efímeros BLL-n/CLL-n se regeneran por posición y la clave estable es bajante/sector.
+ *  Ej: dos bajantes guardados → BLL-1/BLL-2 en orden, aunque su clave sea el código. */
 export async function loadRainwaterOverrides(proyectoId: string): Promise<RainwaterOverrides> {
   try {
     const [bajantesRes, canalesRes] = await Promise.all([

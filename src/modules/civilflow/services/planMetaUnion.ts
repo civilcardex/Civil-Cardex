@@ -18,10 +18,8 @@ export function upsertMetas(prev: PlanMeta[], entrantes: PlanMeta[]): PlanMeta[]
   return [...actualizados, ...nuevos];
 }
 
-/** UNIÓN de metas conocidas del proyecto: los vivos (estado más fresco: nombre/nivel editados
- *  en pantalla) ganan sobre los canónicos, y los fallidos cierran el hueco. Orden estable:
- *  canónicos primero, extras detrás. Ej: canónicos [1,2,3] + vivos [1,2] + fallido [3] → los
- *  3 metas — persistir solo los vivos BORRABA el 3 de cf_planos (H-05). */
+/** UNIÓN de metas conocidas: los vivos (nombre/nivel frescos de pantalla) ganan a los canónicos y los fallidos cierran el hueco; orden estable, canónicos primero y extras detrás.
+ *  Ej: canónicos [1,2,3] + vivos [1,2] + fallido [3] → las 3 metas (persistir solo vivos BORRABA el 3 de cf_planos, H-05). */
 export function unionMetas(
   canonicos: PlanMeta[],
   vivos: PlanMeta[],

@@ -1,8 +1,5 @@
-/**
- * Servicio del EP (Equipo de Presion) en `cf_ep_datos_proyecto` (1:1 con el proyecto):
- * carga los 32 campos + jsonb `extra` y guarda vía RPC (llamada a procedimiento remoto de Supabase) `save_ep_datos`.
- * Ej: `loadEpDatos('uuid-p1')` → `{ qac, pmin, modo, ... }` o `null`.
- */
+/** Servicio del EP (Equipo de Presion) en `cf_ep_datos_proyecto` (1:1): carga 32 campos + jsonb `extra` y guarda vía RPC (llamada a procedimiento remoto de Supabase) `save_ep_datos`.
+ *  Ej: `loadEpDatos('uuid-p1')` → `{ qac, pmin, modo, ... }` o `null`. */
 import { supabase } from '../../../lib/supabase';
 import {
   assertWorkspaceWriteAccess,
@@ -121,10 +118,8 @@ function epRowToData(row: EpDatosRow): EPData {
   return salida as unknown as EPData;
 }
 
-/**
- * Carga los datos del EP (Equipo de Presion) desde la BD (Base de Datos) y rellena claves faltantes de `extra` con `EP_DEFAULTS`;
- * devuelve `null` si no existe fila o ante error de lectura (no lanza). Ej: `loadEpDatos('uuid-p1')` → `{ qac, pmin, dif: '5', ... } | null`.
- */
+/** Carga el EP (Equipo de Presion) desde la BD (Base de Datos) y rellena claves faltantes de `extra` con `EP_DEFAULTS`; `null` si no hay fila o falla la lectura (no lanza).
+ *  Ej: `loadEpDatos('uuid-p1')` → `{ qac, pmin, dif: '5', ... } | null`. */
 export async function loadEpDatos(proyectoId: string): Promise<EPData | null> {
   try {
     const { data, error } = await supabase
@@ -152,11 +147,8 @@ export async function loadEpDatos(proyectoId: string): Promise<EPData | null> {
   }
 }
 
-/**
- * Guarda los datos del EP (Equipo de Presion) en la BD (Base de Datos) vía RPC (llamada a procedimiento remoto de Supabase) `save_ep_datos`.
- * Contrato para el consumidor: sin sesión emite `emitErrorGuardado('sin-sesion', ...)` y retorna; ante error del RPC lanza `Error` para que `guardaConReintento` reintente (3 intentos) y dispare el aviso global.
- * Ej: `guardaConReintento('equipo-presion', () => saveEpDatos('uuid-p1', ep))`.
- */
+/** Guarda el EP (Equipo de Presion) en la BD (Base de Datos) vía RPC (llamada a procedimiento remoto de Supabase) `save_ep_datos`: sin sesión emite `emitErrorGuardado('sin-sesion', ...)` y retorna; ante error del RPC lanza `Error` para que `guardaConReintento` reintente (3 intentos).
+ *  Ej: `guardaConReintento('equipo-presion', () => saveEpDatos('uuid-p1', ep))`. */
 export async function saveEpDatos(proyectoId: string, ep: EPData): Promise<void> {
   const {
     data: { session },

@@ -163,10 +163,8 @@ export function rowToRamal(row: SupabaseRow): PlanoRamal {
   };
 }
 
-/** Bajante/montante del motor → fila de `planos_bajantes`. Además de las columnas directas
- *  lleva `asoc_links` (los ids de RAMAL de recibe/alimenta/manual — el RPC solo resuelve enlaces
- *  bajante→bajante) y `uc_aplicado` (el libro de herencia entre pisos): sin ellas, al recargar
- *  el bajante volvía sin ramales asociados y sin la carga heredada. */
+/** Bajante/montante del motor → fila de `planos_bajantes`, con dos columnas extra: `asoc_links` (ids de RAMAL recibeDeIds/alimentaIds, ramales que llegan/salen del bajante; el RPC solo resuelve bajante→bajante) y `uc_aplicado` (libro de herencia UC (Unidades de Consumo) entre pisos).
+ *  Sin ellas, al recargar el bajante volvía sin ramales asociados y sin la carga heredada. */
 export function bajanteToRow(planoId: number, userId: string, b: PlanoBajante) {
   const canal = canalDe(b);
   return {

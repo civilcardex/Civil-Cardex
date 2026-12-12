@@ -34,10 +34,8 @@ export function invalidarLecturaProyecto(conservar?: string | number): void {
   for (const k of [...enVuelo.keys()]) if (k !== clave) enVuelo.delete(k);
 }
 
-/** Lee el proyecto una sola vez por apertura, compartiendo también lecturas EN VUELO.
- *  Si la caché se invalidó mientras había una lectura en curso, esa respuesta tardía no se
- *  guarda en `leidas` y un consumidor que llegue después arranca una lectura fresca (una sola
- *  re-lectura, sin bucle). @param proyectoId id del proyecto activo. */
+/** Lee el proyecto una sola vez por apertura, compartiendo también lecturas EN VUELO; si la caché se invalidó en curso, la respuesta tardía no se guarda y el siguiente consumidor arranca una lectura fresca (una sola re-lectura, sin bucle).
+ *  @param proyectoId id del proyecto activo. Ej: dos consumidores simultáneos → una sola consulta a BD. */
 export async function leerProyectoUnaVez(proyectoId: string | number): Promise<LecturaProyecto> {
   const clave = String(proyectoId);
   const previa = leidas.get(clave);

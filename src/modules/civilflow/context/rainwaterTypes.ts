@@ -16,9 +16,7 @@ export interface BajanteLL {
   areaAcumulada: number;
   intensidad: number;
   coeficienteC: number;
-  /** Material de cubierta (nombre completo en MATERIALES_CUBIERTA_LL): de él sale C, el
-   *  coeficiente de escorrentía (cuánta lluvia llega al tubo y cuánta se absorbe en el
-   *  techo), según el catálogo. Sin material se usa el coeficienteC manual. */
+  /** Material de cubierta (nombre en MATERIALES_CUBIERTA_LL): de él sale C (cuánta lluvia llega al tubo y cuánta absorbe el techo) según el catálogo; sin material se usa el coeficienteC manual. */
   materialCubierta?: string;
   R: string;
   manning: number;

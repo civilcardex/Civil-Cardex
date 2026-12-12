@@ -1,8 +1,5 @@
-/**
- * Servicio de la bomba sumergible de AR (Aguas Residuales) en `cf_bomba_datos_proyecto` (1:1 con el proyecto):
- * carga directa y guardado vía RPC (llamada a procedimiento remoto de Supabase) `save_bomba_datos`.
- * Ej: `loadBombaDatos('uuid-p1')` → `{ salSim, hz, ... }` o `null`.
- */
+/** Servicio de la bomba sumergible de AR (Aguas Residuales) en `cf_bomba_datos_proyecto` (1:1 con el proyecto): carga directa y guardado vía RPC (llamada a procedimiento remoto de Supabase) `save_bomba_datos`.
+ *  Ej: `loadBombaDatos('uuid-p1')` → `{ salSim, hz, ... }` o `null`. */
 import { supabase } from '../../../lib/supabase';
 import {
   getWorkspaceWriteAccess,
@@ -76,10 +73,8 @@ const CAMPOS_BOMBA: Array<[keyof BombaDatosRow, keyof BombaData]> = [
   ['bombas', 'bombas'],
 ];
 
-/**
- * Carga los 17 campos de la bomba sumergible de AR (Aguas Residuales) desde la BD (Base de Datos);
- * devuelve `null` si no existe fila o ante fallo de red (no lanza). Ej: `loadBombaDatos('uuid-p1')` → `{ salSim, hz, ... } | null`.
- */
+/** Carga los 17 campos de la bomba sumergible de AR (Aguas Residuales) desde la BD (Base de Datos); `null` si no hay fila o falla la red (no lanza).
+ *  Ej: `loadBombaDatos('uuid-p1')` → `{ salSim, hz, ... } | null`. */
 export async function loadBombaDatos(proyectoId: string): Promise<BombaData | null> {
   try {
     const { data, error } = await supabase
@@ -103,11 +98,8 @@ export async function loadBombaDatos(proyectoId: string): Promise<BombaData | nu
   }
 }
 
-/**
- * Guarda la configuración de la bomba sumergible de AR (Aguas Residuales) vía RPC (llamada a procedimiento remoto de Supabase) `save_bomba_datos`.
- * No lanza: devuelve `false` y avisa por `emitErrorGuardado('sin-sesion' | 'save-bomba', ...)` (si el consumidor envuelve con `guardaConReintento`, debe convertir `false` en `throw`).
- * Ej: `await saveBombaDatos('uuid-p1', datos)` → `true | false`.
- */
+/** Guarda la bomba sumergible de AR (Aguas Residuales) vía RPC (llamada a procedimiento remoto de Supabase) `save_bomba_datos`; no lanza: `false` con aviso `emitErrorGuardado` (si el consumidor usa `guardaConReintento`, debe convertir `false` en `throw`).
+ *  Ej: `await saveBombaDatos('uuid-p1', datos)` → `true | false`. */
 export async function saveBombaDatos(proyectoId: string, b: BombaData): Promise<boolean> {
   try {
     const {

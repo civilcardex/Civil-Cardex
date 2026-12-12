@@ -34,11 +34,8 @@ async function paginaProyectos(from: number): Promise<Record<string, unknown>[]>
   return (data as unknown as Record<string, unknown>[]) || [];
 }
 
-/**
- * Variante estricta del listado paginado (lotes de 200, hasta >20 000 filas; RLS — seguridad a nivel de fila — incluye propios y de empresa).
- * Lanza `Error` (`'sin-sesion'` o error de BD/red) para que el consumidor distinga un fallo real de una cuenta con 0 proyectos.
- * Ej: `await fetchProyectosOrThrow()` → `ProyectoRow[]`.
- */
+/** Variante estricta del listado paginado (lotes de 200, hasta >20 000 filas; RLS, seguridad a nivel de fila, incluye propios y de empresa): lanza `Error` (`'sin-sesion'` o de BD/red) para distinguir un fallo real de una cuenta con 0 proyectos.
+ *  Ej: `await fetchProyectosOrThrow()` → `ProyectoRow[]`. */
 export async function fetchProyectosOrThrow(): Promise<ProyectoRow[]> {
   const {
     data: { session },
@@ -54,11 +51,8 @@ export async function fetchProyectosOrThrow(): Promise<ProyectoRow[]> {
   return out.map(rowToProyecto);
 }
 
-/**
- * Trae todos los proyectos visibles del usuario (propios y de empresa según RLS — seguridad a nivel de fila) en páginas de 200.
- * Variante tolerante: devuelve `[]` sin sesión o si falla la página 1, y conserva las páginas ya confirmadas si falla una página tardía.
- * Ej: `await fetchProyectos()` → `ProyectoRow[]`.
- */
+/** Trae todos los proyectos visibles (propios y de empresa según RLS, seguridad a nivel de fila) en páginas de 200, variante tolerante: `[]` sin sesión o si falla la página 1, y conserva las páginas ya confirmadas si falla una tardía.
+ *  Ej: `await fetchProyectos()` → `ProyectoRow[]`. */
 export async function fetchProyectos(): Promise<ProyectoRow[]> {
   try {
     const {
@@ -104,11 +98,8 @@ export async function fetchProyectos(): Promise<ProyectoRow[]> {
 /** Resultado de `createProyecto`: fila creada o fallo con código del RPC (llamada a procedimiento remoto de Supabase), p. ej. `'suscripcion_requerida'`, `'sin_sesion'` o `'error_red'`. */
 export type CreateProyectoResult = { ok: true; row: ProyectoRow } | { ok: false; msg: string };
 
-/**
- * Crea un proyecto vía RPC (llamada a procedimiento remoto de Supabase) `save_proyecto` (propiedad y suscripción validadas en servidor).
- * No lanza: devuelve `{ ok: true, row }` o `{ ok: false, msg }` para que el diálogo muestre el motivo exacto.
- * Ej: `createProyecto('P-01', 'Torre Norte', 'CO', 'Residencial')`.
- */
+/** Crea un proyecto vía RPC (llamada a procedimiento remoto de Supabase) `save_proyecto` (propiedad y suscripción validadas en servidor); no lanza: `{ ok: true, row }` o `{ ok: false, msg }` para mostrar el motivo exacto.
+ *  Ej: `createProyecto('P-01', 'Torre Norte', 'CO', 'Residencial')`. */
 export async function createProyecto(
   codigo: string,
   nombre: string,
@@ -141,10 +132,8 @@ export async function createProyecto(
   }
 }
 
-/**
- * Renombra un proyecto vía RPC (llamada a procedimiento remoto de Supabase) `update_proyecto_nombre` (solo dueño).
- * Devuelve `false` sin lanzar ni emitir alerta global; el consumidor muestra feedback en el diálogo. Ej: `updateProyectoNombre('uuid-p1', 'Torre B')` → `true`.
- */
+/** Renombra un proyecto vía RPC (llamada a procedimiento remoto de Supabase) `update_proyecto_nombre` (solo dueño); `false` sin lanzar ni alertar global (el diálogo muestra el feedback).
+ *  Ej: `updateProyectoNombre('uuid-p1', 'Torre B')` → `true`. */
 export async function updateProyectoNombre(id: string, nombre: string): Promise<boolean> {
   try {
     const {
@@ -169,10 +158,8 @@ export async function updateProyectoNombre(id: string, nombre: string): Promise<
   }
 }
 
-/**
- * Elimina un proyecto y sus dependencias en cascada vía RPC (llamada a procedimiento remoto de Supabase) `delete_proyecto` (solo dueño).
- * No lanza: ante error del RPC emite `emitErrorGuardado('delete-proyecto', ...)` y devuelve `false`. Ej: `deleteProyecto('uuid-p1')` → `true`.
- */
+/** Elimina un proyecto y sus dependencias en cascada vía RPC (llamada a procedimiento remoto de Supabase) `delete_proyecto` (solo dueño); no lanza: ante error emite `emitErrorGuardado('delete-proyecto', ...)` y devuelve `false`.
+ *  Ej: `deleteProyecto('uuid-p1')` → `true`. */
 export async function deleteProyecto(id: string): Promise<boolean> {
   try {
     const {

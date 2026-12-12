@@ -9,13 +9,7 @@ import { pisoLbl } from '../constants';
 import { sanitizeFileName } from './formatUtils.ts';
 import { ExportCancelada } from './reportExportShared.ts';
 
-// Factor de sobremuestreo para el raster de exportación. La página PDF en sí se mantiene
-// dimensionada a escala-1 de pdfjs (ver w/h abajo — las coordenadas de elementos persistidas
-// están ancladas a eso, siempre la escala activa la primera vez que el dibujo de un plano carga
-// en una sesión fresca), pero renderizar los píxeles reales a 3x e incrustar eso en el mismo
-// cuadro de página de igual tamaño le da al visor/impresor de PDF detalle real para acercar en
-// vez de verse borroso visiblemente pasado el 100%. (Subido de 2x — seguía visiblemente suave a
-// niveles normales de zoom del visor PDF como 150-200%.)
+/** Sobremuestreo del raster de exportación: la página se dimensiona a escala 1 (las coordenadas persistidas están ancladas ahí) pero los píxeles reales se renderizan a este factor dentro del mismo cuadro — detalle real al acercar por encima del 100 % sin mover ningún elemento. */
 const RENDER_SCALE = 3;
 
 /** Elimina del motor de exportación TODO elemento de las redes excluidas, a nivel de datos:
@@ -39,14 +33,8 @@ export function filtraRedesParaExport(
   eng._hiddenNets = new Set(ocultarNets);
 }
 
-// Render headless de un plano: rasterizar su página PDF base (pdfjs) más cada elemento dibujado
-// sobre ella (PlanoEngine, alimentado con el mismo JSON de trazos persistido que carga el editor
-// en pantalla), compuesto en un solo canvas plano. Corre una instancia de PlanoEngine
-// desacoplada (nunca montada/visible) — es la misma clase que usa el visor interactivo, solo
-// apuntada a un canvas fuera de pantalla para que esto funcione sin que el visor esté abierto.
-// El finally libera AMBOS recursos: el engine y el PDFDocumentProxy (sin destroy() el worker
-// de pdf.js queda retenido por cada piso exportado — 10 pisos = 10 workers hasta que el
-// GC decida).
+/** Compone un piso para exportar sin abrir el visor: rasteriza la página PDF a RENDER_SCALE× y dibuja encima los trazos persistidos con un PlanoEngine desacoplado (fuera de pantalla, con nivelActual fijado o todo sería fantasma); el finally destruye motor Y tarea pdf.js (sin destroy quedan 10 workers retenidos en 10 pisos).
+ * Ej: devuelve {dataUrl PNG, w, h lógicos a escala 1} para colocar en el PDF al tamaño físico original. Con ocultarNets el filtro es a nivel de datos y se invalida el índice 2D. */
 async function renderPlanoComposite(
   plan: PlanItem,
   pisos: Piso[],
@@ -145,7 +133,8 @@ async function renderPlanoComposite(
   }
 }
 
-/** Descarga TODOS los planos confirmados en un solo PDF (lámina + trazos rasterizados por piso, del nivel mayor al menor), con cancelación entre láminas. */
+/** Descarga TODOS los planos confirmados en un solo PDF (del nivel mayor al menor), cada página a su tamaño lógico en px (unit:'px', format:[w,h] por plano) con la imagen compuesta a RENDER_SCALE×; cancelación entre láminas vía shouldCancel + yield, así el clic se procesa antes del siguiente raster.
+ * Ej: proyecto sin planos confirmados -> lanza Error en vez de guardar un PDF vacío. */
 export async function downloadPlanosPdf(
   plans: PlanItem[],
   pisos: Piso[],

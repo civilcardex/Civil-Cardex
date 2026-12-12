@@ -29,6 +29,16 @@ import { emitSanSync, emitHidroSync, EV_STORAGE } from '../../utils/fixtureEvent
 import { countKey } from '../../utils/keys.ts';
 import { journalTrazos } from './strokesJournal.ts';
 import { prepararPayloadPlano } from './planPayload.ts';
+import {
+  trazosDocHasContent,
+  trazosLocalGanaABdVacia,
+  trazosBdGanaALocalVacia,
+  arbitrarCarga,
+  type DecisionArbitrajeCarga,
+  type DecisionCarga,
+} from './strokesArbitration.ts';
+import { crearColaGuardadoTrazos } from './strokesSaveQueue.ts';
+
 import type { PlanoRamal, PlanoBajante } from '../../lib/PlanoEngine/PlanoState.ts';
 import {
   rowToRamal,
@@ -40,6 +50,9 @@ import {
   rowToGhost,
 } from './planRowMappers.ts';
 
+export { trazosDocHasContent, trazosLocalGanaABdVacia, trazosBdGanaALocalVacia, arbitrarCarga };
+export type { DecisionArbitrajeCarga, DecisionCarga };
+
 /** Guardado a BD OK — apaga la alerta roja del visor (franja vuelve al estado normal). */
 function emitBdSaveOk(): void {
   try {
@@ -49,87 +62,8 @@ function emitBdSaveOk(): void {
   }
 }
 
-/**
- * Determina si un documento de trazos contiene al menos un elemento real en alguna de sus 7 colecciones.
- * Base de la tumba anti-vacío y del árbitro de carga: evita que un documento vacío con `ts` fresco borre un piso poblado en la BD (Base de Datos).
- * Ej: `trazosDocHasContent({ ramales: [{ id: 'R1' }] })` → `true`; `trazosDocHasContent({ ramales: [] })` → `false`.
- * @param doc documento crudo leído de localStorage o del RPC (llamada a procedimiento remoto de Supabase).
- * @returns `true` si alguna colección es un arreglo no vacío.
- */
-export function trazosDocHasContent(doc: unknown): boolean {
-  if (!doc || typeof doc !== 'object') return false;
-  const d = doc as Record<string, unknown>;
-  return [
-    'ramales',
-    'bajantes',
-    'areas',
-    'dims',
-    'textAnnots',
-    'guideLines',
-    'crossFloorGhosts',
-  ].some((k) => Array.isArray(d[k]) && (d[k] as unknown[]).length > 0);
-}
-
-/**
- * Regla anti-vacío al abrir un piso: la caché local con contenido gana sobre una copia vacía en BD (Base de Datos),
- * incluso si la BD trae un `ts` (marca de tiempo en ms) mayor por un vaciado accidental.
- * Ej: `trazosLocalGanaABdVacia({ ramales: [{ id: 'R1' }] }, { ramales: [] })` → `true`.
- * @param local documento guardado en caché local.
- * @param db documento devuelto por la BD (Base de Datos).
- * @returns `true` si la copia local debe prevalecer por tener contenido frente a una BD vacía.
- */
-export function trazosLocalGanaABdVacia(local: unknown, db: unknown): boolean {
-  return trazosDocHasContent(local) && !trazosDocHasContent(db);
-}
-
-/**
- * Espejo anti-vacío: la copia de BD (Base de Datos) con contenido gana sobre una caché local vacía o ausente,
- * incluso si el `ts` (marca de tiempo en ms) local es mayor; un borrado total legítimo solo prevalece tras subir el vacío a BD.
- * Ej: `trazosBdGanaALocalVacia({ ramales: [] }, { ramales: [{ id: 'R1' }] })` → `true`.
- * @param local documento guardado en caché local.
- * @param db documento devuelto por la BD (Base de Datos).
- * @returns `true` si la BD debe prevalecer por tener contenido frente a una caché vacía.
- */
-export function trazosBdGanaALocalVacia(local: unknown, db: unknown): boolean {
-  return trazosDocHasContent(db) && !trazosDocHasContent(local);
-}
-
-/**
- * Resultado de `arbitrarCarga` (coincide con las etiquetas del diario de trazos):
- * - `'bd'`: cargar la copia de BD (Base de Datos) en el motor y caché (BD más nueva, local ausente o local vacía frente a BD con contenido).
- * - `'local-contenido'`: conservar la caché local y re-subirla porque la BD llegó vacía.
- * - `'local-ts'`: conservar la caché local y re-subirla porque ambos lados son válidos pero `localTs > dbTs`.
- * - `'nada'`: empate de `ts` (o ambos vacíos); no sobrescribe ni re-sube hasta la próxima edición.
- */
-export type DecisionCarga = 'bd' | 'local-contenido' | 'local-ts' | 'nada';
-
-/**
- * Decide qué copia manda al abrir un piso combinando las reglas anti-vacío (primero) y el mayor `ts` (marca de tiempo en ms).
- * Complementa la política LWW (ultima escritura gana) de guardado: un vacío nunca pisa a una copia con datos.
- * Ej: local `ts: 1000` vs BD `ts: 2000` → `'bd'`; local con `R1` (`ts: 100`) vs BD vacía (`ts: 999`) → `'local-contenido'`; local `ts: 2000` vs BD `ts: 500` → `'local-ts'`; empate `1000 === 1000` → `'nada'`.
- * @param localData documento leído de localStorage (o `null`).
- * @param dbData documento devuelto por la BD (Base de Datos).
- * @param localTs marca de tiempo en ms de la copia local (`null`/`undefined` cuenta como `0`).
- * @param dbTs marca de tiempo en ms de la copia de BD (`null`/`undefined` cuenta como `0`).
- * @returns una de las 4 decisiones de carga que ejecuta `useStrokesLoader`.
- */
-export function arbitrarCarga(
-  localData: unknown,
-  dbData: unknown,
-  localTs: number | null | undefined,
-  dbTs: number | null | undefined,
-): DecisionCarga {
-  const ganaLocal = trazosLocalGanaABdVacia(localData, dbData);
-  const ganaBd =
-    !ganaLocal &&
-    (Number(dbTs ?? 0) > Number(localTs ?? 0) ||
-      !localData ||
-      trazosBdGanaALocalVacia(localData, dbData));
-  if (ganaLocal) return 'local-contenido';
-  if (ganaBd) return 'bd';
-  if (localGanaABdPorTs(localTs, dbTs) && localData) return 'local-ts';
-  return 'nada';
-}
+// El arbitraje de carga (anti-vacío + `ts`) vive en strokesArbitration.ts; aquí se re-exporta
+// para no romper la superficie que `storageService.ts` y los tests ya importan desde este módulo.
 
 // Cola por plano: el RPC es destructivo (borra y reinserta colecciones) y hay decenas de
 // llamadores fire-and-forget (autosave, escritores cross-floor, copiar plano). Dos pushes
@@ -138,17 +72,6 @@ export function arbitrarCarga(
 // Cola de 1: mientras un push está en vuelo solo se guarda el ÚLTIMO doc pedido (los
 // intermedios se pisan entre sí) — N ediciones rápidas producen 1–2 RPC y la BD recibe
 // el estado final, nunca uno intermedio viejo.
-interface TrazoPendiente {
-  data: unknown;
-  proyectoId: string | null;
-  generacion: number;
-  promesa: Promise<boolean>;
-  resolver: (ok: boolean) => void;
-}
-
-const trazosSaveQueue = new Map<string, Promise<void>>();
-const trazosPendientes = new Map<string, TrazoPendiente>();
-
 function claveBorrador(scope: WorkspaceWriteScope, planoId: string): string {
   return `plano_borrador_rescate_${scope.userId}:${scope.proyectoId}:${planoId}`;
 }
@@ -174,72 +97,26 @@ export async function loadPausedFlowDraft(
   return loadFromStorage(claveBorrador(scope, planoId), null);
 }
 
-/**
- * Guarda los trazos de un plano en la nube (BD) bajo el proyecto y usuario activos.
- * Cola por plano: si ya hay un guardado en vuelo, el nuevo lo reemplaza (gana el último)
- * y todos los llamadores comparten esa promesa. Nunca rechaza: devuelve true si subió,
- * false si quedó en el borrador local (sin sesión, sin proyecto, vacío bloqueado o error).
- * Ej: `saveTrazosToDB('501', { ramales: [...], ts: Date.now() })` → true y el plano queda en BD.
- *
- * Histórico: la subida es por RPC `save_plano_data` (ultima escritura gana, decisión de
- * producto 2026-12; el RPC versionado con token existe en SQL sin llamadores en el cliente).
- * Tumba anti-vacío: un payload sin contenido se aborta si la caché local aún tiene datos
- * (el RPC re-inserta las colecciones: un vacío con ts fresco borraba el piso). Si el
- * proyecto activo cambió, el documento se conserva en `plano_borrador_rescate_<uid>:<planoId>`.
- */
+// ÚNICA cola de guardado de la app: la secuencia por plano (un envío en vuelo + el último
+// pendiente) vive en strokesSaveQueue.ts; aquí solo se captura proyecto/generación al pedir
+// el guardado y se inyecta el envío real (`doSaveTrazosToDB`).
+const colaGuardadoTrazos = crearColaGuardadoTrazos((planoId, envio) =>
+  doSaveTrazosToDB(planoId, envio.data, envio.proyectoId, envio.generacion),
+);
+
+/** Pide guardar los trazos de un plano en la nube (BD, Base de Datos) por la cola por plano: si hay un guardado en vuelo, este lo reemplaza (gana el último) y los llamadores comparten promesa.
+ *  Ej: `saveTrazosToDB('501', { ramales: [...], ts: Date.now() })` → `true` si subió; `false` (nunca rechaza) si quedó en borrador local por sin sesión/proyecto, tumba anti-vacío o error.
+ *  Histórico: sube por RPC (llamada a procedimiento remoto de Supabase) `save_plano_data` con LWW (ultima escritura gana, decisión de producto 2026-12-11); el detalle vive en `doSaveTrazosToDB`. */
 export function saveTrazosToDB(planoId: string, data: unknown): Promise<boolean> {
-  const key = String(planoId);
-  const proyectoId = getActiveProyectoId();
-  const generacion = generacionAuth;
-
-  // Ya hay un doc esperando turno: se reemplaza por el más nuevo (cola de 1). Todos los
-  // llamadores comparten la promesa del pendiente vivo, que resuelve con el resultado del
-  // ÚLTIMO estado enviado.
-  const pendiente = trazosPendientes.get(key);
-  if (pendiente) {
-    pendiente.data = data;
-    pendiente.proyectoId = proyectoId;
-    pendiente.generacion = generacion;
-    return pendiente.promesa;
-  }
-
-  let resolver!: (ok: boolean) => void;
-  const promesa = new Promise<boolean>((res) => {
-    resolver = res;
+  return colaGuardadoTrazos.encolar(String(planoId), {
+    data,
+    proyectoId: getActiveProyectoId(),
+    generacion: generacionAuth,
   });
-  trazosPendientes.set(key, { data, proyectoId, generacion, promesa, resolver });
-
-  // Un solo drenaje por plano: toma el pendiente, lo vacía y lo envía; si llegaron más
-  // ediciones mientras el RPC estaba en vuelo, el bucle repite con la última.
-  if (!trazosSaveQueue.has(key)) {
-    // Caja con la promesa del drenaje: el finally la consulta por identidad después del
-    // primer await (ya asignada) sin pelear con la inicialización de un `const`.
-    const drenaje: { promesa: Promise<void> } = { promesa: Promise.resolve() };
-    drenaje.promesa = (async () => {
-      try {
-        for (;;) {
-          const siguiente = trazosPendientes.get(key);
-          if (!siguiente) break;
-          trazosPendientes.delete(key);
-          siguiente.resolver(
-            await doSaveTrazosToDB(
-              planoId,
-              siguiente.data,
-              siguiente.proyectoId,
-              siguiente.generacion,
-            ),
-          );
-        }
-      } finally {
-        // Solo borra SU entrada: un reset de test pudo dejar paso a un drenaje nuevo.
-        if (trazosSaveQueue.get(key) === drenaje.promesa) trazosSaveQueue.delete(key);
-      }
-    })();
-    trazosSaveQueue.set(key, drenaje.promesa);
-  }
-  return promesa;
 }
 
+/** Envío real único de la cola: valida la generación de sesión y el proyecto capturados al pedir el guardado, aplica la tumba anti-vacío, sube por RPC (llamada a procedimiento remoto de Supabase) `save_plano_data` con LWW (ultima escritura gana) y, si no puede subir, conserva el borrador de rescate de este usuario; nunca lanza (`false` = quedó local).
+ *  Ej: pidió el plano 501 con el proyecto A y ya se abrió el B → `false` sin tocar la BD, con el documento en su borrador de rescate. */
 async function doSaveTrazosToDB(
   planoId: string,
   data: unknown,
@@ -374,25 +251,18 @@ supabase.auth.onAuthStateChange?.((event) => {
   if (event === 'SIGNED_OUT') generacionAuth++;
 });
 
-/** Limpia la cola en memoria `trazosSaveQueue` para aislar pruebas unitarias (bajo LWW — ultima escritura gana — no se guarda reloj de versión en cliente). */
+/** Limpia la cola en memoria de guardados para aislar pruebas unitarias (bajo LWW — ultima escritura gana — no se guarda reloj de versión en cliente). */
 export function resetConcurrenciaParaTest(): void {
-  // Un pendiente huérfano dejaría promesas sin resolver: se cierran antes de vaciar.
-  for (const pendiente of trazosPendientes.values()) pendiente.resolver(false);
-  trazosPendientes.clear();
-  trazosSaveQueue.clear();
+  colaGuardadoTrazos.reiniciar();
 }
 
-/** Añade un enlace a una lista sin repetirlo (recibeDeIds / alimentaIds). */
 function agregaEnlace(lista: string[], id: string): void {
   if (id && !lista.includes(id)) lista.push(id);
 }
 
-/**
- * Carga el documento completo de un plano desde la BD (Base de Datos) vía RPC (llamada a procedimiento remoto de Supabase) `get_plano_data`;
- * devuelve `null` si no hay sesión, cambió el proyecto/sesión en vuelo o falló la consulta (no lanza).
- * Fusiona en localStorage los aparatos y accesorios hidro/gas (UC — Unidades de Consumo / UD — Unidades de Desague) y dispara `EV_STORAGE`, `emitSanSync` y `emitHidroSync`.
- * Ej: `loadTrazosFromDB('501')` → `{ v: 6, ts, ramales, bajantes, ... }` o `null`.
- */
+/** Carga el documento completo de un plano desde la BD (Base de Datos) vía RPC (llamada a procedimiento remoto de Supabase) `get_plano_data`; devuelve `null` sin sesión, con proyecto/sesión cambiados en vuelo o ante fallo (no lanza).
+ *  Además fusiona en `localStorage` aparatos/accesorios y, si cambiaron, dispara `EV_STORAGE`/`emitSanSync`/`emitHidroSync` para que las tablas UC (Unidades de Consumo)/UD (Unidades de Desague) no queden en cero.
+ *  Ej: `loadTrazosFromDB('501')` → `{ v: 6, ts, ramales, bajantes, ... }` o `null`. */
 export async function loadTrazosFromDB(planoId: string): Promise<PlanTrazos | null> {
   try {
     const proyectoId = getActiveProyectoId();

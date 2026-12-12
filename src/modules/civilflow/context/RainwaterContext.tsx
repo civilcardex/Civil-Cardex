@@ -28,12 +28,8 @@ import { loadRainwaterOverrides, saveRainwaterOverrides } from './rainwaterOverr
 import { sectorDe } from '../utils/formatUtils.ts';
 import { EV_SAN_SYNC, EV_HIDRO_SYNC, EV_STORAGE } from '../utils/fixtureEvents.ts';
 
-/**
- * Contexto del cálculo pluvial (ll = Lluvias): bajantes de cubierta (BLL) y canales (CLL)
- * que se auto-pueblan del dibujo (áreas, materiales, intensidad) y guardan las ediciones
- * manuales del usuario (areaOtras) en BD. Ej: dibujas un canal sobre el plano, la tabla
- * "Canales" aparece con su sector y su área, y tu edición de áreaOtras sobrevive al reload.
- */
+/** Contexto del cálculo pluvial (ll (Lluvias)): bajantes de cubierta (BLL) y canales (CLL) que se auto-pueblan del dibujo y guardan las ediciones manuales (areaOtras) en BD.
+ *  Ej: dibujas un canal, la tabla «Canales» aparece con su sector/área y tu edición de areaOtras sobrevive al reload. */
 
 export type { BajanteLL, CanalLL, RainwaterContextValue } from './rainwaterTypes.ts';
 
@@ -103,6 +99,7 @@ export function RainwaterProvider({ children }: { children?: ReactNode }) {
   useEffect(() => {
     pendientesRef.current = { bajantesLl, canalesLl };
   }, [bajantesLl, canalesLl]);
+  // Sincroniza overrides manuales a BD con debounce 600 ms; el flush de desmonte de abajo cubre lo que quede sucio al cambiar de visor a tablas.
   useEffect(() => {
     const proyectoId = getActiveProyectoId();
     if (!proyectoId) return;
@@ -186,6 +183,7 @@ export function RainwaterProvider({ children }: { children?: ReactNode }) {
     return () => window.removeEventListener('civilflow_canales_renumerados', onRenum);
   }, []);
 
+  /** Agrega un canal ll (Lluvias) manual en cero, con id CLL-<uuid> único aunque se borren filas. */
   const addCanalLL = () =>
     setCanalesLl((p) => [
       ...p,
@@ -219,10 +217,8 @@ export function RainwaterProvider({ children }: { children?: ReactNode }) {
     });
     setCanalesLl((p) => p.map((t) => (t.id === id ? { ...t, [field]: val } : t)));
   };
-  /** Crea o edita la edición manual de un SECTOR (pedido del cliente): las filas de canal
-   *  dibujado no existen en la lista (se arman del dibujo al vuelo), así que editarles
-   *  área o intensidad no hacía nada y nadie se enteraba. Acá se crea la fila mínima
-   *  (sector + campo) — el merge de canalesLlAuto la toma y rellena el resto desde el glifo. */
+  /** Crea o edita la edición manual de un SECTOR (pedido del cliente): la fila de canal dibujado se arma al vuelo, así que aquí se crea la fila mínima (sector + campo) y el merge de canalesLlAuto la rellena desde el glifo.
+   *  Ej: editar el área de un sector sin fila manual → nace su override con ese campo. */
   const updCanalSector = (sector: string, field: string, val: string | number) => {
     setTumbas((prev) => {
       let n = quitarTumba(prev, sector);
@@ -290,6 +286,7 @@ export function RainwaterProvider({ children }: { children?: ReactNode }) {
     [drawnCanalGlyphs, canalesLl, bajantesLl, areaAcumMap, canalAreaMap, canalAlimInfo],
   );
 
+  /** Agrega un bajante ll (Lluvias) manual con defaults (intensidad 100 mm/h); el id BLL-n sale del largo actual de la lista. */
   const addBajanteLL = () =>
     setBajantesLl((p) => [
       ...p,
@@ -313,6 +310,8 @@ export function RainwaterProvider({ children }: { children?: ReactNode }) {
     setTumbas((prev) => agregarTumba(prev, row ? claveBajante(row) : id));
     setBajantesLl((p) => p.filter((t) => t.id !== id));
   };
+  /** Crea o edita un bajante ll (Lluvias) por id o por código de bajante: quita su tumba (para que la unión con BD no lo resucite/borre mal) y, si la fila no existe, la crea con defaults y solo el campo editado aplicado.
+   *  Ej: editar `areaOtras` de un código sin fila → nace la fila BLL con 20 m² y el resto en default. */
   const updBajanteLL = (id: string, field: string, val: string | number) => {
     const row = filasRef.current.bajantesLl.find(
       (t) => t.id === id || (t.bajante && t.bajante === id),
@@ -411,10 +410,8 @@ export function useRainwater() {
   return ctx;
 }
 
-/** Desplegables de material de lluvias (ll) para el panel derecho y el menú contextual:
- *  misma fuente y mismo camino de escritura que las tablas Chequeo (lo que cambies aquí
- *  se ve allá y al revés). Funciona también sin proveedor: devuelve null y la UI oculta
- *  los desplegables en vez de romper. */
+/** Desplegables de material de lluvias (ll (Lluvias)) del panel/menú: misma fuente y mismo camino de escritura que las tablas Chequeo (lo que cambies aquí se ve allá y al revés).
+ *  Sin proveedor devuelve `null` y la UI oculta los desplegables en vez de romper. */
 export function useMaterialesLl() {
   const ctx = useContext(RainwaterContext);
   return useMemo(() => {

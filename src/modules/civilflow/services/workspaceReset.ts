@@ -39,15 +39,8 @@ import { devError } from '../../../utils/devError.ts';
 export interface ClearLocalWorkspaceOptions {
   /** Los borradores de rescate están aislados por usuario y plano; se conservan al navegar. */
   conservarRescates?: boolean;
-  /** Ids de plano del proyecto que se está ABRIENDO. Sus copias locales de trazos
-   *  (`civilflow_trazos_<planoId>`) se conservan; las de cualquier otro plano se borran igual
-   *  que el resto del workspace — la propagación enumera TODAS las claves de trazos del
-   *  navegador, así que una copia de otro proyecto se colaría en los conteos.
-   *  Es el respaldo de un piso cuyo guardado en la nube falló (orig. usuario: los elementos de
-   *  la cubierta desaparecían al cerrar la pestaña y reabrir el proyecto: la apertura borraba
-   *  la caché local y la BD tenía una copia vacía).
-   *  El logout y el borrado de proyecto NO pasan ids: borran todo (equipo compartido / datos
-   *  borrados a propósito). */
+  /** Ids del proyecto que se está ABRIENDO: sus copias locales de trazos (`civilflow_trazos_<planoId>`) se conservan y las de otro plano se borran (la propagación enumera todas las claves y una copia ajena se colaría en los conteos).
+   *  Ej: reabrir el mismo proyecto conserva el respaldo local de un piso cuyo guardado en nube falló; logout/borrado no pasan ids y borran todo. */
   planosVigentes?: ReadonlyArray<string | number>;
   /** Proyecto cuya lectura de apertura YA está cacheada y debe sobrevivir al reset (se usa
    *  al abrir uno nuevo: la lectura se hace antes de destruir el workspace). */
@@ -94,13 +87,8 @@ export function clearLocalWorkspace(opts: ClearLocalWorkspaceOptions = {}): void
   setActiveProyectoId(null);
 }
 
-/**
- * Secuencia destructiva compartida de "abrir proyecto desde URL/id" (visor y workarea):
- * pausa el sync de nube, DESTRUYE el workspace local, vuelca el proyecto entrante al storage
- * y recarga la página (los providers re-nacen leyendo el storage). En fallo hace rollback
- * del puntero activo y recarga al proyecto previo o al perfil. Ej: /dibujoRedes/<otro-id>
- * dispara esto para intercambiar de proyecto sin arrastrar datos del anterior.
- */
+/** Secuencia destructiva compartida de «abrir proyecto desde URL/id» (visor y workarea): pausa el sync, lee el entrante, DESTRUYE el workspace local, lo vuelca al storage y recarga (los providers re-nacen leyéndolo).
+ *  En fallo hace rollback del puntero activo y recarga al proyecto previo o al perfil. Ej: `/dibujoRedes/<otro-id>` intercambia de proyecto sin arrastrar datos del anterior. */
 export async function abrirProyectoDesdeUrl(opts: {
   wantsId: number | string;
   /** Pausa el sync en nube de ambos providers (plans+proyecto) — sin pausa, los resets de

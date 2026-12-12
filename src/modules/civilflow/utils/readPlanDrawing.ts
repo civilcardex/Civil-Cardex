@@ -30,15 +30,13 @@ function cachePut(planId: string, raw: string, data: unknown): void {
 }
 
 /**
- * Overlay en memoria del doc más reciente por plano: el autosave y la carga desde BD
- * registran aquí el doc vivo ANTES de intentar el espejo local. Si la escritura al espejo
- * falla (cuota llena), el espejo queda rancio para siempre y las tablas leían un dibujo
- * viejo (rociadores sembrados que no contaban, orig. usuario) mientras el motor dibujaba
- * los glifos desde BD. Gana el de mayor `ts` (o `updatedAt`); sin marca en ninguno, manda
- * el espejo como hasta hoy.
+ * Overlay en memoria del doc vivo por plano: el autosave/carga lo registran ANTES del
+ * espejo local; si el espejo falla (cuota), las tablas no leen un dibujo viejo rancio.
+ * Ej: espejo no escrito pero memoria con ts mayor → leerDocDePlan gana la memoria.
  */
 const memoria = new Map<string, { ts: number; data: unknown }>();
 
+// Marca del doc: `ts` o `updatedAt` (0 si no hay ninguna); sin marca en ninguno manda el espejo.
 function tsDe(doc: unknown): number {
   if (!doc || typeof doc !== 'object') return 0;
   const o = doc as { ts?: unknown; updatedAt?: unknown };
@@ -81,12 +79,9 @@ export function invalidarDocsDePlan(vigentes?: ReadonlySet<string> | null): void
 }
 
 /**
- * Lee el dibujo (doc) de un plano del storage con cache invalidada POR VALOR del raw: si el
- * doc cambió (autosave, otra pestaña, clear) el string difiere y re-parsea; tope FIFO de 40
- * pisos. Devuelve null si no existe, está roto o es null explícito — los que solo prueban
- * existencia heredan la auto-cura (el doc corrupto se re-descarga de BD). Única fuente de
- * lectura: antes estaba COPIADA en 20 sitios con parseo y defaults propios.
- * Con overlay en memoria: si el doc registrado es MÁS NUEVO que el del espejo, gana él.
+ * Lee el doc de un plano del storage (fuente única, cache por valor del raw, tope FIFO 40).
+ * Devuelve null si no existe o está roto; si el overlay en memoria es más nuevo, gana él.
+ * Ej: doc corrupto en el espejo sin memoria → null (el llamador puede re-descargar de BD).
  */
 export function leerDocDePlan<T = unknown>(planId: string | number): T | null {
   const clave = String(planId);

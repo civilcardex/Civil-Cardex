@@ -1,9 +1,5 @@
-/** Selección, orden y guardas de restauración de planos (funciones puras que consume
- *  PlansContext): a qué plano marcar cargando/ok/fallido, qué metas guardar sin perder las
- *  de los PDFs que aún no llegaron y cuándo una descarga tardía NO debe publicar el plano
- *  (retirado por el usuario o duplicado). Ej: si el usuario quita el plano 3 mientras baja,
- *  `agregarSiAusente(prev, item3, retirados)` devuelve `prev` intacto. Extraído de
- *  PlansContext sin cambio de comportamiento — mismos retornos y mismas referencias. */
+/** Selección, orden y guardas puras de restauración de planos (consume PlansContext): qué marcar cargando/ok/fallido, qué metas guardar sin perder las de PDFs aún no llegados y cuándo una descarga tardía NO publica (retirado o duplicado).
+ *  Ej: si el usuario quita el plano 3 mientras baja, `agregarSiAusente(prev, item3, retirados)` devuelve `prev` intacto. */
 import type { PlanMeta } from '../lib/shared/projectTypes.ts';
 import type { PlanFallido } from './planMetaUnion.ts';
 
@@ -116,9 +112,7 @@ export function agregarLoteSiAusentes<T extends { id: number }>(prev: T[], items
   return next;
 }
 
-/** Arma los planos vivos desde las metas locales y los archivos ya leídos de IndexedDB:
- *  conserva el orden de las metas y omite las que aún no tienen archivo. El nombre sale del
- *  ARCHIVO leído (no de la meta), igual que la restauración local original.
+/** Arma los planos vivos desde metas locales + archivos leídos de IndexedDB: conserva el orden de las metas, omite las sin archivo y toma el nombre del ARCHIVO leído (no de la meta).
  *  Ej: metas [1, 2] con archivo solo en el 2 → [plano2 con file.name]. */
 export function restauradosDesdeMetas(
   metas: PlanMeta[],

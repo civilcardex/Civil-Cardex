@@ -45,6 +45,8 @@ export function TramosProvider({ children }: { children?: ReactNode }) {
     stateRef.current = state;
   }, [state]);
 
+  /** Recarga san (Sanitaria) y ll (Lluvias) desde lo guardado, conservando por _key los campos manuales (descripción; en ll además desde/hasta/caudal/diámetro) sobre lo que trae el dibujo; si no viene nada, la lista queda vacía.
+   *  Ej: editar la descripción en la tabla y recargar por un evento sync → la descripción manual sobrevive. */
   const cargarSanLl = useCallback(() => {
     const { sanIncoming, llIncoming } = loadSanLlTramos();
 
@@ -101,6 +103,8 @@ export function TramosProvider({ children }: { children?: ReactNode }) {
     };
   }, [cargarSanLl]);
 
+  /** Recarga af (Agua Fria) y ac (Agua Caliente) desde lo guardado, conservando por _key los campos manuales recibeDe y descripción sobre lo que trae el dibujo; si no viene nada, la lista queda vacía.
+   *  Ej: corregir recibeDe en la tabla y recargar por EV_HIDRO_SYNC → la corrección manual sobrevive. */
   const cargarAfAc = useCallback(() => {
     const { afIncoming, acIncoming } = loadAfAcTramos();
 

@@ -53,6 +53,8 @@ const xlsxBodyStyle = (): XlsxCellStyle => ({
 // DOCX/PDF — una etiqueta de grupo que abarca combinada sobre sus columnas hoja, una cabecera
 // plana combinada verticalmente sobre ambas filas de cabecera), luego sus filas de cuerpo, y
 // después una fila separadora en blanco antes de la siguiente tabla.
+/** Apila las tablas de una red en una sola hoja: título combinado, cabecera(s), filas y separador en
+ *  blanco entre tablas. Ej: dos tablas de 3 columnas → `maxCols` 3 y título combinado en su fila. */
 function buildRedSheet(
   tables: MemoriaTable[],
   encodeCell: (c: { r: number; c: number }) => string,
@@ -126,6 +128,8 @@ function buildRedSheet(
 // arbitrariamente ancha.
 const XLSX_COL_MAX_WIDTH = 34;
 
+/** Ancho de cada columna Excel: el texto más largo (largo + 2), entre 9 y 34. Ej: cabecera de 5
+ *  caracteres y celdas cortas → 9 (mínimo); un texto de 40 caracteres → 34 (tope). */
 function computeXlsxColWidths(tables: MemoriaTable[], maxCols: number): number[] {
   const widths = new Array(maxCols).fill(9);
   for (const table of tables) {

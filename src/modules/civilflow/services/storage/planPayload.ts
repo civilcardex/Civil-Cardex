@@ -1,10 +1,5 @@
-/**
- * Preparación del PAYLOAD de guardado de un piso (M-04, auditoría 2026-12-11): adjunta a
- * cada ramal los conteos que solo viven en localStorage (aparatos, hidro, gas), crea el
- * stub sintético del calentador, deduplica por id y arma el header. Extraída de
- * doSaveTrazosToDB para probarla sin sesión, cola ni Supabase.
- * Ej: prepararPayloadPlano('101', doc, proyecto, usuario, { aparatosMap }).payload.ramales[0].fixtures
- */
+/** Preparación del PAYLOAD de guardado de un piso (M-04, auditoría 2026-12-11): adjunta a cada ramal/bajante los conteos que solo viven en `localStorage`, crea el stub del calentador, deduplica por id/clave y arma el header.
+ *  Extraída de `doSaveTrazosToDB` para probarla sin sesión, cola ni Supabase. Ej: `prepararPayloadPlano('101', doc, proyecto, usuario, { aparatosMap }).payload.ramales[0].fixtures`. */
 import type { PlanoWorkData } from '../../lib/PlanoEngine/PlanoPersistence.ts';
 import { dedupPorId, mergeBajanteDedup } from '../../lib/PlanoEngine/PlanoPersistence.ts';
 import { claveBajante, dedupPorClave } from '../../utils/bajanteLocal.ts';
@@ -42,16 +37,9 @@ export interface MapasConteos {
   gasMap?: Record<string, Record<string, number>>;
 }
 
-/** Arma el payload jsonb de save_plano_data para un piso: header + colecciones mapeadas a
- *  filas. Devuelve también el `ts` del documento (la cola decide con él quién gana al
- *  limpiar el borrador). Ej: `prepararPayloadPlano('101', doc, proyecto, usuario)`.
- * @param planoId - Id numérico del plano (ya validado por el llamador).
- * @param data - Documento del piso (PlanoWorkData).
- * @param proyectoId - Proyecto activo.
- * @param userId - Usuario autenticado (sella las filas).
- * @param mapas - Conteos a inyectar; por defecto se leen de localStorage.
- * @returns Payload listo para el RPC y el `ts` del documento.
- */
+/** Arma el payload jsonb listo para `save_plano_data`: header + colecciones mapeadas a filas, con los conteos `localStorage` adjuntos por ramal/bajante.
+ *  Devuelve también el `ts` (marca de tiempo en ms) del documento: la cola decide con él si el borrador de rescate ya quedó superado.
+ *  Ej: `prepararPayloadPlano('101', doc, proyecto, usuario).payload.ramales[0].fixtures` trae los aparatos de ese ramal. */
 export function prepararPayloadPlano(
   planoId: string,
   data: unknown,

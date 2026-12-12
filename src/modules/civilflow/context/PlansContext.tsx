@@ -22,6 +22,7 @@ import {
   deletePlanMeta,
   downloadPlanPDF,
 } from '../services/pdfStorageService.ts';
+import { restorePlanFile } from './restorePlanFile.ts';
 import { saveProyectoPlansMeta } from '../services/projectDataService.ts';
 import { leerProyectoUnaVez } from '../services/projectOpen.ts';
 import { colaCorta, metaOrdenadaParaRestaurar } from '../services/planRestoreQueue.ts';
@@ -94,6 +95,8 @@ interface PlansContextValue {
 
 export const PlansContext = createContext<PlansContextValue | null>(null);
 
+/** Persiste solo las metas (sin el File del PDF) en storage local; lista vacía borra la clave para no resucitar planos viejos al reabrir.
+ *  Ej: `persistMeta([])` → la clave de metas desaparece. */
 function persistMeta(plans: (PlanItem | PlanMeta)[]) {
   const meta: PlanMeta[] = metasDesdePlanes(plans);
   if (meta.length === 0) {
@@ -131,6 +134,12 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
   // Planos RETIRADOS por el usuario: la respuesta tardía de una descarga no puede volver a
   // cachear ni publicar el plano. Compartido por la restauración automática y el reintento.
   const retiradosRef = useRef(new Set<number>());
+  // Generación del workspace de restauración (H-05/G-I5): resetPlans la incrementa y cada
+  // restauración en vuelo captura la suya al arrancar. Si cambia a mitad de la bajada, el
+  // bucle huérfano deja de cachear/publicar/marcar fallidos — aunque el efecto no se
+  // re-ejecute al cambiar de proyecto dentro del workarea y `ignore` siga en false. Ej:
+  // descargas del proyecto A resuelven tras resetPlans()+apertura de B → no contaminan B.
+  const restoreGenRef = useRef(0);
   // Lista canónica de metas del proyecto (H-05): TODO meta que conocemos del proyecto se
   // registra aquí — exitosos, fallidos y aún sin PDF — y el guardado (localStorage + BD)
   // escribe la UNIÓN de esta lista con los vivos, nunca la lista parcial de `plans` sola.
@@ -166,6 +175,10 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
   useEffect(() => {
     if (restoredRef.current) return;
     restoredRef.current = true;
+    // Generación capturada al arrancar (H-05/G-I5): un resetPlans a mitad de la
+    // restauración local invalida esta corrida — no publica metas/planos del proyecto viejo.
+    const genCapturada = restoreGenRef.current;
+    const generacionVigente = () => restoreGenRef.current === genCapturada;
     // Guarda de una sola ejecución para la restauración asíncrona desde localStorage de
     // abajo — no se puede derivar de props/estado disponibles durante el render.
     if (plans.length > 0) {
@@ -215,7 +228,8 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
       }
       // H-05: TODA la meta local pasa a la lista canónica — los planos cuyo PDF tarde o no
       // llegue siguen CONOCIDOS y por tanto presentes en cada guardado (nada se borra).
-      registrarMetas(sanitizedMeta);
+      // G-I5: solo si la generación sigue vigente — tras un reset, esta meta es del proyecto viejo.
+      if (generacionVigente()) registrarMetas(sanitizedMeta);
 
       // ponytail: eager parallel load for first paint — was sequential for-loop, now Promise.all
       const pendingIndices = sanitizedMeta
@@ -231,7 +245,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
       }
 
       const restored = restauradosDesdeMetas(sanitizedMeta, files);
-      if (restored.length > 0) setPlans(restored);
+      if (restored.length > 0 && generacionVigente()) setPlans(restored);
       setRestoreDone(true);
       // PDFs restantes en background (paralelo): poblar `plans` conforme se resuelven.
       void (async () => {
@@ -243,6 +257,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
         const MAX_ATTEMPTS = 40; // ~20s a 500ms
         for (let attempt = 0; attempt < MAX_ATTEMPTS && pending.length > 0; attempt++) {
           const resolved = await Promise.all(pending.map((x) => loadPDF(Number(x.id))));
+          if (!generacionVigente()) return; // G-I5: reset a mitad del poll — lote del proyecto viejo, no publicar
           const late = resolved
             .map((file, i) => ({ file, m: pending[i].m }))
             .filter((x): x is { file: File; m: PlanMeta } => !!x.file);
@@ -260,6 +275,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
             await sleep(500);
           }
         }
+        if (!generacionVigente()) return; // G-I5: fallidos del proyecto viejo no entran al workspace nuevo
         // H-05: los PDFs que nunca llegaron a la caché local NO desaparecen — quedan como
         // fallidos (visibles con REINTENTAR, que baja de la nube) con su meta registrada.
         for (const x of pending) marcarFallido({ ...x.m, motivo: 'descarga' });
@@ -290,9 +306,15 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
       return;
     }
     let ignore = false;
+    // G-I5/H-05: generación capturada al arrancar — resetPlans la invalida sin desmontar
+    // este efecto (cambio de proyecto dentro del workarea no lo re-ejecuta), así que
+    // `ignore` solo no alcanza: toda publicación/fallido/cacheo revalida esta generación.
+    const genCapturada = restoreGenRef.current;
+    const generacionVigente = () => restoreGenRef.current === genCapturada;
     const cantLocalPre = plans.length;
     (async () => {
       const lectura = await leerProyectoUnaVez(proyectoId);
+      if (!generacionVigente()) return; // reset durante la lectura: no registrar metas del proyecto viejo
       // Planos agregados localmente durante la red: el set absoluto de abajo los reemplazaría.
       if (!ignore && plansCountRef.current > cantLocalPre) {
         setCloudRestoreDone(true);
@@ -306,44 +328,52 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
         registrarMetas(meta);
         // Carga silenciosa: el PDF seleccionado primero, el resto por cola corta. Cada uno se
         // cachea en IndexedDB y el plano se publica en cuanto está listo.
-        const publicar = (item: PlanItem) =>
+        const publicar = (item: PlanItem) => {
+          if (!generacionVigente()) return; // G-I5: un plano del proyecto anterior nunca se publica en el nuevo
           setPlans((prev) => agregarSiAusente(prev, item, retiradosRef.current));
+        };
 
         /* Sesión vigente al ARRANCAR la restauración (H-07): cada descarga en vuelo re-verifica
          *  usuario y proyecto antes de cachear — tras logout/expiración/cambio de cuenta la
-         *  descarga tardía NO repuebla la caché de PDFs que la limpieza ya vació. */
+         *  descarga tardía NO repuebla la caché de PDFs que la limpieza ya vació. G-I5: también
+         *  la generación — cubre la ventana entre resetPlans() y setActiveProyectoId(B), donde
+         *  usuario/proyecto aún parecen vigentes pero el workspace ya es otro. */
         const uidInicio = (await supabase.auth.getSession()).data.session?.user.id ?? null;
+        if (!generacionVigente()) return; // reset durante getSession: aborto sin tocar el estado nuevo
         const sesionVigente = async (): Promise<boolean> =>
+          generacionVigente() &&
           ((await supabase.auth.getSession()).data.session?.user.id ?? null) === uidInicio &&
           getActiveProyectoId() === proyectoId;
+        // Ciclo por plano en restorePlanFile; el proveedor conserva el registro en vuelo,
+        // la publicación (publicar/agregarSiAusente) y las señales de sesión/proyecto/retirado
+        // que el ciclo consulta antes de cachear y de publicar.
         const bajar = async (m: (typeof meta)[number]): Promise<PlanItem | null> => {
+          if (!generacionVigente()) return null; // G-I5: la cola huérfana no descarga ni marca cargando en el proyecto nuevo
           marcarCargando(m.id);
-          try {
-            const file = await downloadPlanPDF(proyectoId, m.id, m.name);
-            // Identidad del plano: si el usuario lo retiró mientras bajaba, no se cachea.
-            if (retiradosRef.current.has(m.id)) {
-              // El borrado pudo limpiar ANTES de que arrancara esta descarga: no dejar restos
-              // de «cargando» ni del id en vuelo.
-              enVueloRef.current.delete(m.id);
-              setPlanRestore((r) => sinCargando(r, m.id));
-              return null;
-            }
-            if (file && (await sesionVigente()))
-              storePDF(m.id, file).catch((e) => {
-                devError('storePDF error during cloud restore:', e);
-              });
-            if (file && !ignore && !retiradosRef.current.has(m.id)) {
-              marcarOk(m.id);
-              return planItemDeMeta(m, file);
-            }
-          } catch (e) {
-            // Un PDF caído no aborta la cola: el resto se publica igual y ese plano queda
-            // marcado como fallido para reintentarlo por separado.
-            devError('downloadPlanPDF error during cloud restore:', e);
+          const resultado = await restorePlanFile(m, {
+            proyectoId,
+            estaRetirado: (id) => retiradosRef.current.has(id),
+            sesionVigente,
+            sigueVigente: () => !ignore && generacionVigente() && !retiradosRef.current.has(m.id),
+          });
+          // G-I5: si resetPlans corrió durante la descarga, este resultado es del proyecto
+          // viejo — no tocar NI planRestore NI enVuelo del workspace nuevo (ya los limpió el reset).
+          if (!generacionVigente()) return null;
+          if (resultado.estado === 'retirado') {
+            // El borrado pudo limpiar ANTES de que arrancara esta descarga: no dejar restos
+            // de «cargando» ni del id en vuelo.
+            enVueloRef.current.delete(m.id);
+            setPlanRestore((r) => sinCargando(r, m.id));
+            return null;
           }
-          if (!ignore && !retiradosRef.current.has(m.id)) {
+          if (resultado.estado === 'ok') {
+            marcarOk(m.id);
+            return resultado.item;
+          }
+          if (!ignore && generacionVigente() && !retiradosRef.current.has(m.id)) {
             // H-05: el fallido se expone en ESTADO (meta completa + motivo) — visible en la
             // lista con REINTENTAR, y presente en la unión que se guarda a BD y localStorage.
+            // G-I5: con la generación muerta ni siquiera se llega aquí (return temprano arriba).
             marcarFallido({ ...m, motivo: 'descarga' });
           }
           return null;
@@ -364,7 +394,7 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
           (item) => publicar(item),
         );
       }
-      if (!ignore) setCloudRestoreDone(true);
+      if (!ignore && generacionVigente()) setCloudRestoreDone(true);
     })();
     return () => {
       ignore = true;
@@ -408,6 +438,8 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
     [plans, metaCanonica, planRestore, cloudRestoreDone],
   );
 
+  /** Agrega PDFs nuevos: los cachea en IndexedDB, sube el binario con reintentos y los registra en la lista canónica desde el primer instante (aunque la suba falle después).
+   *  Ej: soltar 2 PDFs → quedan en `plans` con id nuevo y su meta protegida en la unión guardada. */
   const addPlans = useCallback(
     (newFiles: FileList | File[]) => {
       const pdfs: PlanItem[] = [];
@@ -459,6 +491,8 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
     [registrarMetas],
   );
 
+  /** Borrado EXPLÍCITO de un plano: única vía que quita su meta de la unión guardada; además marca el id retirado (una descarga tardía ya no lo publica) y borra PDF+meta en nube con reintentos.
+   *  Ej: quitar el plano 3 a mitad de su bajada → nunca reaparece ni se cachea. */
   const removePlan = useCallback((id: number) => {
     const proyectoId = getActiveProyectoId();
     if (getWorkspaceWriteAccess({ modulo: 'flow', proyectoId }) !== 'allowed') return;
@@ -501,6 +535,10 @@ export function PlansProvider({ children }: { children?: ReactNode }) {
   }, []);
 
   const resetPlans = useCallback(() => {
+    // G-I5/H-05: invalidar TODA restauración en vuelo antes de vaciar — vaciar los sets no
+    // alcanza, porque el bucle huérfano seguiría publicando/marcando fallidos del proyecto
+    // anterior en el nuevo (el efecto no se re-ejecuta al cambiar de proyecto).
+    restoreGenRef.current += 1;
     setPlans([]);
     setMetaCanonica([]);
     enVueloRef.current.clear();

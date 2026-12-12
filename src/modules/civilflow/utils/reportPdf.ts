@@ -8,6 +8,8 @@ import {
 } from './reportExportShared.ts';
 import { loadJspdf } from '../../../utils/exportLoaders.ts';
 import { sanaCelda, sanaTablas } from './sanReport.ts';
+/** Arma la(s) fila(s) de encabezado de una tabla para autotable: una fila plana, o dos cuando hay
+ *  grupos (`headerGroups`) con su `span`. Ej: sin grupos devuelve una fila con cada `headers` como celda. */
 function buildAutoTableHead(table: MemoriaTable): Record<string, unknown>[][] {
   if (!table.headerGroups) return [table.headers.map((h) => ({ content: h }))];
   const row1: Record<string, unknown>[] = [];

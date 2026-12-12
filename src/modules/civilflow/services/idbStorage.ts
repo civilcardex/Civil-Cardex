@@ -11,11 +11,8 @@ interface PDFRecord {
   data: ArrayBuffer;
 }
 
-/**
- * Guarda el binario PDF del plano en IDB (IndexedDB) para reabrirlo sin volver a descargarlo de la nube.
- * Best-effort: ante cuota llena o IDB bloqueada registra `devError` y no lanza (el consumidor no depende de IDB como copia única).
- * Ej: `storePDF(501, archivoPdf)`.
- */
+/** Guarda el PDF del plano en IDB (IndexedDB) para reabrirlo sin re-descargarlo de la nube; best-effort: ante cuota llena o IDB bloqueada registra `devError` y no lanza (nadie depende de IDB como copia única).
+ *  Ej: `storePDF(501, archivoPdf)`. */
 export async function storePDF(id: number, file: File): Promise<void> {
   try {
     const data = await file.arrayBuffer();
@@ -28,10 +25,8 @@ export async function storePDF(id: number, file: File): Promise<void> {
   }
 }
 
-/**
- * Lee el PDF cacheado del plano desde IDB (IndexedDB); devuelve `null` tanto si falta en caché como si IDB falla (no lanza).
- * El consumidor debe caer a `downloadPlanPDF` en Supabase Storage cuando recibe `null`. Ej: `loadPDF(501)` → `File | null`.
- */
+/** Lee el PDF cacheado desde IDB (IndexedDB); `null` si falta en caché o IDB falla (no lanza): el consumidor debe caer a `downloadPlanPDF` en Supabase Storage.
+ *  Ej: `loadPDF(501)` → `File | null`. */
 export async function loadPDF(id: number): Promise<File | null> {
   try {
     const db = await openIdb(DB_NAME, DB_VERSION, STORE_NAME, 'id');
