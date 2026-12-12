@@ -1,6 +1,6 @@
 import type { LabelBoxCorners, CrossFloorGhost } from '../shared/crossFloorGhostTypes.ts';
 export type { LabelBoxCorners, CrossFloorGhost } from '../shared/crossFloorGhostTypes.ts';
-import { esNodoPuntual } from './nodeTypes.ts';
+
 import type { TipoNodoPuntual } from './nodeTypes.ts';
 export type { TipoNodoPuntual } from './nodeTypes.ts';
 
@@ -32,14 +32,6 @@ interface CanvasBox {
   h: number;
 }
 
-/**
- * @deprecated Alias histórico: hoy todo nodo puntual (bajante, caja, gabinete…) está en
- * `engine.bajantes`. Prefiere los predicados de lista blanca de `nodeTypes.ts`
- * (`esVertical`, `esCaja`, `esGabinete`…); este solo dice «es un nodo puntual».
- */
-export function isBajante(el: PlanoElement | null): el is PlanoBajante {
-  return esNodoPuntual(el);
-}
 export function isRamal(el: PlanoElement | null): el is PlanoRamal {
   return el != null && 'pts' in el;
 }

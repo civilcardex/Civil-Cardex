@@ -25,7 +25,6 @@ import type {
   GabineteRci,
   MontantePlano,
   PlanoBajante,
-  RedPublicaEquipo,
 } from './PlanoState.ts';
 
 /** Todos los tipos válidos (para validar en los bordes de entrada: BD, JSON local). */
@@ -86,13 +85,6 @@ export function esCanal(b: { tipo?: string } | null | undefined): b is CanalLluv
 
 export function esBomba(b: { tipo?: string } | null | undefined): b is BombaCaja {
   return b?.tipo === 'bomba';
-}
-
-/** Equipos puntuales de alimentación (no son líneas troncales entre pisos). */
-export function esEquipoPuntual(
-  b: { tipo?: string } | null | undefined,
-): b is ContadorEquipo | RedPublicaEquipo | CalentadorEquipo {
-  return b?.tipo === 'contador' || b?.tipo === 'red_publica' || b?.tipo === 'calentador';
 }
 
 /* Accesores de campos exclusivos por variante: sin esto, cada consumidor tendría que
