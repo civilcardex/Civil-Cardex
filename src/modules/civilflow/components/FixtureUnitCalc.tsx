@@ -10,24 +10,9 @@ import { useTramos } from '../context/TramosContext.tsx';
 import { useApparatus } from '../context/ApparatusContext.tsx';
 import { usePlans } from '../context/PlansContext.tsx';
 import { APARATOS_DEF, SAN_UC_IDS, pisoCorto } from '../constants';
-import { buildSanConnectivity } from '../utils/sanitaryRows.ts';
+import { buildSanConnectivity, descendientesDe } from '../utils/sanConnectivity.ts';
 
 import { tramoKeyPisoOf } from '../utils/keys.ts';
-/** Todos los tramos que cuelgan de una clave (hijos, nietos…), recorridos uno por uno con
- *  una pila; la lista de visitados corta los ciclos cuando dos tramos comparten destino. */
-function descendientesDe(fullChildrenMap: Record<string, string[]>, start: string): string[] {
-  const visited = new Set<string>([start]);
-  const stack = [...(fullChildrenMap[start] || [])];
-  const out: string[] = [];
-  while (stack.length > 0) {
-    const cur = stack.pop()!;
-    if (visited.has(cur)) continue;
-    visited.add(cur);
-    out.push(cur);
-    for (const child of fullChildrenMap[cur] || []) if (!visited.has(child)) stack.push(child);
-  }
-  return out;
-}
 
 function CalculoUD() {
   const tablaRef = useStickyThead2Offset();

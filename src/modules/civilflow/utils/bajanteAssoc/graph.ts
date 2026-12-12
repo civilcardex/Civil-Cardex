@@ -8,7 +8,7 @@ import {
   APARATOS_HEREDADOS_KEY,
   APARATOS_HEREDADOS_TRIB_KEY,
 } from '../../constants/storage-keys.ts';
-import { bajanteEntregaSuCargaAlRamal } from '../propagation/counting.ts';
+import { bajanteEntregaSuCargaAlRamal, libroHeredadoDe } from '../propagation/counting.ts';
 import type { CollectedAgg, InheritPoolBajante, InheritPoolRamal } from './types.ts';
 
 // --- Herencia UD: UN SOLO cómputo del agregado del piso superior (asociar + vivo) ---
@@ -392,15 +392,4 @@ export function collectSourceAgg(args: {
     libro: trazaLibroMezclado,
   };
   return { agg, hydroAgg, ramalIds };
-}
-
-/** Suma del libro de herencia por aparato, tomando el MÁXIMO de cada entrada (el libro tiene
- *  una entrada por pieza que recibió la carga y todas llevan la misma). */
-function libroHeredadoDe(
-  libro: Record<string, Record<string, number>> | undefined,
-): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const m of Object.values(libro || {}))
-    for (const [k, v] of Object.entries(m)) out[k] = Math.max(out[k] || 0, Number(v) || 0);
-  return out;
 }

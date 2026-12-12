@@ -3,7 +3,7 @@ import type { PlanItem } from '../context/PlansContext.tsx';
 import { pisoCorto } from '../constants';
 
 import type { MemoriaTable, MemoriaHeaderGroup } from './exportReportFinal.ts';
-import { buildSanConnectivity, type MergedApBase } from './sanConnectivity';
+import { buildSanConnectivity, descendientesDe, type MergedApBase } from './sanConnectivity';
 import { tramoKeyPisoOf } from './keys.ts';
 
 // Cálculo de unidades de descarga — mismo grafo de conectividad que computeSanRows, columnas
@@ -68,20 +68,7 @@ export function computeUdTable(
         : t.fin || '—';
     // Desglose incluye tributarios y ramales que llegan vía fullChildrenMap (transitivo)
     // — para ramal y bajante, suma aparatos de todos los descendientes (tributarios + ramales)
-    const getAllDescendants = (start: string): string[] => {
-      const visited = new Set<string>([start]);
-      const stack = [...(fullChildrenMap[start] || [])];
-      const out: string[] = [];
-      while (stack.length > 0) {
-        const cur = stack.pop()!;
-        if (visited.has(cur)) continue;
-        visited.add(cur);
-        out.push(cur);
-        for (const child of fullChildrenMap[cur] || []) if (!visited.has(child)) stack.push(child);
-      }
-      return out;
-    };
-    const descendantKeys = getAllDescendants(tKey);
+    const descendantKeys = descendientesDe(fullChildrenMap, tKey);
     // Filtrar a tramos con aparatos (ramal/tributario) para desglose
     const extraFixtures: Record<string, number> = { ...t.fixtures };
     for (const ck of descendantKeys) {

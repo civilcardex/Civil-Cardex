@@ -3,17 +3,16 @@ import { splitPtr } from './keys.ts';
 import { readSanDrawingSync, readHydroDrawingSync } from './drawingSync.ts';
 import { isLdesvioRamalId } from './associateBajanteAcrossFloors';
 import { diamPulgFromLabel } from './diamInchesFromLabel.ts';
+import { buscarBajanteConectado } from './tramoConnections.ts';
 import { countKey } from './keys.ts';
 import { loadPlanTrazos, savePlanTrazos } from '../services/storageService.ts';
 import { pisoLbl, pisoCorto } from '../constants';
 // ponytail: loadPlanTrazos kept for lazy write-back only — read path uses plane.bajantes/ramales directly to avoid second JSON.parse per plane
 import type { Tramo } from '../context/tramosReducer';
 
-/** Aparatos heredados de un montante: el libro de herencia que la asociación entre pisos
- *  deja en el montante de destino (`ucAplicado`). Se toma el MÁXimo por aparato (no la suma):
- *  el libro tiene una entrada por pieza que recibió la carga (el Ldesvio y los ramales del
- *  destino) y todas llevan la MISMA — sumarlas las contaría varias veces.
- *  Ej: un montante con 2 inodoros y 1 lavamanos heredados de arriba -> { ino: 2, lvm: 1 }. */
+/** Aparatos heredados de un montante: une los libros que la asociación entre
+ *  pisos dejó en el destino (`ucAplicado`) con el máximo por aparato, no la suma,
+ *  porque cada pieza trae la misma carga. Ej: {p1:{ino:2},p2:{lvm:1}} → {ino:2,lvm:1}. */
 function heredadoDeMontante(b: {
   origenId?: string | null;
   descargaEnId?: string | null;
@@ -79,9 +78,9 @@ interface DrawingBajante {
   ventDprop?: number;
   maning?: number;
   descargaEnId?: string | null;
-  /** Enlace con otro piso: el montante es el destino de una asociación entre pisos. */
+  /** Enlace con otro piso: puntero `<planId>|<bajanteId>` al del origen, para saber de qué piso viene la carga heredada. Ej: `origenId: 'p1|BAN1'`. */
   origenId?: string | null;
-  /** Libro de herencia (lo que el piso de arriba dejó aplicado en este montante). */
+  /** Libro de herencia del montante: conteos por pieza que el piso de arriba dejó aplicados, para reutilizar esa carga sin volver a sumar ramales asociados. Ej: `ucAplicado: { p1: { ino: 2 } }`. */
   ucAplicado?: Record<string, Record<string, number>>;
   _aparatosKey?: string;
 }
@@ -99,12 +98,9 @@ interface HidroEntry {
   material?: string;
 }
 
-/** Convierte el dibujo en tramos de af (Agua Fria)/ac (Agua Caliente), detectando solo si hay contador o calentador en los extremos (lo demás lo calculan las tablas).
- *  @param family - familia ('af' o 'ac').
- *  @param planes - planos por `family_level`.
- *  @param hidroData - accesorios hidro por clave.
- *  @param aparatos - conteos por clave.
- *  @returns tramos de la familia. */
+/** Convierte el dibujo de af (Agua Fria)/ac (Agua Caliente) en tramos para las
+ *  tablas: ajusta ini/fin al contador o calentador tocado en cada extremo y crea
+ *  el ramal sintético de entrada que falte. Ej: contador en af sin ramal desde RP genera AC-01-<contador> con ini 'RP'. */
 export function buildTramos(
   family: string,
   planes: Record<string, DrawingPlane>,
@@ -134,28 +130,16 @@ export function buildTramos(
           const floorNum = typeof r.piso === 'number' ? r.piso : parseInt(String(r.piso || nivel));
           const lvlLabel = pisoLbl(floorNum);
 
-          const findConnectedBajante = (pt: number[]) => {
-            for (const b of drawingBajantes) {
-              const disp = b.desplazamientos?.[lvlLabel] || {};
-              const bx = b.x + (disp.dx || 0);
-              const by = b.y + (disp.dy || 0);
-              const isExplicit =
-                b.recibeDeIds &&
-                (b.recibeDeIds.includes(r.id) || (r.label && b.recibeDeIds.includes(r.label)));
-              const dist = Math.hypot(pt[0] - bx, pt[1] - by);
-              if (isExplicit) {
-                const otherPt = pt === pStart ? pEnd : pStart;
-                const otherDist = Math.hypot(otherPt[0] - bx, otherPt[1] - by);
-                if (dist < otherDist) return b;
-              } else if (dist < 2.0) {
-                return b;
-              }
-            }
-            return null;
+          const ctxConexion = {
+            bajantes: drawingBajantes,
+            lvlLabel,
+            ramalId: r.id,
+            ramalLabel: r.label,
+            pStart,
+            pEnd,
           };
-
-          const bStart = findConnectedBajante(pStart);
-          const bEnd = findConnectedBajante(pEnd);
+          const bStart = buscarBajanteConectado(pStart, ctxConexion);
+          const bEnd = buscarBajanteConectado(pEnd, ctxConexion);
 
           let newIni = r.ini || '';
           let newFin = r.fin || '';
@@ -344,7 +328,7 @@ export function buildTramos(
       );
       // Índice de los finales de entrada que VIENEN de una acometida RP: el .some por cada
       // contador era O(contadores × incoming) — con el índice es O(1) por contador.
-      // Se actualiza al añadir los ramalesacademy que se crean aquí (su `ini` es 'RP').
+      // Se actualiza al añadir los ramales que se crean aquí (su `ini` es 'RP').
       const finesDesdeRP = new Set<string>(
         incoming
           .filter((r) => ((r.ini as string) || '').startsWith('RP') || r.ini === 'RP')
@@ -442,7 +426,9 @@ export function buildTramos(
   return incoming;
 }
 
-/** Lee los tramos de san (Sanitaria) y ll (Lluvias) del dibujo sincronizado (separa lo que descarga de lo que se junta). */
+/** Lee los tramos dibujados de san (Sanitaria) y ll (Lluvias) ya sincronizados,
+ *  separándolos por red y excluyendo ventilación, canales y desvíos entre pisos,
+ *  para alimentar las tablas de descarga sin mezclarlos. Ej: devuelve { sanIncoming, llIncoming } según la red de cada elemento. */
 export function loadSanLlTramos() {
   const sync = readSanDrawingSync();
   const planes = sync.planes as unknown as Record<string, DrawingPlane>;
@@ -587,7 +573,9 @@ export function loadSanLlTramos() {
   return { sanIncoming, llIncoming };
 }
 
-/** Lee los tramos de af (Agua Fria)/ac (Agua Caliente) con sus accesorios hidráulicos (usa buildTramos). */
+/** Lee los tramos de af (Agua Fria) y ac (Agua Caliente) con accesorios
+ *  hidráulicos desde el dibujo sincronizado, delegando en buildTramos.
+ *  Ej: devuelve { afIncoming, acIncoming } ya enlazados para las tablas. */
 export function loadAfAcTramos() {
   const sync = readHydroDrawingSync();
   const planes = sync.planes as unknown as Record<string, DrawingPlane>;

@@ -4,7 +4,6 @@ import type { Tramo } from '../context/tramosReducer';
 import type { BajanteRaw } from './drawingSyncTypes.ts';
 import type { PlanItem } from '../context/PlansContext.tsx';
 import { calcUDparcial } from './componentHelpers.tsx';
-import { distToPolyline } from '../lib/shared/geometry';
 import { indicePorId } from './indices';
 import { isLdesvioRamalId } from './associateBajanteAcrossFloors';
 import { TRAZOS_PREFIX } from '../constants/storage-keys.ts';
@@ -16,18 +15,22 @@ import {
   enlazarSeccionesBajante,
   orientarComponentes,
 } from './sanGraphShared.ts';
+import {
+  buscarConexionesExtremo,
+  vecinosConectados,
+  type ContextoExtremoSan,
+} from './sanNeighbors.ts';
 
-/** Bajante (tubo vertical) tal cual está guardado, con su posición en el plano para poder enlazarlo entre pisos. */
 export type { BajanteRaw } from './drawingSyncTypes.ts';
 
-/** Lo que aporta cada tramo sanitario (sus aparatos con su UD (Unidades de Desague)) ya fusionado de todas sus claves; es la entrada de las tablas sanitarias. */
+/** Lo que aporta cada tramo sanitario ya fusionado de todas sus claves (id, nombre y UD (Unidades de Desague) propios); es la entrada de las tablas sanitarias. Ej: {id:'LV1', nombre:'Lavamanos', ud:2}. */
 export interface MergedApBase {
   id: string;
   nombre: string;
   ud: number;
 }
 
-/** Mapa de quién descarga en quién (con vecinos, aparatos por tramo y la geometría de cada piso) — la misma para la tabla en pantalla y para la memoria de cálculo. */
+/** Mapa de quién descarga en quién (orientedConexiones, displayMap, totales por tramo en componentTotalMap y fullChildrenMap), el mismo para la tabla en pantalla y para la memoria de cálculo. Ej: componentTotalMap['RS1-3'] suma la UD (Unidades de Desague) propia de RS1 y de quienes le entregan. */
 export interface SanConnectivity {
   orientedConexiones: Record<string, string[]>;
   displayMap: Record<string, string[]>;
@@ -35,7 +38,7 @@ export interface SanConnectivity {
   fullChildrenMap: Record<string, string[]>;
 }
 
-/** Arma el "quién le tira a quién" de la red san (Sanitaria) para poder sumar las UD (Unidades de Desague) de cada tramo con todas las de sus tributarios. */
+/** Arma el "quién le tira a quién" de la red san (Sanitaria) para poder sumar las UD (Unidades de Desague) de cada tramo con todas las de sus tributarios. Ej: en el diamante RS1→RS5→RS3 y RS1→RS3, el total de RS3 cuenta RS1 una sola vez. */
 export function buildSanConnectivity(
   tramosSan: Tramo[],
   plans: PlanItem[],
@@ -100,6 +103,17 @@ export function buildSanConnectivity(
       }
     }
 
+    const ctxConexionSan: ContextoExtremoSan = {
+      bajantes,
+      recibePorBajante,
+      ramales,
+      ramalPorId,
+      ramalPorLabel,
+      mergeSiblingPairs,
+      tramoFinByKey,
+      planId: plan.id,
+    };
+
     for (const r of ramales) {
       if (!r.pts || r.pts.length < 2) continue;
       if (isLdesvioRamalId(r.id)) continue;
@@ -107,104 +121,10 @@ export function buildSanConnectivity(
       const pEnd = r.pts[r.pts.length - 1];
       const rKey = `${r.id}-${plan.id}`;
 
-      // Devuelve TODOS los ramales que tocan pt (no solo el más cercano) — una unión donde un
-      // tributario se une a mitad de cuerpo de un ramal existente deja TANTO el punto de corte
-      // del ramal existente truncado COMO el extremo propio del tributario en la coordenada
-      // exacta del inicio del ramal auto-creado aguas abajo. Elegir solo el más cercano
-      // (comportamiento viejo, empates resueltos por orden de array) soltaba silenciosamente uno
-      // de los dos padres del grafo de conectividad, subestimando el UD acumulado del ramal
-      // auto-creado.
-      const checkEndpoint = (pt: number[]) => {
-        for (const b of bajantes) {
-          const isDischargingIntoR =
-            b.descargaEnId &&
-            (b.descargaEnId === `${plan.id}|${r.id}` ||
-              b.descargaEnId === r.id ||
-              (r.label &&
-                (b.descargaEnId === `${plan.id}|${r.label}` || b.descargaEnId === r.label)));
-          if (isDischargingIntoR) continue;
-
-          const recibe = b.id ? recibePorBajante.get(b.id) : undefined;
-          const isExplicit = !!recibe && (recibe.has(r.id) || (!!r.label && recibe.has(r.label)));
-          const dist = Math.hypot(pt[0] - b.x!, pt[1] - b.y!);
-          if (isExplicit) {
-            const otherPt = pt === pEnd ? pStart : pEnd;
-            const otherDist = Math.hypot(otherPt[0] - b.x!, otherPt[1] - b.y!);
-            if (dist < otherDist) return [{ type: 'bajante' as const, id: b.id }];
-            continue;
-          }
-          // Un bajante de SUBIDA no es un drenaje geométrico — el agua sube por él, no
-          // descarga ahí. Solo los bajantes 'baja' (o sin dirección definida) cuentan como
-          // drenaje para la propagación de UD.
-          if (b.direccion === 'sube') continue;
-          if (dist < 2.0) {
-            return [{ type: 'bajante' as const, id: b.id }];
-          }
-        }
-        const matches: { type: 'ramal'; id: string }[] = [];
-        // Candidatos co-sumidero descartados (todos descargan en este mismo punto): si `r` es
-        // tributario y NADIE lo recibe, se cuelga del mejor candidato para que su UD no se
-        // pierda del total (yee doble en cluster sin salida, orig. usuario).
-        const cosinkSkipped: Array<{ id: string; tipo?: string }> = [];
-        for (const rx of ramales) {
-          if (rx.id === r.id) continue;
-          if (!rx.pts || rx.pts.length < 2) continue;
-          if (mergeSiblingPairs.has([r.id, rx.id].sort().join('|'))) continue;
-          const dist = distToPolyline(pt, rx.pts);
-          if (dist < 2.0) {
-            // Desempate de co-sumideros: si el punto de descarga de `r` coincide con el extremo
-            // de DESCARGA de rx (el propio rx también descarga en la misma coordenada, p. ej. un
-            // ramal invertido y otro normal encontrándose en un punto), enlazarlos en ambas
-            // direcciones formaría un ciclo que diverge el punto fijo (y sobrecuenta el UD). El
-            // ramal con `fin` (continúa a otro elemento, p. ej. un bajante) es la continuación y
-            // sí recibe; un co-sumidero sin `fin` es un extremo muerto — no puede recibir.
-            // El orden de dibujo (la flecha) es la fuente de verdad del flujo; `_tribReversed`
-            // solo lo invierte cuando el motor lo fijó explícitamente. Una heurística de
-            // "bajante más cercano" volteaba ramales bien dibujados y rompía el enlace
-            // aguas abajo (RS5→RS3 perdía las UDs de RS5).
-            const rxDownstreamPt = rx._tribReversed ? rx.pts[0] : rx.pts[rx.pts.length - 1];
-            const touchesRxDischarge =
-              Math.hypot(pt[0] - rxDownstreamPt[0], pt[1] - rxDownstreamPt[1]) < 2.0;
-            const rxFin = rx.fin || tramoFinByKey.get(`${rx.id}-${plan.id}`) || '';
-            if (touchesRxDischarge) {
-              // Co-sumideros: un ramal que TAMBIÉN descarga en este punto solo puede recibir si
-              // su `fin` continúa a un elemento FUERA del punto (p. ej. un bajante). Si no tiene
-              // `fin` es un extremo muerto, y si su `fin` referencia a OTRO ramal que toca este
-              // mismo punto (conexión tipeada por el usuario) es igual un sumidero aquí — dejarlo
-              // recibir formaría un ciclo (RS1↔RS4) que infla o rompe la propagación.
-              // El .some original aceptaba CUALQUIER ramal cuyo id o label fuera rxFin:
-              // se miran los dos candidatos por índice (id y label) y basta con que uno
-              // cumple la geometría.
-              const finIsRamalAtPt =
-                !!rxFin &&
-                [ramalPorId.get(rxFin), ramalPorLabel.get(rxFin)].some(
-                  (o) => !!o && o.pts && o.pts.length >= 2 && distToPolyline(pt, o.pts) < 2.0,
-                );
-              if (!rxFin || finIsRamalAtPt) {
-                if (r.tipo === 'tributario') cosinkSkipped.push({ id: rx.id, tipo: rx.tipo });
-                continue;
-              }
-            }
-            matches.push({ type: 'ramal' as const, id: rx.id });
-          }
-        }
-        // Tributario sin receptor (todos los candidatos muertos sin `fin`): cuelga del padre
-        // declarado si está entre ellos, si no del primer tronco, si no del primer brazo.
-        // Sin esto su UD desaparecía del total (no se muestra en ninguna fila de diseño).
-        if (r.tipo === 'tributario' && matches.length === 0 && cosinkSkipped.length > 0) {
-          const pick =
-            cosinkSkipped.find((c) => c.id === r.padre) ||
-            cosinkSkipped.find((c) => c.tipo !== 'tributario') ||
-            cosinkSkipped[0];
-          if (pick) matches.push({ type: 'ramal' as const, id: pick.id });
-        }
-        return matches;
-      };
-
       // El orden de dibujo (la flecha) es la fuente de verdad del flujo; `_tribReversed` solo lo
       // invierte cuando el motor lo fijó explícitamente.
       const downstreamPt = r._tribReversed ? pStart : pEnd;
-      let connections = checkEndpoint(downstreamPt);
+      let connections = buscarConexionesExtremo(downstreamPt, r, pStart, pEnd, ctxConexionSan);
       // Sin receptor por el extremo de descarga: la flecha puede haber quedado INVERTIDA por
       // historia (conversiones ramal↔tributario, splits, borrados) — reintentar por el OTRO
       // extremo antes de dar el tramo por huérfano. Sin esto su UD no llegaba al receptor ni
@@ -214,9 +134,13 @@ export function buildSanConnectivity(
       // bajante y duplicaba sus UD en la fila del bajante (el espejo de salidas ya copia el
       // agregado a la clave del ramal; orig. usuario: "un lavamanos extra").
       if (connections.length === 0) {
-        connections = checkEndpoint(r._tribReversed ? pEnd : pStart).filter(
-          (c) => c.type !== 'bajante',
-        );
+        connections = buscarConexionesExtremo(
+          r._tribReversed ? pEnd : pStart,
+          r,
+          pStart,
+          pEnd,
+          ctxConexionSan,
+        ).filter((c) => c.type !== 'bajante');
       }
 
       for (const connection of connections) {
@@ -231,36 +155,10 @@ export function buildSanConnectivity(
   // arrays — O(n²) al podar).
   const adj = adyDesdeMapa(tramosSan, calculoMap);
 
-  const getConnectedNeighbors = (startKey: string): string[] => {
-    const results = new Set<string>();
-    const visited = new Set<string>();
-    const queue = [startKey];
-    visited.add(startKey);
-
-    while (queue.length > 0) {
-      const node = queue.shift()!;
-      if (node !== startKey) {
-        const tr = tramoPorClave.get(node);
-        const isMainRamal = tr && tr.tipo === 'ramal' && !tr.esBajante;
-        if (isMainRamal) {
-          results.add(node);
-        }
-      }
-      for (const neighbor of adj[node] || new Set<string>()) {
-        if (!visited.has(neighbor)) {
-          visited.add(neighbor);
-          queue.push(neighbor);
-        }
-      }
-    }
-
-    return Array.from(results);
-  };
-
   const displayMap: Record<string, string[]> = {};
   for (const t of tramosSan) {
     if (t._key && t.tipo === 'ramal' && !t.esBajante) {
-      displayMap[t._key] = getConnectedNeighbors(t._key);
+      displayMap[t._key] = vecinosConectados(t._key, adj, tramoPorClave);
     }
   }
 
@@ -489,4 +387,23 @@ export function buildSanConnectivity(
       Object.entries(fullChildrenMap).map(([k, v]) => [k, [...v]]),
     ),
   };
+}
+
+/** Todos los tramos que cuelgan de una clave (hijos, nietos…), recorridos uno por uno con
+ *  una pila; la lista de visitados corta los ciclos cuando dos tramos comparten destino. */
+export function descendientesDe(
+  fullChildrenMap: Record<string, string[]>,
+  start: string,
+): string[] {
+  const visited = new Set<string>([start]);
+  const stack = [...(fullChildrenMap[start] || [])];
+  const out: string[] = [];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    if (visited.has(cur)) continue;
+    visited.add(cur);
+    out.push(cur);
+    for (const child of fullChildrenMap[cur] || []) if (!visited.has(child)) stack.push(child);
+  }
+  return out;
 }

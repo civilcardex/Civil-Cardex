@@ -11,34 +11,15 @@ import {
 } from './counting.ts';
 import { saveToStorage } from '../../services/storageService.ts';
 import { BAJADAS_RECEPTORAS_KEY } from '../../constants/storage-keys.ts';
-
-/** ¿Existe un camino de CARGA (quién alimenta a quién) de un ramal a otro? BFS que además
- *  evita el doble conteo y los bucles.
- *  @param adj - adyacencia origen→destinos de aristas de carga.
- *  @param origen - clave del ramal inicial.
- *  @param destino - clave del ramal buscado.
- *  @returns true si el destino es alcanzable por vía de carga. */
-function alcanzaPorCarga(adj: Map<string, Set<string>>, origen: string, destino: string): boolean {
-  if (origen === destino) return true;
-  const vistos = new Set<string>([origen]);
-  const cola = [origen];
-  while (cola.length > 0) {
-    const actual = cola.pop() as string;
-    for (const sig of adj.get(actual) || []) {
-      if (sig === destino) return true;
-      if (!vistos.has(sig)) {
-        vistos.add(sig);
-        cola.push(sig);
-      }
-    }
-  }
-  return false;
-}
+import {
+  agregarAristasBaseEntreSalidas,
+  agregarAristasSoloSalidas,
+  crearColectorAristas,
+  indexarAristasPorDestino,
+} from './baseEdges.ts';
 
 /**
- * Fase 3: aristas por CLÚSTERES de extremos (araña de ramales), siempre dentro del mismo
- * plano. Devuelve las aristas (con su índice por destino) y deja marcado quién es cadena,
- * bajada o transferencia (los mapas se mutan en sitio: los usa la fase de plegado).
+ * Arma las aristas de carga/base juntando extremos cercanos (≤0.5) del mismo plano, para que el plegado sume quién alimenta a quién sin duplicar aparatos. Ej: dos extremos a ≤0.5 del mismo plano quedan en un clúster y pueden generar arista de carga. Marca en sitio cadenaTrib, transferencias y bajadasLibro.
  */
 export function calcularAristas(
   ramales: RamalP[],
@@ -51,26 +32,13 @@ export function calcularAristas(
   libros: Record<string, Cnt>,
   librosTrib: Record<string, Cnt>,
 ): { aristas: Arista[]; aristasPorDestino: Map<string, Arista[]> } {
-  interface Arista {
-    from: string;
-    to: string;
-    tipo: 'carga' | 'base';
-  }
   const idsPorPlano = new Map<string, Set<string>>();
   for (const r of ramales) {
     if (!idsPorPlano.has(r.pid)) idsPorPlano.set(r.pid, new Set());
     idsPorPlano.get(r.pid)!.add(r.id);
   }
-  const aristas: Arista[] = [];
+  const { aristas, addArista } = crearColectorAristas();
   {
-    const aristaViva = new Set<string>();
-    const addArista = (from: string, to: string, tipo: 'carga' | 'base'): void => {
-      if (from === to) return;
-      const k = `${tipo}|${from}|${to}`;
-      if (aristaViva.has(k)) return;
-      aristaViva.add(k);
-      aristas.push({ from, to, tipo });
-    };
     const ramalPorKey = new Map(ramales.map((r) => [r.key, r]));
     const dirSal = (r: (typeof ramales)[number]): number[] | null => {
       // Dirección de SALIDA en la cola: hacia el segundo vértice en sentido de flujo.
@@ -386,36 +354,8 @@ export function calcularAristas(
         if (marcadas) saveToStorage(BAJADAS_RECEPTORAS_KEY, bajadasLibro);
         continue;
       }
-      // Unión SOLO DE SALIDAS (orig. usuario RAC6: todas las flechas hacia afuera): la
-      // malla clásica duplicaba cada aparato (cada par se alcanzaba por carga Y base).
-      // Doctrina: las piezas CON aparato propio alimentan a las VACÍAS — cada aparato
-      // baja ×1 y las que tienen no reciben copias (estable entre corridas).
       if (idxEnt.length === 0 && salidas.length >= 2) {
-        const manualDePieza = (k: string): Cnt => {
-          const cur = disk[k] || {};
-          const prev = libros[k] || {};
-          const prevTrib = librosTrib[k] || {};
-          const out: Cnt = {};
-          for (const kk of new Set([
-            ...Object.keys(cur),
-            ...Object.keys(prev),
-            ...Object.keys(prevTrib),
-          ])) {
-            out[kk] = Math.max(0, (cur[kk] || 0) - (prev[kk] || 0) - (prevTrib[kk] || 0));
-          }
-          return out;
-        };
-        const conCarga = salidas.filter((k) => !cntVacio(manualDePieza(k)));
-        // Set de las salidas con carga: el .includes por cada salida vacía era O(n²).
-        const setConCarga = new Set(conCarga);
-        const vacias = salidas.filter((k) => !setConCarga.has(k));
-        for (const s of conCarga) {
-          if (!cargaAdj.has(s)) cargaAdj.set(s, new Set());
-          for (const v of vacias) {
-            addArista(s, v, 'base');
-            cargaAdj.get(s)!.add(v);
-          }
-        }
+        agregarAristasSoloSalidas({ salidas, disk, libros, librosTrib, cargaAdj, addArista });
         continue;
       }
       const contGlobal = new Set<string>();
@@ -443,25 +383,9 @@ export function calcularAristas(
           cargaAdj.get(ek)!.add(s2);
         }
       }
-      for (const s1 of salidas) {
-        for (const s2 of salidas) {
-          if (s1 === s2 || entSet.has(s2)) continue;
-          // Solo hacia continuaciones (la lateral alimenta la principal; entre laterales
-          // o hacia laterales no hay aporte). Sin continuación identificable: clásico.
-          if (contGlobal.size > 0 && !contGlobal.has(s2)) continue;
-          // Sin doble conteo ni inversión: si ya hay camino de carga entre ambas en
-          // cualquier sentido, la base sobra (llega por la vía de carga).
-          if (alcanzaPorCarga(cargaAdj, s1, s2) || alcanzaPorCarga(cargaAdj, s2, s1)) continue;
-          addArista(s1, s2, 'base');
-        }
-      }
+      agregarAristasBaseEntreSalidas({ salidas, entSet, contGlobal, cargaAdj, addArista });
     }
   }
-  // Índice por destino: el DFS ya no escanea todas las aristas por nodo.
-  const aristasPorDestino = new Map<string, Arista[]>();
-  for (const a of aristas) {
-    if (!aristasPorDestino.has(a.to)) aristasPorDestino.set(a.to, []);
-    aristasPorDestino.get(a.to)!.push(a);
-  }
+  const aristasPorDestino = indexarAristasPorDestino(aristas);
   return { aristas, aristasPorDestino };
 }
