@@ -1,169 +1,29 @@
 // @vitest-environment jsdom
 import { act } from 'react';
-import { MemoryRouter, useLocation } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import type { ReactNode } from 'react';
-import { renderEnJsdom } from '../render.tsx';
+import { describe, expect, it } from 'vitest';
+import { guardarPagoPendiente, leerPagoPendiente } from '../../lib/subscriptions/pendingPayment.ts';
+import { leerPedidoPendiente } from '../../lib/subscriptions/pendingOrder.ts';
 import {
-  guardarPagoPendiente,
-  leerPagoPendiente,
-  limpiarPagoPendiente,
-} from '../../lib/subscriptions/pendingPayment.ts';
-import {
-  limpiarPedidoPendiente,
-  leerPedidoPendiente,
-} from '../../lib/subscriptions/pendingOrder.ts';
-import type { SuscripcionRow } from '../../lib/subscriptions/subscriptionsService.ts';
+  mockInvoke,
+  mockAbrirCheckout,
+  sesion,
+  montarPricing,
+  rutaDe,
+  bannerDe,
+  botonPorTexto,
+  RESP_PENDIENTE,
+} from './pricingPaymentFixture.tsx';
 
 /**
  * Ciclo de resolución de la ORDEN de pago en /pricing: al ABRIR el checkout se guarda la
  * orden {referencia, modulos, periodo} y al APROBARSE se limpian storage + URL quedando el
- * mensaje aprobado visible con «Activo hasta». Setup y resets replicados de
- * pricingPaymentRecovery.test.tsx (sin estado compartido).
+ * mensaje aprobado visible con «Activo hasta».
  */
-
-const mockRpc: Mock = vi.fn();
-const mockInvoke: Mock = vi.fn();
-const mockFrom: Mock = vi.fn();
-const mockCargarPaddle: Mock = vi.fn();
-const mockAbrirCheckout: Mock = vi.fn();
-let mockUser: { id: string; email?: string } | null = null;
-let mockAuthLoading = false;
-let mockRows: SuscripcionRow[] = [];
-
-vi.mock('../../lib/supabase', () => ({
-  supabase: {
-    rpc: (...args: unknown[]) => mockRpc(...args),
-    from: (table: string) => mockFrom(table),
-    functions: {
-      invoke: (...args: unknown[]) => mockInvoke(...args),
-    },
-  },
-}));
-vi.mock('../../lib/subscriptions/paddleCheckout.ts', () => ({
-  cargarPaddle: () => mockCargarPaddle(),
-  abrirCheckout: (...args: unknown[]) => mockAbrirCheckout(...args),
-}));
-vi.mock('../../context/AuthContext.tsx', () => ({
-  AuthProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
-  useAuth: () => ({ user: mockUser, loading: mockAuthLoading }),
-}));
-vi.mock('../../hooks/useSubscriptions.ts', () => ({
-  useSuscripciones: () => ({
-    rows: mockRows,
-    activos: new Set(),
-    loading: false,
-    bloqueando: false,
-    decidido: true,
-  }),
-}));
-
-/** Precio LISTA (los literales del catálogo): confirmado → Pagar habilitado. */
-const PRECIOS_LISTA = {
-  flow: { precioMensualCentavos: 2500, precioSemestralCentavos: 15000, precioAnualCentavos: 30000 },
-  manage: {
-    precioMensualCentavos: 2500,
-    precioSemestralCentavos: 15000,
-    precioAnualCentavos: 30000,
-  },
-};
-
-const RESP_PENDIENTE = {
-  data: { aprobado: false, estado: 'pendiente', entorno: 'sandbox' },
-  error: null,
-};
-
-/** Sonda del URL real (MemoryRouter): para probar que ?ref= NO se borra antes de resolver. */
-function SondaRuta() {
-  const { pathname, search } = useLocation();
-  return (
-    <span data-testid="ruta">
-      {pathname}
-      {search}
-    </span>
-  );
-}
-
-/** Remonta /pricing como módulo fresco: stubEnv + resetModules + import dinámico, porque
- *  el entorno se lee al cargar el módulo; el flush sondea hasta que aparece el banner. */
-async function montarPricing(urlInicial = '/pricing') {
-  vi.stubEnv('VITE_SUSCRIPCIONES', 'true');
-  vi.resetModules();
-  const { default: PricingPage } = await import('../../pages/PricingPage.tsx');
-  const vista = await renderEnJsdom(
-    <MemoryRouter initialEntries={[urlInicial]}>
-      <SondaRuta />
-      <PricingPage />
-    </MemoryRouter>,
-  );
-  const flush = async () => {
-    for (let i = 0; i < 100; i++) {
-      await vista.flush();
-      if (vista.container.querySelector('[data-estado-pago]')) break;
-    }
-  };
-  await flush();
-  return { ...vista, flush };
-}
-
-function rutaDe(container: HTMLElement): string {
-  return container.querySelector('[data-testid="ruta"]')?.textContent ?? '';
-}
-
-/** Cadena from().select().limit() que resuelve con mockRows (fetchSuscripciones del aprobado). */
-function resultadoFrom(filas: unknown[]) {
-  const enc: Record<string, unknown> = {};
-  enc.select = () => enc;
-  enc.eq = () => enc;
-  enc.order = () => enc;
-  enc.limit = () => enc;
-  enc.maybeSingle = async () => ({ data: filas[0] ?? null, error: null });
-  const p = Promise.resolve({ data: filas, error: null });
-  return Object.assign(enc, {
-    then: p.then.bind(p),
-    catch: p.catch.bind(p),
-    finally: p.finally.bind(p),
-  });
-}
-
-function bannerDe(container: HTMLElement): HTMLElement | null {
-  return container.querySelector<HTMLElement>('[data-estado-pago]');
-}
-
-function botonPorTexto(container: HTMLElement, rx: RegExp): HTMLButtonElement | null {
-  const botones = [...container.querySelectorAll('button')];
-  return botones.find((b) => rx.test(b.textContent ?? '')) ?? null;
-}
-
-beforeEach(() => {
-  mockRpc.mockReset();
-  mockInvoke.mockReset();
-  mockFrom.mockReset();
-  mockCargarPaddle.mockReset();
-  mockAbrirCheckout.mockReset();
-  mockUser = null;
-  mockAuthLoading = false;
-  mockRows = [];
-  mockRpc.mockResolvedValue({ data: PRECIOS_LISTA, error: null });
-  mockInvoke.mockResolvedValue(RESP_PENDIENTE);
-  mockFrom.mockImplementation(() => resultadoFrom(mockRows));
-  mockCargarPaddle.mockResolvedValue({ Checkout: { open: vi.fn() } });
-  limpiarPagoPendiente();
-  limpiarPagoPendiente('u-1');
-  limpiarPedidoPendiente();
-});
-
-afterEach(() => {
-  limpiarPagoPendiente();
-  limpiarPagoPendiente('u-1');
-  limpiarPedidoPendiente();
-  vi.unstubAllEnvs();
-});
 
 describe('PricingSuscripciones: limpieza de la orden al aprobarse', () => {
   it('al APROBARSE: limpia storage + URL y el mensaje aprobado sigue visible con «Activo hasta»', async () => {
     const fechaFin = new Date(Date.now() + 20 * 86_400_000).toISOString();
-    mockRows = [
+    sesion.rows = [
       { id: 1, modulo: 'flow', periodo: 'mensual', estado: 'activa', fecha_fin: fechaFin },
     ];
     mockInvoke.mockResolvedValue({
@@ -187,7 +47,7 @@ describe('PricingSuscripciones: limpieza de la orden al aprobarse', () => {
   });
 
   it('al abrir el checkout se GUARDA la orden (referencia + módulos + período) y aparece el banner', async () => {
-    mockUser = { id: 'u-1', email: 'ana@civilcardex.com' };
+    sesion.user = { id: 'u-1', email: 'ana@civilcardex.com' };
     mockInvoke.mockImplementation((nombre: string) => {
       if (nombre === 'crear-checkout') {
         return Promise.resolve({
@@ -222,7 +82,7 @@ describe('PricingSuscripciones: limpieza de la orden al aprobarse', () => {
     // El checkout abrió (mock de Paddle): orden registrada con la selección VIVA.
     expect(mockAbrirCheckout).toHaveBeenCalledTimes(1);
     // A-03: la orden se guarda aislada por cuenta.
-    const orden = leerPagoPendiente(Date.now(), mockUser?.id ?? null);
+    const orden = leerPagoPendiente(Date.now(), sesion.user?.id ?? null);
     expect(orden?.referencia).toBe('REF-N2');
     expect(orden?.modulos).toEqual(['flow']);
     expect(orden?.periodo).toBe('mensual');
