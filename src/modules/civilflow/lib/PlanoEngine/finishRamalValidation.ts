@@ -1,3 +1,4 @@
+import { pointOnRamalSegment } from './flowChecks.ts';
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import { REDES_PRESION, validarTrazoPresion } from './nodos';
 import { junctionHasIncomingFlow, junctionHasOutgoingFlow } from '../../utils/flowDirection.ts';
@@ -32,17 +33,7 @@ export function validarYUnirRamal(
   // vectores LOCALES por extremo/ramal tocado (ítem 2, antes usaba el vector global del ramal,
   // que se equivocaba en ramales doblados) e incluye la regla del codo reventilado vent↔san
   // (ítem 5: el vent debe fluir alejándose de la unión).
-  const pointOnSegment = (p: number[], a: number[], b: number[], tol: number): boolean => {
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq < 0.0001) return Math.hypot(p[0] - a[0], p[1] - a[1]) < tol;
-    const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq;
-    if (t < 0.02 || t > 0.98) return false;
-    const px = a[0] + t * dx;
-    const py = a[1] + t * dy;
-    return Math.hypot(p[0] - px, p[1] - py) < tol;
-  };
+
   if (r.net === 'san' || r.net === 'll' || r.net === 'vent') {
     const TOL = 0.5;
     // Item 10: un tributario san/ll/vent se crea apuntando hacia la unión — si el extremo que
@@ -57,7 +48,7 @@ export function validarYUnirRamal(
         const oEps = [other.pts[0], other.pts[other.pts.length - 1]];
         if (oEps.some((p) => Math.hypot(p[0] - ep[0], p[1] - ep[1]) < TOL)) return true;
         for (let i = 0; i < other.pts.length - 1; i++) {
-          if (pointOnSegment(ep, other.pts[i], other.pts[i + 1], TOL)) return true;
+          if (pointOnRamalSegment(ep, other.pts[i], other.pts[i + 1], TOL)) return true;
         }
       }
       return false;
@@ -90,7 +81,7 @@ export function validarYUnirRamal(
         if (other.net !== 'san' || !other.pts || other.pts.length < 2) continue;
         if (other.pts.some((p) => Math.hypot(p[0] - ep[0], p[1] - ep[1]) < TOL)) return true;
         for (let i = 0; i < other.pts.length - 1; i++) {
-          if (pointOnSegment(ep, other.pts[i], other.pts[i + 1], TOL)) return true;
+          if (pointOnRamalSegment(ep, other.pts[i], other.pts[i + 1], TOL)) return true;
         }
       }
       return false;

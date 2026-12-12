@@ -4,6 +4,13 @@ import type { IPlanoEngineCore } from './PlanoState.ts';
 import { invalidarIndiceGeometria } from './renderers/frameIndex.ts';
 import { indicesDeMotor } from './engineIndices.ts';
 import { esBomba, esVertical } from './nodeTypes.ts';
+import {
+  CELDA_INDICE,
+  claveCelda,
+  buscarDestinoExtremo,
+  type ContextoDestinoExtremo,
+  type RefVerticeRamal,
+} from './endpointTarget.ts';
 
 export {
   _renumberRamales,
@@ -13,10 +20,9 @@ export {
 } from './networkRenumber.ts';
 export { calcSanitaryAccessories, calcHydroAccessories } from './networkSanitary.ts';
 
-/** Operaciones de red del motor: visibilidad/bloqueo por red (NETS, catálogo de redes del motor), limpieza, padre de tributarios, detección automática de conexiones a bajantes y poda de referencias viejas. */
-
-/** Todas las tuberías, bajantes, areas y anotaciones de UNA red, en el formato que consumen las
- *  tablas de diseño (Identificador, longitud, nº de tramos, material, diámetro…). */
+/** Ramales y bajantes de UNA red con longitud, nº de segmentos, piso, tipo y
+ *  diámetro o padre si aplica, para llenar las tablas de diseño sin recorrer
+ *  el motor. Ej: RAF1 con 3 puntos entra con segs: 2. */
 export function getElementsByNet(
   engine: IPlanoEngineCore,
   netId: string,
@@ -78,8 +84,9 @@ export function getElementsByNet(
   return items;
 }
 
-/** Muestra u oculta una red (el "ojo" de la barra de redes): es una capa de visibilidad, no borra
- *  nada — las tuberías siguen guardadas y vuelven a aparecer al quitar el ojo. */
+/** Muestra u oculta una red (el "ojo" de la barra de redes): capa de visibilidad,
+ *  no borra nada — lo oculto sigue guardado y vuelve al quitar el ojo.
+ *  Ej: ocultar la red Sanitaria la esconde sin borrarla. */
 export function setNetHidden(engine: IPlanoEngineCore, netId: string, hidden: boolean): void {
   if (hidden) engine._hiddenNets.add(netId);
   else engine._hiddenNets.delete(netId);
@@ -99,9 +106,9 @@ export function setNetLocked(engine: IPlanoEngineCore, netId: string, locked: bo
   engine.render();
 }
 
-/** Borra TODO lo de una red: tuberías, bajantes, áreas, anotaciones, cotas y los fantasmas entre
- *  pisos que cuelgan de sus bajantes. También limpia las unidades de consumo (UD) de cada trazo,
- *  porque si no un id reutilizado nacería con el conteo del trazo viejo. */
+/** Borra ramales, bajantes, áreas y fantasmas de una red, purga los conteos
+ *  guardados de sus ids y vacía anotaciones y cotas, para que un id reutilizado
+ *  nazca sin carga vieja. Ej: al borrar la red Sanitaria, sus contadores quedan en 0. */
 export function clearNet(engine: IPlanoEngineCore, netId: string): void {
   // Purga conteos de TODOS los ramales/bajantes de la red antes de soltarlos — mismo motivo
   // que el borrado individual: el id puede reutilizarse y el trazo nuevo nacería con UDs viejas.
@@ -162,16 +169,18 @@ export function getPadreTributario(engine: IPlanoEngineCore): PlanoRamal | null 
   return (engine.ramales.find((r) => r.id === engine.padreTributario) as PlanoRamal) || null;
 }
 
-/** Lista de tuberías a las que se puede colgar un tributario: todas las de la red activa,
- *  principales y tributarios, para permitir tributarios anidados (uno que cuelga de otro). */
+/** Tuberías de la red activa a las que se puede colgar un tributario: todas,
+ *  principales y tributarios, para permitir tributarios anidados.
+ *  Ej: con la red Sanitaria activa, incluye los tributarios ya dibujados. */
 export function getRamalesPadre(engine: IPlanoEngineCore): PlanoRamal[] {
   // Ítem 10: candidatos a padre = TODOS los ramales de la red activa (principales y
   // tributarios), para permitir tributarios anidados.
   return engine.ramales.filter((r) => r.net === engine.activeNet) as unknown as PlanoRamal[];
 }
 
-/** Fija qué material, diámetro y pendiente decadrá la próxima tubería que se dibuje, para no
- *  tener que repetirlos en cada ramal nuevo. */
+/** Fija material, diámetro y pendiente por defecto de la próxima tubería que se
+ *  dibuje, para no repetirlos en cada ramal nuevo; lo no indicado queda vacío o 0.
+ *  Ej: setRamalDefaults(engine, { diametro: '1/2"', pendiente: 2 }). */
 export function setRamalDefaults(
   engine: IPlanoEngineCore,
   d: Partial<{
@@ -230,9 +239,9 @@ import { ACC_ABBR } from '../../utils/accessoryAbbreviations.ts';
 import { APARATOS_DEF } from '../../constants/engineeringDataFixtures.ts';
 import { purgarEstadoRamalesBorrados } from './deleteCascade.ts';
 
-/** Empareja los dos lados de un codo reventilado: la punta de un ramal de vent (Ventilación)
- *  apoyada sobre un punto de un ramal de san (Sanitaria). Mover cualquiera de los dos lados
- *  arrastra al otro, porque es la misma unión. */
+/** Empareja los dos lados de un codo reventilado: la punta de un ramal de
+ *  vent (Ventilación) apoyada sobre un punto de un ramal de san (Sanitaria).
+ *  Mover un lado arrastra al otro, porque es la misma unión. Ej: punta a 0.3 de un punto de la Sanitaria → devuelve ese punto. */
 export function findCodoReventiladoLinks(
   engine: IPlanoEngineCore,
   ramal: PlanoRamal,
@@ -265,9 +274,8 @@ export function findCodoReventiladoLinks(
   return links;
 }
 
-/** Limpia los enlaces que ya no son reales: si la tubería se movió o se borró, el bajante deja de
- *  contar ese ramal en recibeDeIds (los que le llegan) y alimentaIds (los que salen) — dentro de
- *  0.5 px. Sin esto, el bajante "recordaría" trazos que ya no conectan. */
+/** Quita de recibeDeIds (ramales que llegan al bajante) y alimentaIds (ramales que salen del bajante) los ramales que ya no tocan su posición visible (a más de 0.5) o ya no existen, para no contar conexiones falsas; las asociaciones manuales se conservan.
+ *  Ej: último punto a 3 unidades de plano del bajante → sale de la lista. */
 export function podarReferenciasStaleDeBajantes(engine: IPlanoEngineCore): void {
   const lvlLabel = engine.nivelActual?.label ?? '';
   // id→ramal de UNA pasada: antes cada id pendiente hacía `engine.ramales.find` y la poda era
@@ -306,36 +314,10 @@ export function podarReferenciasStaleDeBajantes(engine: IPlanoEngineCore): void 
   }
 }
 
-/** Último valor que la DETECCIÓN escribió en ini/fin de cada ramal (en memoria, fuera de la
- *  serialización). Permite reemplazar solo lo automático y nunca pisar lo digitado por el
- *  usuario (ped. usuario 2026-12-04: «uno digita y se borran»). */
+/** Último valor que la detección automática escribió en ini/fin de cada ramal
+ *  (solo en memoria), para reemplazar solo lo automático y nunca pisar lo
+ *  digitado. Ej: si puso ini 'BAN1', ese valor queda marcado como automático. */
 const autoAsignado = new WeakMap<object, { ini?: string; fin?: string }>();
-
-/** Celda del índice local de vértices/bajantes: con tolerancia 0.5 basta el vecindario 3×3. */
-const CELDA_INDICE = 1;
-
-const claveCelda = (cx: number, cy: number): string => `${cx},${cy}`;
-
-/** Vértice concreto de un ramal dentro del índice local: ramal + índice de su punto. */
-interface RefVerticeRamal {
-  r: PlanoRamal;
-  i: number;
-}
-
-/** Junta las listas de las celdas 3×3 que rodean (x,y): todo lo que puede estar a ≤0.5 queda ahí. */
-function vecinosDeCelda<T>(mapa: Map<string, T[]>, x: number, y: number): T[] {
-  const cx = Math.floor(x / CELDA_INDICE);
-  const cy = Math.floor(y / CELDA_INDICE);
-  const out: T[] = [];
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dy = -1; dy <= 1; dy++) {
-      const lista = mapa.get(claveCelda(cx + dx, cy + dy));
-      if (!lista) continue;
-      for (const item of lista) out.push(item);
-    }
-  }
-  return out;
-}
 
 /** Reconecta las tuberías a los bajantes por geometría: si la punta de RAF1 cae donde está BAN1,
  *  quedan unidos. Corre en cada cambio del dibujo y descarta lo que ya no se toca.
@@ -408,75 +390,13 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
     }
   }
 
-  /** A qué se conecta el extremo `pt` del ramal `r`, por cercanía a ≤0.5 y en este orden: bajante de la misma red → nombre ya definido en ese punto por otro ramal → vértice de otro ramal de la misma red (un ramal nunca se conecta a un tributario ajeno). Empate de distancia: gana el primero de la lista original. Ej: punta a 0.3 de un bajante san (Sanitaria) → `isAcc:false` con su código, sin buscar más. */
-  const findEndpointTarget = (
-    r: PlanoRamal,
-    pt: number[],
-  ): {
-    code: string;
-    isAcc: boolean;
-    esDefinido?: boolean;
-    ref: PlanoBajante | PlanoRamal | null;
-  } | null => {
-    // Bajante más cercano de la MISMA red entre los vecinos de celda. El desempate por orden
-    // reproduce el barrido completo (se quedaba con el primero de la lista).
-    let bestBaj: PlanoBajante | null = null;
-    let bestBajDist = Infinity;
-    for (const b of vecinosDeCelda(celdasBajantes, pt[0], pt[1])) {
-      if (b.net !== r.net) continue;
-      const pos = posicionBajante(b);
-      const d = Math.hypot(pt[0] - pos.x, pt[1] - pos.y);
-      if (
-        d < bestBajDist ||
-        (d === bestBajDist &&
-          !!bestBaj &&
-          (ordenBajante.get(b) ?? 0) < (ordenBajante.get(bestBaj) ?? 0))
-      ) {
-        bestBajDist = d;
-        bestBaj = b;
-      }
-    }
-    if (bestBaj && bestBajDist <= 0.5) {
-      const code = bestBaj.code || bestBaj.id;
-      return { code, isAcc: false, ref: bestBaj };
-    }
-
-    /* Nodo ya definido en este punto por otro ramal: se adopta su nombre propio. */
-    for (const def of nombresDefinidos) {
-      if (def.ref === r || def.ref.net !== r.net) continue;
-      if (Math.hypot(pt[0] - def.x, pt[1] - def.y) <= 0.5) {
-        return { code: def.nombre, isAcc: false, esDefinido: true, ref: def.ref };
-      }
-    }
-
-    let bestRam: PlanoRamal | null = null;
-    let bestRamDist = Infinity;
-    for (const ref of vecinosDeCelda(celdasVertices, pt[0], pt[1])) {
-      const rr = ref.r;
-      if (rr === r) continue;
-      if (rr.net !== r.net) continue;
-      // Los ramales no se conectan a tributarios — un ramal no debe registrar un tributario
-      // como su conexión de extremo (ni el tributario al ramal, salvo que ese sea su padre).
-      if (r.tipo === 'ramal' && rr.tipo === 'tributario') continue;
-      const pt2 = rr.pts?.[ref.i];
-      if (!pt2) continue;
-      const d = Math.hypot(pt[0] - pt2[0], pt[1] - pt2[1]);
-      if (
-        d < bestRamDist ||
-        (d === bestRamDist &&
-          !!bestRam &&
-          (ordenRamal.get(rr) ?? 0) < (ordenRamal.get(bestRam) ?? 0))
-      ) {
-        bestRamDist = d;
-        bestRam = rr;
-      }
-    }
-    if (bestRam && bestRamDist <= 0.5) {
-      const code = bestRam.label || bestRam.id;
-      return { code, isAcc: false, ref: bestRam };
-    }
-
-    return null;
+  const ctxDestino: ContextoDestinoExtremo = {
+    celdasBajantes,
+    posicionBajante,
+    ordenBajante,
+    nombresDefinidos,
+    celdasVertices,
+    ordenRamal,
   };
 
   for (const r of engine.ramales) {
@@ -499,7 +419,7 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
     } else {
       // Iniciar un trazo en CUALQUIER bajante está permitido (pedido explícito del usuario):
       // sin descarte por direccion — el inicio se asocia vía alimentaIds en finishRamal.
-      tStart = findEndpointTarget(r, pStart);
+      tStart = buscarDestinoExtremo(r, pStart, ctxDestino);
     }
 
     const accFin = r.accesorioFin;
@@ -513,7 +433,7 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
       const name = ACC_LABELS[accFin] || accFin;
       tEnd = { code: name.toUpperCase(), isAcc: true, ref: null };
     } else {
-      tEnd = findEndpointTarget(r, pEnd);
+      tEnd = buscarDestinoExtremo(r, pEnd, ctxDestino);
     }
 
     let newIni = r.ini || '';
@@ -565,8 +485,9 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
   }
 }
 
-/** Conecta el medidor (contador) con la llegada de la red pública que tenga al lado: si no existe
- *  el pedacito de tubería que los une, lo crea. */
+/** Conecta cada contador con la red pública más cercana de su red (af (Agua Fria)
+ *  o ac (Agua Caliente)), creando el ramal que los une si falta, para que ningún
+ *  medidor quede suelto. Ej: contador sin ramal de entrada → se crea bloqueado. */
 export function ensureRpCntRamal(engine: IPlanoEngineCore): void {
   const nets = ['af', 'ac'];
   for (const netId of nets) {

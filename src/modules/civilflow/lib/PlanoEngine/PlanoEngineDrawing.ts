@@ -16,8 +16,9 @@ export {
   checkRamalAngles,
   _firstSegmentAngle,
   snapTributaryToPadre45Deg,
-  codoNivelPermitidoEn,
 } from './drawingAngles.ts';
+
+export { codoNivelPermitidoEn } from './junctionAccessoryChoice.ts';
 
 export {
   flipRamalFlow,

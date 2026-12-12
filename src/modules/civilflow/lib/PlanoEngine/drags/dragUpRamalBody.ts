@@ -2,7 +2,7 @@
  * Los muros rci (Red Contra Incendio) ya no revierten el arrastre: se verifican al «Cerrar dibujo». Ej: soltar sobre un bajante asocia al instante.
  */
 import type { IPlanoEngineCore } from '../PlanoState.ts';
-import { detectAccesorioTrigger } from '../drawingAngles.ts';
+import { detectAccesorioTrigger } from '../junctionAccessoryChoice.ts';
 import {
   autoSplitJunctionAndSumFlow,
   checkRamalAnglesExcludingConnections,

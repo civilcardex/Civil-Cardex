@@ -7,10 +7,10 @@ import type {
 } from '../../../lib/PlanoEngine/PlanoState.ts';
 import {
   checkRamalAngles,
-  detectAccesorioTrigger,
   _firstSegmentAngle,
   sameNetGroup,
 } from '../../../lib/PlanoEngine/drawingAngles.ts';
+import { detectAccesorioTrigger } from '../../../lib/PlanoEngine/junctionAccessoryChoice.ts';
 import {
   autoSplitJunctionAndSumFlow,
   flowVecAt,

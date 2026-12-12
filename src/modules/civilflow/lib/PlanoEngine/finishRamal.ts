@@ -1,5 +1,5 @@
 import type { IPlanoEngineCore } from './PlanoState.ts';
-import { detectAccesorioTrigger } from './drawingAngles.ts';
+import { detectAccesorioTrigger } from './junctionAccessoryChoice.ts';
 import { ramalFlowDirectionCheck } from './drawingFlow.ts';
 import { autoSplitJunctionAndSumFlow, puntoEnCaja } from './junctionAutoSplit.ts';
 import { _statusMsg, calculateRamalLength } from './ramalMeasure.ts';

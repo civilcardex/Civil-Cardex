@@ -3,14 +3,14 @@ import type { PlanoRamal, PlanoArea, IPlanoEngineCore } from './PlanoState.ts';
 import { _statusMsg } from './ramalMeasure.ts';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
 import { distToPolyline, proyectarEnSegmento } from '../shared/geometry';
-import { esCaja, puedeConectarRamalABajante } from './bajanteRules.ts';
+import { esCaja } from './bajanteRules.ts';
+import { resolverDestinoBajante } from './ramalBajanteLink.ts';
 import { esGabinete } from './nodeTypes.ts';
 import { angleAtHalfLength } from './drawingAngles.ts';
 
-/**
- * Ej: bajante de 2" + ramal entrante de 3" → 3" (nunca baja: quitar el ramal de 3" la deja
- * en 3"). Nombre del próximo pedazo de tubería: RAF1, RAF2...; si estás dibujando un ramal que cuelga de
- *  otro (tributario) se llama T1RS1 = primer ramal que cuelga de RS1. */
+/** Nombre del próximo rótulo de la red activa: `<prefijo><n>` para ramales
+ *  (RAF1, RAF2…) o `T<n><padre>` para un tributario, para que cada trazo nazca
+ *  con su serie. Ej: padre RS1 con número 1 → 'T1RS1'. */
 export function _nextLabel(engine: IPlanoEngineCore): string {
   const net = NETS.find((n) => n.id === engine.activeNet);
   const pfx = net ? net.lbl : 'R';
@@ -30,8 +30,9 @@ export function _nextLabel(engine: IPlanoEngineCore): string {
 // correcto después. Las flechas de dirección de flujo (renderRamales.ts, derivadas en vivo de
 // pts[0] vs pts[último]) se voltean solas como resultado — no hace falta un campo de dirección
 // aparte.
-/** Le da la vuelta a un ramal en su sitio: invierte el orden de sus puntos y cambia lo del inicio
- *  por lo del final (accesorios, diámetros). Las flechas de flujo se voltean solas. */
+/** Le da la vuelta a un ramal en su sitio: invierte sus puntos y permuta
+ *  inicio/fin (accesorios, diámetros, aparatos, ini/fin y rótulos arrastrados),
+ *  para que cada dato siga en su extremo físico. Ej: [[0,0],[10,0]] queda [[10,0],[0,0]]. */
 export function reverseRamalEndpoints(ramal: PlanoRamal): void {
   const tmpAcc = ramal.accesorioInicio;
   ramal.accesorioInicio = ramal.accesorioFin;
@@ -63,8 +64,9 @@ export function permutarEtiquetasExtremos(ramal: PlanoRamal): void {
   if (ext.fin === undefined) delete ext.fin;
 }
 
-/** El punto que queda a la mitad del RECORRIDO de la tubería (no el vértice del medio de la
- *  lista: importa para poner etiquetas centradas en el tubo). */
+/** Punto a mitad del recorrido total de la tubería (no el vértice central de
+ *  la lista), para centrar etiquetas sobre el tubo.
+ *  Ej: [[0,0],[30,0],[30,40]] (70 de recorrido) → [30,5]. */
 export function _midpoint(pts: number[][]): [number, number] {
   let totalLen = 0;
   const segLens: number[] = [];
@@ -88,7 +90,9 @@ export function _midpoint(pts: number[][]): [number, number] {
   return [pts[pts.length - 1][0], pts[pts.length - 1][1]];
 }
 
-/** Área del polígono en m² reales, según la escala del plano. */
+/** Área del polígono en m² reales según la escala del plano, para rotular
+ *  superficies verdaderas y no en píxeles del dibujo.
+ *  Ej: cuadrado 96×96 con scaleM (escala metros por pixel) 0.5 → 1.61 m². */
 export function _calcPolyArea(engine: IPlanoEngineCore, pts: number[][]): number {
   let area = 0;
   for (let i = 0; i < pts.length; i++) {
@@ -113,7 +117,9 @@ export function inchPartOfDiametro(d: string): string {
   return q > 0 ? d.slice(0, q) : d;
 }
 
-/** El mayor de dos diámetros, comparados por sus pulgadas reales. */
+/** El mayor de dos diámetros comparados por sus pulgadas reales, para elegir
+ *  el tubo más ancho sin que los mm de la etiqueta lo confundan.
+ *  Ej: maxDiametroLabel('2"', '3"') → '3"'. */
 export function maxDiametroLabel(a: string, b: string): string {
   const va = diamPulgFromLabel(inchPartOfDiametro(a || ''));
   const vb = diamPulgFromLabel(inchPartOfDiametro(b || ''));
@@ -122,10 +128,9 @@ export function maxDiametroLabel(a: string, b: string): string {
   return vb > va ? b : a;
 }
 
-/** Diámetro (dNominal) que debe quedar en un bajante/montante al conectársele ramales: se queda
- *  con el MÁS ANCHO y nunca baja (el agua necesita al menos el hueco del tubo más grueso que le
- *  llega). null = no hace falta cambiar nada.
- *  @param recibeDeIds ids de los ramales (los que le llegan) que le entran;
+/** Diámetro que debe quedar en un bajante/montante al conectársele ramales: el
+ *  más ancho, nunca baja, porque el hueco debe igualar al tubo más grueso que llega.
+ *  Ej: bajante 2" que recibe uno de 3" → '3"'.
  *  @returns nuevo dNominal o null. */
 export function bumpBajanteToMaxRamal(
   ramales: Array<{ id: string; diametro?: string }>,
@@ -141,9 +146,8 @@ export function bumpBajanteToMaxRamal(
   return null;
 }
 
-/** Cuando cambias el diámetro de UN ramal, el bajante se acomoda al nuevo máximo de sus
- *  conectados: si ya venía siguiendo al máximo, adopta el nuevo; si lo habías puesto más ancho a
- *  mano (oversize), se conserva. null = no hace falta cambiar.
+/** Al cambiar el diámetro de UN ramal, acomoda el bajante al nuevo máximo de sus conectados: sigue al máximo anterior o sube si el nuevo lo supera, y conserva un ancho mayor puesto a mano.
+ *  Ej: otros en 2", cambio 3"→4" y bajante en 3" → '4"'.
  *  @returns nuevo dNominal o null. */
 export function followBajanteToMaxRamal(
   ramales: Array<{ id: string; diametro?: string }>,
@@ -170,7 +174,9 @@ export function followBajanteToMaxRamal(
   return null;
 }
 
-/** Descarta el ramal en curso sin guardar nada. */
+/** Descarta el ramal en curso sin guardarlo: deja activeRamal en null, repinta
+ *  y marca el plano como cambiado, para que el trazo cancelado no quede a medias.
+ *  Ej: cancelar un ramal recién empezado no lo agrega a la lista de ramales. */
 export function cancelRamal(engine: IPlanoEngineCore): void {
   engine._yeeFlashKey = null;
   engine.activeRamal = null;
@@ -179,14 +185,18 @@ export function cancelRamal(engine: IPlanoEngineCore): void {
   engine._markDirty();
 }
 
-/** Descarta el area en curso sin guardar nada. */
+/** Descarta el área en curso sin guardarla: deja activeArea en null, repinta
+ *  y avisa el estado, para que el polígono cancelado no quede a medias.
+ *  Ej: cancelar antes de cerrar deja areas sin esa área. */
 export function cancelArea(engine: IPlanoEngineCore): void {
   engine.activeArea = null;
   engine._emitStatus(_statusMsg(engine));
   engine.render();
 }
 
-/** Cierra el poligono del area y guarda su superficie en m2 (min 3 vertices). */
+/** Cierra el polígono del área en curso y lo guarda con su superficie en m²
+ *  (mínimo 3 vértices; con menos lo descarta), rotulándola AREA<n> según su red.
+ *  Ej: cerrar la primera área de una red la deja como AREA1 y seleccionada. */
 export function finishArea(engine: IPlanoEngineCore): void {
   if (!engine.activeArea || engine.activeArea.pts.length < 3) {
     engine.activeArea = null;
@@ -219,8 +229,9 @@ export function finishArea(engine: IPlanoEngineCore): void {
   engine._markDirty();
 }
 
-/** Cambia la escala del plano (scaleM (escala metros por pixel): cuántos metros mide cada pixel)
- *  y vuelve a medir la longitud de cada tubería en metros. */
+/** Cambia la escala del plano (scaleM (escala metros por pixel)) y recalcula
+ *  en metros la longitud de cada ramal, para que las medidas sigan a la escala.
+ *  Ej: setScaleM(engine, 0.5) fija 0.5 y remide todos los ramales. */
 export function setScaleM(engine: IPlanoEngineCore, v: string | number): void {
   engine.scaleM = parseFloat(String(v)) || 0.5;
   engine.ramales.forEach((r) => {
@@ -235,7 +246,9 @@ export function setScaleM(engine: IPlanoEngineCore, v: string | number): void {
   engine.render();
 }
 
-/** Fija la escala de referencia sin tocar las longitudes ya calculadas. */
+/** Fija la escala de referencia sin recalcular las longitudes ya guardadas,
+ *  para cambiar la referencia sin alterar medidas existentes.
+ *  Ej: setDefinedScaleM(engine, 2) guarda 2 y repinta, sin tocar totalL. */
 export function setDefinedScaleM(engine: IPlanoEngineCore, v: string | number): void {
   engine.definedScaleM = parseFloat(String(v)) || 0;
   engine.render();
@@ -245,9 +258,9 @@ export function setDefinedScaleM(engine: IPlanoEngineCore, v: string | number): 
 // cambio de diámetro re-dispara el cálculo aguas abajo (suba o baje). Única fuente de la
 // regla — la llaman updateElementById (menú, panel, aparatos), finishRamal (creación ya lo
 // hace en su herencia) y el path tabla→dibujo. Mutación directa sin snapshots por nodo: el
-// caller emite UN snapshot para toda la operación. @param ramales Red actual (motor o
-// storage). @param _changedId Reservado (origen del cambio; el recálculo es global).
-/** Extremo de descarga segun flujo (san (Sanitaria), ll (Lluvias) y vent (Ventilacion) drenan a la union). */
+// caller emite UN snapshot para toda la operación.
+/** Extremo de descarga según flujo, para calcular receptores desde el sitio correcto: en san (Sanitaria), ll (Lluvias) y vent (Ventilacion) con _tribReversed (flag de flujo invertido en tributario) manda el primer punto; si no, el último.
+ *  Ej: tributario invertido [[0,0],[10,0]] → [0,0]. */
 export function ramalDischargeEnd(r: {
   net?: string;
   pts?: number[][];
@@ -258,7 +271,9 @@ export function ramalDischargeEnd(r: {
   return r.pts[r.pts.length - 1];
 }
 
-/** Avisa si el ramal sigue aguas abajo del punto (tol 2.0 px, evita falsos receptores). */
+/** Avisa si el ramal sigue aguas abajo del punto consultado (tolerancia 2.0
+ *  por defecto), para no marcar como receptor un tramo que entrega justo ahí.
+ *  Ej: punto sobre una línea de 20 a 5 del inicio → true. */
 export function ramalContinuesPast(
   r: {
     net?: string;
@@ -354,17 +369,21 @@ export function recomputeDownstreamDiameters(
   }
 }
 
-/** Resultado de asociar los extremos de un ramal recién creado a bajantes. */
+/** Resultado de asociar los extremos de un ramal recién creado a bajantes:
+ *  rechazo de la guard central, llegada a caja/gabinete y alerta a mostrar.
+ *  Ej: `{ rejected: true, llegaACaja: false, alert: {...} }`. */
 interface AssocBajanteResult {
   /** La guard central rechazó la conexión: el caller debe retirar el trazo y alertar. */
   rejected: boolean;
-  /** Llegó al CENTRO de una caja: sin propagación de diámetros. */
+  /** Llegó al final del ramal a una caja o gabinete: sin propagación de diámetros. */
   llegaACaja: boolean;
   /** Alerta a mostrar si `rejected` (una sola: la primera infracción). */
   alert?: { title: string; msg: string };
 }
 
-/** Asocia los extremos de un ramal NUEVO a bajantes (llegada → fin + recibeDeIds; inicio → ini + alimentaIds) con la guard central y la regla de diámetros por dirección (el que SALE adopta el dNominal; el que LLEGA conserva). Lo comparten finishRamal y las creaciones desde línea guía. */
+/** Asocia un ramal NUEVO a bajantes con la guard central: llegada → fin + recibeDeIds (ramales que llegan al bajante); inicio → ini + alimentaIds (ramales que salen del bajante).
+ *  El que sale adopta el dNominal del bajante si lo hay; el que llega conserva el suyo salvo que nazca sin diámetro explícito.
+ *  Ej: ramal que nace en un bajante con dNominal '2"' → ini con su código y diámetro '2"'. */
 export function asociarRamalABajantes(
   engine: IPlanoEngineCore,
   r: PlanoRamal,
@@ -374,7 +393,6 @@ export function asociarRamalABajantes(
   let alert: AssocBajanteResult['alert'];
   let rejected = false;
   if (!r.pts || r.pts.length < 2) return { rejected, llegaACaja };
-  const TOLLERANCE = 0.5;
   const lastIdx = r.pts.length - 1;
   const lvl = engine.nivelActual?.label ?? '';
   const displacedFantasmaIds = new Set(
@@ -388,48 +406,16 @@ export function asociarRamalABajantes(
   for (const epIdx of [0, lastIdx]) {
     const isArrival = epIdx === lastIdx;
     const ep = r.pts[epIdx];
-    // Candidatos por distancia (la tolerancia cubre el radio del símbolo; en CAJAS el
-    // _circ es la semidiagonal del cuadro — la asociación usa el SEMILADO para no alcanzar
-    // elementos vecinos y acabar validando el trazo contra el bajante equivocado).
-    const cands = engine.bajantes.filter((b) => {
-      if (b.net !== r.net || engine._hiddenNets.has(b.net)) return false;
-      // El canal NUNCA es candidato (orig. usuario): su _circ cubre media longitud — sin esta
-      // exclusión, cualquier extremo dentro de su zona se "autoconectaba" al canal a distancia
-      // y el canal (tratado como bajante) se llenaba hasta disparar "Bajante completo". La
-      // relación ramal↔canal vive en esCanalId, no en recibeDeIds/alimentaIds del canal.
-      if (b.tipo === 'canal') return false;
-      const circ = b._circ?.r || 8 * engine.zoom;
-      const rimTol = (esCaja(b) ? circ / Math.SQRT2 : circ) / (engine.zoom || 1) + TOLLERANCE;
-      if (displacedFantasmaIds.has(b.id)) {
-        const disp = b.desplazamientos?.[lvl];
-        const bx = b.x + (disp?.dx || 0);
-        const by = b.y + (disp?.dy || 0);
-        return Math.hypot(bx - ep[0], by - ep[1]) < rimTol;
-      }
-      return Math.hypot(b.x - ep[0], b.y - ep[1]) < rimTol;
-    });
-    // Elegir el PRIMER candidato cuya guard central acepte el trazo — con cajas y vecinos
-    // en el mismo punto, el primer candidato por orden de array puede rechazar (p.ej. un
-    // montante que no admite tributarios) mientras el correcto (la caja) sí lo hace.
-    let baj: (typeof engine.bajantes)[number] | undefined;
-    let firstCheck: ReturnType<typeof puedeConectarRamalABajante> | null = null;
-    for (const c of cands) {
-      if (c.recibeDeIds.includes(r.id) || c.alimentaIds?.includes(r.id)) {
-        baj = c;
-        break;
-      }
-      const chk = puedeConectarRamalABajante(c, r, isArrival ? 'recibe' : 'alimenta');
-      if (chk.ok) {
-        baj = c;
-        break;
-      }
-      if (!firstCheck) firstCheck = chk;
-    }
+    const {
+      bajante: baj,
+      primerRechazo: firstCheck,
+      hayCandidatos,
+    } = resolverDestinoBajante(engine, r, ep, isArrival, displacedFantasmaIds, lvl);
     if (!baj) {
       // Regla central: misma red + tope de asociaciones (2 bajante / 1 caja) — antes de
       // escribir cualquier campo (ítems 1/9). Rechazo = NO se crea el trazo: la alerta
       // saliendo y el ramal quedando dibujado igualmente era el estado inválido.
-      if (cands.length > 0) {
+      if (hayCandidatos) {
         if (firstCheck?.title && firstCheck.msg)
           alert = { title: firstCheck.title, msg: firstCheck.msg };
         rejected = true;
