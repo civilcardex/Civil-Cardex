@@ -5,7 +5,7 @@
  * Escindido de rowsModel.test.ts.
  */
 import { describe, expect, it } from 'vitest';
-import { computeRed } from '../../../lib/rci/index.ts';
+import { computeRed, type Red } from '../../../lib/rci/index.ts';
 import { extraerGris, mezclarOverrides } from '../extract.ts';
 import type { DrawingData, RawElement } from '../../drawingSyncTypes.ts';
 import { filasRamales, filasTramos } from '../RCIRowsModel.ts';
@@ -14,6 +14,20 @@ import { montanteRci, ramalRci } from './extractTestHelpers.ts';
 import { cerca, ejemploRows } from './rowsModelTestHelpers.ts';
 
 const { R } = ejemploRows();
+
+function calcularRed(redP1: Red) {
+  return computeRed(redP1, redP1.raiz || 'A', R.roc, {
+    K: R.roc.K,
+    Pmin: R.roc.Pmin,
+    sistema: 'Húmedo',
+    Vmax: 6,
+    Pcomp: 175,
+    PreqSP: 0,
+    claseSP: 'Clase III',
+    branches: {},
+    hD: 2.5,
+  });
+}
 
 describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
   it('encadena D con la derivación A por las tees de C y B', () => {
@@ -164,17 +178,7 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     };
     const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
     const redP1 = estado.redes['p1'];
-    const rd = computeRed(redP1, redP1.raiz || 'A', R.roc, {
-      K: R.roc.K,
-      Pmin: R.roc.Pmin,
-      sistema: 'Húmedo',
-      Vmax: 6,
-      Pcomp: 175,
-      PreqSP: 0,
-      claseSP: 'Clase III',
-      branches: {},
-      hD: 2.5,
-    });
+    const rd = calcularRed(redP1);
     const tramos = filasTramos(redP1, rd, 5.3, 2.5);
     expect(tramos).toEqual([]);
     const porId = (id: string) => redP1.ramales.find((r) => r.id === id)!;
@@ -272,17 +276,7 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     };
     const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
     const redP1 = estado.redes['p1'];
-    const rd = computeRed(redP1, redP1.raiz || 'A', R.roc, {
-      K: R.roc.K,
-      Pmin: R.roc.Pmin,
-      sistema: 'Húmedo',
-      Vmax: 6,
-      Pcomp: 175,
-      PreqSP: 0,
-      claseSP: 'Clase III',
-      branches: {},
-      hD: 2.5,
-    });
+    const rd = calcularRed(redP1);
     const nds = filasNudos(rd, redP1.nodos);
     const b = nds.find((n) => n.nudo === 'N1')!;
     expect(b).toBeTruthy();
@@ -351,17 +345,7 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     const redP1 = mezclado.redes['p1'];
     expect(Object.keys(redP1.nodos || {})).not.toContain('E');
     expect(Object.keys(redP1.nodos || {})).not.toContain('C90C');
-    const rd = computeRed(redP1, redP1.raiz || 'A', R.roc, {
-      K: R.roc.K,
-      Pmin: R.roc.Pmin,
-      sistema: 'Húmedo',
-      Vmax: 6,
-      Pcomp: 175,
-      PreqSP: 0,
-      claseSP: 'Clase III',
-      branches: {},
-      hD: 2.5,
-    });
+    const rd = calcularRed(redP1);
     const nds = filasNudos(rd, redP1.nodos);
     expect(nds.map((n) => n.nudo).sort()).toEqual(['B', 'D']);
     for (const f of nds) {
@@ -435,17 +419,7 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
       }
       /* Y sin el aviso falso de «no tocan la red»: la punta definida SÍ quedó conectada. */
       expect(avisos.map((a) => a.msg).join('\n')).not.toContain('no tocan la red');
-      const rd = computeRed(redP1, redP1.raiz || 'A', R.roc, {
-        K: R.roc.K,
-        Pmin: R.roc.Pmin,
-        sistema: 'Húmedo',
-        Vmax: 6,
-        Pcomp: 175,
-        PreqSP: 0,
-        claseSP: 'Clase III',
-        branches: {},
-        hD: 2.5,
-      });
+      const rd = calcularRed(redP1);
       expect(rd.rt?.solved).toBe(true);
       expect(rd.errs).toEqual([]);
       expect(rd.Nop).toBe(rocAbajo ? 3 : 2);
@@ -536,17 +510,7 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     expect(host?.nudoEntrada).toBe(claveB);
     expect(host?.con).toBe('A');
     expect(redP1.tramos.some((t) => t.de === claveB && t.a === 'A')).toBe(false);
-    const rd = computeRed(redP1, redP1.raiz || 'A', R.roc, {
-      K: R.roc.K,
-      Pmin: R.roc.Pmin,
-      sistema: 'Húmedo',
-      Vmax: 6,
-      Pcomp: 175,
-      PreqSP: 0,
-      claseSP: 'Clase III',
-      branches: {},
-      hD: 2.5,
-    });
+    const rd = calcularRed(redP1);
     expect(rd.rt?.solved).toBe(true);
     /* H-18: sin la arista duplicada B→origen NO debe aparecer el rechazo R-02 de
      * network («bifurca hacia caminos que vuelven a reunirse») ni ningún otro error:
@@ -605,17 +569,7 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     };
     const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
     const redP1 = estado.redes['p1'];
-    const rd = computeRed(redP1, redP1.raiz || 'A', R.roc, {
-      K: R.roc.K,
-      Pmin: R.roc.Pmin,
-      sistema: 'Húmedo',
-      Vmax: 6,
-      Pcomp: 175,
-      PreqSP: 0,
-      claseSP: 'Clase III',
-      branches: {},
-      hD: 2.5,
-    });
+    const rd = calcularRed(redP1);
     const f = filasRamales(redP1, rd).find((x) => x.id === 'p1|r1')!;
     expect(f.dib).toBe(3);
     expect(f.fluyen).toBe(1);
@@ -706,17 +660,7 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     };
     const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
     const redP1 = estado.redes['p1'];
-    const rd = computeRed(redP1, redP1.raiz || 'A', R.roc, {
-      K: R.roc.K,
-      Pmin: R.roc.Pmin,
-      sistema: 'Húmedo',
-      Vmax: 6,
-      Pcomp: 175,
-      PreqSP: 0,
-      claseSP: 'Clase III',
-      branches: {},
-      hD: 2.5,
-    });
+    const rd = calcularRed(redP1);
     const nds = filasNudos(rd);
     const a = nds.find((n) => n.nudo === 'A')!;
     expect(a.alimenta.map((x) => x.nombre)).toContain('R1');
@@ -782,17 +726,7 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     };
     const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
     const redP1 = estado.redes['p1'];
-    const rd = computeRed(redP1, redP1.raiz || 'A', R.roc, {
-      K: R.roc.K,
-      Pmin: R.roc.Pmin,
-      sistema: 'Húmedo',
-      Vmax: 6,
-      Pcomp: 175,
-      PreqSP: 0,
-      claseSP: 'Clase III',
-      branches: {},
-      hD: 2.5,
-    });
+    const rd = calcularRed(redP1);
     const f = filasRamales(redP1, rd).find((x) => x.id === 'p1|tip')!;
     expect(f.fluyen).toBe(2);
     cerca(f.brazo, 3);
