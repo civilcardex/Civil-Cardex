@@ -1,11 +1,11 @@
+import { planStorageFixture, getLS, setLS, type Row } from './planStorageFixture.ts';
 // PERSISTENCIA DE PLANOS — guardado y borrado: snapshot, ts fresco y vaciado seguro.
 //
 // Separado de plansPersistence.test.ts (T-PLANS): D) el cambio de piso sube el doc
 // con ts fresco; E) el guardado se completa antes de dar por persistido; G) un
 // snapshot vacío ajeno no pisa el contenido (y el vaciado legítimo sí se guarda).
-// Preámbulo duplicado a propósito: BD simulada y storage propios, reset por caso.
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 const { mockRpc } = vi.hoisted(() => ({ mockRpc: vi.fn() }));
 
@@ -17,125 +17,12 @@ vi.mock('../../../../lib/supabase', () => ({
 }));
 
 import { saveTrazosToDB } from '../storageService.ts';
-import { resetConcurrenciaParaTest } from '../storage/strokesDb.ts';
+
 import { persistTrazosSnapshot } from '../../components/pdfViewer/persistStrokes.ts';
 import { markPlanContentLoaded } from '../../utils/drawingSync.ts';
 import { aplicarEnDocDePlan } from '../../utils/writePlanDoc.ts';
 
-type Row = Record<string, unknown>;
-
-/** BD simulada: guarda el payload de cada plano y lo sirve como lo haría el RPC real. */
-const db: Record<string, { bajantes: Row[]; ramales: Row[]; header: Row; fantasmas: Row[] }> = {};
-
-function resetStorage() {
-  const m = new Map<string, string>();
-  (globalThis as unknown as { localStorage: Storage }).localStorage = {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      m.set(k, String(v));
-    },
-    removeItem: (k: string) => {
-      m.delete(k);
-    },
-    clear: () => m.clear(),
-    key: (i: number) => [...m.keys()][i] ?? null,
-    get length() {
-      return m.size;
-    },
-  };
-  (globalThis as unknown as { window: unknown }).window = {
-    ...globalThis,
-    dispatchEvent: () => true,
-  };
-}
-
-const setLS = (k: string, v: unknown) =>
-  (globalThis as unknown as { localStorage: Storage }).localStorage.setItem(k, JSON.stringify(v));
-const getLS = (k: string) =>
-  (globalThis as unknown as { localStorage: Storage }).localStorage.getItem(k);
-
-/** El RPC real devuelve la fila de la tabla (to_jsonb) → la fila es el payload sin las
- *  columnas de servidor. */
-function filaDeBajante(b: Row): Row {
-  const f = { ...b };
-  delete f.plano_id;
-  delete f.user_id;
-  return f;
-}
-
-beforeEach(() => {
-  resetStorage();
-  resetConcurrenciaParaTest();
-  for (const id of [5, 501, 502, 601, 602, 701, 702, 801, 901, 902, 903]) {
-    setLS(`civilflow_plano_version_u1:${id}`, '2026-01-01T00:00:00Z');
-  }
-  for (const k of Object.keys(db)) delete db[k];
-  mockRpc.mockReset();
-  mockRpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
-    if (name === 'save_plano_data') {
-      const payload = args.p_data as {
-        header: Row;
-        bajantes: Row[];
-        ramales: Row[];
-      };
-      db[String(args.p_plano_id)] = {
-        header: payload.header,
-        bajantes: (payload.bajantes ?? []).map(filaDeBajante),
-        ramales: (payload.ramales ?? []).map(filaDeBajante),
-        fantasmas: ((payload as Row).fantasmas_entrepisos ?? []) as Row[],
-      };
-      return { data: '2026-02-01T00:00:00Z', error: null };
-    }
-    if (name === 'get_plano_data') {
-      const planId = String(args.p_plano_id);
-      const stored = db[planId];
-      if (!stored) return { data: null, error: null };
-      // Réplica del RPC: `cf_bajante_conexiones` sólo enlaza BAJANTE→BAJANTE del mismo plano
-      // (el join contra el mapa de bajantes descarta los ids de RAMAL).
-      const bajIds = new Set(stored.bajantes.map((b) => b.client_id as string));
-      const conexiones: Row[] = [];
-      for (const b of stored.bajantes) {
-        for (const dest of (b.recibe_de_ids as string[]) ?? []) {
-          if (bajIds.has(dest))
-            conexiones.push({
-              origen_client_id: b.client_id,
-              destino_client_id: dest,
-              tipo: 'recibe',
-            });
-        }
-        for (const dest of (b.alimenta_ids as string[]) ?? []) {
-          if (bajIds.has(dest))
-            conexiones.push({
-              origen_client_id: b.client_id,
-              destino_client_id: dest,
-              tipo: 'alimenta',
-            });
-        }
-      }
-      return {
-        data: {
-          plano: { version: 6, ts: stored.header.ts, scale_m: stored.header.scaleM },
-          bajantes: stored.bajantes,
-          ramales: stored.ramales,
-          bajante_conexiones: conexiones,
-          areas: [],
-          dimensiones: [],
-          anotaciones_texto: [],
-          lineas_guia: [],
-          fantasmas_entrepisos: stored.fantasmas,
-        },
-        error: null,
-      };
-    }
-    return { data: null, error: null };
-  });
-  // Proyecto activo (uuid) — sin esto el push a BD aborta con 'sin-proyecto'. OJO: crudo
-  // (sin JSON.stringify): getActiveProyectoId valida el UUID tal cual.
-  (globalThis as unknown as { localStorage: Storage }).localStorage.setItem(
-    'civilflow_active_proyecto_id',
-    '11111111-1111-4111-8111-111111111111',
-  );
-});
+const db = planStorageFixture(mockRpc);
 
 describe('D) el cambio de piso deja el doc con ts fresco y lo sube a BD', () => {
   it('persistTrazosSnapshot escribe local (ts fresco) y empuja a BD', async () => {
