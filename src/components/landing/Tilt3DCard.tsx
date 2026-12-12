@@ -15,6 +15,8 @@ export default function Tilt3DCard({ children, className = '', style = {} }: Pro
 
   const rafId = useRef<number | null>(null);
 
+  /** Inclina la tarjeta según el puntero: perspectiva 1000 px y rotación de hasta ±8° (grados), ampliada ×1.04, aplicada en el siguiente frame.
+   *  Sin efecto con reduced-motion. Ej: puntero en el borde derecho → rotateY(8deg). */
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (prefersReducedMotion) return;
     const card = cardRef.current;

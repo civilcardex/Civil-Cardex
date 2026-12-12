@@ -32,6 +32,8 @@ export default function BlueprintParticles() {
     // Check for reduced motion
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    /** Ajusta el lienzo al contenedor (clientWidth/clientHeight en px; sin padre, a la ventana en px) y siembra las partículas de nuevo.
+     *  Con reduced-motion dibuja un solo frame y no anima. Ej: al montar y en cada resize (cambio de tamaño) de la ventana. */
     const resize = () => {
       // Use parent container dimensions
       const parent = canvas.parentElement;
@@ -64,6 +66,8 @@ export default function BlueprintParticles() {
       mouseY = -1000;
     };
 
+    /** Siembra 30 partículas aleatorias sobre el lienzo en px (tamaño 2 o 4 px, opacidad 0.1–0.4) y fija su base inicial.
+     *  La base es el ancla sobre la que `animate` oscila. Ej: cada llamada a `resize` parte de cero. */
     const initParticles = () => {
       particles = [];
       const numParticles = 30; // ~30 particles
@@ -86,6 +90,8 @@ export default function BlueprintParticles() {
       }
     };
 
+    /** Pinta el frame actual: limpia el lienzo y traza cada partícula dorada (#e8c84a), cruz de ±size px o punto de radio size/2 px.
+     *  Es el único dibujo cuando hay reduced-motion. Ej: `resize` la llama una vez y se detiene ahí. */
     const drawParticles = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       particles.forEach((p) => {
@@ -112,6 +118,8 @@ export default function BlueprintParticles() {
       });
     };
 
+    /** Avanza un frame: deriva lenta, oscilación senoidal de ±20 px, atracción suave del ratón a menos de 200 px y líneas de constelación a menos de 150 px.
+     *  Reprograma con requestAnimationFrame (bucle por frames); con reduced-motion no entra. Ej: cada frame mueve y repinta todo. */
     const animate = () => {
       if (prefersReducedMotion) return; // Should not reach here if reduced, but safeguard
 

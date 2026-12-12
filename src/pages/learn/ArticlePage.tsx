@@ -28,10 +28,9 @@ export interface ArticleData {
   cierre: ReactNode;
 }
 
-/** Página de artículo técnico (/aprender/<slug>): cascarón reutilizable con el lenguaje visual de
- *  /docs (superficies oscuras, Navbar, tipografía de la app). El <article> lleva un único <h1>
- *  y un <h2> por sección; las metas salen de ROUTE_META y el JSON-LD Article lo inyecta el
- *  prerender (scripts/prerender.mjs) — aquí no se duplica. */
+/** Cascarón de artículo técnico (/aprender/<slug>): visual de /docs (superficies oscuras, Navbar), un único <h1> y un <h2> por sección.
+ *  Metas de ROUTE_META; el JSON-LD Article lo inyecta el prerender (scripts/prerender.mjs), aquí no se duplica.
+ *  Ej: data.path='/aprender/metodo-hunter' pinta ese artículo con su meta registrada. */
 export default function ArticlePage({ data }: { data: ArticleData }) {
   usePageMeta(metaDeRuta(data.path)?.title, metaDeRuta(data.path)?.description);
   return (

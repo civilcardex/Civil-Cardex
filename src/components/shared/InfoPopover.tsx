@@ -1,8 +1,6 @@
-/** Ayuda en globo sobre la API NATIVA Popover: el globo vive en la capa superior del navegador,
- *  así el scroll del contenedor (tablas con overflow) no lo recorta. Abre con ratón (mouseenter,
- *  cierra al salir), teclado (foco abre, Escape cierra) y toque (tap fuera cierra — light
- *  dismiss). Ej: <InfoPopover texto="Clase I: producto no combustible en cajas de cartón.">
- *  Clase de mercancía</InfoPopover>. */
+// Detalle: mouseenter abre, mouseleave programa cierre con gracia, foco abre y Escape o tap fuera (light dismiss) cierra.
+/** Ayuda en globo con la API nativa Popover: vive en la capa superior del navegador, así el scroll del contenedor (tablas con overflow) no lo recorta.
+ *  Abre con ratón, teclado o toque. Ej: <InfoPopover texto="Clase I: producto no combustible en cajas de cartón.">Clase de mercancía</InfoPopover>. */
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 /** Gracia (ms) al salir del disparador antes de cerrar: da tiempo a cruzar los ~6 px hacia el
@@ -116,10 +114,8 @@ function GloboAyuda({
   );
 }
 
-/** CASO 2 — la etiqueta EXISTENTE se vuelve el disparador: botón de texto plano (fondo
- *  transparente, sin borde, misma fuente/color del contexto, cursor help y subrayado punteado
- *  como pista discreta). SIN símbolo «?» extra. Ej:
- *  <InfoPopover texto="Se guarda en MAYÚSCULA. El primer piso que lo define es el ★.">
+/** CASO 2: la etiqueta existente es el disparador (botón de texto plano, sin borde, cursor help y subrayado punteado), sin «?» extra.
+ *  Ej: <InfoPopover texto="Se guarda en MAYÚSCULA. El primer piso que lo define es el ★.">
  *    Nivel tipo</InfoPopover>. */
 export function InfoPopover({
   texto,

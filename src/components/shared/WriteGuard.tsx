@@ -57,12 +57,8 @@ interface Props {
   children: ReactNode;
 }
 
-/**
- * Candado de solo lectura por CONTENEDOR (defensa en profundidad: la BD sigue siendo el
- * candado real). En captura, bloquea clics de botones/controles, escritura en campos,
- * envíos de formulario y pegar/soltar; deja pasar navegación, acordeones y lo marcado con
- * `data-lectura`. Ej: un lector consulta y exporta, pero el botón «Guardar» no dispara.
- */
+/** Candado de solo lectura por contenedor (defensa en profundidad; la BD (Base de Datos) es el candado real): en captura bloquea clics, escritura, envíos y pegar/soltar.
+ *  Deja pasar navegación, acordeones y `data-lectura`. Ej: un lector consulta/exporta, pero «Guardar» no dispara. */
 export default function WriteGuard({ puedeEditar, children }: Props) {
   const [aviso, setAviso] = useState('');
   const anunciar = useCallback(() => setAviso(AVISO), []);
@@ -79,6 +75,8 @@ export default function WriteGuard({ puedeEditar, children }: Props) {
     if (el?.closest(CONTROLES_BLOQUEADOS) || el?.closest('label')) bloquear(evento);
   };
 
+  /** Bloquea la escritura por teclado del lector salvo navegación y copiar (Ctrl/Cmd+C o Ctrl/Cmd+A) en campos.
+   *  Enter/espacio sobre un control enfocado equivale a clic y se bloquea; en un select las flechas cambian el valor y no son navegación segura. Ej: lector pulsa «a» en un input → aviso de solo lectura. */
   const onKeyDown = (evento: KeyboardEvent) => {
     if (puedeEditar || permitido(evento.target)) return;
     const campo = campoDe(evento.target);

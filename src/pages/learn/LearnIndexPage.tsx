@@ -19,10 +19,9 @@ function fechaLegible(iso: string): string {
   }).format(new Date(`${iso}T00:00:00`));
 }
 
-/** Índice de la sección Aprende (/aprende): lista los artículos técnicos leyéndolos de ROUTE_META
- *  (entradas con `articulo`), así un artículo nuevo entra al índice solo con registrarlo allá —
- *  aquí no hay lista a mano. Mismo cascarón visual que ArticlePage (superficies oscuras, Navbar,
- *  contenedor max-w-3xl); el JSON-LD lo inyecta el prerender, aquí no se duplica. */
+/** Índice Aprende (/aprende): lee los artículos de ROUTE_META (entradas con `articulo`), sin lista a mano —registrar ahí basta para entrar al índice—.
+ *  Mismo cascarón visual que ArticlePage; el JSON-LD lo inyecta el prerender, aquí no se duplica.
+ *  Ej: una entrada nueva en ROUTE_META aparece sola en la lista. */
 export default function LearnIndexPage() {
   usePageMeta(metaDeRuta('/aprende')?.title, metaDeRuta('/aprende')?.description);
   const articulos = ROUTE_META.filter(

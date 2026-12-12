@@ -1,9 +1,5 @@
-/**
- * Guía contextual del flujo de trabajo (fachada): recompone las claves 'cf:…' desde los 5
- * archivos de dominio (proyecto, visor, redes, informes, isometría). El hub helpGuide.tsx
- * sigue importando GUIA_FLOW de aquí — ningún consumidor cambia.
- * Ej: HelpPanel lee GUIA['cf:visor'], que llega por este spread desde helpGuideViewer.
- */
+/** Fachada de la guía del flujo de trabajo: recompone GUIA_FLOW juntando (spread) los 5 archivos de dominio (proyecto, visor, redes, informes, isometría), sin cambiar consumidores.
+ *  Ej: HelpPanel lee GUIA['cf:visor'], que llega por este spread desde helpGuideViewer. */
 import type { GUIA_TYPE } from './helpGuideTypes.tsx';
 import { GUIA_PROJECT } from './helpGuideProject.ts';
 import { GUIA_VIEWER } from './helpGuideViewer.ts';

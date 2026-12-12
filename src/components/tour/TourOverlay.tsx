@@ -31,10 +31,9 @@ function rectDe(sel?: string): Rect | null {
   return { x: r.left, y: r.top, w: r.width, h: r.height };
 }
 
-/** El tour mismo: oscurece la pantalla con un "agujero" (box-shadow gigante, sin dependencias) sobre el ancla del paso actual y muestra la tarjeta Anterior/Siguiente/Saltar.
- *  `container`: dónde portalizar. OBLIGATORIO pasarlo cuando el ancla vive dentro de un
- *  modal <dialog> (showModal = top layer): un portal a body quedaría DEBAJO del dialog y el
- *  tour sería invisible. Ej: PlanCropModal pasa su propio dialog como container. */
+// Detalle: `container` es obligatorio si el ancla vive en un <dialog> con showModal (top layer); portal a body = invisible bajo el dialog.
+/** Tour con spotlight: agujero (box-shadow gigante, sin dependencias) sobre el ancla actual y tarjeta Anterior/Siguiente/Saltar.
+ *  Ej: PlanCropModal pasa su propio dialog como container. */
 export function TourOverlay({
   steps,
   onEnd,
@@ -70,6 +69,8 @@ export function TourOverlay({
   // roto) y con el bloqueo total los botones quedaban inalcanzables por teclado — el tour
   // era incompletable sin Escape (que lo salta entero).
   useEffect(() => {
+    /** Escape termina el tour; Tab atrapa el foco en ciclo entre los botones de la tarjeta (la tarjeta, con tabIndex -1, cuenta como antes del primero).
+     *  Ej: Tab en el último botón devuelve el foco al primero. */
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onEnd();
       if (e.key === 'Tab') {

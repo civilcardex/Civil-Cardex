@@ -1,5 +1,6 @@
 /** Sección NTC 3728 (Norma Técnica Colombiana de gas): presiones, simultaneidad y caudales
- *  de consulta para el diseño gas. */
+ *  de consulta para el diseño gas.
+ *  Ej: la ecuación de Renouard (formula de perdida en gas) estima ΔP (mbar) con L, el Q (Caudal) y el Di del tramo. */
 import { NTC3728_PRESIONES, NTC3728_SIMULTANEIDAD, NTC3728_CAUDALES } from '../regulationsData.ts';
 import { subHeadingStyle as h4, RegTable } from '../shared.tsx';
 

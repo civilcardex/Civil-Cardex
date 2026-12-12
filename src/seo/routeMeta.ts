@@ -319,15 +319,11 @@ export const ROUTE_META: RouteMeta[] = [
   },
 ];
 
-/**
- * Metas de una ruta (título y descripción), leídas de la fuente ÚNICA.
- *
- * Las páginas la usan en vez de reescribir el texto a mano: antes cada `usePageMeta` repetía
- * su propio título y el prerender usaba el de ROUTE_META — dos copias que podían divergir
- * (el crawler veía una cosa y el navegador otra).
- * @param path - la ruta (con o sin barra inicial).
- * @returns título y descripción, o null si la ruta no está en el catálogo.
- */
+// Decisión: las páginas leen de aquí en vez de reescribir su texto — antes cada usePageMeta
+// repetía el suyo y el prerender usaba el de ROUTE_META: dos copias que podían divergir
+// (el crawler veía una cosa y el navegador otra).
+/** Metas de una ruta (título y descripción) leídas de la fuente única ROUTE_META, con o sin barra inicial.
+ *  @returns El título y la descripción, o null si la ruta no está en el catálogo. Ej: metaDeRuta('/pricing/') → título «Precios». */
 export function metaDeRuta(
   path: string,
 ): Pick<RouteMeta, 'title' | 'description' | 'titleOnly' | 'browserTitle'> | null {

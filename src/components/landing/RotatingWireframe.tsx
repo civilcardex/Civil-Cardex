@@ -81,6 +81,8 @@ export default function RotatingWireframe() {
       if (prefersReducedMotion) draw();
     };
 
+    /** Proyecta la torre 3D (escala min(ancho, alto) × 0.25 en px, Y estirada ×1.5) rotando sobre el eje Y y traza sus aristas.
+     *  Sin reduced-motion suma 0.003 rad por frame y se reprograma. Ej: cada frame gira 0.003 rad (≈0.17°). */
     const draw = () => {
       if (!canvas || !ctx) return;
       ctx.clearRect(0, 0, canvas.width, canvas.height);

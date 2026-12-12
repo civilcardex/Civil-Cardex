@@ -1,5 +1,6 @@
 /** Sección NTC 3096 (Norma Técnica Colombiana de vent (Ventilación sanitaria)): parámetros
- *  de ventilación de consulta (dimensionado de rejillas y tuberías de ventilación). */
+ *  de ventilación de consulta (dimensionado de rejillas y tuberías de ventilación).
+ *  Ej: la nota CPVC RDE 11 recuerda D externo/espesor = 11 al revisar una tubería. */
 import { NTC3096_PARAMS } from '../regulationsData.ts';
 import { RegTable } from '../shared.tsx';
 

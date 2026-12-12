@@ -87,6 +87,7 @@ const PILLARS = [
   },
 ];
 
+/** Revela su contenido al entrar en la zona visible (IntersectionObserver, umbral 0,1) una sola vez; en prerender (SEO: optimización para buscadores) nace visible: el HTML estático muestra el contenido sin JavaScript. */
 function FadeIn({
   children,
   delay = 0,

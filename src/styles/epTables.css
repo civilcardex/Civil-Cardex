@@ -1,0 +1,671 @@
+/* ── EP (Equipo de Presión): valores del formulario (antes consts M/MB en EPShared.tsx) ── */
+.ep-m {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--txt);
+}
+.ep-mb {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--txt);
+}
+.ep-param-name {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--txt);
+}
+.ep-param-sub {
+  font-size: 12px;
+  color: var(--txt3);
+  margin-top: 1px;
+}
+.ep-comment {
+  font-size: 12px;
+  color: var(--txt3);
+  line-height: 1.2;
+  word-break: break-word;
+  white-space: normal;
+}
+
+.ds-si-off {
+  opacity: 0.7;
+  cursor: default;
+}
+.ds-si-strong {
+  font-size: 13px;
+  padding: 4px 6px;
+  font-weight: 700;
+}
+.ds-si-46 {
+  width: 46px;
+  font-size: 10px;
+  padding: 2px 4px;
+}
+
+.ep-ok {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: #22c55e;
+}
+.ep-err {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: #ef5350;
+}
+.ep-npsh-na {
+  font-weight: 600;
+  color: #849495;
+}
+.ep-err-solid {
+  font-weight: 700;
+  color: #ef5350;
+}
+.ep-ok-solid {
+  font-weight: 700;
+  color: #22c55e;
+}
+.ep-dim {
+  font-size: 10px;
+  color: var(--txt4);
+  margin-top: 2px;
+}
+.ep-tiny-label {
+  font-size: 11px;
+  color: var(--txt3);
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+.ep-note-600 {
+  font-weight: 600;
+}
+
+.tbl-w-34 {
+  width: 34%;
+  white-space: normal;
+}
+.tbl-w-26 {
+  width: 26%;
+  white-space: normal;
+}
+
+/* ── EPInput: botones de modo, grids y barras (antes inline en EPInputPage.tsx) ── */
+.ep-modo-btn {
+  padding: 8px 14px;
+  border-radius: var(--r);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: uppercase;
+  background: transparent;
+  border: 1.5px solid var(--line);
+  color: var(--txt3);
+}
+.ep-modo-btn[data-on='true'][data-modo='red'] {
+  background: rgba(0, 220, 229, 0.1);
+  border-color: #00dce5;
+  color: #00dce5;
+}
+.ep-modo-btn[data-on='true'][data-modo='cisterna'] {
+  background: rgba(255, 152, 0, 0.1);
+  border-color: #ff9800;
+  color: #ff9800;
+}
+.ep-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.ep-grid-2-6 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ep-bordered {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg2);
+  padding: 6px 8px;
+}
+.ep-px-row {
+  padding: 1px 0;
+}
+.ep-summary-bar {
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: var(--bg3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+}
+.ep-summary-main {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--acc2);
+  font-family: var(--mono);
+}
+
+.ep-tiny-caption {
+  font-size: 10px;
+  color: var(--txt3);
+}
+.ep-strong-txt {
+  color: var(--txt);
+}
+.ep-strong-txt-700 {
+  color: var(--txt);
+  font-weight: 700;
+}
+.ep-tiny-nowrap {
+  font-size: 10px;
+  color: var(--txt3);
+  white-space: nowrap;
+}
+.ep-hp-label {
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.ep-sel {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--txt);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  box-sizing: border-box;
+  cursor: default;
+  opacity: 0.7;
+}
+.ep-sel[data-editing='true'] {
+  cursor: pointer;
+  opacity: 1;
+}
+.ep-sel-10 {
+  font-size: 10px;
+  padding: 4px 6px;
+}
+.ep-bold {
+  font-weight: 700;
+}
+
+.ep-ver-mono {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--txt4);
+}
+
+.ep-warn-banner {
+  padding: 8px 12px;
+  border-radius: var(--r);
+  border: 1px solid rgba(255, 152, 0, 0.4);
+  background: rgba(255, 152, 0, 0.08);
+  color: #ffb74d;
+  font-size: 12px;
+  font-family: var(--mono);
+}
+
+/* ── EPC · Importación del Perfil de presiones (F1.5, ped. 2026-11-19) ── */
+.ep-imp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.ep-imp-h {
+  margin: 0;
+  font-size: 13px;
+  color: var(--az1, #1a3a5c);
+}
+.ep-rev-src {
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--az4, #d6e4f0);
+  color: var(--az1, #1a3a5c);
+}
+.ep-rev-src.ep-rev-no {
+  background: #fdf2f0;
+  color: #a32d2d;
+}
+.ep-rev-tab {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.ep-rev-tab th {
+  background: var(--az4, #d6e4f0);
+  color: var(--az1, #1a3a5c);
+  text-align: left;
+  padding: 4px 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.ep-rev-tab td {
+  padding: 4px 8px;
+  border-bottom: 1px solid #eee;
+  vertical-align: top;
+}
+.ep-rev-tab td.n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ep-ok {
+  color: #2d6a4f;
+  font-weight: 600;
+}
+.ep-wa {
+  color: #ba7517;
+  font-weight: 600;
+}
+.ep-er {
+  color: #a32d2d;
+  font-weight: 600;
+}
+.ep-rev-msg {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.ep-rev-ok {
+  background: #e2efda;
+  color: #2d6a4f;
+}
+.ep-rev-wa {
+  background: #fff2cc;
+  color: #8a5a0a;
+}
+.ep-rev-er {
+  background: #fdf2f0;
+  color: #a32d2d;
+}
+.ep-dim {
+  color: var(--gr2, #888);
+  font-size: 11px;
+}
+.ep-imp-txt {
+  width: 100%;
+  font: 11px var(--mono, monospace);
+  border: 1px solid var(--brd, #d0d0d0);
+  border-radius: 4px;
+  padding: 6px;
+}
+.ep-imp-btns {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.ep-btn-lt {
+  border: 1px solid var(--brd, #d0d0d0);
+  background: var(--az4, #d6e4f0);
+  color: var(--az1, #1a3a5c);
+  border-radius: 6px;
+  padding: 7px 14px;
+  font: 700 12px var(--ff, sans-serif);
+  cursor: pointer;
+}
+.ep-btn-lt:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ep-btn-az {
+  border: none;
+  background: var(--az2, #2e6da4);
+  color: #fff;
+  border-radius: 6px;
+  padding: 7px 14px;
+  font: 700 12px var(--ff, sans-serif);
+  cursor: pointer;
+}
+.ep-btn-az:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* Marca de origen de los campos importados: azul = del Perfil · ámbar = editado después. */
+
+/* ── EPC · Cisterna (F2): tabla de usos y SVGs ── */
+.ep-usos {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  margin: 4px 0 6px;
+}
+.ep-usos th {
+  background: var(--az4, #d6e4f0);
+  color: var(--az1, #1a3a5c);
+  padding: 3px 5px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  text-align: left;
+}
+.ep-usos td {
+  padding: 3px 5px;
+  border-bottom: 1px solid #f0f0f0;
+}
+.ep-usos select,
+.ep-usos input {
+  width: 100%;
+  min-width: 0;
+  font-size: 11px;
+  padding: 2px 4px;
+  border: 1px solid var(--brd, #d0d0d0);
+  border-radius: 4px;
+  background: #fff;
+}
+.ep-usos .ep-num {
+  text-align: right;
+  font-family: var(--mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+.ep-uso-x {
+  background: none;
+  border: none;
+  color: var(--gr2, #888);
+  cursor: pointer;
+  font-size: 14px;
+}
+.ep-uso-x:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.ep-usos-foot {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 2px 0 8px;
+}
+.ep-cis-svg-wrap {
+  margin-top: 8px;
+}
+.ep-cis-view {
+  display: inline-flex;
+  border: 1.5px solid var(--az2, #2e6da4);
+  border-radius: 5px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.ep-cis-vb {
+  border: 0;
+  background: #fff;
+  color: var(--az1, #1a3a5c);
+  font: 600 11px var(--ff, sans-serif);
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.ep-cis-vb.on {
+  background: var(--az2, #2e6da4);
+  color: #fff;
+}
+.ep-cis-svg-wrap svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* ── EPC · Esquema guía flotante y bloques del formulario (F, ped. 2026-11-20) ── */
+.ep-guia-b {
+  overflow: hidden;
+  padding: 6px;
+}
+/* La hoja mide ALTO disponible × proporción del dibujo (600:470 ≈ 1.277): el SVG siempre
+ *  llena la hoja de lado a lado (nada de bandas blancas). La reserva de 240px (título + pie
+ *  + aire del dialog) garantiza que el modal entre COMPLETO en la ventana: sin scroll. */
+.ep-guia-sheet {
+  width: min(100%, calc((100vh - 240px) * 1.277));
+  margin: 0 auto;
+  background: #fff;
+  border: 1px solid var(--line, #3a3a44);
+  border-radius: 6px;
+  padding: 6px;
+  overflow: hidden;
+}
+.ep-guia-b svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.ep-guia-b svg text {
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.ep-guia-b .gg {
+  transition: opacity 0.15s;
+}
+.ep-guia-b.foc .gg {
+  opacity: 0.35;
+}
+.ep-guia-b.foc .gg.hl,
+.ep-guia-b[data-foco='g-hf'] #g-hf,
+.ep-guia-b[data-foco='g-hfo'] #g-hfo,
+.ep-guia-b[data-foco='g-pred'] #g-pred,
+.ep-guia-b[data-foco='g-zcis'] #g-zcis,
+.ep-guia-b[data-foco='g-hfs'] #g-hfs,
+.ep-guia-b[data-foco='g-pm'] #g-pm,
+.ep-guia-b[data-foco='g-zb'] #g-zb,
+.ep-guia-b[data-foco='g-zt'] #g-zt,
+.ep-guia-b[data-foco='g-hg'] #g-hg,
+.ep-guia-b[data-foco='g-lift'] #g-lift {
+  opacity: 1;
+}
+.ep-guia-b[data-foco] .gg.hl line,
+.ep-guia-b[data-foco] .gg.hl path,
+.ep-guia-b[data-foco] .gg.hl rect {
+  stroke: #e85d04 !important;
+  stroke-width: 2.6px;
+}
+.ep-guia-b[data-foco] .gg.hl text {
+  fill: #e85d04 !important;
+  font-weight: 700;
+}
+/* Selector segmentado de unidades del EPC (m.c.a./bar/psi/kPa): tarjetas en línea, la
+ *  activa en azul sólido — mismo lenguaje que los botones de montaje. */
+.ep-un-seg {
+  display: inline-flex;
+  border: 1px solid var(--line, #3a3a44);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--bg3, #1e1e24);
+}
+.ep-un-seg button {
+  border: 0;
+  border-right: 1px solid var(--line, #3a3a44);
+  background: transparent;
+  color: var(--txt2, #ddd);
+  font: 700 11px var(--ff, sans-serif);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.ep-un-seg button:last-child {
+  border-right: 0;
+}
+.ep-un-seg button[data-on='true'] {
+  background: var(--acc, #2e6da4);
+  color: #fff;
+  cursor: default;
+}
+.ep-un-seg button:not([data-on='true']):hover {
+  background: var(--bg4, #2a2a33);
+}
+/* ── EPC · barra de mini-botones (Guía/Aparatos/Simbología/Cisterna/Importar) ──
+.ep-btn-mini {
+  border: 1px solid var(--brd, #d0d0d0);
+  background: var(--az4, #d6e4f0);
+  color: var(--az1, #1a3a5c);
+  border-radius: 5px;
+  padding: 4px 10px;
+  font: 700 11px var(--ff, sans-serif);
+  cursor: pointer;
+}
+.ep-btn-mini:hover {
+  background: #c4d8ec;
+}
+/* ── EPC · modales sobre la card oscura del dialog: tokens del tema ── */
+.civ-modal .ep-imp-h {
+  color: var(--txt, #fff);
+  font-size: 14px;
+}
+.civ-modal .ep-dim {
+  color: var(--txt3, #b0b8b9);
+}
+.civ-modal .ep-rev-tab th {
+  background: var(--bg4, #2a2a33);
+  color: var(--txt3, #b0b8b9);
+  font-family: var(--mono, monospace);
+  border-bottom: 1px solid var(--line, #3a3a44);
+}
+.civ-modal .ep-rev-tab td {
+  border-bottom: 1px solid var(--line, #3a3a44);
+  color: var(--txt2, #ddd);
+}
+.civ-modal .ep-rev-tab td.n {
+  color: var(--txt, #fff);
+}
+.civ-modal .ep-ok {
+  color: #7cc7a1;
+}
+.civ-modal .ep-wa {
+  color: #e2b45a;
+}
+.civ-modal .ep-er {
+  color: #e57a7a;
+}
+/* Fila de aparato: hover sutil + seleccionado en verde del tema */
+.ep-ap-row {
+  cursor: pointer;
+}
+.civ-modal .ep-ap-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.civ-modal .ep-ap-row.sel {
+  background: rgba(45, 106, 79, 0.28);
+  font-weight: 700;
+}
+/* Simbología: grupos como tarjetas en grid (sin scroll vertical) */
+.ep-sb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.ep-sb-card {
+  border: 1px solid var(--line, #3a3a44);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.ep-sb-h {
+  background: var(--az2, #2e6da4);
+  color: #fff;
+  font: 700 10.5px var(--ff, sans-serif);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 4px 10px;
+}
+.ep-sb-r {
+  display: grid;
+  grid-template-columns: minmax(72px, auto) 1fr auto;
+  gap: 8px;
+  padding: 4px 10px;
+  font-size: 11px;
+  line-height: 1.35;
+  border-bottom: 1px solid var(--line, #3a3a44);
+  color: var(--txt2, #ddd);
+}
+.ep-sb-r:last-child {
+  border-bottom: 0;
+}
+.ep-sb-r b {
+  color: #fff;
+  font-weight: 700;
+  font-family: var(--mono, monospace);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.ep-sb-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+/* Tabla de aparatos del modal: letra más grande */
+.ep-ap-tab {
+  font-size: 12.5px;
+}
+.ep-ap-tab th {
+  font-size: 10.5px;
+}
+.ep-ap-tab td {
+  padding: 4px 10px;
+}
+/* X de esquina de los modales informativos del EPC (reemplaza el botón Cerrar) */
+.civ-modal .ep-imp {
+  position: relative;
+}
+.ep-modal-x {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  background: none;
+  border: 0;
+  color: var(--txt3, #b0b8b9);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.ep-modal-x:hover {
+  color: var(--txt, #fff);
+}
+.civ-modal .ep-imp-h {
+  padding-right: 30px;
+}
+.ep-sb-r em {
+  color: var(--txt3, #b0b8b9);
+  font-style: normal;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+/* ── EPC · densidad vertical: filas de tablas más compactas para que la página quepa sin
+ *  scroll (ped. usuario 2026-11-20). Solo dentro de .ep-card-col, no toca otras tablas. */
+.ep-card-col .tbl-calc td.tbl-l {
+  font-size: 12.5px;
+  line-height: 1.25;
+  min-width: 0;
+}
+.ep-card-col .tbl td {
+  font-size: 11px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.ep-card-col .tbl th {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.ep-card-col .ep-param-name {
+  font-size: 12px;
+  line-height: 1.25;
+}
+.ep-card-col .ep-param-sub {
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+.ep-card-col .ep-comment {
+  font-size: 11px;
+}

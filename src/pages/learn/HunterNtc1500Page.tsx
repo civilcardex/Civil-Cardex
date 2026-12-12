@@ -1,10 +1,9 @@
 import { Link } from 'react-router';
 import ArticlePage from './ArticlePage.tsx';
 
-/** Artículo "El método de Hunter": contenido editorial de /aprender/metodo-hunter.
- *  TEORÍA GENERAL (ped. usuario 2026-11-16): sin normas de país — la curva y sus valores son
- *  los de Roy Hunter, que muchos códigos de fontanería adoptan. Los números que cita son los
- *  mismos que calcula el módulo CivilFlow — el artículo no contradice a la app. */
+// Detalle (pedido usuario 2026-11-16): teoría general sin norma de país; sus números coinciden con los que calcula CivilFlow, sin contradecir la app.
+/** Artículo editorial de /aprender/metodo-hunter: curva y valores de Hunter (método de probabilidad de uso simultáneo), adoptados por códigos de fontanería.
+ *  Ej: frontera en 240 UC (Unidades de Consumo) entre los tramos de la curva. */
 function HunterNtc1500Page() {
   return (
     <ArticlePage

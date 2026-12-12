@@ -34,6 +34,9 @@ describe('ROUTE_META', () => {
       vercel.redirects.map(({ source, destination }) => [source, destination]),
     );
     for (const category of DOC_CATEGORIES) {
+      // Slug esperado re-derivado a mano (NFD sin diacríticos, minúsculas, guiones): si
+      // routeMeta.ts cambia un slug literal, este cruce contra docData y los redirects
+      // de vercel.json tiene que fallar — por eso NO se importa ninguna regla de slug.
       const nombre = docData[category.id].name
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')

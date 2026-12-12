@@ -4,6 +4,9 @@
 @import './styles/controls.css';
 @import './styles/data-cards.css';
 @import './styles/tables.css';
+@import './styles/gasTables.css';
+@import './styles/rainTables.css';
+@import './styles/epTables.css';
 @import './styles/overrides.css';
 @import './styles/regulations.css';
 @import './styles/utilities.css';

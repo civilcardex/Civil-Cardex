@@ -1,5 +1,6 @@
 /** Sección NSR-10 (Norma Sismo Resistente): clasificación de edificaciones y altura según
- *  uso — requisitos de consulta para el diseño. */
+ *  uso — requisitos de consulta para el diseño.
+ *  Ej: consultar la clasificación de una ocupación y su requisito por altura (Tipo A/B/C) en J.4. */
 import { NSR10_CLASIFICACION, NSR10_ALTURA } from '../regulationsData.ts';
 import { subHeadingStyle as h4, RegTable } from '../shared.tsx';
 

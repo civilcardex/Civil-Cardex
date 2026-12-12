@@ -1,11 +1,10 @@
 import { Link } from 'react-router';
 import ArticlePage from './ArticlePage.tsx';
 
-/** Artículo "Fuerza tractiva en redes sanitarias": contenido editorial de /aprende/fuerza-tractiva-sanitaria.
- *  TEORÍA GENERAL (ped. usuario 2026-11-16): sin normas de país — la hidráulica (τ = ρ·g·Rh·S,
- *  Manning, flujo parcial) y los criterios de referencia citados (τ ≈ 0.10–0.15 kg/m²,
- *  V 0.45–4.0 m/s, y/D ≤ 0.75) son práctica internacional común; el perfil numérico exacto lo
- *  define cada proyecto. Los criterios son los mismos que verifica la app — sin contradecirla. */
+// Detalle (pedido usuario 2026-11-16): hidráulica τ = ρ·g·Rh·S con Manning (formula de flujo en tuberia) y flujo parcial; el perfil numérico exacto lo define cada proyecto.
+// Práctica internacional común y mismos criterios que verifica la app, sin contradecirla.
+/** Artículo editorial de /aprende/fuerza-tractiva-sanitaria (teoría general, sin norma de país): la fuerza tractiva como criterio de autolimpieza en redes sanitarias.
+ *  Ej: τ ≈ 0.10–0.15 kg/m², V 0.45–4.0 m/s, y/D ≤ 0.75 como referencia internacional. */
 function SanTractiveForcePage() {
   return (
     <ArticlePage

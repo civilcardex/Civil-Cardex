@@ -5,21 +5,14 @@ import { useLayoutEffect, useRef } from 'react';
 const CLOSED_BY_OK =
   typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype;
 
-/**
- * Capa de modal NATIVA: <dialog> + showModal (top layer). El navegador da gratis lo que
- * antes se programaba a mano: foco atrapado dentro, Escape (evento `cancel`) y foco
- * devuelto al elemento que abrió. Ej:
- * <ModalOverlay onClose={() => setAbierta(false)}><div style={...}>...</div></ModalOverlay>.
- *
- * Clic-fuera: con `closedby="any"` el navegador lo maneja declarativo (el clic en el
- * backdrop dispara `cancel`, mismo camino que Escape — un solo handler). En navegadores
- * sin closedby (Safari) cae al onClick manual. Con `closedby="any"` SOLO el backdrop real
- * cierra: antes, un clic en el padding del dialog también cerraba (target===currentTarget).
- *
- * OJO top layer: showModal SIEMPRE pinta por ENCIMA de cualquier z-index — por eso los
- * portales a body (menús, tours) que antes ganaban por z-index ahora quedan DEBAJO de la
- * modal abierta; si un modal necesita algo flotante encima, debe vivir DENTRO del dialog.
- */
+// Decisión clic-fuera: con `closedby="any"` (Chrome/Edge 134+, Firefox 141+; Safari aún no)
+// el navegador cierra declarativo vía `cancel`, igual que Escape — un solo handler; solo el
+// backdrop real cierra (el padding ya no; antes target===currentTarget también cerraba).
+// En navegadores sin closedby (Safari) queda el onClick manual de respaldo.
+// OJO top layer: showModal pinta sobre cualquier z-index — un portal a body (menús, tours)
+// queda DEBAJO del modal abierto; lo flotante de un modal debe vivir DENTRO del <dialog>.
+/** Capa de modal nativa sobre <dialog> con showModal: el navegador atrapa el foco dentro, Escape dispara `cancel` y el foco vuelve a quien abrió.
+ *  Ej: <ModalOverlay onClose={...}>...contenido...</ModalOverlay>. */
 export function ModalOverlay(props: {
   /** Cerrar al Escape o al hacer clic fuera del contenido. Omitir = sin cierre propio
    *  (checkout/confirmación no se descartan por un clic fuera ni por Escape). */
