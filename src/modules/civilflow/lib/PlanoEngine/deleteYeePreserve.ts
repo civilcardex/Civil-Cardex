@@ -254,6 +254,7 @@ export function preserveYeeDobleAt(
     return false;
   };
   const placedHosts: { host: PlanoRamal; port: number[] }[] = [];
+  /** Sube el diámetro del host y de la cadena aguas abajo de un puerto abierto hasta el mayor diámetro de los laterales que tocan ese puerto (nunca baja; para tras una unión de 3+ piezas, donde el flujo se redistribuye). Ej: lateral de 3\" tocando el puerto → host y siguientes quedan ≥3\". */
   const bumpChainFrom = (host: PlanoRamal, port: number[]): void => {
     if (!host.pts || host.pts.length < 2) return;
     // mayor diámetro de los brazos laterales que tocan el puerto (excluyendo al host)
@@ -424,10 +425,7 @@ function minDistToPts(p: number[], pts: number[][]): number {
   return d;
 }
 
-/** Tapa el hueco que dejó el brazo borrado: marca el accesorio 'tapon' en el extremo (o en el
- *  vértice) de la tubería que sigue, con el diámetro del anfitrión, y suma 1 al resumen de
- *  accesorios (hidro). Con `hidro` provided muta ESE mapa sin persistir (el caller lo guarda
- *  una vez); sin él, carga/persiste por sí misma. */
+/** Tapa el hueco que dejó el brazo borrado: marca accesorio tapon en extremo/vértice de la tubería que sigue (diámetro del anfitrión) y suma 1 al resumen hidro. Con hidro provisto muta ESE mapa sin persistir (el caller guarda una vez); sin él, carga/persiste por sí misma. */
 function placeTaponOnHost(
   engine: IPlanoEngineCore,
   host: PlanoRamal,

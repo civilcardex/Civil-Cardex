@@ -1,8 +1,6 @@
-/** Dibujo automático de la red rci (Red Contra Incendio) con los S/L del proyecto: sembrar
- *  rociadores colgantes sobre un ramal cada S (m) desde el INICIO del trazo (pts[0]) y crear
- *  ramales paralelos al primero separados L (m). Los chequeos de muro y separación NO bloquean
- *  el dibujo: se hacen todos juntos al «Cerrar dibujo» (ped. usuario 2026-12-03).
- *  Ej: sembrarRociadores(eng, 'RRCI1', 3.2) deja un rociador en la cabeza y uno cada 3,2 m. */
+/** Dibujo automático de la red rci (Red Contra Incendio) con S/L del proyecto: siembra rociadores colgantes cada S (m) desde el inicio del trazo (pts[0]) y crea paralelos separados L (m). Muros/separación NO bloquean: se chequean al «Cerrar dibujo».
+ * Ej: sembrarRociadores(eng, "RRCI1", 3.2) deja un rociador en la cabeza y uno cada 3,2 m.
+ */
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import { AVISO_S_DMR } from '../rci/tables.ts';
 import { cmToPlanePx } from './planoCoords.ts';
@@ -60,23 +58,17 @@ export function distPoli(a: number[][], b: number[][]): number {
   return mejor;
 }
 
-/** Siembra rociadores colgantes sobre el ramal cada `sM` metros, COMENZANDO en el extremo
- *  donde se empezó a dibujar el trazo (pts[0]): el primero va en el propio extremo
- *  (accesorioInicio) y los demás como marcadores de cuerpo (accMed). Todos nacen SIN FLUJO
- *  ('rociadorNF', ped. usuario 2026-12-03): el usuario los activa uno a uno con «Fluye en el
- *  cálculo». No toca los accesorios existentes (solo desplaza sus claves al insertar vértices).
- *  IDEMPOTENTE: las posiciones que ya tienen rociador no se duplican (segunda llamada con el
- *  mismo S → no-op). Devuelve n.º de rociadores NUEVOS sembrados.
- *  Ej: ramal de 10 m con S = 2.5 sin rociadores previos → 4. */
+/** Siembra rociadores colgantes cada sM metros desde pts[0] (el primero en el extremo como accesorioInicio, el resto como accMed de cuerpo), todos SIN FLUJO ("rociadorNF": se activan uno a uno con «Fluye en el cálculo»). No toca accesorios existentes (solo desplaza claves al insertar vértices) y es IDEMPOTENTE (posiciones ya sembradas no se duplican).
+ * Devuelve n.º de rociadores NUEVOS. Ej: ramal de 10 m con S = 2.5 sin previos → 4.
+ */
 export function sembrarRociadores(engine: IPlanoEngineCore, ramalId: string, sM: number): number {
   const r = engine.ramales.find((x) => x.id === ramalId);
   if (!r || !r.pts || r.pts.length < 2) return 0;
   const pasoPx = cmToPlanePx(engine.scaleM, sM * 100);
   if (!(pasoPx > 0)) return 0;
-  /** ¿Ya hay un rociador en ese punto (vértice marcado accMed 'rociador')? Evita duplicar
-   *  rociadores superpuestos al repetir la acción. Ej: 2.ª pasada con el mismo S → todas las
-   *  posiciones ocupadas → 0 inserciones. (La cabeza no aplica: las inserciones empiezan en
-   *  d = pasoPx > 1 px del vértice 0.) */
+  /** ¿Ya hay un rociador en ese punto (vértice accMed "rociador")? Evita duplicar superpuestos al repetir la acción.
+   * Ej: 2.ª pasada con el mismo S → todas ocupadas → 0 inserciones. (La cabeza no aplica: las inserciones empiezan a pasoPx > 1 px del vértice 0.)
+   */
   const yaSembrado = (x: number, y: number): boolean =>
     Object.entries(r.accMed || {}).some(([k, v]) => {
       if (!/rociador/i.test(v)) return false;
@@ -157,11 +149,9 @@ export function sembrarRociadores(engine: IPlanoEngineCore, ramalId: string, sM:
   return inserciones.length + (pusoInicio ? 1 : 0);
 }
 
-/** RENUMERA los rociadores de todo el piso con numeración CONSECUTIVA y su etiqueta ROC-N
- *  (ped. usuario): recorre los ramales rci en orden de creación y estampa `rociador#N` en cada
- *  accesorio rociador (cabeza → cuerpo en orden de vértice). El valor sigue matcheando
- *  /rociador/i (conteo del extractor y rectángulo de fuego intactos); el N del # es el que el
- *  glifo dibuja como «ROC-N». Ej: base RRCI1 con 3 + paralelos con 3 → ROC-1…ROC-6. */
+/** RENUMERA los rociadores del piso con numeración consecutiva y etiqueta ROC-N: recorre ramales rci (Red Contra Incendio) en orden de creación y estampa rociador#N en cada accesorio (cabeza → cuerpo).
+ * El valor sigue matcheando /rociador/i (extractor intacto); el N del # es el que el glifo dibuja como ROC-N. Ej: base RRCI1 con 3 + paralelos con 3 → ROC-1…ROC-6.
+ */
 export function renumeraRociadores(engine: IPlanoEngineCore): void {
   let n = 0;
   // rci: 'rociador' base, 'rociadorNF' (NO fluye) y los 4 tipos (montante/seco/oculto/área).
@@ -261,10 +251,9 @@ function centrosRociadorPx(r: PlanoRamal): number[][] {
   return out;
 }
 
-/** Ramales cuyos círculos S son el MISMO dibujo que los de `r`: él mismo, las copias con su id
- *  (el motor puede arrastrar duplicados legacy) y los ramales con un rociador en la MISMA
- *  posición (una conexión comparte el vértice). Alternar desde uno debe alcanzarlos a todos o
- *  el círculo compartido sigue visible. Ej: RRCI3 y RRCI4 con ROC-13 en común → ambos. */
+/** Ramales cuyos círculos S son el MISMO dibujo que los de r: él mismo, copias con su id (duplicados legacy del motor) y ramales con un rociador en la MISMA posición (una conexión comparte el vértice).
+ * Alternar desde uno debe alcanzarlos a todos o el círculo compartido sigue visible. Ej: RRCI3 y RRCI4 con ROC-13 en común → ambos.
+ */
 export function ramalesDelMismoRociador(engine: IPlanoEngineCore, r: PlanoRamal): PlanoRamal[] {
   const centros = centrosRociadorPx(r);
   const comparte = (otros: number[][]): boolean =>
@@ -282,10 +271,9 @@ export function valorRociadorNuevo(accId: string): string {
   return /rociador/i.test(accId) && !/NF(?:#|$)/.test(accId) ? `${accId}NF` : accId;
 }
 
-/** ¿El texto de Inicio/Fin de un ramal rci es solo una ETIQUETA DE ROCIADOR («Rociador #1»,
- *  «rociadorNF#3», «ROC-7»)? Esos no se pintan ni como rótulo grande en el dibujo ni en las
- *  columnas de recorrido: el identificador del rociador es su glifo con ROC-N. Ej:
- *  esEtiquetaRociador('ROCIADOR#1') → true · esEtiquetaRociador('Eje F') → false. */
+/** ¿El texto de Inicio/Fin de un ramal rci (Red Contra Incendio) es solo una ETIQUETA DE ROCIADOR («Rociador #1», «rociadorNF#3», «ROC-7»)? Esos no se pintan ni como rótulo ni en columnas de recorrido: su identificador es el glifo ROC-N.
+ * Ej: esEtiquetaRociador("ROCIADOR#1") → true · ("Eje F") → false.
+ */
 export function esEtiquetaRociador(texto: string | undefined): boolean {
   return /^\s*(?:rociador(?:\s*(?:montante|seco|oculto|area))?\s*(?:nf)?|roc)\s*#?\s*-?\s*\d*\s*$/i.test(
     String(texto || ''),
@@ -326,10 +314,9 @@ export function huecoMaxS(
   return peor;
 }
 
-/** Dirección ABSOLUTA de pantalla hacia donde salen los paralelos (ped. usuario): con trazo
- *  horizontal el modal ofrece Arriba/Abajo (−y/+y) y con vertical Izquierda/Derecha (−x/+x).
- *  El motor elige el signo de la normal para que el desplazamiento perpendicular (distancia L
- *  real) apunte a esa dirección. Ej: 'arriba' en un trazo →+x sale hacia −y. */
+/** Dirección ABSOLUTA de pantalla hacia donde salen los paralelos: con trazo horizontal el modal ofrece Arriba/Abajo (−y/+y) y con vertical Izquierda/Derecha (−x/+x); el motor elige el signo de la normal para que el desplazamiento perpendicular (distancia L real) apunte ahí.
+ * Ej: "arriba" en un trazo →+x sale hacia −y.
+ */
 export type LadoParalelo = 'arriba' | 'abajo' | 'izq' | 'der';
 
 /** Ramal rci nuevo (copia paralela o conector) a partir del molde del ramal base. */
@@ -368,10 +355,9 @@ function ramalDe(
   };
 }
 
-/** El SEGMENTO más largo de una polilínea, tras FUNDIR tramos colineales consecutivos (los
- *  rociadores insertan vértices en una recta y no deben partirla en trozos). En empate, el
- *  primero. El autodibujo de paralelos copia solo este: un ramal en L no replica sus dos
- *  brazos a cada lado. Ej: pts [[0,0],[300,0],[300,80]] → [[0,0],[300,0]]. */
+/** SEGMENTO más largo de una polilínea tras FUNDIR tramos colineales consecutivos (los rociadores insertan vértices en una recta y no deben partirla); en empate, el primero. El autodibujo de paralelos copia solo este: un ramal en L no replica sus dos brazos a cada lado.
+ * Ej: pts [[0,0],[300,0],[300,80]] → [[0,0],[300,0]].
+ */
 function segmentoMasLargo(pts: number[][]): [number[], number[]] {
   const dist = (p: number[], q: number[]) => Math.hypot(q[0] - p[0], q[1] - p[1]);
   /** ¿b continúa la recta a→b sin girar? (producto cruz nulo con el largo como escala). */
@@ -399,25 +385,18 @@ function segmentoMasLargo(pts: number[][]): [number[], number[]] {
   return mejor;
 }
 
-/** ¿El eje dominante del ramal (el de su SEGMENTO MÁS LARGO) es horizontal? El modal de
- *  paralelos ofrece Arriba/Abajo o Izquierda/Derecha con este MISMO criterio; el motor desplaza
- *  con la normal de ese segmento, así que ambos deben decidir igual.
- *  Ej: pts [[0,0],[50,0],[50,400]] → false (manda el tramo vertical). */
+/** ¿El eje dominante del ramal (el de su segmento MÁS LARGO) es horizontal? El modal de paralelos ofrece Arriba/Abajo o Izquierda/Derecha con este mismo criterio y el motor desplaza con la normal de ese segmento: ambos deben decidir igual.
+ * Ej: pts [[0,0],[50,0],[50,400]] → false (manda el tramo vertical).
+ */
 export function ejeDominanteHorizontal(pts: number[][] | undefined): boolean {
   if (!pts || pts.length < 2) return true;
   const [a, b] = segmentoMasLargo(pts);
   return Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]);
 }
 
-/** Crea `n` ramales rci paralelos al ramal dado, separados `lM` metros entre sí (el k-ésimo a
- *  k·L), desplazados en perpendicular al SEGMENTO MÁS LARGO del trazo (las copias son solo ese
- *  segmento: ped. usuario 2026-12-04), hacia la dirección ABSOLUTA elegida. Ids/labels
- *  consecutivos (RRCIn), mismo material/diámetro/pendiente que el base. Cada copia que se une o
- *  cruza otro ramal rci pasa por autoSplitJunctionAndSumFlow: la unión queda como vértice
- *  compartido y el símbolo de tee se dibuja.
- *  La distancia a muro y la separación se verifican todas juntas al «Cerrar dibujo»
- *  (ped. usuario 2026-12-03).
- *  Ej: base + 3 copias a L = 3.2 m → ids [RRCI2..4]. */
+/** Crea n ramales rci (Red Contra Incendio) paralelos al dado, separados lM metros entre sí (k-ésimo a k·L), desplazados en perpendicular al SEGMENTO MÁS LARGO del trazo (las copias son solo ese segmento) hacia la dirección absoluta elegida; ids/labels consecutivos RRCIn, mismo material/diámetro/pendiente que el base.
+ * Cada copia que se une o cruza otro ramal rci pasa por autoSplitJunctionAndSumFlow (vértice compartido, símbolo de tee dibujado); distancia a muro y separación se verifican al «Cerrar dibujo». Ej: base + 3 copias a L = 3.2 m → ids [RRCI2..4].
+ */
 export function crearRamalesParalelos(
   engine: IPlanoEngineCore,
   ramalId: string,
@@ -489,11 +468,9 @@ export function crearRamalesParalelos(
   return { ids, error: null };
 }
 
-/** Resultado ESTRUCTURADO del chequeo de muros de un trazo: qué regla falló y DÓNDE.
- *  tipo: 'ok' cumple · 'sin-dm' hay muros pero falta la DMR · 'minima' pegado/cruzando un muro ·
- *  'dmr' alejado del muro más cercano. dPx = distancia culpable en px del plano; arista = tramo
- *  de muro culpable ([a, b]) para ubicarlo en el resumen («a la derecha de ROC-2»).
- *  Ej: { tipo: 'dmr', dPx: 2100, arista: [[100, 0], [100, 4000]] }. */
+/** Resultado ESTRUCTURADO del chequeo de muros: qué regla falló y DÓNDE. tipo: "ok" cumple · "sin-dm" hay muros pero falta la Dmuro · "minima" pegado/cruzando un muro · "dmr" alejado del muro más cercano.
+ * dPx = distancia culpable en px del plano; arista = tramo de muro culpable ([a, b]) para ubicarlo en el resumen («a la derecha de ROC-2»). Ej: { tipo: "dmr", dPx: 2100, arista: [[100, 0], [100, 4000]] }.
+ */
 export type AnalisisMurosTrazo = {
   tipo: 'ok' | 'sin-dm' | 'minima' | 'dmr';
   dPx: number;
@@ -503,18 +480,9 @@ export type AnalisisMurosTrazo = {
   punto?: number[];
 };
 
-/** Chequeo EN VIVO al terminar/mover un trazo rci (ped. usuario), en forma ESTRUCTURADA (la
- *  variante de texto es {@link chequeoMurosTrazo}). Dos reglas:
- *  MÍNIMO — el trazo no puede quedar pegado ni cruzar un muro: a < MIN_MURO_M (0,10 m,
- *  NFPA 13) de CUALQUIER muro → 'minima' (la violación clara, independiente del Dmuro).
- *  MÁXIMO — DIRECCIONAL (ped. usuario 2026-11-27): trazo HORIZONTAL vs muro VERTICAL se mide
- *  con los ROCIADORES del trazo (el más cercano al muro; sin rociadores, con los EXTREMOS): el
- *  ramal debe LLEGAR a ≤ Dmuro del muro vertical más cercano a cada lado. Trazo VERTICAL vs
- *  muro HORIZONTAL, ídem; trazo PARALELO al muro se mide con la distancia perpendicular del
- *  cuerpo. Multisegmento: la regla aplica POR SEGMENTO según su propia dirección. La excusa
- *  («otro ramal ya cubre ese muro») se mide igual, con la misma regla direccional. El chequeo
- *  de DMR vive SOLO en el dibujo.
- *  Ej: muro en banda a 2,65 m del trazo con Dmuro 1,70 → { tipo: 'dmr', dPx: 200 }. */
+/** Chequeo EN VIVO de muros de un trazo rci (Red Contra Incendio), estructurado (la variante de texto es chequeoMurosTrazo). MÍNIMO: a < MIN_MURO_M (0,10 m, NFPA 13) de CUALQUIER muro → "minima", independiente de la Dmuro.
+ * MÁXIMO direccional: trazo horizontal vs muro vertical se mide con los ROCIADORES del trazo (el más cercano; sin rociadores, los EXTREMOS) — debe llegar a ≤ Dmuro del muro vertical más cercano a cada lado — y simétrico vertical/horizontal; paralelo al muro, distancia perpendicular del cuerpo. Multisegmento: por segmento según su dirección; la excusa («otro ramal ya cubre ese muro») se mide igual. Ej: muro a 2,65 m con Dmuro 1,70 → { tipo: "dmr", dPx: 200 }.
+ */
 export function analizarMurosTrazo(
   engine: IPlanoEngineCore,
   ptsNuevos: number[][],
@@ -619,11 +587,9 @@ export function analizarMurosTrazo(
   return { tipo: 'dmr', dPx: peor, arista: peorArista, punto: peorPunto };
 }
 
-/** Mensaje de alerta del chequeo de muros (MISMO texto de siempre) o null si el trazo cumple.
- *  Envoltorio de {@link analizarMurosTrazo}: el resumen de cierre usa la forma estructurada
- *  para citar el muro culpable. Sin llamadores de producción (solo la suite de tests cubre el
- *  texto) — se conserva porque es la única cobertura del contrato de mensajes.
- *  Ej: muro en banda a 2,65 m con Dmuro 1,70 → «El trazo no se puede crear: queda a …». */
+/** Mensaje de alerta del chequeo de muros (mismo texto de siempre) o null si cumple; envoltorio de analizarMurosTrazo (el resumen de cierre usa la forma estructurada para citar el muro culpable).
+ * Sin llamadores de producción (solo tests cubren el texto): se conserva porque es la única cobertura del contrato de mensajes. Ej: muro a 2,65 m con Dmuro 1,70 → «El trazo no se puede crear: queda a …».
+ */
 export function chequeoMurosTrazo(
   engine: IPlanoEngineCore,
   ptsNuevos: number[][],

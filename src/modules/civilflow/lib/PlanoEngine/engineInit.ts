@@ -1,8 +1,5 @@
-/**
- * Inicialización del motor (extraído de PlanoEngine.ts): el estado de arranque que armaba el
- * constructor — cámara, redes, arrastrones e historial a sus valores por defecto, handlers
- * atados con bind y listeners del canvas colgados. La clase PlanoEngine delega aquí en 1 línea.
- * Ej: initEngineState(engine, cw, pdfWrap, canv) deja el motor listo con zoom 1 y red 'af'.
+/** Inicialización del motor: el estado de arranque que armaba el constructor — cámara, redes, arrastrones e historial por defecto, handlers atados con bind y listeners del canvas colgados; la clase delega aquí en 1 línea.
+ * Ej: initEngineState(engine, cw, pdfWrap, canv) deja el motor listo con zoom 1 y red af (Agua Fría).
  */
 import type PlanoEngine from './PlanoEngine.ts';
 import { initNetCounts } from './PlanoState.ts';

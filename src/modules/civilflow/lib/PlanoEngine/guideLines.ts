@@ -19,10 +19,9 @@ export function snapGuidePoint(
   return p;
 }
 
-/** Si el último trazo de la guía llega torcido a un ramal, lo endereza SOLO a él: gira alrededor
- *  del vértice anterior hasta el ángulo legal de la red (45° en san (Sanitaria), ll (Lluvias) y
- *  vent (Ventilación); 90° en af (Agua Fría) y ac (Agua Caliente)). Los trazos ya dibujados de la
- *  misma guía quedan intactos. */
+/** Si el último trazo de la guía llega torcido a un ramal, lo endereza SOLO a él girando alrededor del vértice anterior hasta el ángulo legal de la red (45° en san (Sanitaria)/ll (Lluvias)/vent (Ventilación); 90° en af (Agua Fría)/ac (Agua Caliente)).
+ * Los trazos ya dibujados de la misma guía quedan intactos.
+ */
 export function snapGuideSegmentToRamal(
   engine: IPlanoEngineCore,
   prevPt: { x: number; y: number },
@@ -270,11 +269,9 @@ function segSegIntersection(
   return [a[0] + t * r1x, a[1] + t * r1y];
 }
 
-/** ¿La guía atraviesa el extremo de un ramal formando una T? Si sí, se habilita "Crear
- *  tributarios a partir de línea guía". `net` limita la búsqueda a la red seleccionada (+ su
- *  grupo sanitario): un cruce con otra red no debe ofrecer botones de esa red.
- *  Devuelve el cruce más cercano a la PUNTA de la guía (el extremo que el usuario lleva al
- *  trazo), o null si no hay ninguno. */
+/** ¿La guía atraviesa el extremo de un ramal formando una T? Si sí, se habilita «Crear tributarios a partir de línea guía»; net limita la búsqueda a la red seleccionada (+ su grupo sanitario): un cruce con otra red no ofrece botones de esa red.
+ * Devuelve el cruce más cercano a la PUNTA de la guía, o null si no hay ninguno.
+ */
 export function findGuideTCrossing(
   ramales: Array<{ id: string; net?: string; pts?: number[][] }>,
   guide: { pts: [number, number][] },

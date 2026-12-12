@@ -1,7 +1,4 @@
-/**
- * Mouse up en el canvas: suelta el paneo (cursor según herramienta) y cierra el gesto de
- * arrastre vía handleDragUp. Extraído verbatim de PlanoEngine.ts — contraparte de
- * pointerDown/pointerMove del mismo folder.
+/** Mouse up en el canvas: suelta el paneo (cursor según herramienta) y cierra el gesto de arrastre vía handleDragUp; contraparte de pointerDown/pointerMove del mismo folder.
  * Ej: soltar tras arrastrar un ramal consolida su asociación a bajantes.
  */
 import type { IPlanoEngineCore } from '../PlanoState.ts';

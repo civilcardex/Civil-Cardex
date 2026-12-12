@@ -159,11 +159,7 @@ export interface PlanoRamal {
   yeeDobleAt?: number[][];
 }
 
-/** Base común de todo nodo puntual del plano (bajantes, cajas, gabinetes, equipos):
- *  solo los campos que TODAS las variantes comparten. Los exclusivos viven en cada
- *  variante (`BajanteVertical`, `MontantePlano`, `CajaRegistro`, `GabineteRci`,
- *  `CanalLluvias`, `BombaCaja`, `ContadorEquipo`, `CalentadorEquipo`,
- *  `RedPublicaEquipo`) y `PlanoBajante` es la unión discriminada de ellas. */
+/** Base común de todo nodo puntual (bajantes, cajas, gabinetes, equipos): solo los campos que TODAS las variantes comparten; los exclusivos viven en cada variante y PlanoBajante es la unión discriminada de ellas. */
 export interface PlanoNodoBase {
   id: string;
   material?: string;

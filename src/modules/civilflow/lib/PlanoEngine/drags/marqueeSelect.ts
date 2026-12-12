@@ -1,8 +1,5 @@
-/**
- * Confirmación del marquee (selección por caja) al soltar: agrega a multiSel todo lo que toque
- * el recuadro — ramales (vértices o segmento que cruza), bajantes/canales (bbox del glifo con
- * fallback OBB), textos, áreas, guías y cotas (Liang-Barsky). Extraído verbatim de
- * handleDragUp.ts. Ej: arrastrar una caja alrededor de 3 ramales los deja en engine.multiSel.
+/** Confirmación del marquee (selección por caja) al soltar: suma a multiSel todo lo que toque el recuadro — ramales (vértice o segmento que cruza), bajantes/canales (bbox del glifo, fallback OBB), textos, áreas, guías y cotas (Liang-Barsky).
+ * Ej: arrastrar una caja alrededor de 3 ramales los deja en engine.multiSel.
  */
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 import { canalMarco, esquinasCanalOBB } from '../channelAssociation';

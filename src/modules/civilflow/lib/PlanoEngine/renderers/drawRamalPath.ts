@@ -142,6 +142,7 @@ export function drawRamalPath(
         (b) =>
           (b.code === code || b.id === code) && (b.tipo === 'caja_san' || b.tipo === 'caja_ll'),
       );
+    /** Recorta SOLO la copia de dibujo del extremo `idx` al borde del cuadro (mitad de 100 cm) de la caja san/ll (Sanitaria/Lluvias) que nombran `ini`/`fin`; sin caja, no toca nada. Con `soloSiSale` (el `fin`) un extremo ya DENTRO del cuadro se respeta tal cual (entrada sin salida); si sobresale, se recorta por el borde que cruza. El extremo que sale (`ini`) siempre se recorta al borde. */
     const clipToEdge = (idx: number, code?: string, soloSiSale = false) => {
       if (!esCajaCode(code)) return;
       const caja = engine.bajantes.find(
@@ -188,14 +189,13 @@ export function drawRamalPath(
     clipToEdge(pts.length - 1, rr.fin || undefined, true);
   }
 
-  // Gabinete GABn (RCI, ped. usuario): el trazo NO llega al centro — se detiene en el borde
-  // del rectángulo (60×33 cm) MÁS CERCANO por donde el trazo se acerca. Se calcula la
-  // intersección del segmento (desde el punto previo hacia el centro) con el contorno del
-  // rect, y el extremo se recorta ahí. Mutando SOLO cvsPts (draw-local, jamás el modelo).
+  // Gabinete GABn: el trazo se detiene en el borde del rectángulo (60×33 cm) por donde llega,
+  // mutando SOLO cvsPts (copia de dibujo, jamás el modelo).
   if (pts.length >= 2 && engine.bajantes?.some((b) => b.tipo === 'gabinete')) {
     const w = engine.realMmToCanvasPx(600);
     const hw = w / 2;
     const hh = (w * 0.55) / 2;
+    /** Recorta el extremo `i` (a <0.5 del centro del gabinete) al borde del rectángulo venga por donde venga el punto previo `j`: dirección centro→previo hasta salir del rect. Ej: trazo que llegaba al centro → se detiene en el filo, sin tapar el glifo del gabinete. */
     const trimGab = (i: number, j: number): void => {
       const gab = engine.bajantes.find(
         (b) => b.tipo === 'gabinete' && Math.hypot(b.x - pts[i][0], b.y - pts[i][1]) < 0.5,

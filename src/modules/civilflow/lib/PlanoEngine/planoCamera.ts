@@ -126,10 +126,9 @@ export function bboxDePuntos(pts: Array<{ x: number; y: number }>): BboxDibujo |
   return { minX, minY, maxX, maxY };
 }
 
-/** Acercar o alejar sin perder el punto del mouse: la rueda, el pellizco con dos dedos y los
- *  botones +/- usan todos esta misma cuenta, y el zoom se limita entre 0.05 y 6.
- *  Ej: con zoom 2, seguir con la rueda deja el punto (500,300) del dibujo bajo el cursor.
- *  Si el motor sabe agrupar renders, pinta una vez por cuadro en vez de una por evento. */
+/** Acercar/alejar sin perder el punto del mouse: rueda, pellizco y botones +/− usan esta misma cuenta, con zoom limitado entre 0.05 y 6; si el motor agrupa renders, pinta una vez por cuadro en vez de una por evento.
+ * Ej: con zoom 2, seguir con la rueda deja el punto (500,300) del dibujo bajo el cursor.
+ */
 export function zoomAnclado(cam: CamaraConRender, nzRaw: number, mx: number, my: number): void {
   const nz = Math.max(0.05, Math.min(6, nzRaw));
   if (nz === cam.zoom) return;

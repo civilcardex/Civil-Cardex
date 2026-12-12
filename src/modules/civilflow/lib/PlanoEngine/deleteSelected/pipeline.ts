@@ -1,9 +1,6 @@
-/** Pipeline del borrado de la selección (deleteSelected): decide la ruta, expande la red
- *  conectada a borrar, recorre los ids delegando por TIPO de elemento (ramal/bajante/
- *  fantasma/anotación) y ejecuta los barridos finales UNA vez — fantasmas entre pisos en
- *  batch, purga de estado, fusiones de restos y renumeración. Ej: deleteSelected(engine) tras
- *  Supr borra el ramal, sus tributarios se reasignan al hermano y los junction markers
- *  quedan limpios. */
+/** Pipeline del borrado de la selección: decide la ruta, expande la red conectada a borrar, recorre los ids delegando por TIPO (ramal/bajante/fantasma/anotación) y ejecuta los barridos finales una sola vez (fantasmas entre pisos, purga, fusiones y renumeración).
+ * Ej: tras Supr, el ramal borrado reasigna sus tributarios al hermano y los junction markers quedan limpios.
+ */
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { _midpoint } from '../PlanoEngineDrawing.ts';
 import { removeCrossFloorGhostsBySourceBatch } from '../../../utils/associateBajanteAcrossFloors';
@@ -175,10 +172,9 @@ function deleteSelectedInterno(
   if (borrarGuiaIndividual(engine)) return;
 }
 
-/** Wrapper público del borrado: tras la cascada, los rociadores rci sobrevivientes quedan
- *  numerados ROC-1..N CONSECUTIVO (H-06: borrar el del medio dejaba huecos ROC-1, ROC-3).
- *  La recursión interna usa deleteSelectedInterno para renumerar UNA sola vez al final.
- *  Ej: borrar ROC-2 de 3 → los otros dos se re-estampan ROC-1 y ROC-2. */
+/** Wrapper público del borrado: tras la cascada, los rociadores rci (Red Contra Incendio) sobrevivientes quedan ROC-1..N consecutivos (borrar el del medio dejaba huecos ROC-1, ROC-3).
+ * La recursión interna usa deleteSelectedInterno para renumerar una sola vez al final. Ej: borrar ROC-2 de 3 → los otros dos se re-estampan ROC-1 y ROC-2.
+ */
 export function deleteSelected(
   engine: IPlanoEngineCore,
   ids?: string[],

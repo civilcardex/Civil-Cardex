@@ -15,7 +15,8 @@ export function sameNetGroup(a: string, b: string): boolean {
  *  sale exacto, así que ±0.5° solo absorbe error de coma flotante, no dibujo libre. */
 export const ANGLE_EPS = 0.5;
 
-// ¿El giro interno (180 - turnAngle) es uno de los valores permitidos para la red?
+/** ¿El giro interno (180° − ángulo de giro) está entre los permitidos de la red, con ±0.5° de margen? san (Sanitaria)/ll (Lluvias): 180° o 135°. gas (Gas): 180° o 90°. af (Agua Fría)/ac (Agua Caliente): 180°, 135° o 90°.
+ *  Ej: giro interno de 90° en san → false (esas redes no giran a 90° en el trazo); en af (Agua Fría) → true. */
 function internalAngleOk(internalAngle: number, net: string): boolean {
   if (net === 'san' || net === 'll') {
     // Solo recto (180°) o giro de 45° (135°) — los giros de 90° y cualquier ángulo
@@ -111,10 +112,9 @@ export function checkRamalAngles(
  *  que solo toca el extremo de otro no es un cruce (misma tolerancia de contacto del extractor). */
 const TOL_PUNTA_PX = 0.5;
 
-/** El punto donde dos tramos de tubería se CRUZAN de verdad (no donde apenas se tocan en una
- *  punta). null = no se cruzan. La tolerancia de punta es de dibujo (0,5 px): un contacto de
- *  0,2 px por redondeo del trazado sigue siendo un toque, no un cruce.
- *  Ej: trazo que termina sobre el cuerpo de otro → null; cruce que pasa de largo → punto. */
+/** Punto donde dos tramos se CRUZAN de verdad (no donde se tocan en una punta), o null si no se cruzan; la tolerancia de punta es 0,5 px (un contacto de 0,2 px por redondeo sigue siendo toque).
+ * Ej: trazo que termina sobre el cuerpo de otro → null; cruce que pasa de largo → punto.
+ */
 export function segmentIntersectionPoint(
   a1: number[],
   a2: number[],
@@ -180,6 +180,7 @@ export function angleAtHalfLength(pts: number[][]): number {
   return _firstSegmentAngle(pts);
 }
 
+/** Índice del tramo más cercano a (x, y) por distancia a segmento; 0 si la polilínea tiene <2 puntos. Ej: punto junto al 2.º tramo de 3 → devuelve 1. */
 function segmentIndexAtPosition(pts: number[][], x: number, y: number): number {
   if (pts.length < 2) return 0;
   let bestIdx = 0;

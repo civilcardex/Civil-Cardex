@@ -20,7 +20,7 @@ export function makeCanvas(): HTMLCanvasElement {
   } as unknown as HTMLCanvasElement;
 }
 
-/** Completa las API (interfaces de programación) de navegador que usa el motor en Vitest. */
+/** Completa las API (interfaces de programación) de navegador que usa el motor en Vitest; `??=` no pisa un entorno real ya presente. Ej: el `Image` de reserva dispara `onerror` al asignarle `src`. */
 export function installCanvasGlobals(): void {
   const global = globalThis as Record<string, unknown>;
   const noop = () => {};

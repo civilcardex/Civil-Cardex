@@ -51,13 +51,9 @@ export function collectConnectedGraph(
   const touchesAt = (other: PlanoRamal, pt: number[]) =>
     other.pts.some((p) => Math.hypot(p[0] - pt[0], p[1] - pt[1]) < TOL);
 
-  // Un toque de vent también puede caer sobre el CUERPO simple de una línea san recta de dos
-  // puntos que no tiene ningún doblez en el lugar del toque — la conexión solo es "punto cerca
-  // de línea", nunca un vértice compartido real. touchesAt (punto contra punto) nunca puede
-  // atraparlo sin importar cuántos vértices se siembren en el frente, porque el tronco
-  // simplemente no tiene vértice ahí con qué coincidir. Se chequea también la distancia
-  // punto-contra-SEGMENTO: ¿`pt` (un extremo de `other`) cae sobre algún segmento de un ramal ya
-  // visitado del mismo grupo de red, no solo sobre uno de sus puntos guardados?
+  // Un extremo vent (Ventilación) puede tocar el CUERPO de una línea san (Sanitaria) recta sin
+  // vértice ahí: `touchesAt` (punto-punto) nunca lo atrapa; hace falta punto-contra-SEGMENTO
+  // contra los ramales ya visitados del mismo grupo de red (distancia <TOL, t entre −0.02 y 1.02).
   const touchesSegmentOfVisited = (pt: number[]): boolean => {
     for (const vid of visitedRamales) {
       const v = engine.ramales.find((rr) => rr.id === vid);

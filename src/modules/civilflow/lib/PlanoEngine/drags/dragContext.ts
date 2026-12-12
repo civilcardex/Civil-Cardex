@@ -18,12 +18,7 @@ export interface DragCtx {
   bajantesQueReciben: Map<string, import('../PlanoState.ts').PlanoBajante[]>;
 }
 
-/**
- * Refresco de longitud+etiqueta tras mover puntos de un ramal: totalL, ángulo y posición de
- * la etiqueta. La etiqueta movida A MANO (labelMoved) no se toca — solo el arrastre de
- * etiqueta (lblDrag) la mueve; con `recentrar` (Ldesvio del fantasma) la posición se
- * re-centra SIEMPRE.
- */
+/** Refresco de longitud+etiqueta tras mover puntos de un ramal: totalL, ángulo y posición de etiqueta. La etiqueta movida a mano (labelMoved) NO se toca (solo lblDrag la mueve); con recentrar (Ldesvio del fantasma) la posición se re-centra SIEMPRE. */
 export function refrescarTrazo(engine: IPlanoEngineCore, r: PlanoRamal, recentrar = false): void {
   r.totalL = calculateRamalLength(r.pts, engine);
   if (!r.labelMoved) r.labelAngle = angleAtHalfLength(r.pts);

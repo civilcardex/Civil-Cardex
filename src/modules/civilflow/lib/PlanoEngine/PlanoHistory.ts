@@ -63,6 +63,7 @@ function readCounts(): Record<string, string | null> {
   return out;
 }
 
+/** Restaura los libros de conteo guardados en el snapshot (pareja de `readCounts`): un JSON roto se descarta como ausente sin abortar los demás libros, y al final avisa al panel de aparatos. Ej: un libro corrupto → se borra su clave y el resto de la foto se restaura igual. */
 function writeCounts(counts: Record<string, string | null>): void {
   try {
     for (const k of COUNT_STORAGE_KEYS) {
@@ -222,10 +223,9 @@ function restoreSnapshot(e: IPlanoEngineCore, snap: HistorySnapshot): void {
   autoDetectRamalConnections(e);
 }
 
-/** El "deshacer" del visor (Ctrl+Z / Ctrl+Y). Toma una foto del dibujo antes de cada cambio y
- *  vuelve a esa foto cuando el usuario deshace; con la foto también reviven las cantidades de
- *  aparatos y accesorios, que no viven en el dibujo sino en el almacenamiento del navegador.
- *  Ej: asignar un inodoro y pulsar Ctrl+Z quita el símbolo y su cantidad. */
+/** El «deshacer» del visor (Ctrl+Z / Ctrl+Y): toma una foto del dibujo antes de cada cambio y vuelve a ella al deshacer; con la foto reviven también aparatos y accesorios, que viven en el almacenamiento del navegador y no en el dibujo.
+ * Ej: asignar un inodoro y pulsar Ctrl+Z quita el símbolo y su cantidad.
+ */
 export class PlanoHistory {
   private _engine: IPlanoEngineCore;
   private _undoStack: HistorySnapshot[] = [];
@@ -427,10 +427,7 @@ export class PlanoHistory {
     this.saveSnapshot();
   }
 
-  /** Vacía SOLO el historial (sin tocar el dibujo): se cargó otro piso y los snapshots
-   *  del anterior ya no corresponden a lo que el motor muestra — un Ctrl+Z cross-piso
-   *  restauraba contenido viejo bajo el id del piso nuevo y el autosave lo persistía
-   *  como fotocopia. El saveSnapshot posterior a loadWork deja la foto del piso nuevo. */
+  /** Vacía SOLO el historial (sin tocar el dibujo): al cargar otro piso sus snapshots ya no corresponden — un Ctrl+Z cross-piso restauraba contenido viejo bajo el id del piso nuevo y el autosave lo persistía como fotocopia. El saveSnapshot posterior a loadWork deja la foto del piso nuevo. */
   reset(): void {
     this._undoStack = [];
     this._redoStack = [];

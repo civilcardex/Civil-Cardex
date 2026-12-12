@@ -46,11 +46,13 @@ function indiceBajantes(
   return idx;
 }
 
+/** Dibuja las uniones tee/yee que la GEOMETRÍA delata en cada vértice: contacto a <0.5 unidades de plano, 3–4 vectores con un par de tronco opuesto (producto punto < −0.9). Tee si la rama sale ~90° (|cos| < 0.15); yee si sale ~45° (0.25 ≤ |cos| ≤ 0.85, nunca en af (Agua Fría)/ac (Agua Caliente)).
+ *  Geométrico y no por accesorios guardados: un accesorio viejo dibujaría un símbolo donde ya no hay unión. san (Sanitaria)+vent (Ventilación) comparten vértices y van juntas; el círculo naranja discontinuo marca la tee rci (Red Contra Incendio) ambigua aún sin resolver.
+ *  Ej: un ramal que cruza el cuerpo de otro SIN unión (2 vectores) no dibuja nada; un extremo coincidente con 3 vectores sí dibuja su tee.
+ */
 function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
-  // Ventilación es parte de la red sanitaria: un tubo de ventilación que se conecta a una línea
-  // san debe dibujar el mismo símbolo de tee/yee que cualquier unión san-san, no un codo
-  // especial. Para lograrlo, se procesan juntas (comparten vértices) y cada otra red se procesa
-  // por separado.
+  // san (Sanitaria) y vent (Ventilación) comparten vértices: un tubo vent que toca una línea san
+  // dibuja la tee/yee normal de la unión, no un codo especial — van juntas; cada otra red sola.
   const processed = new Set<string>();
   // Los fantasmas entre pisos NO dependen de la red: getBajantesFantasma una sola vez por
   // frame (antes corría dentro de NETS.forEach — hasta 11 filter+sort de nptLevels por frame).
@@ -129,13 +131,8 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
       return out;
     };
 
-    // AF/AC: un vértice con un tipo de tee específico ya asignado (teeReduccion/teeLado/teeSube/
-    // teeBaja/teeTapon/teeLlaveTerminal, elegido a mano o auto-asignado) dibuja SU PROPIO glifo en
-    // renderRamales.ts — dibujar aquí también el tick geométrico genérico de tee lo duplicaría
-    // encima. Solo se salta el genérico cuando el punto YA tiene uno de esos tipos asignado; una
-    // tee plana sin accesorio (teeDirecto, el caso común) no tiene ningún otro renderer que la
-    // dibuje, así que sí debe pasar por aquí — antes se excluía TODO af/ac sin distinguir, dejando
-    // la tee plana sin ningún símbolo.
+    // Tipos de tee ya dibujados con su propio glifo en renderRamales.ts: aquí no se repite el tick
+    // geométrico genérico encima (duplicaría el símbolo). La tee plana sin accesorio sí pasa.
     const TEE_MARKER_IDS = new Set([
       'teeReduccion',
       'teeLado',
@@ -144,6 +141,7 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
       'teeTapon',
       'teeLlaveTerminal',
     ]);
+    /** ¿El punto ya tiene una tee específica asignada a <0.5 (inicio/fin/`accMed`)? Si sí, el tick genérico se salta: ese símbolo ya lo dibuja renderRamales.ts. Ej: teeSube elegida a mano — un solo glifo, no dos encima. */
     const hasTeeMarkerAt = (P: number[]): boolean => {
       const TOL = 0.5;
       for (const r of ramalesEnPunto(P)) {
@@ -227,17 +225,13 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
 
           const cosVal = branches[0].x * uB.x + branches[0].y * uB.y;
           const isTee = branches.length === 1 && Math.abs(cosVal) < 0.15;
-          // En agua fría y caliente no existen las "yees" (uniones en Y a 45°) — solo tees de 90°.
-          // Un ángulo de 45° ni siquiera debería poder dibujarse (lo bloquean los chequeos de
-          // ángulo), pero por si acaso queda algún dato viejo de antes de esa restricción, se
-          // prefiere no dibujar nada a dibujar una Y que no corresponde a esta red.
+          // En af (Agua Fría)/ac (Agua Caliente) no hay yees (uniones en Y a 45°), solo tees de 90°:
+          // ante un dato viejo a 45° se prefiere no dibujar nada a dibujar una Y que no es de esta red.
           const isAfAc = group.includes('af') || group.includes('ac');
           const isYee = !isAfAc && Math.abs(cosVal) >= 0.25 && Math.abs(cosVal) <= 0.85;
 
-          // AF/AC con un tipo de tee específico ya asignado en este punto (teeReduccion/teeLado/
-          // teeSube/teeBaja/etc.) se salta el tick genérico — ese caso ya tiene su propio glifo
-          // en renderRamales.ts. Una tee af/ac SIN accesorio asignado (teeDirecto, el caso común
-          // al conectar dos ramales) sí pasa, para no quedarse sin ningún símbolo.
+          // Con tee específica ya asignada (ver `hasTeeMarkerAt`) se salta el tick genérico — ya
+          // tiene glifo en renderRamales.ts. La tee af/ac plana sin accesorio sí pasa (caso común).
           if ((isTee && !hasTeeMarkerAt(P)) || isYee) {
             junctions.push({ P, uA, uB, branches, isTee, isYee });
           }
@@ -248,10 +242,8 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
     for (let i = 0; i < junctions.length; i++) {
       const j = junctions[i];
 
-      // Persistencia de identidad POR-UNIÓN — SOLO yee doble: la unión de 4 vectores (dos
-      // salidas laterales en el mismo punto del tronco, branches.length ≥ 2) es la yee doble
-      // dibujada en un solo punto y merece bandera [P,P]. Una yee SIMPLE (1 rama) no se
-      // persiste: borrar uno de sus brazos debe borrar el glifo (orig. usuario).
+      // Identidad POR-UNIÓN solo para la yee doble: 4 vectores en un punto (≥2 salidas laterales)
+      // merecen bandera [P,P]; la yee simple (1 rama) no se persiste — borrar un brazo borra el glifo.
       if (j.isYee && j.branches.length >= 2) {
         for (const pr of ramalesEnPunto(j.P)) {
           if (!pr.pts || pr.yeeDobleAt) continue;
@@ -316,12 +308,9 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
       ctx.restore();
     }
 
-    // Ítem 2: yee doble PERSISTIDA (yeeDobleAt). La detección geométrica de arriba dibuja el par
-    // solo cuando AMBAS uniones tienen 3+ vectores (tronco + brazo lateral en cada vértice). Al
-    // borrar uno de los brazos laterales, un vértice baja a 2 vectores (solo el tronco pasante) y
-    // deja de ser "junction", por lo que el par no se forma y el símbolo desaparecía. Con la
-    // identidad persistida en el ramal, se dibuja el glifo igual: los dos puntos del par + ticks
-    // por brazo, mientras el tronco siga pasando por ambos.
+    // Yee doble PERSISTIDA (yeeDobleAt): si se borra un brazo lateral, el vértice baja a 2 vectores
+    // y la detección geométrica deja de ver la unión — el par persistido en el ramal mantiene el
+    // glifo (puntos del par + ticks por brazo) mientras el tronco siga pasando por ambos.
     /** Vectores sin repetir: dos ramales colineales aportan la misma dirección. */
     const rad = engine.mm2cvs(1.4);
     const tickLen = engine.mm2cvs(1.0);
@@ -333,10 +322,8 @@ function renderJunctions(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore
       if (Math.hypot(B[0] - A[0], B[1] - A[1]) >= 0.5) continue;
       let vA = uniqDirs(vecsEnPunto(A));
       let vB = uniqDirs(vecsEnPunto(B));
-      // Persistencia pedida: el símbolo debe mantenerse aunque un ramal del brazo principal
-      // se borre. Si el tronco ya no pasa por el punto, vA/vB puede quedar con 1 solo vector
-      // (la rama lateral) o vacío. Se sintetiza la dirección del tronco a partir del par
-      // A<->B y se asegura que esté presente para que el glifo siga dibujándose.
+      // El glifo se mantiene aunque se borre el brazo principal: si el tronco ya no pasa (queda
+      // 1 vector o ninguno), su dirección se sintetiza desde el par A↔B para seguir dibujándolo.
       const trunkAx = B[0] - A[0];
       const trunkAy = B[1] - A[1];
       const trunkLen = Math.hypot(trunkAx, trunkAy) || 1;

@@ -5,6 +5,7 @@ import type { PlanoRamal } from '../PlanoState.ts';
 // M-03 (revisión 2026-12-11): el CÁLCULO del corte (porciones, reparto de accMed y datos del
 // extremo lejano) se prueba puro, sin motor. La aplicación sigue en junctionAutoSplit.
 
+/** Plantilla RS1 san (Sanitaria) de 3 puntos ([0,0],[50,0],[100,0]) con accMed y datos de fin; cada caso sobrescribe campos vía over. */
 const ramal = (over: Partial<PlanoRamal> = {}): PlanoRamal =>
   ({
     id: 'RS1',
@@ -81,7 +82,7 @@ describe('calcularDatosCorte', () => {
   });
 
   it('vértice con accesorio en accMed: ese accesorio queda en el extremo de unión', () => {
-    // Contrato real (anclaTeeEnTronco): en un vértice, segIdx === vertice.
+    // Mismo contrato segIdx === vertice del primer caso, ahora en el vértice final [100,0].
     const d = calcularDatosCorte(ramal(), [100, 0], 2, 2);
     expect(d.downstreamPts).toEqual([[100, 0]]);
     // inicioContinuacion = 3: ningún accMed viaja abajo; accMed2 ('codo45', el del vértice)

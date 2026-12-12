@@ -38,6 +38,7 @@ function mkRamal(
   } as PlanoRamal;
 }
 
+/** Motor mínimo de arranque: pxToM es identidad (1 px = 1 m en este fixture) y captura status/alerts para afirmar mensajes sin DOM. Ej: clic en [100,0] continúa RAF1 en af (Agua Fría). */
 function makeEngine(ramales: PlanoRamal[], net = 'af') {
   const status: string[] = [];
   const alerts: string[] = [];
@@ -236,5 +237,143 @@ describe('H-04 · trazado completo por teclado: montante → vértices → cerra
     expect(engine.ramales.some((r) => r.id !== 'RRCI1')).toBe(true);
     // El ancla se anunció por la región de estado.
     expect(status.join(' ')).toContain('ancla MRCI1');
+  });
+});
+
+// Caracterización A-LINE del barrido del ÚLTIMO segmento (referencia manual para A-GUIDE):
+// fija por la entrada real handleLineDown qué contactos alertan, cuáles se eximen y cuáles
+// se agregan tal cual, antes de separar la detección a lineCrossings.ts.
+describe('A-LINE · barrido del último segmento por handleLineDown', () => {
+  it('cruce interior: pasar de largo por el cuerpo de otro ramal alerta y NO agrega el punto', () => {
+    const { engine, alerts } = makeEngine(
+      [
+        mkRamal('RAF1', 'af', [
+          [0, 0],
+          [100, 0],
+        ]),
+      ],
+      'af',
+    );
+    handleLineDown(engine, 50, 50);
+    handleLineDown(engine, 50, -50); // cruza RAF1 en (50,0), interior de ambos tramos
+
+    expect(alerts.some((a) => a.includes('Cruce de líneas no permitido'))).toBe(true);
+    expect(engine.activeRamal?.pts).toEqual([[50, 50]]);
+  });
+
+  it('llegada a la punta: terminar EXACTO sobre el extremo ajeno NO es cruce y el punto se agrega', () => {
+    const { engine, alerts } = makeEngine(
+      [
+        mkRamal('RAF1', 'af', [
+          [0, 0],
+          [100, 0],
+        ]),
+      ],
+      'af',
+    );
+    handleLineDown(engine, 100, 50);
+    handleLineDown(engine, 100, 0); // aterriza justo en la punta [100,0] de RAF1
+
+    expect(alerts.some((a) => a.includes('Cruce de líneas no permitido'))).toBe(false);
+    expect(engine.activeRamal?.pts).toEqual([
+      [100, 50],
+      [100, 0],
+    ]);
+  });
+
+  it('paso por caja: el cruce que cae dentro del cuadro de una caja de la red NO alerta', () => {
+    const { engine, alerts } = makeEngine(
+      [
+        mkRamal('RS1', 'san', [
+          [0, 0],
+          [200, 0],
+        ]),
+      ],
+      'san',
+    );
+    // Sin cmToPlanePx en este mock, puntoEnCaja usa el semilado de reserva (40 px):
+    // el cruce en (100,0) cae dentro del cuadro centrado en la caja.
+    (engine as unknown as { bajantes: unknown[] }).bajantes.push({
+      id: 'CAN1',
+      code: 'CAN1',
+      net: 'san',
+      tipo: 'caja_san',
+      x: 100,
+      y: 0,
+      recibeDeIds: [],
+      alimentaIds: [],
+      _circ: { x: 100, y: 0, r: 75 },
+    });
+
+    handleLineDown(engine, 100, 50);
+    handleLineDown(engine, 100, -50); // cruza RS1 en (100,0), dentro de la caja
+
+    expect(alerts.some((a) => a.includes('Cruce de líneas no permitido'))).toBe(false);
+    expect(engine.activeRamal?.pts).toHaveLength(2);
+  });
+
+  it('tributario CON padre: cruzar un ramal que no es el padre alerta y no agrega el punto', () => {
+    const { engine, alerts } = makeEngine(
+      [
+        mkRamal('RAF1', 'af', [
+          [0, 0],
+          [100, 0],
+        ]),
+        mkRamal('RAF2', 'af', [
+          [0, 100],
+          [200, 100],
+        ]),
+      ],
+      'af',
+    );
+    engine.tipoTramo = 'tributario';
+    engine.padreTributario = 'RAF1';
+
+    handleLineDown(engine, 50, 150);
+    handleLineDown(engine, 50, 50); // cruza RAF2 en (50,100): no es el padre ni tributario
+
+    expect(alerts.some((a) => a.includes('Cruce de líneas no permitido'))).toBe(true);
+    expect(engine.activeRamal?.pts).toEqual([[50, 150]]);
+  });
+
+  it('tributario SIN padre: el mismo cruce NO alerta en vivo y el punto se agrega', () => {
+    const { engine, alerts } = makeEngine(
+      [
+        mkRamal('RAF2', 'af', [
+          [0, 100],
+          [200, 100],
+        ]),
+      ],
+      'af',
+    );
+    engine.tipoTramo = 'tributario';
+    engine.padreTributario = null;
+
+    handleLineDown(engine, 50, 150);
+    handleLineDown(engine, 50, 50); // cruza RAF2 en (50,100) sin padre seleccionado
+
+    expect(alerts.some((a) => a.includes('Cruce de líneas no permitido'))).toBe(false);
+    expect(engine.activeRamal?.pts).toHaveLength(2);
+  });
+
+  it('zoom distinto: el cruce interior alerta igual a zoom 0.5 y a zoom 2 (geometría en px de plano)', () => {
+    for (const zoom of [0.5, 2]) {
+      const { engine, alerts } = makeEngine(
+        [
+          mkRamal('RAF1', 'af', [
+            [0, 0],
+            [100, 0],
+          ]),
+        ],
+        'af',
+      );
+      engine.zoom = zoom;
+
+      handleLineDown(engine, 50, 50);
+      handleLineDown(engine, 50, -50);
+
+      expect(alerts.some((a) => a.includes('Cruce de líneas no permitido'))).toBe(true);
+      expect(engine.activeRamal?.pts).toEqual([[50, 50]]);
+    }
   });
 });

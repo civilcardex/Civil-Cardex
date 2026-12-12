@@ -7,6 +7,7 @@ function sameNet(a: string, b: string): boolean {
   return a === b || ((a === 'san' || a === 'vent') && (b === 'san' || b === 'vent'));
 }
 
+/** Vectores unitarios que SALEN del punto en los ramales cuya red es la misma (`san` (Sanitaria)/`vent` (Ventilación) cuentan como un grupo): vértices a <0.5 aportan sus tramos vecinos; sin repetir dirección. Ej: T con 3 tuberías → 3 vectores; el tronco pasante solo → 2 opuestos. */
 function collectVectorsAtPoint(
   engine: IPlanoEngineCore,
   pt: number[],

@@ -1,10 +1,5 @@
-/**
- * Soltar el arrastre de un VÉRTICE de ramal (dragVertex lo movió): valida ángulos (con
- * rotación de rescate al pegar sobre bajante), padre correcto, dirección de flujo, split en T
- * y asociación a bajantes — cada rechazo revierte con los backups (contrato down→up:
- * _dragBackupPts/_dragLinkedBackupPts los escribe el MOUSE DOWN con structuredClone y aquí
- * solo se consumen). Extraído verbatim de handleDragUp.ts.
- * Ej: soltar el extremo dentro de un bajante escribe recibeDeIds/alimentaIds con rollback.
+/** Al soltar el arrastre de un VÉRTICE: valida ángulos (con rotación de rescate al pegar sobre bajante), padre correcto, dirección de flujo, split en T y asociación a bajantes; cada rechazo revierte con los backups.
+ * Contrato down→up: _dragBackupPts/_dragLinkedBackupPts los escribe el mouse down (structuredClone) y aquí solo se consumen. Ej: soltar dentro de un bajante escribe recibeDeIds/alimentaIds (ramales que llegan/salen) con rollback.
  */
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import {

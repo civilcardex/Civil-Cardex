@@ -35,10 +35,9 @@ export function pxToM(scaleM: number, px: number): number {
   return +((px / 96) * 2.54 * scaleM).toFixed(3);
 }
 
-/** Factor px-del-plano → metros reales (la versión VECTORIAL de {@link pxToM}, sin redondeo,
- *  para convertir polilíneas completas de una vez). Única fuente: el chequeo en vivo del
- *  visor y las verificaciones de tabla del RCI comparten esta conversión — si difirieran,
- *  el mismo trazo pasaría en vivo y fallaría en tabla. Ej: factorMPorPx(0.05) * 100 → 0.13. */
+/** Factor px-del-plano → metros reales (versión VECTORIAL de pxToM, sin redondeo, para convertir polilíneas completas de una vez) usando scaleM (escala metros por pixel). Única fuente compartida por el chequeo en vivo del visor y las verificaciones de tabla del RCI: si difirieran, el mismo trazo pasaría en vivo y fallaría en tabla.
+ * Ej: factorMPorPx(0.05) * 100 → 0.13.
+ */
 export function factorMPorPx(scaleM: number): number {
   return (2.54 * (scaleM || 0.5)) / 96;
 }

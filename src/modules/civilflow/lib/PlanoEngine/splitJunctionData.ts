@@ -1,9 +1,5 @@
-/**
- * Datos puros del corte de una unión en T (M-03, revisión 2026-12-11): al partir un ramal
- * existente en la unión se calculan la porción aguas arriba, la aguas abajo, el reparto de
- * accesorios intermedios y los datos del extremo lejano que viajan al tramo nuevo. NO toca
- * el motor: la aplicación (mutar `existing`, crear `downstream`) queda en junctionAutoSplit.
- * Ej: vertice 1 con accMed1 y accMed2 → accUp {accMed1}, accDown {accMed1} (reindexado).
+/** Datos puros del corte de una unión en T: al partir un ramal existente se calculan porción aguas arriba, aguas abajo, reparto de accesorios intermedios y datos del extremo lejano del tramo nuevo. NO toca el motor: la aplicación queda en junctionAutoSplit.
+ * Ej: vértice 1 con accMed1 y accMed2 → accUp {accMed1}, accDown {accMed1} (reindexado).
  */
 import type { PlanoRamal } from './PlanoState.ts';
 

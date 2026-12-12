@@ -18,10 +18,9 @@ import { forzarSubeMontanteRci } from './directionRules.ts';
 // de nodo, propagación a bajantes conectados y snaps de etiqueta. Extraído verbatim de
 // PlanoEngineSelection (des-monolitización 2026-10-06).
 
-/** Aplica unos cambios al elemento seleccionado (diámetro, material, etiqueta…): valida lo que la
- *  red no permite, escribe, repinta y avisa a la interfaz.
- *  Ej: al cambiar el diámetro de un ramal, este es el camino que también se lo pasa al bajante
- *  conectado si el nuevo valor es mayor. */
+/** Aplica cambios al elemento seleccionado (diámetro, material, etiqueta…): valida lo que la red no permite, escribe, repinta y avisa a la interfaz.
+ * Ej: al cambiar el diámetro de un ramal, también se lo pasa al bajante conectado si el nuevo valor es mayor.
+ */
 export function updateSelected(engine: IPlanoEngineCore, fields: Record<string, unknown>): void {
   const el = getSelected(engine);
   // LDESVIO de bomba (orig. usuario): su diámetro no puede superar el del bajante asociado
@@ -136,10 +135,9 @@ export function updateSelected(engine: IPlanoEngineCore, fields: Record<string, 
 // (orig. usuario: la regla salida/entrada y su alerta se retiraron) — la convergencia al
 // MAYOR en la conexión corre en los bloques de escritura vía convergirDiametroNodoPresion.
 
-/** Revisa que un cambio de diámetro respete la red y devuelve true si se puede escribir. Se usa
- *  sobre todo en sanitaria (Red Contra Incendio aparte): si el tramo quedó por debajo del que
- *  alimenta, se avisa y se bloquea el cambio.
- *  Ej: un inodoro no puede quedarse en 2" si su tramo de feeding es de 4". */
+/** Revisa que un cambio de diámetro respete la red y devuelve true si se puede escribir (sobre todo en san (Sanitaria); rci (Red Contra Incendio) aparte): si el tramo quedó por debajo del que lo alimenta, avisa y bloquea.
+ * Ej: un inodoro no puede quedarse en 2 pulgadas si su tramo de feeding es de 4 pulgadas.
+ */
 export function guardDiametroNodo(
   engine: IPlanoEngineCore,
   el: { pts?: number[][]; net?: string; id?: string },

@@ -33,18 +33,13 @@ interface LabelFlowArgs {
   boxH: number;
 }
 
-/**
- * Segmentos del ramal en coordenadas de PLANO, cacheados por (firma, ramal): antes se
- * reconstruía un segsCanvas (toCvs por punto) por ramal etiquetado y por frame — GC churn
- * puro en paneo. Las tuplas REFERENCIAN los arrays de pts (cero copia de coordenadas).
- * La firma viene del frame abierto (indiceFrame) — drag muta pts, la firma cambia y el
- * cache se reconstruye solo.
- */
+/** Segmentos del ramal en coordenadas de PLANO, cacheados por (firma, ramal): antes se reconstruía un segsCanvas (toCvs por punto) por ramal y frame — GC puro en paneo. Las tuplas referencian los pts (cero copia); la firma viene de `indiceFrame` y un drag la cambia, reconstruyendo solo. */
 const segsPlanoMemo = new WeakMap<
   object,
   { firma: number; porRamal: Map<unknown, Array<[number[], number[]]>> }
 >();
 
+/** Pares de puntos consecutivos del ramal en plano, cacheados por (firma del frame, ramal): misma lista hasta que la geometría cambie. Ej: paneo sin editar → se reutiliza; arrastrar un vértice → firma nueva, se reconstruye. */
 function segsPlanoDe(
   engine: IPlanoEngineCore,
   r: RamalRender,
@@ -64,11 +59,8 @@ function segsPlanoDe(
   return segs;
 }
 
-/**
- * Flecha de flujo anclada a la etiqueta del ramal (local +h/2, banda caja↔trazo).
- * La translate/rotate del label ya está aplicada al ctx: se dibuja en coordenadas locales
- * y el recorte contra el trazo se mide en PLANO (d_canvas = zoom·d_plano: recorte exacto
- * igual al histórico, sin convertir los segmentos a canvas por frame). Cero writes al engine.
+/** Flecha de flujo anclada a la etiqueta del ramal (local +h/2, banda caja↔trazo): la translate/rotate del label ya está aplicada al ctx, se dibuja en locales y el recorte contra el trazo se mide en PLANO (d_canvas = zoom·d_plano, recorte exacto igual al histórico, sin convertir segmentos por frame).
+ * Cero writes al engine.
  */
 export function renderLabelFlowArrow(
   ctx: CanvasRenderingContext2D,
@@ -115,10 +107,9 @@ export function renderLabelFlowArrow(
     }
     return d;
   };
-  // Dibuja la flecha anclada al lado `side` de la caja (1 = banda entre caja y trazo,
-  // −1 = lado opuesto). Devuelve false si el recorte la agotó. La banda restringe t·uy:
-  // lado del trazo → entre el borde de caja y la tubería; lado opuesto → solo despejar
-  // la caja (el recorte contra el trazo lo hace distToRamal más abajo).
+  // Flecha al lado `side` de la caja (1 = banda caja↔trazo, −1 = lado opuesto); false si el
+  // recorte la agotó. La banda restringe t·uy: lado del trazo → entre borde de caja y tubería;
+  // lado opuesto → solo despejar la caja (contra el trazo recorta `distToRamal` más abajo).
   const drawFlowArrow = (side: 1 | -1): boolean => {
     const anchorY = side * (boxH / 2 + 2 * engine.zoom);
     const arrowPt = (t: number): [number, number] => {
@@ -196,10 +187,7 @@ export function renderLabelFlowArrow(
   if (!drawFlowArrow(1)) drawFlowArrow(-1);
 }
 
-/**
- * Flechas amarillas de dirección en los EXTREMOS del ramal seleccionado: desvío entre
- * pisos (Ldesvio), codo reventilado vent↔san, bajante receptor san y vent por posición.
- * La dirección se resuelve por índices startIdx/nextIdx y se dibuja una sola punta.
+/** Flechas amarillas de dirección en los EXTREMOS del ramal seleccionado: desvío entre pisos (Ldesvio), codo reventilado vent (Ventilación)↔san (Sanitaria), bajante receptor san y vent por posición. La dirección se resuelve por índices startIdx/nextIdx y se dibuja una sola punta.
  * Cero writes al engine.
  */
 export function renderEndpointFlowArrows(

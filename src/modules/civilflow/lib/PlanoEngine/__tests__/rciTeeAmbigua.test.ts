@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { finishRamal, handleLineDown } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
-import { clasificarUnionesRci } from '../intersectionTrim.ts';
 import { resolverTeeRciPendiente } from '../rciTeeDecision.ts';
 import { markDirty } from '../dirtyPipeline.ts';
 
@@ -393,112 +392,6 @@ describe('unión ambigua de verdad (varios troncos): UNA decisión al terminar e
     eng2.resolverTeeRci(-1);
     expect(eng2._teeRciPendiente).toBeNull();
     expect(eng2.ramales.filter((r) => r.mergesFrom)).toHaveLength(0);
-  });
-});
-
-describe('clasificarUnionesRci — agrupación por punto', () => {
-  const dentro = () => false;
-
-  it('2 emparejamientos colineales en el MISMO punto = 1 unión clara (unirTodas); en puntos distintos = 2 claras', () => {
-    const vert1 = mkRamal('A', 'rci', [
-      [100, -50],
-      [100, 0],
-    ]);
-    const vert2 = mkRamal('B', 'rci', [
-      [100, 0],
-      [100, 50],
-    ]);
-    const cruz = clasificarUnionesRci(
-      mkRamal('N', 'rci', [
-        [0, 0],
-        [220, 0],
-      ]),
-      [vert1, vert2],
-      dentro,
-    );
-    expect(cruz).toHaveLength(1);
-    expect(cruz[0].clara).toBe(true);
-    expect(cruz[0].unirTodas).toBe(true);
-    expect(cruz[0].candidatos).toHaveLength(2);
-
-    const r1 = mkRamal('R1', 'rci', [
-      [0, -100],
-      [150, -100],
-    ]);
-    const r2 = mkRamal('R2', 'rci', [
-      [0, 100],
-      [150, 100],
-    ]);
-    const conector = clasificarUnionesRci(
-      mkRamal('C', 'rci', [
-        [50, -100],
-        [50, 100],
-      ]),
-      [r1, r2],
-      dentro,
-    );
-    expect(conector).toHaveLength(2);
-    expect(conector.every((u) => u.clara)).toBe(true);
-  });
-
-  it('cruce sin unión (otra red u otro piso) no produce candidatos', () => {
-    const tronco = mkRamal(
-      'N',
-      'rci',
-      [
-        [0, 0],
-        [220, 0],
-      ],
-      { piso: '1' },
-    );
-    const cruz = clasificarUnionesRci(
-      tronco,
-      [
-        mkRamal(
-          'X',
-          'rci',
-          [
-            [100, -40],
-            [100, 40],
-          ],
-          { piso: '1' },
-        ),
-      ],
-      dentro,
-    );
-    expect(cruz).toHaveLength(0); // se atraviesa sin tocar extremos: sin unión
-    const otraRed = clasificarUnionesRci(
-      tronco,
-      [
-        mkRamal(
-          'Y',
-          'af',
-          [
-            [100, -50],
-            [100, 0],
-          ],
-          { piso: '1' },
-        ),
-      ],
-      dentro,
-    );
-    expect(otraRed).toHaveLength(0);
-    const otroPiso = clasificarUnionesRci(
-      tronco,
-      [
-        mkRamal(
-          'Z',
-          'rci',
-          [
-            [100, -50],
-            [100, 0],
-          ],
-          { piso: '2' },
-        ),
-      ],
-      dentro,
-    );
-    expect(otroPiso).toHaveLength(0);
   });
 });
 

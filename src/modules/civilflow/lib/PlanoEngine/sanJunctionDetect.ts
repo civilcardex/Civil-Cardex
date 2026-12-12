@@ -1,8 +1,5 @@
-/**
- * Detección de uniones yee/tee de la red san: recorre cada vértice del piso, mide las
- * direcciones que confluyen y clasifica yee (lateral a ~45°) o tee (perpendicular), escribiendo
- * la identidad de las yees dobles en TODOS los ramales que tocan el punto. Extraído verbatim
- * de sanAccessoriesCalc.ts. Ej: en una T de 3 tuberías perpendiculares registra una tee.
+/** Detección de uniones yee/tee san (Sanitaria): recorre cada vértice del piso, mide las direcciones que confluyen y clasifica yee (lateral a ~45°) o tee (perpendicular), escribiendo la identidad de las yees dobles en TODOS los ramales que tocan el punto.
+ * Ej: en una T de 3 tuberías perpendiculares registra una tee.
  */
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import type { SanJunctionCtx } from './sanJunctionGeometry.ts';

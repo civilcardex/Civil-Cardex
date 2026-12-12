@@ -1,4 +1,6 @@
-/** Aterrizaje de tuberías sobre el cuerpo de otra: parte el ramal golpeado en dos (split), reparte caudales y genera numeración nueva. Es la pieza que convierte un cruce en una unión real con dos piezas. */
+/** Divide el ramal que recibe una conexión para conservar los caminos del agua: parte el anfitrión
+ *  en el punto de unión y la pieza aguas abajo carga el caudal y el diámetro combinados.
+ *  Ej: tronco [[0,0],[100,0]] con llegada en [50,0] → upstream [[0,0],[50,0]] y downstream [[50,0],[100,0]]. */
 
 import {
   NETS,
@@ -16,7 +18,6 @@ import { conflictoDosEntradas, resolverConflictoSentido } from './reRoot';
 import { ramalFlowDirectionCheck } from './drawingFlow.ts';
 import { moveAparatoCount } from '../../utils/syncExtremeAccessory.ts';
 import { calculateRamalLength } from './ramalMeasure.ts';
-import { anclaTeeEnTronco } from './intersectionTrim.ts';
 import { _midpoint, maxDiametroLabel, bumpBajanteToMaxRamal } from './drawingUtils.ts';
 import {
   normalizeTribPadresAt,
@@ -24,7 +25,7 @@ import {
   normalizeTribPadresAtPoint,
 } from './tribParentNormalize';
 import { proyectarEnSegmento } from '../shared/geometry.ts';
-import { calcularDatosCorte } from './splitJunctionData.ts';
+import { selectJunctionHost, ramalNormalEnPunto } from './junctionHost.ts';
 
 // Cuando el extremo de un ramal recién terminado (o arrastrado) cae a mitad del cuerpo de un
 // ramal EXISTENTE — una tee T/Y de verdad, no una unión extremo-con-extremo — se divide ese
@@ -44,11 +45,9 @@ import { calcularDatosCorte } from './splitJunctionData.ts';
 /** Tolerancia de contacto de las uniones (px de plano). */
 const TOL = 0.5;
 
-/** Resuelve el ancla de una tee ya clasificada (rci): proyecta el vértice del split sobre
- *  el cuerpo del tronco (vértice exacto si lo hay, si no la proyección al segmento) y
- *  apoya la punta del entrante ahí SOLO si quedó corrida de verdad (>0,5 px) y estaba a
- *  ≤ tolSnap del punto clasificado. Devuelve los extremos que evalúa el split.
- *  Ej: tronco (0,0)-(100,0), tee en (50,2) → punta (50,2) pasa a (50,0). */
+/** Resuelve el ancla de una tee ya clasificada (rci (Red Contra Incendio)): proyecta el punto sobre
+ *  el tronco y apoya la punta del entrante solo si quedó corrida (>0,5 px) y a ≤ tolSnap del punto.
+ *  Ej: tronco [[0,0],[100,0]], tee en [50,2] → la punta [50,2] pasa a [50,0]. */
 export function anclarPuntaDeTee(
   engine: IPlanoEngineCore,
   incoming: PlanoRamal,
@@ -90,9 +89,9 @@ export function anclarPuntaDeTee(
   return [q];
 }
 
-/** Cuando una tubería nueva aterriza en el MEDIO de otra, la parte en dos: la pieza de aguas abajo
- *  se queda con el caudal y el diámetro acumulados (así los cálculos no pierden lo que venía de
- *  atrás). */
+/** Cuando una tubería nueva aterriza en el MEDIO de otra, la parte en dos: la pieza de aguas
+ *  abajo se queda con el caudal y el diámetro acumulados (los cálculos no pierden lo anterior).
+ *  Ej: T1RS1 (4") aterriza en [20,0] sobre RS1 [[0,0],[40,0]] (2") → downstream con diámetro 4". */
 export function autoSplitJunctionAndSumFlow(
   engine: IPlanoEngineCore,
   incoming: PlanoRamal,
@@ -113,28 +112,30 @@ export function autoSplitJunctionAndSumFlow(
     // conexión real es ramal-a-ramal; un tributario que comparte ese vértice (p.ej.
     // porque aterrizó ahí antes) no debe disparar "Los ramales no se conectan a
     // tributarios" al extender el ramal desde ese extremo.
-    let normalRamalId: string | null = null;
-    for (const ex of engine.ramales) {
-      if (
-        ex.id !== incoming.id &&
-        sameNetGroup(ex.net, incoming.net) &&
-        (!ex.piso || !incoming.piso || ex.piso === incoming.piso) &&
-        ex.tipo !== 'tributario' &&
-        !!ex.pts &&
-        ex.pts.some(([x, y]) => Math.hypot(x - ep[0], y - ep[1]) < TOL)
-      ) {
-        normalRamalId = ex.id;
-        break;
-      }
-    }
+    const normalRamalId = ramalNormalEnPunto({
+      ramales: engine.ramales,
+      entrante: incoming,
+      punto: ep,
+    });
     const alsoNormalRamalHere = !!normalRamalId;
-    for (const existing of engine.ramales) {
-      if (existing.id === incoming.id || !sameNetGroup(existing.net, incoming.net)) continue;
-      if (existing.piso && incoming.piso && existing.piso !== incoming.piso) continue;
-      if (tee && existing.id !== tee.tronco.id) continue;
-      if (!existing.pts || existing.pts.length < 2) continue;
-      const ancla = tee ?? (admitirVerticeRecto ? anclaTeeEnTronco(existing, ep) : null);
-      if (!ancla && existing.pts.some(([x, y]) => Math.hypot(x - ep[0], y - ep[1]) < TOL)) {
+    // Selección pura del anfitrión (junctionHost, sin mutación): se re-pide tras cada
+    // descarte por validación, y tras un corte el próximo extremo vuelve a escanear
+    // los ramales ya partidos (nunca candidatos obsoletos). Aquí solo se aplica.
+    const excluidos = new Set<string>();
+    for (;;) {
+      const decision = selectJunctionHost({
+        ramales: engine.ramales,
+        entrante: incoming,
+        punto: ep,
+        anclaForzada: tee
+          ? { troncoId: tee.tronco.id, vertice: tee.vertice, segmento: tee.segmento }
+          : null,
+        admitirVerticeRecto,
+        excluidos,
+      });
+      if (!decision) break;
+      const existing = decision.host;
+      if (decision.kind === 'endpoint') {
         // Unión extremo-con-extremo o en una esquina — no es una tee de cuerpo medio,
         // así que no hay nada que dividir, pero un tributario que aterriza aquí debe ser su propio
         // padre y nada más. Sin esto, LLEGAR a un vértice del ramal equivocado (a diferencia de
@@ -186,25 +187,10 @@ export function autoSplitJunctionAndSumFlow(
           engine.triggerAlert('Conexión no permitida', 'Los ramales no se conectan a tributarios.');
           return true;
         }
+        excluidos.add(existing.id);
         continue;
       }
-      const vertice = ancla?.vertice ?? null;
-      let segIdx = ancla?.segmento ?? -1;
-      for (let i = 0; !ancla && !admitirVerticeRecto && i < existing.pts.length - 1; i++) {
-        const [ax, ay] = existing.pts[i];
-        const [bx, by] = existing.pts[i + 1];
-        const dx = bx - ax;
-        const dy = by - ay;
-        const lenSq = dx * dx + dy * dy;
-        if (lenSq < 0.0001) continue;
-        const t = ((ep[0] - ax) * dx + (ep[1] - ay) * dy) / lenSq;
-        if (t < 0.02 || t > 0.98) continue;
-        if (Math.hypot(ep[0] - (ax + t * dx), ep[1] - (ay + t * dy)) < TOL) {
-          segIdx = i;
-          break;
-        }
-      }
-      if (segIdx === -1) continue;
+      const { segIdx } = decision;
       // Validación de dirección de flujo para uniones creadas por arrastre (finishRamal valida
       // la creación por dibujo; la ruta ptDrag/ramalDrag llega a esta función directo). Un ramal
       // que se une a otro a mitad de cuerpo debe llevar la dirección de flujo del ramal
@@ -232,6 +218,7 @@ export function autoSplitJunctionAndSumFlow(
           // del ramal principal se bloquea con alerta. La única auto-orientación permitida ocurre
           // al CREAR tributarios (apuntan a la unión) — nunca al conectar un ramal ya dibujado.
           engine.triggerAlert('Dirección de flujo incorrecta', flowErr);
+          excluidos.add(existing.id);
           continue;
         }
       } else if (
@@ -242,6 +229,7 @@ export function autoSplitJunctionAndSumFlow(
           'Conexión sin salida',
           'Toda conexión en esta red debe tener al menos un ramal con dirección de flujo saliendo de ella.',
         );
+        excluidos.add(existing.id);
         continue;
       }
       // 'Conexión sin entrada' RETIRADA del split (orig. usuario: aparatos con flechas
@@ -274,6 +262,7 @@ export function autoSplitJunctionAndSumFlow(
         // (orig. #5). Solo el dibujo manual con padre seleccionado en la barra valida contra él.
         if (incoming.padre && existing.id !== incoming.padre && !tribToTribOk && !vieneDeGuia) {
           // Advertencia "Ramal padre incorrecto" inhabilitada — la conexión sigue sin bloquearse.
+          excluidos.add(existing.id);
           continue;
         }
         // Ítem 4: los tributarios san/ll se unen al camino af/ac/gas — llegan a su propio padre a
@@ -286,7 +275,10 @@ export function autoSplitJunctionAndSumFlow(
         // del mismo padre) sigue siendo solo af/ac/gas; en san/ll una unión tributario→tributario
         // se queda como unión simple (el bloque `existing.tipo === 'tributario'` de abajo hace
         // continue).
-        if (existing.net === 'vent') continue;
+        if (existing.net === 'vent') {
+          excluidos.add(existing.id);
+          continue;
+        }
       }
       // Un tributario tampoco puede ser un TRONCO — un ramal principal que cae a mitad de cuerpo
       // sobre un tributario no debe dividirlo. Sin esto, la división de abajo produce un ramal
@@ -316,7 +308,10 @@ export function autoSplitJunctionAndSumFlow(
       // de la misma red, pero un ramal san cayendo a mitad de cuerpo sobre uno de vent (o al
       // revés) es un cruce normal, no una confluencia de flujo — renderNetCrossings.ts dibuja el
       // cruce visual.
-      if (existing.net !== incoming.net) continue;
+      if (existing.net !== incoming.net) {
+        excluidos.add(existing.id);
+        continue;
+      }
 
       // AC/AF/gas: la cola de la flecha del tributario siempre apunta hacia la unión que se
       // acaba de crear (fluye DESDE la T hacia el aparato) — convención fija, nunca editable por
@@ -338,7 +333,7 @@ export function autoSplitJunctionAndSumFlow(
           incoming.net === 'san' || incoming.net === 'll' ? epIsStart : !epIsStart;
       }
 
-      const corte = calcularDatosCorte(existing, ep, vertice, segIdx);
+      const corte = decision.corte;
       const { upstreamPts, accUp, far } = corte;
       const downstreamPts = corte.downstreamPts;
       existing.accMed = accUp;

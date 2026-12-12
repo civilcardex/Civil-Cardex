@@ -1,9 +1,4 @@
-/**
- * Al soltar un extremo arrastrado sobre el CUERPO de otro ramal (rci), lo apoya
- * exactamente en la proyección si quedó a pocos px. El split en T (autoSplit) solo
- * detecta contactos a 0,5 px: sin esto el usuario ve el extremo tocando el trazo
- * pero no se forma la unión ni el símbolo de tee.
- */
+/** Al soltar un extremo sobre el CUERPO de otro ramal (rci (Red Contra Incendio)), lo apoya exacto en su proyección si quedó a pocos px: sin esto, el split en T (que detecta contactos a 0,5 px) dejaba el extremo «tocando» sin formar unión ni tee. */
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { proyectarEnSegmento } from '../../shared/geometry.ts';
 
@@ -26,12 +21,7 @@ export function tocaCuerpoAjeno(engine: IPlanoEngineCore, r: PlanoRamal, p: numb
   return false;
 }
 
-/**
- * Reancla sobre cuerpos ajenos el extremo soltado (o ambos si no se pasa índice —
- * compatibilidad); devuelve cuántos se movieron. Al soltar un arrastre solo debe
- * ajustarse el extremo arrastrado: ajustar también el opuesto podía mover en
- * silencio un origen que el usuario no editó (y crear una unión fantasma ahí).
- */
+/** Reancla sobre cuerpos ajenos el extremo soltado (o ambos si no se pasa índice, compatibilidad) y devuelve cuántos se movieron. Al soltar solo se ajusta el extremo arrastrado: ajustar el opuesto podía mover en silencio un origen no editado y crear una unión fantasma. */
 export function reanclarExtremosAlCuerpo(
   engine: IPlanoEngineCore,
   r: PlanoRamal,

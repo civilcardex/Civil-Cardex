@@ -2,9 +2,9 @@ import type { PlanoRamal, IPlanoEngineCore } from './PlanoState.ts';
 import {
   _firstSegmentAngle,
   checkRamalAngles,
-  segmentIntersectionPoint,
   snapTributaryToPadre45Deg,
 } from './drawingAngles.ts';
+import { barrerCrucesUltimoSegmento } from './lineCrossings.ts';
 import { _statusMsg, calculateRamalLength } from './ramalMeasure.ts';
 import { finishRamal, checkCrossRamalAngle } from './finishRamal';
 import { detectarCanalEnExtremos, resolveCanalForPoint } from './channelAssociation';
@@ -84,10 +84,9 @@ export function cerrarPorProximidad(
   return false;
 }
 
-/** Etapa de ANCLAJE al bajante: si el cursor crudo está cerca de un bajante de la red, el extremo
- *  se ajusta a su posición; si el bajante no cae en la cuadrícula de ángulos, el segmento entero
- *  se desplaza en paralelo para no romper su dirección. El bajante es ancla fija.
- *  Ej: cursor a 12 px del BAN1 con snap → el nuevo vértice queda exacto en el centro. */
+/** Etapa de ANCLAJE al bajante: acerca el extremo al centro del bajante (ancla fija); si cae
+ *  fuera de la cuadrícula, desplaza el segmento en paralelo para no romper su dirección.
+ *  Ej: sin snap, B1 en [60,5] y cursor [52,2] → extremo [60,5] con enBajante true. */
 export function anclarABajante(
   engine: IPlanoEngineCore,
   pt: { x: number; y: number },
@@ -141,10 +140,9 @@ export function anclarABajante(
   return { pt: { x: bx, y: by }, enBajante: true };
 }
 
-/** Etapa de VALIDACIÓN de ángulos del segmento en curso: devuelve true si el trazo se rechaza
- *  (ya mostró la alerta). Un extremo conectado a ramal, bajante o caja no se valida contra la
- *  cuadrícula: su ángulo lo dicta la geometría existente.
- *  Ej: giro de 53° en red sanitaria → alerta «Ángulo no recomendado» y true. */
+/** Etapa de VALIDACIÓN de ángulos del trazo en curso: devuelve true si se rechaza (ya alertó);
+ *  un extremo conectado a ramal, bajante o caja no se valida, manda la geometría existente.
+ *  Ej: trazo san (Sanitaria) [[0,0],[100,0]] y cursor [100,100] → true y alerta «Ángulo no recomendado». */
 export function validarAngulosTrazo(
   engine: IPlanoEngineCore,
   pt: { x: number; y: number },
@@ -182,8 +180,9 @@ export function validarAngulosTrazo(
   return false;
 }
 
-/** Cada clic agrega un tramo más a la tubería que estás dibujando, rechazando ángulos que la red
- *  no permita (tolerancia 0.5°). */
+/** Cada clic de la herramienta de línea: inicia o continúa un ramal, ancla y valida ángulos, y
+ *  revisa el segmento nuevo para distinguir un cruce (rechazado) de una llegada a otro ramal.
+ *  Ej: [50,50]→[50,-50] cruza RAF1 en [50,0] → alerta; terminar en [100,0] (punta) no alerta. */
 export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number): void {
   let pt: { x: number; y: number } = { x: px, y: py };
   let conectandoTee = false;
@@ -603,74 +602,76 @@ export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number)
       return;
     }
     // Una tee confirmable no es un cruce. Los demás encuentros se validan normalmente.
+    // La detección/barrido vive en lineCrossings; cajas, tributario y aviso quedan aquí.
     {
       const ppts = engine.activeRamal.pts;
       const lastIdx = ppts.length - 1;
       if (lastIdx >= 0) {
         const segStart = ppts[lastIdx];
         const segEnd = [pt.x, pt.y] as number[];
-        for (const r of engine.ramales) {
-          if (r.net !== engine.activeRamal.net) continue;
-          if (r.piso && propuesta.piso && r.piso !== propuesta.piso) continue;
-          if (r.id === engine.activeRamal.id) continue;
-          if (!r.pts || r.pts.length < 2) continue;
-          for (let si = 0; si < r.pts.length - 1; si++) {
-            // Entrar a la misma caja no es cruzar: el cruce que cae dentro del cuadro de
-            // una caja de la red (los trazos solo entran a ella, no se conectan entre sí)
-            // no dispara la alerta.
-            const hit = segmentIntersectionPoint(segStart, segEnd, r.pts[si], r.pts[si + 1]);
-            const eximeRci =
-              esRci &&
-              !!hit &&
-              paresUnionRci.some(
-                (p) =>
-                  (r.id === p.ids[0] || r.id === p.ids[1]) &&
-                  Math.hypot(hit![0] - p.punto[0], hit![1] - p.punto[1]) < 0.5,
-              );
-            if (
-              hit &&
-              !eximeRci &&
-              union.tee &&
-              (r.id === union.tee.rama.id || r.id === union.tee.tronco.id) &&
-              Math.hypot(hit[0] - union.tee.punto[0], hit[1] - union.tee.punto[1]) < 0.5
-            )
-              continue;
-            if (hit && !puntoEnCaja(engine, hit, engine.activeRamal.net)) {
-              // rci (Red Contra Incendio): un cruce a menos de TOL_EXTREMO_RCI de una PUNTA del
-              // ramal golpeado NO es un cruce: el usuario está llegando/arrancando en la punta.
-              // El ajuste de cierre (ajustarExtremosRci) la apoya EXACTA y la unión sale como
-              // codo; sin esto saltaba «Cruce de líneas no permitido» a 2-5 px de la punta.
-              if (esRci && cercaExtremoRci(hit, r)) continue;
-              // Un tributario que cruza cualquier ramal distinto a su padre es la violación de
-              // padre, no un cruce genérico — este chequeo geométrico corrió ANTES de que el
-              // chequeo de padre por snap-de-vértice de arriba tuviera oportunidad (ese solo
-              // dispara con coincidencia exacta de vértice; un mero cruce a través del cuerpo del
-              // ramal equivocado no termina exactamente en un vértice, así que caía aquí primero
-              // con un mensaje que no explicaba el problema real).
-              if (engine.tipoTramo === 'tributario') {
-                // Feature orig. #5: sin padre seleccionado, un tributario puede cruzar
-                // cualquier ramal (ese será su padre autodetectado). Con padre explícito,
-                // CRUZAR (pasar de largo, no llegar) un ramal que no es el padre —ni un
-                // tributario— dispara el cruce (orig. usuario). Llegar AL padre no cruza:
-                // segmentsIntersect descarta el extremo de llegada.
-                if (
-                  engine.padreTributario &&
-                  r.id !== engine.padreTributario &&
-                  r.tipo !== 'tributario'
-                ) {
-                  engine.triggerAlert(
-                    'Cruce de líneas no permitido',
-                    'El trazo cruza otro trazo de la misma red. No se permite el cruce de líneas en la misma cota de dibujo.',
-                  );
-                  return;
-                }
-              } else {
+        const { contactos } = barrerCrucesUltimoSegmento({
+          segStart,
+          segEnd,
+          net: engine.activeRamal.net,
+          piso: propuesta.piso,
+          idRamalActivo: engine.activeRamal.id,
+          ramales: engine.ramales,
+        });
+        for (const contacto of contactos) {
+          const r = contacto.ramal;
+          const hit = contacto.punto;
+          const eximeRci =
+            esRci &&
+            paresUnionRci.some(
+              (p) =>
+                (r.id === p.ids[0] || r.id === p.ids[1]) &&
+                Math.hypot(hit[0] - p.punto[0], hit[1] - p.punto[1]) < 0.5,
+            );
+          if (
+            !eximeRci &&
+            union.tee &&
+            (r.id === union.tee.rama.id || r.id === union.tee.tronco.id) &&
+            Math.hypot(hit[0] - union.tee.punto[0], hit[1] - union.tee.punto[1]) < 0.5
+          )
+            continue;
+          // Entrar a la misma caja no es cruzar: el cruce que cae dentro del cuadro de
+          // una caja de la red (los trazos solo entran a ella, no se conectan entre sí)
+          // no dispara la alerta.
+          if (!puntoEnCaja(engine, hit, engine.activeRamal.net)) {
+            // rci (Red Contra Incendio): un cruce a menos de TOL_EXTREMO_RCI de una PUNTA del
+            // ramal golpeado NO es un cruce: el usuario está llegando/arrancando en la punta.
+            // El ajuste de cierre (ajustarExtremosRci) la apoya EXACTA y la unión sale como
+            // codo; sin esto saltaba «Cruce de líneas no permitido» a 2-5 px de la punta.
+            if (esRci && cercaExtremoRci(hit, r)) continue;
+            // Un tributario que cruza cualquier ramal distinto a su padre es la violación de
+            // padre, no un cruce genérico — este chequeo geométrico corrió ANTES de que el
+            // chequeo de padre por snap-de-vértice de arriba tuviera oportunidad (ese solo
+            // dispara con coincidencia exacta de vértice; un mero cruce a través del cuerpo del
+            // ramal equivocado no termina exactamente en un vértice, así que caía aquí primero
+            // con un mensaje que no explicaba el problema real).
+            if (engine.tipoTramo === 'tributario') {
+              // Feature orig. #5: sin padre seleccionado, un tributario puede cruzar
+              // cualquier ramal (ese será su padre autodetectado). Con padre explícito,
+              // CRUZAR (pasar de largo, no llegar) un ramal que no es el padre —ni un
+              // tributario— dispara el cruce (orig. usuario). Llegar AL padre no cruza:
+              // segmentsIntersect descarta el extremo de llegada.
+              if (
+                engine.padreTributario &&
+                r.id !== engine.padreTributario &&
+                r.tipo !== 'tributario'
+              ) {
                 engine.triggerAlert(
                   'Cruce de líneas no permitido',
                   'El trazo cruza otro trazo de la misma red. No se permite el cruce de líneas en la misma cota de dibujo.',
                 );
                 return;
               }
+            } else {
+              engine.triggerAlert(
+                'Cruce de líneas no permitido',
+                'El trazo cruza otro trazo de la misma red. No se permite el cruce de líneas en la misma cota de dibujo.',
+              );
+              return;
             }
           }
         }

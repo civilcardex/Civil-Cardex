@@ -1,9 +1,5 @@
-/**
- * Conteo de accesorios por ramal san/vent y escritura de la hidráulica (tramo_hidro_data):
- * yees simples/dobles, tees, codos 45°, codos reventilados (con la detección geométrica
- * vent↔san), sifones, sube/baja y el pase genérico OWNED_ACC que borra del storage los
- * accesorios que el dibujo ya no tiene. Extraído verbatim de sanAccessoriesCalc.ts.
- * Ej: 2 codos y una tee en RAF1 aparecen en la fila 2" del resumen de accesorios.
+/** Conteo de accesorios por ramal san (Sanitaria)/vent (Ventilación) y escritura de la hidráulica (tramo_hidro_data): yees simples/dobles, tees, codos 45°, codos reventilados (detección geométrica vent↔san), sifones, sube/baja y el pase OWNED_ACC que borra del storage los accesorios que el dibujo ya no tiene.
+ * Ej: 2 codos y una tee en RAF1 aparecen en la fila 2 pulgadas del resumen de accesorios.
  */
 import type { PlanoRamal } from './PlanoState.ts';
 import { ANGLE_EPS } from './drawingAngles.ts';
@@ -19,11 +15,9 @@ export interface HidroTramoEntry {
   Lh: number;
 }
 
-/** Regla del usuario (definición fija): Yee doble SOLO cuando las DOS derivaciones caen en
- *  el MISMO punto (4 direcciones = 2 salidas laterales en un solo glifo). Dos uniones
- *  separadas —aunque estén pegadas— son SIEMPRE yees simples. La bandera [P,P] persistida
- *  preserva la identidad a través del render; un lateral tapiado mantiene la doble viva.
- *  Ej: yeeCounts['RS1'] = {simple: 2, doble: 1}. */
+/** Regla del usuario (definición fija): Yee doble SOLO cuando las DOS derivaciones caen en el MISMO punto (4 direcciones = 2 laterales en un glifo); dos uniones separadas —aunque pegadas— son SIEMPRE yees simples.
+ * La bandera [P,P] persistida preserva la identidad a través del render y un lateral tapiado mantiene la doble viva. Ej: yeeCounts["RS1"] = {simple: 2, doble: 1}.
+ */
 export function contarYeesYTees(
   ctx: SanJunctionCtx,
   junction: SanJunctionResult,

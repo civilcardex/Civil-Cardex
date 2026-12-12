@@ -1,10 +1,7 @@
-// Índice geométrico del frame: dice qué ramales TOCAN un punto (vértice a <0.5) y cuáles PASAN
-// por él (cuerpo a <0.5) sin recorrer toda la lista. Antes, cada codo y cada unión barrían
-// `engine.ramales` completos: con 400 ramales el render costaba ~650 ms por frame (orig. usuario:
-// el paneo/zoom "trabado"). Ahora es una consulta por celda.
-//
-// El índice se reconstruye sólo cuando la geometría cambia (`firmaGeometria`): durante el paneo
-// y el zoom no se toca — el mismo dibujo, otra cámara.
+// Índice geométrico del frame: qué ramales TOCAN un punto (vértice a <0.5) y cuáles PASAN por él
+// (cuerpo a <0.5) sin recorrer toda la lista. Antes cada codo/unión barría `engine.ramales`: con
+// 400 ramales el render costaba ~650 ms/frame (paneo/zoom «trabado»). Se reconstruye solo si cambia
+// la geometría; en paneo/zoom se reutiliza tal cual — el mismo dibujo, otra cámara.
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { proyectarEnSegmento } from '../../shared/geometry.ts';
 
@@ -28,11 +25,11 @@ interface IndiceFrame {
   orden(r: PlanoRamal): number;
   /** Firma de la geometría con la que se construyó (para reutilizarlo entre frames). */
   firma: number;
-  /** Ramales de vent — el codo reventilado los consulta por frame (antes: filter por frame). */
+  /** Ramales de vent (Ventilación) — el codo reventilado los consulta por frame (antes: filter por frame). */
   ventRamales: PlanoRamal[];
-  /** Ramales de san. */
+  /** Ramales de san (Sanitaria). */
   sanRamales: PlanoRamal[];
-  /** Bajantes de san. */
+  /** Bajantes de san (Sanitaria). */
   bajantesSan: IPlanoEngineCore['bajantes'];
   /** ¿Hay un punto san a menos de 0.5 de (x,y)? (celdas de 0.5 — misma tolerancia). */
   hayPuntoSan(x: number, y: number): boolean;
@@ -121,6 +118,8 @@ function cuerpoCerca(r: PlanoRamal, x: number, y: number): boolean {
   return false;
 }
 
+/** Arma el índice espacial desde cero: vértices por celda de 1 unidad, cuerpos por celdas de 32 (CELDA_S), hijos por `padre`, orden original y bbox por ramal. Así `tocan`/`cruzan` son consulta por celda vecina, no un barrido de todos los ramales por vértice.
+ *  Ej: con 400 ramales se construye una vez por cambio de geometría; paneo y zoom lo reutilizan (ver `indiceFrame`). */
 function construir(eng: IPlanoEngineCore, firma: number): IndiceFrame {
   const vertices = new Map<string, RefVertice[]>();
   const cuerpos = new Map<string, PlanoRamal[]>();
@@ -364,12 +363,8 @@ const cache = new WeakMap<object, IndiceFrame>();
 /** Índice abierto por el render en curso (todos los renderers del frame comparten uno solo). */
 let enFrame: { eng: object; idx: IndiceFrame } | null = null;
 
-/** Sube la revisión del índice 2D SIN marcar el trabajo sucio: la próxima pasada de render
- *  reconstruye el índice con la geometría vigente. Es para rutas que REEMPLAZAN la geometría
- *  sin ser una edición del usuario (cargar otro piso, deshacer/rehacer, vaciar, rollback
- *  táctil): ahí `markDirty` sería mentira — dispararía autoguardado, historial y recálculos
- *  que no corresponden. Ej: cargar el piso B (sin puntos en común con el A) — sin invalidar,
- *  el hit-testing seguiría ofreciendo los puntos de conexión del piso A. */
+/** Sube la revisión del índice 2D SIN marcar trabajo sucio: la próxima pasada reconstruye con la geometría vigente, sin disparar autoguardado ni historial (no es una edición del usuario: cargar piso, deshacer/rehacer, vaciar, rollback táctil).
+ *  Ej: cargar el piso B (sin puntos en común con el A) — sin invalidar, el hit-testing seguiría ofreciendo los puntos de conexión del piso A. */
 export function invalidarIndiceGeometria(eng: IPlanoEngineCore): void {
   const e = eng as IPlanoEngineCore & { _revFrame?: number };
   e._revFrame = (e._revFrame ?? 0) + 1;
@@ -394,17 +389,9 @@ export function terminarFrame(): void {
   enFrame = null;
 }
 
-/** Índice de la geometría para el render en curso. Fuera de un render (tests, utilidades que
- *  dibujan suelto) se resuelve por revisión, con la misma caché.
- *
- *  Ronda 6 del plan de rendimiento: la validez la da `_revFrame` (O(1)), no el recorrido
- *  completo de la geometría. El contador lo avanza `markDirty` —punto único de las EDICIONES
- *  de geometría—, `setNetHidden` (cambia `_hiddenNets` sin marcarse sucio) y
- *  `invalidarIndiceGeometria` (rutas que REEMPLAZAN geometría sin ser ediciones: cargar piso,
- *  deshacer/rehacer, vaciar, rollback táctil, drags en vuelo).
- *  `firmaGeometria` sigue exportado: las pruebas la usan para comprobar la PARIDAD de todas
- *  esas rutas (si una quedara fuera, el índice serviría una geometría vieja y el hit-testing
- *  acertaría a elementos que ya no existen). */
+/** Índice de la geometría para el render en curso; fuera de render (tests, dibujo suelto) se resuelve por revisión con la misma caché — validez O(1) por `_revFrame`, sin recorrer la geometría.
+ *  `_revFrame` lo avanzan `markDirty` (ediciones), `setNetHidden` e `invalidarIndiceGeometria` (reemplazos sin edición: cargar piso, deshacer/rehacer, vaciar, rollback táctil, drags en vuelo).
+ *  `firmaGeometria` sigue exportada para que las pruebas comprueben la paridad de esas rutas: si una faltara, el hit-testing acertaría a elementos que ya no existen. */
 export function indiceFrame(eng: IPlanoEngineCore): IndiceFrame {
   if (enFrame && enFrame.eng === (eng as object)) return enFrame.idx;
   const rev = (eng as IPlanoEngineCore & { _revFrame?: number })._revFrame ?? -1;

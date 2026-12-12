@@ -1,9 +1,5 @@
-/**
- * Geometría de uniones san: carga las banderas yee persistidas (yeeDobleAt) y construye los
- * helpers de consulta (direcciones únicas en un punto, par de yee doble, tapón anclado).
- * Extraído verbatim de sanAccessoriesCalc.ts — lo consumen sanJunctionDetect,
- * sanTaponValidation y sanAccessoryCount vía el ctx.
- * Ej: dirsAt(P) devuelve 3 cuando en el punto P confluyen 3 tuberías (unión viva).
+/** Geometría de uniones san (Sanitaria): carga las banderas yee persistidas (yeeDobleAt) y construye los helpers de consulta (direcciones únicas en un punto, par de yee doble, tapón anclado) que consumen sanJunctionDetect, sanTaponValidation y sanAccessoryCount vía el ctx.
+ * Ej: dirsAt(P) devuelve 3 cuando en P confluyen 3 tuberías (unión viva).
  */
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import { proyectarEnSegmento } from '../shared/geometry.ts';
@@ -70,7 +66,7 @@ export function crearCtxSanJunction(
   }
   const pairOf = (P: number[]) =>
     persistedYeePairs.find((pp) => nearPt(pp.a, P) || nearPt(pp.b, P));
-  // Direcciones únicas de la red san en un punto: ≥3 = unión viva, 2 = esquina/paso recto.
+  // Direcciones únicas de la red san (Sanitaria) en un punto: ≥3 = unión viva, 2 = esquina/paso recto.
   // Compartido por el conteo de yees dobles y la validación de tapones de más abajo.
   const dirsAt = (P: number[]): number => {
     const vecs: number[][] = [];

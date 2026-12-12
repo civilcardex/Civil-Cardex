@@ -11,10 +11,9 @@ interface PuntoArrastrado {
   idxs: number[];
 }
 
-/** Caché del componente por OBJETO de gesto (`engine.ptDrag`): WeakMap para no tocar la
- *  interfaz global de PlanoState y no retener gestos ya soltados. Se invalida si la colección
- *  viva de ramales dejó de ser la misma: deshacer/rehacer la REPLACE por clones y las referencias
- *  cacheadas quedarían huérfanas. Ej: 30 ramales en cascada = 1 BFS por gesto, no 1 por mousemove. */
+/** Caché del componente por OBJETO de gesto (engine.ptDrag): WeakMap para no tocar la interfaz global de PlanoState ni retener gestos soltados; se invalida si la colección viva de ramales cambió (deshacer/rehacer la reemplaza por clones).
+ * Ej: 30 ramales en cascada = 1 BFS por gesto, no 1 por mousemove.
+ */
 const componentePorGesto = new WeakMap<
   object,
   { ramales: PlanoRamal[]; componente: PuntoArrastrado[] }
@@ -125,11 +124,9 @@ function componenteDelGesto(
   return componente;
 }
 
-/** Arrastre de un VÉRTICE/EXTREMO de ramal: accesorio deslizándose por su línea, snap 45°
- *  con restricción de colinealidad, snap a bajantes/extremos vecinos y la PROPAGACIÓN por
- *  frontera (BFS geométrico) que arrastra los ramales conectados + linkedPts (codo
- *  reventilado). Los bajantes son anclajes fijos: el ramal se adapta a ellos.
- *  Ej: arrastrar la unión de 2 ramales mueve ambos por el mismo delta en cada mousemove. */
+/** Arrastre de un VÉRTICE/EXTREMO de ramal: accesorio deslizándose por su línea, snap 45° con colinealidad, snap a bajantes/extremos vecinos y propagación por frontera (BFS geométrico) de linkedPts (codo reventilado). Los bajantes son anclajes fijos: el ramal se adapta a ellos.
+ * Ej: arrastrar la unión de 2 ramales mueve ambos por el mismo delta en cada mousemove.
+ */
 export function dragVertex(engine: IPlanoEngineCore, x: number, y: number, ctx: DragCtx): void {
   const { bajantesQueReciben, ramalesPorId } = ctx;
   const r = ramalesPorId.get(engine.ptDrag!.id);

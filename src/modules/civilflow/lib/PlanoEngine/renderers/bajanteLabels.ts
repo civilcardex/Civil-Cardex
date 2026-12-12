@@ -143,6 +143,8 @@ export function renderBajanteLabel(
   ctx.restore();
 }
 
+/** Punto donde el segmento ancla→etiqueta ENTRA a la caja local de la etiqueta (ancho `boxW`, alto `boxH`, borde superior en y=−10 del ancla), deshaciendo la rotación `angle`: así la línea guía termina en el borde visible y no se mete bajo el texto.
+ *  @returns desplazamiento (dx, dy) del punto de entrada, con t recortado a [0, 1]. Ej: etiqueta sin rotación directamente arriba → entra por el borde inferior de su caja. */
 function getLabelIntersection(
   offDx: number,
   offDy: number,

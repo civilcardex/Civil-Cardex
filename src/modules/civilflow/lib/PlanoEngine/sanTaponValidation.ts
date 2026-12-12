@@ -1,9 +1,5 @@
-/**
- * Validación de tapones y limpieza de yees muertas en la red san: retira banderas yeeDobleAt
- * cuyas uniones desaparecieron (con sus tapones huérfanos) y tapones anclados en esquinas-L
- * (2 direcciones), sustituyéndolos por codo cuando aplica. Extraído verbatim de
- * sanAccessoriesCalc.ts. Ej: al desarmar una yee doble en una L, el tapón viejo se retira y
- * queda el codo 45°.
+/** Validación de tapones y limpieza de yees muertas san (Sanitaria): retira banderas yeeDobleAt cuyas uniones desaparecieron (con tapones huérfanos) y tapones en esquinas-L (2 direcciones), sustituyéndolos por codo cuando aplica.
+ * Ej: al desarmar una yee doble en una L, el tapón viejo se retira y queda el codo 45°.
  */
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { assignCodoAfterBranchDelete } from './deleteJunctionCleanup.ts';
@@ -12,14 +8,9 @@ import type { SanJunctionCtx } from './sanJunctionGeometry.ts';
 /** Contrato oculto: `_taponKeepPts` lo escribe deleteYeePreserve.ts (borrado del tronco de la
  *  doble) y SOLO aquí se lee — puertos con tapón legítimo que las pasadas NO deben retirar. */
 
-/** Limpieza del caso yee doble + tapón: la bandera y su tapón viven mientras ALGUNO de los
- *  puntos de la yee siga siendo una unión yee viva. Si ambas uniones desaparecieron (se
- *  borraron las piezas que las formaban), el caso ya no aplica — se retiran bandera y
- *  tapones anclados en esos puntos; el reconteo de abajo actualiza hidroData (orig. usuario).
- *  Puertos recién tapados por preserveYeeDobleAt (borrado del segmento medio del tronco de
- *  la doble): la limpieza de banderas muertas NO debe retirar esos tapones en esta pasada —
- *  la geometría L resultante es idéntica al desarme viejo y solo esta marca los distingue.
- *  Se consume aquí (una sola pasada). MUTA: ramales y ctx.persistedYeePts (agrega keep pts). */
+/** Limpieza del caso yee doble + tapón: bandera y tapón viven mientras ALGUNO de los puntos de la yee siga siendo unión yee viva; si ambas desaparecieron, se retiran bandera y tapones anclados en esos puntos (el reconteo actualiza hidroData).
+ * Puertos recién tapados por preserveYeeDobleAt (borrado del segmento medio del tronco): esta pasada NO debe retirar esos tapones — la L resultante es idéntica al desarme viejo y solo esta marca los distingue; se consume aquí (una pasada). MUTA ramales y ctx.persistedYeePts.
+ */
 export function limpiarYeesMuertas(
   engine: IPlanoEngineCore,
   ctx: SanJunctionCtx,
@@ -82,11 +73,9 @@ export function limpiarYeesMuertas(
   }
 }
 
-/** Validación global de tapones (independiente de las banderas): un tapón solo cierra una
- *  dirección libre de una unión viva (≥3 direcciones en el punto) o el extremo abierto de un
- *  stub (1 dirección, el propio host). En un punto de 2 direcciones — esquina L (codo) o paso
- *  recto — sobra: se retira (orig. usuario: al desarmar la yee en una L, el tapón viejo
- *  seguía dibujado y contado). */
+/** Validación global de tapones (independiente de banderas): un tapón solo cierra una dirección libre de una unión viva (≥3 direcciones) o el extremo abierto de un stub (1 dirección, el host); en un punto de 2 direcciones (esquina L o paso recto) sobra y se retira.
+ * Ej (orig. usuario): al desarmar la yee en una L, el tapón viejo seguía dibujado y contado.
+ */
 export function validarTaponesGlobales(engine: IPlanoEngineCore, ctx: SanJunctionCtx): void {
   const { sanRamales, persistedYeePts, dirsAt } = ctx;
   const taponGoneAt: number[][] = [];

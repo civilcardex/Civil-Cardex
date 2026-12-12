@@ -1,7 +1,6 @@
-/** Borrado de ANOTACIONES en deleteSelected (ruta individual): textos, áreas, cotas y
- *  líneas guía. Son borrados simples — quitar del arreglo, avisar y repintar; solo las
- *  áreas renumeran (compacta A1..N). Ej: borrar un área renumera las restantes igual que
- *  ramales/tributarios (PUNTO 4, orig. usuario). */
+/** Borrado de ANOTACIONES (ruta individual): textos, áreas, cotas y líneas guía — quitar del arreglo, avisar y repintar; solo las áreas renumeran compactando A1..N.
+ * Ej: borrar un área renumera las restantes igual que ramales/tributarios.
+ */
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 
 /** Devuelve true si el seleccionado vivo era un texto y quedó borrado (el pipeline corta ahí). */

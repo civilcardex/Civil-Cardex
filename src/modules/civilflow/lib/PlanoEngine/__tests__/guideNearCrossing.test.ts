@@ -18,6 +18,7 @@ vi.mock('../../../components/pdfViewer/drawingElementContextMenu/context.ts', ()
 
 beforeAll(installCanvasGlobals);
 
+/** Ramal rci (Red Contra Incendio) mínimo con los pts del caso; el anfitrión habitual es RRCI9. */
 function mk(id: string, pts: number[][]) {
   return {
     id,
@@ -41,6 +42,7 @@ function mk(id: string, pts: number[][]) {
     bloqueado: false,
   };
 }
+/** Motor real con RRCI9 ya sembrado ([140,-100]→[140,100] por defecto), zoom 1 y alertas silenciadas; pasar pts cambia esa spine sin sembrar otro ramal. */
 function makeEngine(
   pts = [
     [140, -100],
@@ -380,7 +382,8 @@ describe('crear ramal desde guía — intersección con el anfitrión', () => {
 
   it('RRCI4 llega a la punta compartida spine+ROC26: fusiona con la spine y ROC26 llega (tee)', () => {
     /* Orig. usuario 2026-12-10: RRCI4 y RRCI9 deben quedar como UNO solo, al que llega
-     * el otro ramal (ROC-26, ya dibujado con su extremo en el mismo punto). */
+     * el otro ramal (ROC-26, ya dibujado con su extremo en el mismo punto). La spine
+     * llega recortada a [140,50] vía makeEngine(pts) para que ambos extremos coincidan ahí. */
     const eng = makeEngine([
       [140, -100],
       [140, 50],

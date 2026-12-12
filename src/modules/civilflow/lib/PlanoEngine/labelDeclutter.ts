@@ -1,9 +1,6 @@
-/** Des-tapa las etiquetas: cuando dos textos se montan uno sobre otro, una espiral busca el hueco
- *  libre más cercano al sitio por defecto. Solo mueve las etiquetas que el usuario NO arrastró a
- *  mano (labelMoved) — esas se quedan y además cuentan como obstáculo.
- *  Ej: RAF1 y RAF2 pegados al mismo punto: RAF1 se queda donde pudo y RAF2 busca el primer hueco,
- *  unida a su trazo por una línea guía. Todo en píxeles de pantalla (como _labelBox); quien llama
- *  devuelve el centro elegido a coordenadas del plano para guardarlo en labelX/labelY. */
+/** Des-tapa las etiquetas: cuando dos textos se montan, una espiral busca el hueco libre más cercano al sitio por defecto; solo mueve las NO arrastradas a mano (labelMoved) — esas se quedan y cuentan como obstáculo.
+ * Ej: RAF1 y RAF2 pegados: RAF1 se queda y RAF2 busca el primer hueco, unida a su trazo por una guía. Todo en px de pantalla; quien llama devuelve el centro a coordenadas del plano (labelX/labelY).
+ */
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { pointInPoly, rotatedRectCorners } from './HitTester.ts';
 import { segmentosSeCruzan } from '../shared/geometry.ts';
@@ -52,7 +49,7 @@ function aabbsOverlap(
   );
 }
 
-// Intersección segmento vs AABB (slab), con la caja expandida por pad.
+/** ¿El segmento toca la caja AABB (caja envolvente alineada a los ejes) expandida por `pad`? Método slab: recorta el parámetro t del segmento contra cada eje; un extremo dentro ya cuenta como choque. Ej: trazo a menos de `pad` del borde de la etiqueta → true (ocupado). */
 function segHitsBox(
   x1: number,
   y1: number,
@@ -102,6 +99,7 @@ function segHitsBox(
   return true;
 }
 
+/** ¿La caja candidata está libre con margen PAD? No debe chocar etiquetas ya puestas ni segmentos ajenos (vía AABB (caja envolvente alineada a los ejes)); su trazo propio se prueba contra el rectángulo rotado real, porque el AABB de una etiqueta rotada sobresale y daría falso choque con el trazo paralelo que pasa limpio a un gap del borde. */
 function boxFree(
   selfId: string,
   box: { minX: number; minY: number; maxX: number; maxY: number },
@@ -128,7 +126,7 @@ function boxFree(
   return true;
 }
 
-// Intersección segmento vs rectángulo rotado (polígono convexo de 4 esquinas).
+/** ¿El segmento toca el rectángulo rotado de la etiqueta (polígono convexo de 4 esquinas)? True si un extremo cae dentro o si cruza cualquier borde. Ej: trazo propio paralelo a 1 gap del borde, sin cruzar → false (la etiqueta puede quedarse). */
 function segHitsPoly(
   x1: number,
   y1: number,
@@ -211,10 +209,9 @@ const memoriasPorMotor = new WeakMap<
   { clave: string | number; memoria: ReturnType<typeof desTapadoConMemoria> }
 >();
 
-/** Memoria del des-tapado vigente para ese motor y esa geometría. Si la geometría cambió —un
- *  trazo se movió, se borró o cambió de red—, arranca limpia: los sitios ya no valen. El zoom NO
- *  entra en la clave: el desplazamiento se guarda en unidades del plano, así que acercar o
- *  alejar reutiliza los mismos sitios. Ej: rueda del mouse en un plano denso → ningún cálculo. */
+/** Memoria del des-tapado vigente para ese motor y esa geometría: si la geometría cambió (trazo movido/borrado/cambio de red) arranca limpia. El zoom NO entra en la clave (el desplazamiento se guarda en unidades del plano): acercar/alejar reutiliza los mismos sitios.
+ * Ej: rueda del mouse en un plano denso → ningún cálculo.
+ */
 export function desTapadoDelMotor(
   engine: IPlanoEngineCore,
   clave: string | number,
@@ -226,10 +223,7 @@ export function desTapadoDelMotor(
   return memoria;
 }
 
-/** Toma la foto de obstáculos antes de pintar: etiquetas movidas a mano, etiquetas de sifón, de
- *  bajantes y de áreas, los textos del plano ("TERRAZA COMPACTIDA") y todos los tramos de ramal
- *  visibles; las redes ocultas no cuentan. Quien llama mete aquí las etiquetas que va pintando, para
- *  que las siguientes las esquiven. */
+/** Toma la foto de obstáculos antes de pintar: etiquetas movidas a mano, de sifón, de bajantes y de áreas, textos del plano y todos los tramos visibles (las redes ocultas no cuentan); quien llama mete aquí las etiquetas que va pintando para que las siguientes las esquiven. */
 export function beginDeclutterFrame(engine: IPlanoEngineCore): DeclutterFrame {
   const placed: DeclutterBox[] = [];
   const push = (
@@ -279,11 +273,9 @@ export function beginDeclutterFrame(engine: IPlanoEngineCore): DeclutterFrame {
   return { placed, segs };
 }
 
-/** Desplazamiento (canvas) del ANCLA de la etiqueta a su CENTRO pintado: el renderer separa
- *  la caja del trazo con un gap perpendicular (`labelClear`), y el des-tapado puede moverla
- *  más lejos sin tocar el ancla. Con esto dragLabel puede re-anclar una etiqueta NUNCA movida
- *  al centro que el usuario agarró — sin él, el primer arrastre teleporta la etiqueta desde
- *  su sitio destapado al punto medio del ramal y arrastra con desfase todo el gesto. */
+/** Desplazamiento (canvas) del ANCLA de la etiqueta a su CENTRO pintado: el renderer separa la caja del trazo con gap perpendicular (labelClear) y el des-tapado puede moverla más lejos sin tocar el ancla.
+ * Con esto dragLabel re-ancla una etiqueta nunca movida al centro agarrado: sin él, el primer arrastre la teleportaba al punto medio del ramal y arrastraba con desfase todo el gesto.
+ */
 export function gapAnclaACaja(
   boxH: number,
   angle: number,

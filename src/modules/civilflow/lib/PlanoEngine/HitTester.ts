@@ -83,11 +83,9 @@ export function pointInLabelBox(
   return Math.abs(lx) <= box.w / 2 && Math.abs(ly) <= box.h / 2;
 }
 
-/** Distancia más corta del clic al tramo que va de (x1,y1) a (x2,y2). La proyección del clic se
- *  recorta al tramo: si el clic cae "más allá" de un extremo, devuelve la distancia hasta ese
- *  extremo y no hasta la recta que se prolongaría en la misma dirección.
- *  ponytail: misma matemática que distToSegment (shared/geometry) — wrapper que conserva la
- *  firma escalar de los ~10 call sites. */
+/** Distancia más corta del clic al tramo (x1,y1)-(x2,y2): la proyección se recorta al tramo (más allá de un extremo, hasta ese extremo, no hasta la recta prolongada).
+ * Misma matemática que distToSegment (shared/geometry): wrapper que conserva la firma escalar de los ~10 call sites.
+ */
 export function pointToSegmentDist(
   px: number,
   py: number,
@@ -99,10 +97,7 @@ export function pointToSegmentDist(
   return distToSegment([px, py], [x1, y1], [x2, y2]);
 }
 
-/** ¿Cayó el clic sobre un accesorio dibujado en el cuerpo de un ramal (tee, válvula…)? Devuelve
- *  el índice del vértice donde está, o null si no hay ninguno. El radio de acierto es mayor que el
- *  vértice porque el ícono se dibuja a un lado de la tubería: el clic cae sobre el ícono, no
- *  sobre la línea. */
+/** ¿El clic cayó sobre un accesorio dibujado en el cuerpo de un ramal (tee, válvula…)? Devuelve el índice del vértice o null; el radio es mayor que el del vértice porque el ícono se dibuja a un lado: el clic cae sobre el ícono, no sobre la línea. */
 export function findAccMedVertexHit(
   pts: number[][],
   accMed: Record<string, string> | undefined | null,
@@ -124,10 +119,7 @@ export function findAccMedVertexHit(
   return null;
 }
 
-/** ¿Cayó el clic sobre el CUERPO de algún ramal (la parte intermedia, no los extremos)? Devuelve
- *  el id del ramal acertado, o null. Sirve para que un clic sobre una rama de tee no lo robe el
- *  extremo de otro ramal que pasa cerca: si el clic está en el interior del trazo, la selección
- *  de extremos ajenos tiene que ceder. */
+/** ¿El clic cayó sobre el CUERPO de algún ramal (interior, no extremos)? Devuelve su id o null: sirve para que un clic en una rama de tee no lo robe el extremo de otro ramal que pasa cerca — si está en el interior, la selección de extremos ajenos cede. */
 export function pointOnAnyBodySegment(
   ramales: { id?: string; pts?: number[][] }[],
   cx: number,
@@ -214,10 +206,9 @@ export function rotatedRectCorners(
   };
 }
 
-/** Distancia del clic al ramal tal como se VE, no como está guardado: los codos se dibujan
- *  redondeados con un arco, así que cerca de una esquina hay que medir hasta ese arco y no hasta
- *  el vértice, o el clic parecería más lejos de la tubería de lo que está.
- *  Ej: un clic justo sobre un codo a 90° devuelve ~0 gracias al arco. */
+/** Distancia del clic al ramal tal como se VE, no como está guardado: cerca de una esquina se mide hasta el arco del codo dibujado y no hasta el vértice, o el clic parecería más lejos de lo que está.
+ * Ej: clic justo sobre un codo a 90° → ~0 gracias al arco.
+ */
 export function distanceToRamal(
   cx: number,
   cy: number,

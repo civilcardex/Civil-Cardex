@@ -1,9 +1,5 @@
-/**
- * Tipos de nodo puntual del plano (bajantes, cajas, gabinetes…): viven en el MISMO
- * array `engine.bajantes` y en la misma tabla BD por diseño (geometría puntual común),
- * pero cada variante tiene reglas propias. Los predicados de lista blanca de este
- * módulo son la única fuente de verdad: una regla nueva debe declarar qué tipos
- * acepta aquí, no filtrar con listas negras en cada archivo.
+/** Tipos de nodo puntual (bajantes, cajas, gabinetes…): viven en el MISMO array engine.bajantes y tabla BD por diseño (geometría puntual común), pero cada variante tiene reglas propias.
+ * Los predicados de lista blanca de este módulo son la única fuente de verdad: una regla nueva declara qué tipos acepta aquí, no filtra con listas negras en cada archivo.
  */
 
 /** Discriminador de variante de nodo puntual (almacenado en BD y en el snapshot local). */

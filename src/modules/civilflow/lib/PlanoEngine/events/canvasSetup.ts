@@ -1,8 +1,6 @@
-/** Registro/retiro de los listeners del canvas y del keydown global del motor (extraído de
- *  PlanoEngine.ts por el guard de líneas). Los handlers ya vienen atados en el constructor
- *  (_onDown = _onDownHandler.bind(this)); aquí solo se cuelgan y se descuelgan, con los de
- *  touch envueltos en preventDefault (el canvas no debe scrollear la página).
- *  Ej: el constructor llama setupCanvasEvents(this) y destroy() llama teardownCanvasEvents(this). */
+/** Registro/retiro de listeners del canvas y del keydown global (por el guard de líneas): los handlers ya vienen atados en el constructor; aquí solo se cuelgan/descuelgan, los de touch envueltos en preventDefault (el canvas no debe scrollear la página).
+ * Ej: el constructor llama setupCanvasEvents(this) y destroy() llama teardownCanvasEvents(this).
+ */
 import type PlanoEngine from '../PlanoEngine.ts';
 import { captureDragGeometry } from '../PlanoHistory.ts';
 import { invalidarIndiceGeometria } from '../renderers/frameIndex.ts';
@@ -36,6 +34,7 @@ export function setupCanvasEvents(engine: PlanoEngine): void {
   /** Último toque sintetizado: dos toques rápidos en el mismo punto = doble toque táctil
    *  (el equivalente al doble clic con que se cierra el trazado en escritorio). */
   let lastTap: { t: number; x: number; y: number } | null = null;
+  /** Cancela el gesto táctil en curso: rollback a la geometría previa (solo si es del mismo plano cargado), invalida el índice 2D, limpia claves de arrastre/doble toque y repinta. Ej: segundo dedo a mitad de un arrastre → el dibujo vuelve a como estaba antes del gesto. */
   const interrupt = () => {
     if (dragPlanId === engine._loadedPlanId && rollback) {
       rollback();

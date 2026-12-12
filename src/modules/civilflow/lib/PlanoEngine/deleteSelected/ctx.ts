@@ -16,11 +16,9 @@ export type DeleteSelectedFn = (
   opts?: OptsBorrado,
 ) => void;
 
-/** Acumuladores del borrado EN CONJUNTO (ruta de ids): cada rama por tipo (ramal/bajante/
- *  fantasma) añade a estos conjuntos mientras recorre, y el pipeline hace los barridos finales
- *  UNA sola vez al terminar (fantasmas batch, purga de estado, renumeración). Los conjuntos y
- *  arreglos se mutan por referencia; las banderas viven en `flags` porque una función
- *  extraída no puede reasignar el booleano local del llamador. */
+/** Acumuladores del borrado EN CONJUNTO (ruta de ids): cada rama (ramal/bajante/fantasma) añade a estos conjuntos al recorrer, y el pipeline hace los barridos finales una sola vez al terminar.
+ * Los conjuntos se mutan por referencia; las banderas viven en flags porque una función extraída no puede reasignar el booleano local del llamador.
+ */
 export interface CtxBorradoConjunto {
   engine: IPlanoEngineCore;
   opts?: OptsBorrado;

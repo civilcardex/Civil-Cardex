@@ -10,12 +10,8 @@ const PASO_CURSOR = 10;
 /** Radio de enganche al ancla más cercana (px de canvas). */
 const TOL_ANCLA = 12;
 
-/**
- * Mueve el cursor virtual del teclado (H-04): actualiza `mouseX/Y` para que el preview
- * del trazo siga al cursor y reporta el ancla más cercana dentro de la tolerancia.
- * Mover NO engancha (el cursor debe poder alejarse del ancla); colocar (`enganchar`)
- * sí lo lleva exacto al ancla elegida.
- * Ej: `moverCursorTeclado(engine, 10, 0)` desde (0,0) → `{ x: 10, y: 0, ancla: 'MRCI1' }`.
+/** Mueve el cursor virtual del teclado (H-04): actualiza mouseX/Y para que el preview siga al cursor y reporta el ancla más cercana en la tolerancia. Mover NO engancha (el cursor debe poder alejarse); colocar sí lo lleva exacto al ancla.
+ * Ej: moverCursorTeclado(engine, 10, 0) desde (0,0) → { x: 10, y: 0, ancla: "MRCI1" }.
  */
 export function moverCursorTeclado(
   engine: IPlanoEngineCore,

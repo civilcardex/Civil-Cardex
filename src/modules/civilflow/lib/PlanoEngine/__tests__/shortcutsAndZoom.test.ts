@@ -39,6 +39,7 @@ function makeEngine(): IPlanoEngineCore & { setTool: ReturnType<typeof vi.fn> } 
   return eng as never as IPlanoEngineCore & { setTool: ReturnType<typeof vi.fn> };
 }
 
+/** Tecla falsa definida solo por tagName: sirve para INPUT/SELECT/BUTTON/CANVAS sin closest(). Ej: 'l' en INPUT no debe disparar herramienta. */
 function key(
   k: string,
   opts: Partial<{ ctrl: boolean; alt: boolean; meta: boolean; shift: boolean; tag: string }> = {},
@@ -54,6 +55,7 @@ function key(
   } as unknown as KeyboardEvent;
 }
 
+/** Tecla falsa con target completo: hace falta para los casos H-14 que dependen de closest() (dialog/[role=button]) o de isContentEditable. */
 function keyConTarget(k: string, target: unknown): KeyboardEvent {
   return {
     key: k,

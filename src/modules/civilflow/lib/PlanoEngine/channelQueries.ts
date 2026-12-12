@@ -86,11 +86,8 @@ function clampToCanal(
   return canalToWorld(obb, Math.min(Math.max(lx, 0), obb.w), Math.min(Math.max(ly, 0), obb.h));
 }
 
-/**
- * Busca qué canal de ll (Lluvias) contiene el punto `(x, y)` y asegura sus coordenadas dentro
- * del rectángulo `[0, w]×[0, h]` del canal (evita derivas por precisión flotante). Si el punto
- * cae fuera de todos los canales, lo devuelve sin cambios con `canalId: null`.
- * Ej: punto dentro de CAN1 → `{ x, y, canalId: 'CAN1' }`; fuera de todo canal → `{ x, y, canalId: null }`.
+/** Busca qué canal de ll (Lluvias) contiene (x, y) y recorta sus coordenadas al rectángulo [0, w]×[0, h] del canal (anti-deriva flotante); si ningún canal lo contiene, lo devuelve sin cambios con canalId: null.
+ * Ej: dentro de CAN1 → { x, y, canalId: "CAN1" }; fuera de todo canal → { x, y, canalId: null }.
  */
 export function resolveAndClampToCanal(
   engine: IPlanoEngineCore,

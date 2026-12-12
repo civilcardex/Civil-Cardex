@@ -1,8 +1,6 @@
-/** Borrado de BAJANTES (y canales/montantes/bombas, que viven en el mismo arreglo) en
- *  deleteSelected: la rama del recorrido en conjunto y la ruta individual. Limpia
- *  desplazamientos fantasma y sus Ldesvios, las referencias recibeDeIds/descargaEnId de
- *  otros bajantes, la asociación bajante↔canal y renumera por tipo. Ej: borrar un canal
- *  arrastra sus ramales esCanalId y compacta CNL1..N. */
+/** Borrado de BAJANTES (y canales/montantes/bombas, mismo arreglo): recorrido en conjunto y ruta individual; limpia desplazamientos fantasma y Ldesvios, referencias recibeDeIds (ramales que llegan al bajante)/descargaEnId ajenas, asociación bajante↔canal, y renumera por tipo.
+ * Ej: borrar un canal arrastra sus ramales esCanalId y compacta CNL1..N.
+ */
 import type { IPlanoEngineCore, PlanoBajante } from '../PlanoState.ts';
 import { splitPtr } from '../../../utils/keys.ts';
 import { removeCrossFloorGhostsBySource } from '../../../utils/associateBajanteAcrossFloors';
@@ -14,10 +12,7 @@ import { desasociarPorBajante } from './crossFloorLinks.ts';
 import type { CtxBorradoConjunto } from './ctx.ts';
 import { canalIdDe, esBajanteVertical, esCanal, assertNever } from '../nodeTypes.ts';
 
-/** Rama de BAJANTE del borrado EN CONJUNTO: si es un canal, sus ramales caen con él (se
- *  añaden a ctx.toDelete y el MISMO recorrido los procesa como ramal); si es un bajante con
- *  desplazamiento fantasma seleccionado, solo baja el desplazamiento del piso; si no, se
- *  borra el cuerpo completo con cascada y banderas de renumeración. */
+/** Rama de BAJANTE del borrado EN CONJUNTO: canal → sus ramales caen con él en el mismo recorrido; bajante con desplazamiento fantasma seleccionado → solo baja ese desplazamiento; si no, cuerpo completo con cascada y banderas de renumeración. */
 export function borrarBajanteEnConjunto(
   ctx: CtxBorradoConjunto,
   deleted: PlanoBajante,
@@ -131,10 +126,7 @@ export function borrarBajanteEnConjunto(
   }
 }
 
-/** Ruta INDIVIDUAL de bajante (el seleccionado vivo): con desplazamiento fantasma
- *  seleccionado solo baja el desplazamiento del piso actual; si no, borra el cuerpo con la
- *  cascada completa — Ldesvios, referencias cruzadas, canal (sus ramales esCanalId caen y
- *  compacta CNL1..N), bomba, marcadores de tee de montante — y renumera por tipo. */
+/** Ruta INDIVIDUAL de bajante (seleccionado vivo): desplazamiento fantasma seleccionado → solo baja el del piso actual; si no, cuerpo con cascada completa (Ldesvios, referencias cruzadas, canal con sus ramales y compactación CNL1..N, bomba, marcadores de tee de montante) y renumeración por tipo. */
 export function borrarBajanteIndividual(
   engine: IPlanoEngineCore,
   deleted: PlanoBajante,

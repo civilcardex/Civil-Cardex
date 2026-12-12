@@ -1,28 +1,15 @@
-/**
- * Ajuste de PUNTAS de la red rci (Red Contra Incendio) al cerrar un trazo: llegada/arranque
- * sobre la punta de otro ramal.
- *
- * POR QUÉ: al hacer clic cerca de una punta el punto se pegaba al CUERPO (proyección) antes que
- * al vértice, el trazo quedaba 2-3 px antes de la punta y la unión salía como tee con muñón en
- * vez de codo. Este módulo mueve los extremos EXACTOS antes de clasificar las uniones y sabe
- * DESHACER lo aplicado si el trazo se rechaza después.
- * Ej: trazo que llega a 3 px de la punta → se apoya en ella → codo 90° de 2 brazos.
+/** Ajuste de PUNTAS rci (Red Contra Incendio) al cerrar un trazo: llegada/arranque sobre la punta de otro ramal. Al hacer clic cerca de una punta, el punto se pegaba al CUERPO antes que al vértice y la unión salía tee con muñón en vez de codo.
+ * Este módulo mueve los extremos EXACTOS antes de clasificar y sabe DESHACER lo aplicado si el trazo se rechaza. Ej: trazo a 3 px de la punta → se apoya en ella → codo 90° de 2 brazos.
  */
 
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import { calculateRamalLength } from './ramalMeasure.ts';
 import { proyectarEnSegmento } from '../shared/geometry.ts';
 
-/** Tolerancia (px de PLANO) para considerar que un cruce/punta es un CONTACTO: un cruce a menos
- *  de esta distancia de un extremo del ramal golpeado no alerta, y una punta a menos de esta
- *  distancia de otra punta se apoya en ella. 3 px cubre el error de dibujo del clic cerca de la
- *  punta sin confundir un cruce transversal (antes eran 6 px y se movían puntas ajenas). */
+/** Tolerancia (px de PLANO) para que un cruce/punta sea CONTACTO: un cruce a menos de esta distancia de un extremo no alerta y una punta a menos se apoya en la otra. 3 px cubre el error del clic sin confundir un cruce transversal (antes 6 px y se movían puntas ajenas). */
 export const TOL_EXTREMO_RCI = 3;
 
-/** Tolerancia de llegada al cerrar el trazo: la MISMA que el snap del editor al dibujar
- *  (`20 / zoom` px de plano = 20 px de pantalla), con piso de `TOL_EXTREMO_RCI`. A zoom bajo,
- *  3 px de plano es sub-píxel en pantalla y ramas que terminan junto al tronco (visualmente
- *  tocándolo, a 10-20 px de su eje) quedaban sin partirlo ni dibujar la tee. */
+/** Tolerancia de llegada al cerrar: la MISMA que el snap del editor al dibujar (20/zoom px de plano = 20 px de pantalla), con piso TOL_EXTREMO_RCI. A zoom bajo, 3 px de plano es sub-píxel y ramas que terminaban junto al tronco (visualmente tocándolo) quedaban sin partirlo ni dibujar la tee. */
 function toleranciaLlegada(engine: IPlanoEngineCore): number {
   return Math.max(TOL_EXTREMO_RCI, 20 / (engine.zoom || 1));
 }
@@ -55,24 +42,8 @@ export interface MovimientoExtremoRci {
   ptsAnteriores: [number, number][];
 }
 
-/**
- * Ajusta las puntas del trazo rci `r` contra los ramales ajenos de su misma red y piso:
- * 1) un extremo del trazo a ≤ TOL de una punta ajena se apoya EXACTA en ella (luego
- *    `completarConexionesRamal` estampa el codo 90°);
- * 2) un extremo del trazo a ≤ TOL del CUERPO de un ramal ajeno (sin llegar a tocarlo: el
- *    clic quedó antes del tronco) se apoya en su proyección sobre ese cuerpo —
- *    luego `clasificarUnionesRci`/`autoSplitJunctionAndSumFlow` parten el tronco ahí y
- *    la tee se dibuja. Si la llegada es casi perpendicular (ángulo a ≤20° de 90°), la
- *    tolerancia se duplica (`40/zoom`): el usuario buscaba la tee, solo falló la precisión.
- * 3) ROCE (el trazo nuevo es el tronco y pasa junto a la punta de un ramal ya dibujado):
- *    el trazo nuevo se desplaza para pasar exacto por esa punta (su vértice interior más
- *    cercano se apoya en ella, o ella se inserta como vértice nuevo; la punta ajena NO se
- *    mueve), y si el quiebre en ese vértice es casi recto pero torcido, el resto del trazo
- *    nuevo se desplaza desde el vértice para enderezarlo (la tee queda a 90° exactos).
- * Solo se mueve el trazo NUEVO. Devuelve los
- * movimientos aplicados para que el caller los DESHAGA si rechaza el trazo.
- * Ej: punta a 2 px de la punta ajena → exacta; rama que termina antes del tronco →
- * apoyada en su cuerpo y tronco partido en la tee.
+/** Ajusta las puntas del trazo rci (Red Contra Incendio) r contra ramales ajenos de su misma red y piso: (1) extremo a ≤ TOL de una punta ajena se apoya EXACTA en ella (luego completarConexionesRamal estampa el codo 90°); (2) extremo a ≤ TOL del CUERPO ajeno sin tocarlo se apoya en su proyección (luego clasificarUnionesRci/autoSplitJunctionAndSumFlow parten el tronco y se dibuja la tee; si la llegada es casi perpendicular (a ≤20° de 90°) la tolerancia se duplica a 40/zoom); (3) ROCE: el trazo nuevo (el tronco) que pasa junto a una punta ajena se desplaza para pasar exacto por ella (su vértice interior más cercano se apoya o ella se inserta; la punta ajena NO se mueve) y, si el quiebre queda casi recto pero torcido, el resto se desplaza desde ahí para enderezarlo (tee a 90° exactos).
+ * Solo se mueve el trazo NUEVO y devuelve los movimientos para que el caller los DESHAGA si rechaza. Ej: punta a 2 px de la ajena → exacta; rama que termina antes del tronco → apoyada en su cuerpo con tronco partido en la tee.
  */
 export function ajustarExtremosRci(
   engine: IPlanoEngineCore,

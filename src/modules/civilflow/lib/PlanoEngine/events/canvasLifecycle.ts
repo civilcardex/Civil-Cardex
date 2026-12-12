@@ -1,10 +1,5 @@
-/**
- * Ciclo de vida del canvas (extraído verbatim de PlanoEngine.ts): re-medida explícita del
- * lienzo, cancelación de cuadros pendientes al destruir, coalescing del render por cuadro,
- * caché del rect del canvas, helper de posición del puntero, touch con preventDefault y
- * zoom por botones. La clase PlanoEngine delega aquí en 1 línea.
- * Ej: scheduleRender(engine) agrupa una ráfaga de N llamadas del ResizeObserver en UN solo
- * repaint por cuadro.
+/** Ciclo de vida del canvas: re-medida explícita del lienzo, cancelación de cuadros pendientes al destruir, coalescing del render por cuadro, caché del rect, helper de posición del puntero, touch con preventDefault y zoom por botones; la clase delega aquí en 1 línea.
+ * Ej: scheduleRender agrupa una ráfaga del ResizeObserver en un solo repaint por cuadro.
  */
 import type PlanoEngine from '../PlanoEngine.ts';
 import type { Point } from '../PlanoState.ts';

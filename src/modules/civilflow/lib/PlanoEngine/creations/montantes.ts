@@ -17,10 +17,9 @@ import {
 // de teclado (PlanoEngine.ts _onKeyDownHandler); se re-chequea aquí como defensa en
 // profundidad por si algún otro caller llega a estas funciones sin pasar por ninguna de esas
 // compuertas.
-/** Altura de derivación por defecto de un montante rci (Red Contra Incendio), en m sobre el
- *  npt (nivel de piso topográfico). Práctica NFPA para la boca del rociador más alto; la
- *  extracción de diseño rci la usa para dimensionar la bajada + 2 codos de cada derivación
- *  (el motor SOLO la almacena). Ej: MRCI1 nace con altDeriv 2.5 -> derivaciones a 2.5 m. */
+/** Altura de derivación por defecto de un montante rci (Red Contra Incendio), en m sobre el npt (nivel de piso topográfico): boca del rociador más alto (práctica NFPA); la extracción de diseño dimensiona bajada + 2 codos con ella (el motor solo la almacena).
+ * Ej: MRCI1 nace con altDeriv 2.5 → derivaciones a 2.5 m.
+ */
 export const ALT_DERIV_RCI_DEFAULT = 2.5;
 
 function aceptaMaterialMontante(engine: IPlanoEngineCore, red: string): boolean {
@@ -327,6 +326,7 @@ export function handleCreateCalentadorMidBody(
   pushCalentadorBajante(engine, x, y);
 }
 
+/** Crea el calentador como bajante nuevo de ac (Agua Caliente) en (x, y) del piso actual — `CALENT`+nº de calentadores existentes + 1 —, lo selecciona y marca el trabajo sucio. Nace sin ramales conectados (recibeDeIds/alimentaIds (ramales que llegan/salen del bajante) vacíos). Ej: primer calentador → `CALENT1` seleccionado en el punto tocado. */
 function pushCalentadorBajante(engine: IPlanoEngineCore, x: number, y: number): void {
   const calent = engine.bajantes.filter((b) => b.tipo === 'calentador').length + 1;
   const calentId = 'CALENT' + calent;

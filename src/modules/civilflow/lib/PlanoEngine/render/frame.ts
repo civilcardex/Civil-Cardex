@@ -17,12 +17,7 @@ import { renderRamales, renderActiveRamal } from '../renderers/renderRamales.ts'
 import { renderNetCrossings } from '../renderers/renderNetCrossings.ts';
 import { iniciarFrame, terminarFrame } from '../renderers/frameIndex.ts';
 
-/**
- * Un cuadro del plano: ajusta el lienzo al área visible, aplica el transform del zoom al wrapper
- * del PDF y repinta las capas en orden (cuadrícula, guías, cotas, textos, áreas, ramales,
- * bajantes y fantasmas XFG (fantasma entrepisos)). Movido tal cual de PlanoEngine.render — el
- * método de la clase solo delega; el índice geométrico del frame lo comparten los renderers.
- */
+/** Un cuadro del plano: ajusta el lienzo al área visible, aplica el transform del zoom al wrapper del PDF y repinta las capas en orden (cuadrícula, guías, cotas, textos, áreas, ramales, bajantes y fantasmas XFG (fantasma entrepisos)). El método de la clase solo delega; el índice geométrico del frame lo comparten los renderers. */
 export function renderFrame(engine: PlanoEngine): void {
   engine.ensureCanvasSize();
   const ctx = engine.ctx;

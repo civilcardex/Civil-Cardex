@@ -141,10 +141,9 @@ function direccionRamaEnPunto(rama: TuboTee, punto: number[]): [number, number] 
   return len < TOL_TEE ? null : [dx / len, dy / len];
 }
 
-/** Una unión RCI (Red Contra Incendio) agrupada por punto: varios emparejamientos tee pueden
- *  caer en el MISMO punto (decisión del usuario) o en puntos distintos (uniones independientes,
- *  cada una se evalúa una sola vez al terminar el trazo). Ej: un conector entre dos ramales
- *  paralelos produce 2 uniones claras, no una ambigua. */
+/** Una unión RCI (Red Contra Incendio) agrupada por punto: varios emparejamientos tee pueden caer en el MISMO punto (decisión del usuario) o en distintos (uniones independientes, cada una evaluada una sola vez al terminar el trazo).
+ * Ej: un conector entre dos ramales paralelos produce 2 uniones claras, no una ambigua.
+ */
 export interface UnionRci {
   /** Punto de la unión (px del plano), representante del grupo con TOL de dibujo. */
   punto: number[];
@@ -157,17 +156,9 @@ export interface UnionRci {
   unirTodas?: boolean;
 }
 
-/** Clasifica TODAS las uniones del trazo nuevo con la red rci (Red Contra Incendio), agrupando
- *  los EXTREMOS coincidentes por la tolerancia de dibujo (0,5 px) y evaluando cada unión UNA
- *  sola vez:
- *  - 1 emparejamiento y sin brazo extra → unión clara (el split se aplica solo).
- *  - 2 emparejamientos sobre el MISMO tronco con las ramas COLINEALES en el punto → tee completa:
- *    unión clara (`unirTodas`), se unen ambas sin diálogo (ped. usuario 2026-12-04: primero el
- *    codo de 2 brazos, y al dibujarse el extremo hacia el otro lado, la tee en el sentido real).
- *  - cualquier otro grupo de 2+ emparejamientos (o brazo extra) → unión ambigua: una única
- *    decisión al terminar el trazo (diálogo A/B/no conectar), sin alertas encadenadas.
- *  Ej: el tronco dibujado después y que pasa por el extremo del ramal y el ramal dibujado
- *  después y que llega al cuerpo del tronco producen la MISMA unión clara (1 símbolo). */
+/** Clasifica TODAS las uniones del trazo nuevo con la red rci (Red Contra Incendio), agrupando extremos coincidentes por 0,5 px y evaluando cada unión UNA sola vez: 1 emparejamiento sin brazo extra → clara (split solo); 2 sobre el mismo tronco con ramas colineales → tee completa clara (unirTodas, sin diálogo); cualquier otro grupo de 2+ o brazo extra → ambigua (una decisión al terminar, sin alertas encadenadas).
+ * Ej: el tronco dibujado después que pasa por el extremo ajeno y el ramal que llega a su cuerpo producen la MISMA unión clara (1 símbolo).
+ */
 export function clasificarUnionesRci(
   nuevo: TuboTee,
   ramales: readonly TuboTee[],
@@ -260,15 +251,8 @@ export function anclaTeeEnTronco(
   return null;
 }
 
-/**
- * Recorte de un trazo nuevo en su primera intersección real con otro ramal de la misma red.
- *
- * POR QUÉ: al dibujar un ramal o tributario que se pasa del punto de unión, el motor rechazaba
- * el trazo entero ("un tributario no puede cruzar un ramal") o lo dejaba atravesando el otro
- * sin dividir nada. Lo correcto es cortar el excedente justo en el cruce: el sobrante
- * desaparece y la unión en T se forma en ese punto.
- * Ej: tributario que termina 30 px después del tronco → se corta en el tronco (queda a 90°/45°)
- * y `autoSplitJunctionAndSumFlow` divide el tronco en la unión.
+/** Recorte de un trazo nuevo en su primera intersección real con otro ramal de la misma red: en vez de rechazar el trazo entero o dejarlo atravesando sin dividir, corta el excedente justo en el cruce y la tee se forma ahí.
+ * Ej: tributario que termina 30 px después del tronco → se corta en el tronco (a 90°/45°) y autoSplitJunctionAndSumFlow lo divide.
  */
 
 /** Punto donde el trazo nuevo corta el cuerpo de un ramal existente. */

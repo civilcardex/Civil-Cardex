@@ -1,9 +1,5 @@
-/**
- * Validadores al SOLTAR un arrastre: dirección de flujo (contraflujo san/ll/vent), re-ancla de
- * tributario a un ramal que no es su padre, y rotación de rescate al pegar sobre un bajante con
- * ángulo inválido. Extraído verbatim de handleDragUp.ts — los consumen dragUpVertex y
- * dragUpRamalBody. Ej: dragFlowCheck(engine, ram, linked) devuelve el mensaje de alerta si el
- * ramal quedó fluyendo al revés.
+/** Validadores al SOLTAR un arrastre: dirección de flujo (contraflujo san (Sanitaria)/ll (Lluvias)/vent (Ventilación)), re-ancla de tributario a un ramal que no es su padre y rotación de rescate sobre bajante con ángulo inválido. Los consumen dragUpVertex y dragUpRamalBody.
+ * Ej: dragFlowCheck devuelve el mensaje de alerta si el ramal quedó fluyendo al revés.
  */
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import {
@@ -11,12 +7,8 @@ import {
   checkRamalAnglesExcludingConnections,
 } from '../PlanoEngineDrawing.ts';
 
-/**
- * Valida la dirección de flujo al soltar un arrastre en redes de gravedad y ventilación:
- * san (Sanitaria), ll (Lluvias) y vent (Ventilacion), usando tolerancia de 0.5 px e incluyendo
- * los ramales enlazados (`linkedRamales`). Se ejecuta antes de autoSplit; si viola, devuelve el
- * mensaje de alerta para revertir el arrastre completo.
- * Ej: ramal san arrastrado en contraflujo → string de error; ramal af (Agua Fria) → `null`.
+/** Valida dirección de flujo al soltar en redes de gravedad/ventilación — san (Sanitaria), ll (Lluvias), vent (Ventilación) — con tolerancia 0.5 px, incluidos los linkedRamales; corre antes de autoSplit y si viola devuelve el mensaje para revertir el arrastre completo.
+ * Ej: ramal san (Sanitaria) en contraflujo → string de error; ramal af (Agua Fría) → null.
  */
 export function dragFlowCheck(
   engine: IPlanoEngineCore,
@@ -32,12 +24,8 @@ export function dragFlowCheck(
   return null;
 }
 
-/**
- * Detecta si al arrastrar un tributario con `padre` asignado uno de sus extremos aterrizó (a
- * `< 0.5 px`) sobre un vértice de otro ramal de la misma red que NO es su padre. Permite
- * tributario-a-tributario en af (Agua Fria), ac (Agua Caliente) y gas (Gas) cuando comparten
- * el mismo padre. Devuelve `false` si no tiene `padre` o menos de 2 puntos.
- * Ej: tributario de RAF1 soltado sobre RAF2 → `true`.
+/** Detecta si un tributario con padre asignado aterrizó (a <0.5 px) sobre un vértice de otro ramal de su red que NO es su padre; permite tributario-a-tributario en af (Agua Fría)/ac (Agua Caliente)/gas (Gas) con el mismo padre. Sin padre o con <2 puntos → false.
+ * Ej: tributario de RAF1 soltado sobre RAF2 → true.
  */
 export function draggedOntoWrongPadre(engine: IPlanoEngineCore, ram: PlanoRamal): boolean {
   if (!ram.pts || ram.pts.length < 2) return false;
@@ -63,13 +51,8 @@ export function draggedOntoWrongPadre(engine: IPlanoEngineCore, ram: PlanoRamal)
   return false;
 }
 
-/**
- * Intenta rescatar un ramal recto de 2 puntos cuyo extremo arrastrado se pegó a un bajante
- * (`< 1.5 px`) con ángulo fuera de cuadrícula: gira el extremo opuesto (solo si está libre a
- * `≥ 0.5 px` de otros ramales y bajantes) al múltiplo más cercano de 90° en gas (Gas) o
- * tributario af (Agua Fria)/ac (Agua Caliente), o 45° en el resto. Nunca opera en san (Sanitaria)
- * ni ll (Lluvias), ni con tramos de longitud `< 0.1 px` o ya alineados (`< 1°`).
- * Ej: tramo recto de 2 puntos en af a 42° pegado a MAF1 con extremo opuesto libre → gira a 45° y devuelve `true`.
+/** Rescata un ramal recto de 2 puntos cuyo extremo se pegó a un bajante (<1.5 px) con ángulo fuera de cuadrícula: gira el extremo opuesto (solo si está libre a ≥0.5 px de ramales/bajantes) al múltiplo cercano de 90° en gas (Gas) o tributario af (Agua Fría)/ac (Agua Caliente), o 45° en el resto.
+ * Nunca en san (Sanitaria)/ll (Lluvias) ni con tramos <0.1 px o ya alineados (<1°). Ej: tramo af (Agua Fría) a 42° pegado a MAF1 con extremo libre → gira a 45° y devuelve true.
  */
 export function tryRotateToValidAngle(
   engine: IPlanoEngineCore,

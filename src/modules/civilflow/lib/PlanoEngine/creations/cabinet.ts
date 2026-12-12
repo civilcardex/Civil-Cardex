@@ -8,11 +8,9 @@ import { numDeBajante } from '../../../utils/keys.ts';
 /** Prefijo de código del gabinete (GAB1, GAB2…). */
 export const GABINETE_PFX = 'GAB';
 
-/** Suelta un GABINETE (la caja pequeña donde vive la válvula/gabinete contra incendio) donde
- *  hiciste clic y lo deja seleccionado. SOLO RCI (Red Contra Incendio) — mismo guard que
- *  handleMontanteDown/handleBajanteDown re-chequean aquí como defensa en profundidad. El
- *  montante que lo alimenta NO se fija aquí — se asigna después en `montante` (código del
- *  montante, ej: 'MRCI1'). */
+/** Suelta un GABINETE (caja de la válvula/gabinete contra incendio) donde hiciste clic y lo deja seleccionado. Solo rci (Red Contra Incendio): mismo guard que montante/bajante, re-chequeado aquí en defensa en profundidad.
+ * El montante que lo alimenta NO se fija aquí: se asigna después en montante (ej: "MRCI1").
+ */
 export function handleGabineteDown(engine: IPlanoEngineCore, px: number, py: number): void {
   if (engine.activeNet !== 'rci') {
     engine._emitStatus('El gabinete solo está disponible en la red RCI');

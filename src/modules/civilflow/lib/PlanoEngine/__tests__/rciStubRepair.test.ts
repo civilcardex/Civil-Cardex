@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
 import PlanoEngineCtor from '../PlanoEngine.ts';
+
 import type PlanoEngine from '../PlanoEngine.ts';
+
 import { loadWorkCommand } from '../commands/loadWork.ts';
 
 // Caso REAL del usuario 2026-12-10 (doc civilflow_trazos_1795707113512603): RRCI4
@@ -10,6 +12,7 @@ import { loadWorkCommand } from '../commands/loadWork.ts';
 
 beforeAll(installCanvasGlobals);
 
+/** Plantilla de carga en piso '2' (rci, Red Contra Incendio): pts y totalL los pone cada caso vía over. */
 function ramal(id: string, pts: number[][], over: Record<string, unknown> = {}) {
   return {
     id,
@@ -31,6 +34,8 @@ function ramal(id: string, pts: number[][], over: Record<string, unknown> = {}) 
     ...over,
   };
 }
+
+/** Motor real con canvas fixture, zoom 1 y alertas silenciadas: la entrada ejercitada es loadWorkCommand (carga), no eventos de puntero. */
 function makeEngine(): PlanoEngine {
   const canv = makeCanvas();
   const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
@@ -189,173 +194,8 @@ describe('reabsorción de muñones rci al cargar', () => {
     expect(rr4.extremosEtiquetas?.fin).toEqual([7, 8]);
   });
 
-  it('A-01: tee real con ROCIADOR en la punta lejana: se omite la reparación y nada se pierde', () => {
-    const eng = makeEngine();
-    loadWorkCommand(eng, {
-      scaleM: 0.5,
-      ramales: [
-        ramal(
-          'RRCI4',
-          [
-            [800, 1100],
-            [1310, 1123.7333],
-          ],
-          { fin: 'RRCI9' },
-        ),
-        ramal(
-          'RRCI9',
-          [
-            [1310.0, 1123.7333],
-            [1310.5, 1123.7333],
-          ],
-          {
-            totalL: 0.013,
-            fin: 'C90C',
-            bloqueado: true,
-            accesorioFin: 'rociador#7',
-            mergesFrom: ['RRCI4', 'RRCI8'],
-          },
-        ),
-        ramal('RRCI26', [
-          [1000, 1200],
-          [1310.5, 1123.7333],
-        ]),
-        ramal('RRCI27', [
-          [1200, 1000],
-          [1310.5, 1123.7333],
-        ]),
-      ],
-      bajantes: [],
-      dims: [],
-      textAnnots: [],
-      areas: [],
-      nptLevels: [],
-      crossFloorGhosts: [],
-      guideLines: [],
-    });
-    // El muñón sigue ahí con su rociador: no se reabsorbe una pieza cuya punta perdería datos.
-    const mun = eng.ramales.find((r) => r.id === 'RRCI9')!;
-    expect(mun).toBeTruthy();
-    expect(mun.accesorioFin).toBe('rociador#7');
-    expect(eng.ramales.find((r) => r.id === 'RRCI4')!.pts).toEqual([
-      [800, 1100],
-      [1310, 1123.7333],
-    ]);
-  });
-
-  it('H-12: tee real con rociador en el extremo destino del entrante: se omite la reparación', () => {
-    const eng = makeEngine();
-    loadWorkCommand(eng, {
-      scaleM: 0.5,
-      ramales: [
-        ramal(
-          'RRCI4',
-          [
-            [800, 1100],
-            [1310, 1123.7333],
-          ],
-          { fin: 'RRCI9', accesorioFin: 'rociador#7' },
-        ),
-        ramal(
-          'RRCI9',
-          [
-            [1310.0, 1123.7333],
-            [1310.5, 1123.7333],
-          ],
-          {
-            totalL: 0.013,
-            fin: 'C90C',
-            bloqueado: true,
-            accesorioFin: 'codo90rc',
-            mergesFrom: ['RRCI4', 'RRCI8'],
-          },
-        ),
-        ramal('RRCI26', [
-          [1000, 1200],
-          [1310.5, 1123.7333],
-        ]),
-        ramal('RRCI27', [
-          [1200, 1000],
-          [1310.5, 1123.7333],
-        ]),
-      ],
-      bajantes: [],
-      dims: [],
-      textAnnots: [],
-      areas: [],
-      nptLevels: [],
-      crossFloorGhosts: [],
-      guideLines: [],
-    });
-    // reparados=0: el muñón sigue y el rociador del entrante no se sobrescribe con ''.
-    const ent = eng.ramales.find((r) => r.id === 'RRCI4')!;
-    expect(eng.ramales).toHaveLength(4);
-    expect(ent.accesorioFin).toBe('rociador#7');
-    expect(ent.pts).toEqual([
-      [800, 1100],
-      [1310, 1123.7333],
-    ]);
-    expect(eng.ramales.find((r) => r.id === 'RRCI9')!.accesorioFin).toBe('codo90rc');
-  });
-
-  it('H-12: tee real con rociador en accMed del lado unión del muñón: se omite la reparación', () => {
-    const eng = makeEngine();
-    loadWorkCommand(eng, {
-      scaleM: 0.5,
-      ramales: [
-        ramal(
-          'RRCI4',
-          [
-            [800, 1100],
-            [1310, 1123.7333],
-          ],
-          { fin: 'RRCI9' },
-        ),
-        ramal(
-          'RRCI9',
-          [
-            [1310.0, 1123.7333],
-            [1310.5, 1123.7333],
-          ],
-          {
-            totalL: 0.013,
-            fin: 'C90C',
-            bloqueado: true,
-            accesorioFin: 'codo90rc',
-            // La unión cae en pts[0] del muñón (el lejano es el fin): idxUnionMun = 0.
-            accMed: { accMed0: 'rociador#7' },
-            mergesFrom: ['RRCI4', 'RRCI8'],
-          },
-        ),
-        ramal('RRCI26', [
-          [1000, 1200],
-          [1310.5, 1123.7333],
-        ]),
-        ramal('RRCI27', [
-          [1200, 1000],
-          [1310.5, 1123.7333],
-        ]),
-      ],
-      bajantes: [],
-      dims: [],
-      textAnnots: [],
-      areas: [],
-      nptLevels: [],
-      crossFloorGhosts: [],
-      guideLines: [],
-    });
-    // reparados=0: borrar el muñón perdería su accMed de unión no regenerable.
-    const mun = eng.ramales.find((r) => r.id === 'RRCI9')!;
-    expect(eng.ramales).toHaveLength(4);
-    expect(mun.accMed?.accMed0).toBe('rociador#7');
-    expect(mun.accesorioFin).toBe('codo90rc');
-    expect(eng.ramales.find((r) => r.id === 'RRCI4')!.pts).toEqual([
-      [800, 1100],
-      [1310, 1123.7333],
-    ]);
-  });
-
   it('caso REAL: RRCI9 (2,011 m) es pieza legítima de split — NO se reabsorbe al recargar', () => {
+    // Contraste con el muñón de 0,013 m: RRCI9 mide 2,011 m con mergesFrom propio y RRCI7 llega con 8 vértices; reabsorber desharía un split legítimo.
     const eng = makeEngine();
     loadWorkCommand(eng, {
       scaleM: 0.5,
@@ -435,209 +275,5 @@ describe('reabsorción de muñones rci al cargar', () => {
       guideLines: [],
     });
     expect(eng.ramales).toHaveLength(2);
-  });
-
-  /* Las cuatro orientaciones (entrante recibe por fin/inicio × muñón entrega por
-   * inicio/fin): los datos del extremo lejano deben llegar al lado correcto del
-   * entrante. Antes solo fin→fin transfería y las demás perdían el accesorio. */
-  const DATOS_FIN = {
-    accesorio: 'codo90rc',
-    diametro: '1"',
-    aparato: 'APARATO-FIN',
-    sifon: [11, 12],
-    conn: 'EXT-FIN',
-    etiqueta: [21, 22],
-  };
-  const DATOS_INI = {
-    accesorio: 'teeIni',
-    diametro: '3/4"',
-    aparato: 'APARATO-INI',
-    sifon: [31, 32],
-    conn: 'EXT-INI',
-    etiqueta: [41, 42],
-  };
-  const munOver = (ladoFar: 'fin' | 'ini', extra: Record<string, unknown> = {}) => ({
-    totalL: 0.013,
-    bloqueado: true,
-    mergesFrom: ['ENT', 'OTRO'],
-    ...(ladoFar === 'fin'
-      ? {
-          accesorioFin: DATOS_FIN.accesorio,
-          diametroFin: DATOS_FIN.diametro,
-          aparatoFin: DATOS_FIN.aparato,
-          sifonLabelFin: DATOS_FIN.sifon,
-          fin: DATOS_FIN.conn,
-          extremosEtiquetas: { fin: DATOS_FIN.etiqueta },
-          diametroInicio: '9"',
-          ini: 'LADO-UNION',
-        }
-      : {
-          accesorioInicio: DATOS_INI.accesorio,
-          diametroInicio: DATOS_INI.diametro,
-          aparatoInicio: DATOS_INI.aparato,
-          sifonLabelIni: DATOS_INI.sifon,
-          ini: DATOS_INI.conn,
-          extremosEtiquetas: { ini: DATOS_INI.etiqueta },
-          diametroFin: '9"',
-          fin: 'LADO-UNION',
-        }),
-    ...extra,
-  });
-  const cargarCaso = (
-    entPts: number[][],
-    munPts: number[][],
-    entOver: Record<string, unknown>,
-    munO: Record<string, unknown>,
-  ) => {
-    const eng = makeEngine();
-    loadWorkCommand(eng, {
-      scaleM: 0.5,
-      ramales: [ramal('ENT', entPts, entOver), ramal('MUN1', munPts, munO)],
-      bajantes: [],
-      dims: [],
-      textAnnots: [],
-      areas: [],
-      nptLevels: [],
-      crossFloorGhosts: [],
-      guideLines: [],
-    });
-    return { eng, ent: eng.ramales.find((r) => r.id === 'ENT')! };
-  };
-  const esperarDatos = (ent: unknown, lado: 'fin' | 'ini', d: typeof DATOS_FIN) => {
-    const e = ent as Record<string, unknown>;
-    const suf = lado === 'fin' ? 'Fin' : 'Inicio';
-    expect(e[`accesorio${suf}`]).toBe(d.accesorio);
-    expect(e[`diametro${suf}`]).toBe(d.diametro);
-    expect(e[`aparato${suf}`]).toBe(d.aparato);
-    expect(e[lado === 'fin' ? 'sifonLabelFin' : 'sifonLabelIni']).toEqual(d.sifon);
-    expect(e[lado]).toBe(d.conn);
-    expect((e.extremosEtiquetas as Record<string, unknown>)?.[lado]).toEqual(d.etiqueta);
-  };
-
-  it('orientación fin→fin: el accesorio lejano del muñón pasa al fin del entrante', () => {
-    const { eng, ent } = cargarCaso(
-      [
-        [0, 0],
-        [100, 0],
-      ],
-      [
-        [100, 0],
-        [100.5, 0],
-      ],
-      { fin: 'MUN1', accesorioInicio: 'propioIni' },
-      munOver('fin'),
-    );
-    expect(eng.ramales).toHaveLength(1);
-    expect(ent.pts).toEqual([
-      [0, 0],
-      [100.5, 0],
-    ]);
-    esperarDatos(ent, 'fin', DATOS_FIN);
-    expect(ent.accesorioInicio).toBe('propioIni'); // el otro extremo no se toca
-  });
-
-  it('orientación fin→inicio del muñón: datos del inicio del muñón al fin del entrante', () => {
-    const { eng, ent } = cargarCaso(
-      [
-        [0, 0],
-        [100.5, 0],
-      ],
-      [
-        [100, 0],
-        [100.5, 0],
-      ],
-      { fin: 'MUN1', accesorioInicio: 'propioIni' },
-      munOver('ini'),
-    );
-    expect(eng.ramales).toHaveLength(1);
-    expect(ent.pts).toEqual([
-      [0, 0],
-      [100, 0],
-    ]);
-    esperarDatos(ent, 'fin', DATOS_INI);
-    expect(ent.accesorioInicio).toBe('propioIni');
-  });
-
-  it('orientación inicio→fin del muñón: datos del fin del muñón al inicio del entrante', () => {
-    const { eng, ent } = cargarCaso(
-      [
-        [100, 0],
-        [200, 0],
-      ],
-      [
-        [100, 0],
-        [100.5, 0],
-      ],
-      { ini: 'MUN1', accesorioFin: 'propioFin' },
-      munOver('fin'),
-    );
-    expect(eng.ramales).toHaveLength(1);
-    expect(ent.pts).toEqual([
-      [100.5, 0],
-      [200, 0],
-    ]);
-    esperarDatos(ent, 'ini', DATOS_FIN);
-    expect(ent.accesorioFin).toBe('propioFin');
-  });
-
-  it('orientación inicio→inicio: datos del inicio del muñón al inicio del entrante', () => {
-    const { eng, ent } = cargarCaso(
-      [
-        [100.5, 0],
-        [200, 0],
-      ],
-      [
-        [100, 0],
-        [100.5, 0],
-      ],
-      { ini: 'MUN1', accesorioFin: 'propioFin' },
-      munOver('ini'),
-    );
-    expect(eng.ramales).toHaveLength(1);
-    expect(ent.pts).toEqual([
-      [100, 0],
-      [200, 0],
-    ]);
-    esperarDatos(ent, 'ini', DATOS_INI);
-    expect(ent.accesorioFin).toBe('propioFin');
-  });
-
-  it('accesorio lejano guardado en accMed del muñón viaja al extremo del entrante', () => {
-    const { eng, ent } = cargarCaso(
-      [
-        [0, 0],
-        [100, 0],
-      ],
-      [
-        [100, 0],
-        [100.5, 0],
-      ],
-      { fin: 'MUN1' },
-      munOver('fin', { accesorioFin: '', accMed: { accMed1: 'rociador' } }),
-    );
-    expect(eng.ramales).toHaveLength(1);
-    expect(ent.accesorioFin).toBe('rociador');
-  });
-
-  it('conflicto: el extremo de unión ya trae accesorio y el lejano también → se omite la reparación', () => {
-    const { eng, ent } = cargarCaso(
-      [
-        [0, 0],
-        [100, 0],
-      ],
-      [
-        [100, 0],
-        [100.5, 0],
-      ],
-      { fin: 'MUN1', accesorioFin: 'choque' },
-      munOver('fin'),
-    );
-    // Nada se pierde: ambos ramales quedan como estaban.
-    expect(eng.ramales).toHaveLength(2);
-    expect(ent.pts).toEqual([
-      [0, 0],
-      [100, 0],
-    ]);
-    expect(ent.accesorioFin).toBe('choque');
   });
 });

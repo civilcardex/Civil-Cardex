@@ -1,13 +1,5 @@
-/**
- * Reparación al CARGAR un plano: un split rci cuyo corte cae casi encima de un vértice
- * deja un tramo "aguas abajo" degenerado (p. ej. 0,013 m). Ese muñón es el que impide
- * que el ramal entrante y el saliente se vean como UNO solo — hay que reabsorberlo en
- * el ramal que llega a su punta antes de la autodetección de conexiones.
- *
- * Solo toca muñones DEGENERADOS: red rci, marcado por el motor (`bloqueado` +
- * `mergesFrom`), DOS puntos y longitud real < 5 cm. Una pieza aguas abajo legítima
- * (p. ej. 2,0 m) NO se toca: reabsorberla desharía todos los splits y movería las
- * intersecciones al recargar (bug 2026-12-10). Un trazo dibujado a mano nunca se toca.
+/** Reparación al CARGAR un plano: un split rci (Red Contra Incendio) cuyo corte cae casi sobre un vértice deja un tramo aguas abajo degenerado (ej: 0,013 m) que impide ver entrante y saliente como UNO; hay que reabsorberlo en el ramal que llega a su punta antes de la autodetección.
+ * Solo muñones DEGENERADOS: red rci, marcado bloqueado + mergesFrom (genealogía de la división), dos puntos y longitud real < 5 cm. Una pieza legítima (ej: 2,0 m) NO se toca (reabsorberla desharía los splits) y un trazo dibujado a mano nunca se toca.
  */
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import { calculateRamalLength } from './ramalMeasure.ts';
@@ -37,11 +29,8 @@ function contarOtrosBrazos(engine: IPlanoEngineCore, punto: number[], excluir: s
   return ids.size;
 }
 
-/**
- * Al abrir un plano, reabsorbe los muñones rci (Red Contra Incendio) degenerados en el
- * ramal que llega a su punta, para que el corte se vea como un solo trazo. Transfiere
- * el accesorio y demás datos del extremo lejano; si algo no se puede conservar, omite
- * la reparación. Ej: muñón de 0,013 m con codo → el ramal queda continuo con su codo.
+/** Al abrir un plano, reabsorbe los muñones rci (Red Contra Incendio) degenerados en el ramal que llega a su punta para que el corte se vea como un solo trazo; transfiere el accesorio y datos del extremo lejano y, si algo no se puede conservar, omite la reparación.
+ * Ej: muñón de 0,013 m con codo → el ramal queda continuo con su codo.
  */
 export function reabsorberMuonesRci(engine: IPlanoEngineCore): number {
   const muones = engine.ramales.filter(

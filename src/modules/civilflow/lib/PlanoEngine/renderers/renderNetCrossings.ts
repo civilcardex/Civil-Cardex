@@ -14,9 +14,7 @@ interface Hit {
   y: number;
 }
 
-// Solo cruce real — excluye aciertos dentro de EPS (fracción de la longitud del segmento) de
-// los extremos de cualquiera de los segmentos, porque esos representan vértices coincidentes,
-// no un cruce verdadero.
+/** Punto de cruce entre los segmentos A→B y C→D, o `null`. Solo cruce real: un acierto a ≤3% de cualquier extremo (EPS=0.03 de la longitud) es un vértice coincidente, no un cruce — sin salto dibujado. Ej: dos tuberías en X cruzándose al centro → el punto del cruce; extremo contra cuerpo → `null`. */
 function segCrossing(
   ax: number,
   ay: number,

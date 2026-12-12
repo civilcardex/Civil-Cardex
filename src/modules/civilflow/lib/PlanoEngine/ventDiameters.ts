@@ -37,6 +37,7 @@ export function checkVentDiameterLimits(
     if (b.id) recibeDe.set(b.id, new Set(b.recibeDeIds || []));
   }
 
+  /** Ramales vent (Ventilación) conectados a este bajante: por `recibeDeIds` (id o etiqueta) o porque un extremo cae a <2.0 unidades del bajante en su posición del piso (con desplazamiento fantasma si aplica). */
   const getConnectedVentRamales = (b: PlanoBajante) => {
     const connected: PlanoRamal[] = [];
     const disp = b.desplazamientos?.[engine.nivelActual?.label ?? ''];
@@ -56,6 +57,7 @@ export function checkVentDiameterLimits(
     return connected;
   };
 
+  /** Bajantes vent (Ventilación) conectados a este ramal (inverso del anterior): `recibeDeIds` con su id/etiqueta o un extremo del ramal a <2.0 del bajante en su posición del piso. */
   const getConnectedVentBajantes = (r: PlanoRamal) => {
     const connected: PlanoBajante[] = [];
     for (const vb of ventBajantes) {
@@ -188,15 +190,7 @@ export function syncVentBajanteDiameters(
   }
 }
 
-// Resuelve la clave (id) del bajante sanitario al que sirve un bajante de
-// ventilación. La conexión puede ser:
-//  1. directa: descargaEnId del vent apunta al san bajante;
-//  2. por cadena (el caso real del plano): vent bajante → vent ramal(es) que
-//     nacen de él (recibeDeIds o geometría) → san ramal que el vent ramal toca
-//     (codo reventilado / Y) → san bajante en el que ese san ramal descarga
-//     (recibeDeIds del bajante o ini/fin del ramal);
-//  3. coincidencia geométrica directa con un san bajante.
-// @returns id del san bajante o null.
+/** Id del bajante san (Sanitaria) al que sirve un bajante vent (Ventilación), o `null`. Tres rutas, en orden: descarga directa (`descargaEnId`), cadena vent→ramal vent (recibeDeIds (ramales que llegan al bajante) o geometría)→ramal san tocado (codo reventilado/Y)→bajante san donde descarga, o coincidencia geométrica directa. Ej: vent que solo toca un ramal san por codo reventilado → resuelve su bajante aguas abajo. */
 function resolveVentSanTarget(engine: IPlanoEngineCore, ventB: PlanoBajante): string | null {
   const sanBajs = engine.bajantes.filter((b) => b.net === 'san' || b.net === 'll');
   // Índices del motor: la búsqueda por id (ramal) y la de "quién recibe a este" eran
@@ -277,10 +271,7 @@ function resolveVentSanTarget(engine: IPlanoEngineCore, ventB: PlanoBajante): st
   return null;
 }
 
-// Camina aguas abajo desde un ramal san hasta el id del bajante en que descarga:
-// recibeDeIds / fin / ini de cada ramal, o un bajante san montado geométricamente
-// en su extremo de salida de flujo. Si el flujo continúa por otro ramal san (el
-// caso del split por bajante en el cuerpo), salta a él. Máx 8 saltos (ciclos).
+/** Camina aguas abajo desde un ramal san (Sanitaria) hasta el bajante donde descarga: sigue recibeDeIds (ramales que llegan al bajante)/`fin`/`ini`, un bajante montado a <2.0 del extremo de salida, o salta al ramal san donde el flujo continúa (split en el cuerpo). Máx 8 saltos (anti-ciclos); `null` si no llega a ninguno. */
 function findSanBajanteDownstream(
   engine: IPlanoEngineCore,
   start: PlanoRamal,

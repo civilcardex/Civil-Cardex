@@ -55,6 +55,7 @@ describe('followBajanteToMaxRamal — sigue al máximo en ambas direcciones', ()
   });
 });
 
+/** Motor para la parte de integración (tras los puros de arriba): selId 'RS1' preseleccionado y pxToM identidad, porque updateSelected/autoSplit actúan sobre la selección sin conversión de escala. */
 function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[]): IPlanoEngineCore {
   const engine: Partial<IPlanoEngineCore> = {
     ramales,

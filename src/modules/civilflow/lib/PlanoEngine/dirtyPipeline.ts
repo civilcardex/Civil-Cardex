@@ -1,8 +1,5 @@
-/**
- * Pipeline de trabajo sucio del motor: recalcula conexiones de red y accesorios, guarda un
- * snapshot de historial y dispara onDirty (que es quien guarda a disco/BD), y revisa las
- * tuberías a presión avisando UNA vez por problema nuevo. Extraído verbatim de PlanoEngine.ts.
- * Ej: tras arrastrar un vértice, _markDirty re-corre toda la cadena sin romper el guardado.
+/** Pipeline de trabajo sucio: recalcula conexiones y accesorios, guarda snapshot de historial, dispara onDirty (quien guarda a disco/BD) y revisa tuberías a presión avisando una vez por problema nuevo.
+ * Ej: tras arrastrar un vértice, _markDirty re-corre la cadena sin romper el guardado.
  */
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { devError } from '../../../../utils/devError.ts';

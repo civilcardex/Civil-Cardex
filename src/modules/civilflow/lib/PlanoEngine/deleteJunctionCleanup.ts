@@ -15,19 +15,9 @@ const TEE_TYPES = [
   'teeLado',
 ];
 
-// Un marcador de tee (accesorioInicio/Fin o accMed) en una unión sobrevive al ramal que formó
-// esa unión — borrar la OTRA rama de una T/Y dejaba el glifo/conteo de tee del ramal restante
-// colgado, sin nada conectado de verdad. Esto lo limpia, pero solo cuando el punto YA NO es una
-// unión tee genuina. Contar solo "otro ramal toca este punto" estaba mal en ambos sentidos: las
-// dos mitades de un tronco dividido (la existente + el tramo posterior creado automáticamente,
-// ligadas por mergesFrom) siempre se tocan en la unión y habrían bloqueado la limpieza de una
-// tee cuya rama se borró, mientras que una continuación simple extremo-con-extremo (o un codo
-// formado por dos ramales sobrevivientes) seguiría contando como "conectado" y conservaría un
-// glifo que ya no significa nada. Por eso la decisión es geométrica: se agrupan los ramales
-// sobrevivientes del punto por dirección de línea, y se conserva la tee solo cuando todavía
-// existe una relación de rama real — un ramal que continúa la línea del huésped junto con al
-// menos un ramal que sale en ángulo, o un par pasante no colineal (huésped como rama), o un
-// bajante/montante en el punto.
+/** Brazos vivos en un punto (a <0.5 unidades): agrupa los ramales sobrevivientes por dirección de línea (colineales si |producto punto| ≥ 0.9) y dice si hay continuación del huésped, rama en ángulo, par pasante o bajante/montante tocando.
+ *  Por qué geométrico y no «otro ramal toca el punto»: las mitades de un tronco dividido siempre se tocan en la unión (falso positivo vía mergesFrom (genealogía de la división)) y una continuación extremo-con-extremo conservaría un glifo ya sin sentido.
+ *  Ej: T con la rama borrada → queda solo el tronco (2 direcciones opuestas): sin rama en ángulo, la tee se limpia. */
 function junctionArmsAt(
   engine: IPlanoEngineCore,
   hostR: { id: string; pts: number[][]; mergesFrom?: string[] },
@@ -176,6 +166,7 @@ export function cleanupTeeMarkersAt(engine: IPlanoEngineCore, pt: number[]): voi
 // salida (hacia el cuerpo del ramal), agrupados por línea (colineales = mismo brazo).
 const sameLineDir = (a: number[], b: number[]) => Math.abs(a[0] * b[0] + a[1] * b[1]) >= 0.9;
 
+/** Ramales que TERMINAN a <0.5 del punto, con su dirección de salida y uno por línea (colineales = mismo brazo). Incluye san (Sanitaria)/ll (Lluvias): desarmar una yee doble sanitaria deja una esquina que debe recibir su codo como cualquier red. Ej: paso recto = 1 brazo; esquina en L = 2 brazos no colineales. */
 function endpointArmsAt(engine: IPlanoEngineCore, pt: number[]): { d: number[]; r: PlanoRamal }[] {
   const TOL = 0.5;
   const norm = (v: number[]) => {
@@ -233,10 +224,7 @@ export function assignCodoAfterBranchDelete(engine: IPlanoEngineCore, pt: number
 // de ser esquina (muere el tributario de una unión de línea guía) no significa nada y se limpia.
 const PLAN_CODO_TYPES = ['codo90rm', 'codos_90_std', 'codo45', 'codos_45'];
 
-// ¿La unión tenía un marcador de tee ANTES del borrado? El downgrade tee→codo
-// (assignCodoAfterBranchDelete) solo aplica al flujo manual donde el usuario resolvió la unión
-// con una tee vía modal — las uniones creadas desde línea guía nunca tuvieron tee y al
-// desarmarlas no debe aparecer ningún símbolo de accesorio.
+/** ¿La unión tenía tee ANTES del borrado (marcador de extremo o `accMed` a <0.5)? Solo entonces el paso a codo tras borrar la rama es válido: las uniones de línea guía nunca tuvieron tee y al desarmarlas no debe aparecer símbolo alguno. */
 function junctionHadTeeMarker(engine: IPlanoEngineCore, pt: number[]): boolean {
   const TOL = 0.5;
   for (const r of engine.ramales) {
@@ -343,6 +331,7 @@ export function scrubPlanCodoAt(engine: IPlanoEngineCore, pt: number[]): void {
 // ¿El ramal BORRADO llevaba un marcador de tee en el extremo `pt`? Tras quitar el ramal del
 // array su marcador ya no es visible para junctionHadTeeMarker, así que hay que mirarlo antes:
 // si el brazo que se borraba era parte de una tee, el punto debe quedar LIMPIO (sin codo nuevo).
+/** ¿El ramal YA borrado llevaba tee en `pt` a <0.5? Hay que mirarlo en él mismo: tras quitarlo del array, `junctionHadTeeMarker` ya no lo ve. Si era parte de una tee, el punto queda limpio, sin codo nuevo. Ej: borrar un brazo de una T → sin símbolo residual en el punto. */
 function deletedRamalHadTeeAt(deleted: PlanoRamal, pt: number[]): boolean {
   const TOL = 0.5;
   if (!deleted.pts || deleted.pts.length < 2) return false;

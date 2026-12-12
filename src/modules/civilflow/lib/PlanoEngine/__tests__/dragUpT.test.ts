@@ -13,6 +13,7 @@ import { _tryRamalEndpointHit } from '../mouseDownHits.ts';
 
 beforeAll(installCanvasGlobals);
 
+/** Ramal mínimo en piso '2' con los pts del caso. */
 function mk(id: string, pts: number[][]): PlanoRamal {
   return {
     id,
@@ -33,6 +34,7 @@ function mk(id: string, pts: number[][]): PlanoRamal {
     bloqueado: false,
   } as PlanoRamal;
 }
+/** Motor real rci (Red Contra Incendio), piso '2', zoom 1 y alertas silenciadas. Preparación recurrente: se inyectan ptDrag/_dragBackupPts a mano en vez de simular pointerdown/move, porque dragUpVertex/dragVertex leen ese estado. */
 function makeEngine(ramales: PlanoRamal[]): PlanoEngine {
   const canv = makeCanvas();
   const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };

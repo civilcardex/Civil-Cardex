@@ -23,15 +23,9 @@ export { pickTeeBranchDir };
 /** Índice red→config: evita buscar en NETS por cada ramal dibujado (antes O(ramales×redes)). */
 const NET_POR_ID = new Map(NETS.map((n) => [n.id, n]));
 
-/** Texto digitado en Inicio/Final de un ramal RCI, pintado EN SU EXTREMO (ped. usuario):
- *  lo escribe el usuario en «Datos del tramo» y es lo que alimenta la columna Fin de la tabla
- *  de Ramales del piso. El ROC-N consecutivo ya lo pinta el glifo del rociador: aquí solo se
- *  dibuja el texto del usuario, nunca el sugerido (placeholder). SIN rótulo grande de
- *  rociador (ped. usuario 2026-12-03): en un extremo que lleva rociador no se pinta nada —su
- *  identificador es el ROC-N del glifo— y un texto que sea solo una etiqueta de rociador
- *  («Rociador #1») tampoco. Tampoco se pintan los códigos AUTO de la detección de conexiones:
- *  la abreviatura de un accesorio (C90C…) o el nombre de otro ramal (RRCI1) ya se leen en su
- *  propio glifo o etiqueta (ped. usuario 2026-12-04). */
+/** Texto digitado en Inicio/Final de un ramal RCI (Red Contra Incendio), pintado EN SU EXTREMO: lo escribe el usuario en «Datos del tramo» y alimenta la columna Fin de la tabla de Ramales del piso.
+ * Solo el texto del usuario, nunca el sugerido (placeholder) ni el ROC-N (ya lo pinta su glifo); en un extremo con rociador, o si el texto es solo etiqueta de rociador («Rociador #1»), no se pinta nada. Tampoco códigos AUTO de detección de conexiones (abreviatura C90C… o nombre RRCI1: ya se leen en su glifo/etiqueta).
+ */
 function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
   ctx.save();
   // Etiqueta de extremo discreta (ped. usuario 2026-12-04): antes 12·zoom bold con halo
@@ -157,10 +151,9 @@ function rociadorEnExtremo(r: PlanoRamal, esInicio: boolean): boolean {
   return /rociador/i.test(String((esInicio ? r.accesorioInicio : r.accesorioFin) || ''));
 }
 
-/** Pase de los glifos PROVISIONALES del ramal final de derivación (red rci): detector de
- *  flujo a 1/3 de la polilínea y válvula mariposa a 2/3, cada uno orientado al segmento que
- *  cae en esa fracción del arco. Tamaño de válvulas (rad × 1.25, accDerivacion.ts).
- *  Ej: marcar el ramal en el menú/panel → dos símbolos aparecen sobre su trazo. */
+/** Pase de glifos PROVISIONALES del ramal final de derivación (red rci (Red Contra Incendio)): detector de flujo a 1/3 de la polilínea y válvula mariposa a 2/3, orientados al segmento de esa fracción del arco (tamaño válvulas rad × 1.25).
+ * Ej: marcar el ramal en menú/panel → dos símbolos sobre su trazo.
+ */
 function pintaGlifosDerivacionFinal(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
   for (const r of engine.ramales) {
     if (r.net !== 'rci' || !r.ramalFinalDerivacion || engine._hiddenNets.has(r.net)) continue;
@@ -217,13 +210,8 @@ function pintaGlifosDerivacionFinal(ctx: CanvasRenderingContext2D, engine: IPlan
  *  WeakMap por MOTOR (no singleton de módulo): dos visores vivos no se pisan el cache. */
 const snapMemo = new WeakMap<object, { firma: number; net: string; lista: PlanoRamal[] }>();
 
-/**
- * Pinta TODOS los ramales del plano, en este orden de capas (no cambiar): cuerpo+etiqueta de
- * cada ramal → flechas de flujo de extremos → accesorios de extremo (tee/codo) → símbolos de
- * aparato → accesorios de mitad de ramal → uniones (tee/yee vent↔san). Los pedazos pesados
- * viven en ramalBody.ts (trazo+cotas+etiquetas) y ramalJunctions.ts (glifos de extremo).
- * Ej: al mover un ramal, este frame re-pinta su trazo, re-coloca su etiqueta con el des-tapado
- * y re-estampa sus accesorios encima.
+/** Pinta TODOS los ramales en este orden de capas (no cambiar): cuerpo+etiqueta → flechas de extremos → accesorios de extremo (tee/codo) → símbolos de aparato → accesorios de mitad de ramal → uniones (tee/yee vent (Ventilación)↔san (Sanitaria)). Los pedazos pesados viven en ramalBody.ts y ramalJunctions.ts.
+ * Ej: al mover un ramal, este frame re-pinta su trazo, re-coloca su etiqueta con el des-tapado y re-estampa accesorios encima.
  */
 export function renderRamales(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
   const isTributarioMode = engine.tipoTramo === 'tributario' && engine.tool === 'line';

@@ -1,8 +1,5 @@
-/**
- * Setters menores del motor (extraído verbatim de PlanoEngine.ts): red activa, tipo de tramo,
- * snap, rejilla, escala con re-base de la hoja, ghost seleccionado, reporte de rendimiento y el
- * saneo legacy del setter de bajantes. La clase PlanoEngine delega aquí en 1 línea.
- * Ej: setActiveNet(engine, 'san') hace que el próximo ramal se llame RS3.
+/** Setters menores del motor: red activa, tipo de tramo, snap, rejilla, escala con re-base de la hoja, ghost seleccionado, reporte de rendimiento y saneo legacy del setter de bajantes; la clase delega aquí en 1 línea.
+ * Ej: setActiveNet(engine, "san") hace que el próximo ramal se llame RS3.
  */
 import type { IPlanoEngineCore, TramoType, PlanoBajante } from './PlanoState.ts';
 import type PlanoEngine from './PlanoEngine.ts';
@@ -16,10 +13,9 @@ type EngineSetterView = IPlanoEngineCore & {
   setPageSize(w: number, h: number): void;
 };
 
-/** Cambia la red con la que se dibuja: lo que traces sale con su color y su prefijo de etiqueta
- *  (af (Agua Fría) → RAF, ac (Agua Caliente) → RAC, san (Sanitaria) → RS, vent (Ventilación) →
- *  REV, ll (Lluvias) → RALL, gas (Gas) → RG). Ej: pasar a 'san' hace que el próximo ramal se
- *  llame RS3. */
+/** Cambia la red con la que se dibuja: lo trazado sale con su color y prefijo de etiqueta (af (Agua Fría) → RAF, ac (Agua Caliente) → RAC, san (Sanitaria) → RS, vent (Ventilación) → REV, ll (Lluvias) → RALL, gas (Gas) → RG).
+ * Ej: pasar a san (Sanitaria) hace que el próximo ramal se llame RS3.
+ */
 export function setActiveNet(engine: EngineSetterView, id: string): void {
   if (engine.activeNet !== id) {
     engine.activeNet = id;

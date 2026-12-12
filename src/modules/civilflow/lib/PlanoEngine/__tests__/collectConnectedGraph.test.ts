@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { collectConnectedGraph } from '../handleMouseDown.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 
+/** Grafo conectado al arrastrar: debe traer vecinos con punto coincidente y seguir por ellos (segundo salto), sin traer cruces cercanos sin contacto. Ej: vent (Ventilación) tocando el vértice interior [10,0] de un san (Sanitaria) entra; cruzando a 5 px, no. */
+
+/** Ramal mínimo del grafo: piso '' y bloqueado true fijos, porque ningún caso varía piso ni bloqueo. */
 function makeRamal(id: string, net: string, pts: number[][]): PlanoRamal {
   return {
     id,
@@ -26,6 +29,7 @@ function makeRamal(id: string, net: string, pts: number[][]): PlanoRamal {
   } as PlanoRamal;
 }
 
+/** Núcleo mínimo (cast): solo ramales/bajantes, que es el estado que ejercita esta suite. */
 function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   return { ramales, bajantes: [] } as unknown as IPlanoEngineCore;
 }

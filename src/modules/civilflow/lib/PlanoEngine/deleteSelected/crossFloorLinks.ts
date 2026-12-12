@@ -1,8 +1,6 @@
-/** Enlaces entre pisos del borrado (deleteSelected): resolver el bajante del PISO ABIERTO
- *  (real vs proyección), limpiar los punteros origen/descarga de un enlace, desasociar un
- *  bajante de su enlace y borrar el fantasma (anillo) que es la mitad visual del enlace.
- *  Ej: borrar el anillo del piso de abajo debe dejar el montante original del piso de arriba
- *  con «Sin origen» en su desplegable. */
+/** Enlaces entre pisos del borrado: resuelve el bajante del PISO ABIERTO (real vs proyección), limpia punteros origen/descarga, desasocia un bajante de su enlace y borra el fantasma (anillo) que es su mitad visual.
+ * Ej: borrar el anillo del piso inferior deja el montante superior con «Sin origen» en su desplegable.
+ */
 import type { IPlanoEngineCore, PlanoBajante } from '../PlanoState.ts';
 import type { CrossFloorGhost } from '../PlanoState.ts';
 import { splitPtr } from '../../../utils/keys.ts';
@@ -14,10 +12,8 @@ import {
   saveTrazosToDB,
 } from '../../../services/storageService.ts';
 
-/** Índice del bajante con ese id prefiriendo el del PISO ABIERTO: el motor puede tener el
- *  real y la proyección de otro piso con el MISMO id — un findIndex plano borraba la
- *  proyección y el montante real se quedaba en el dibujo ("no se borró nada", orig. usuario).
- *  Ej: motor con BAN1 real (Piso 1) + BAN1 proyección (Piso 2), nivelActual=Piso 1 → índice del real.
+/** Índice del bajante con ese id prefiriendo el del PISO ABIERTO: real y proyección de otro piso comparten id y un findIndex plano borraba la proyección («no se borró nada»).
+ * Ej: BAN1 real (Piso 1) + BAN1 proyección (Piso 2) con nivelActual=Piso 1 → índice del real.
  */
 export function indiceBajanteDePiso(engine: IPlanoEngineCore, id: string): number {
   const candidatos = engine.bajantes.map((b, i) => ({ b, i })).filter((x) => x.b.id === id);
@@ -26,11 +22,9 @@ export function indiceBajanteDePiso(engine: IPlanoEngineCore, id: string): numbe
   return (candidatos.find((x) => (x.b.pisoBase ?? '') === nivel) ?? candidatos[0]).i;
 }
 
-/** Desasocia los dos extremos de un enlace entre pisos: el de ARRIBA pierde su `descargaEnId`
- *  (apuntaba al de abajo) y el de ABAJO pierde su `origenId` (apuntaba al de arriba). Solo se
- *  toca el puntero que apunta AL OTRO extremo — en una cadena de tres pisos el montante del
- *  medio conserva su enlace con el piso de más abajo. Se limpia en el storage de cada piso y
- *  en el motor vivo (lo que pinta el desplegable de origen). */
+/** Desasocia los dos extremos de un enlace entre pisos (arriba pierde descargaEnId, abajo su origenId), tocando SOLO el puntero que apunta al otro extremo: en cadena de tres pisos el de arriba conserva su enlace con el piso inferior. Limpia storage de cada piso y el motor vivo.
+ * Ej: eslabón del medio desasociado → el montante superior queda «Sin origen» sin tocar el enlace de abajo.
+ */
 export function limpiarPunterosDeEnlace(
   engine: IPlanoEngineCore,
   arriba: { planId: string; id: string },
@@ -84,10 +78,9 @@ export function desasociarPorBajante(engine: IPlanoEngineCore, baj: PlanoBajante
   }
 }
 
-/** Baja el fantasma (anillo punteado) de un enlace entre pisos en el borrado EN CONJUNTO:
- *  tumba el enlace COMPLETO — puntero inverso del piso destino, desplazamiento del origen y
- *  el fantasma en storage. Ej: borrar el anillo del piso 2 debe dejar el montante del piso 1
- *  con «Sin origen», no solo desaparecer el anillo. */
+/** Baja el fantasma (anillo punteado) de un enlace entre pisos en el borrado EN CONJUNTO: tumba el enlace COMPLETO (puntero inverso del destino, desplazamiento del origen y fantasma en storage), no solo el anillo.
+ * Ej: borrar el anillo del piso 2 deja el montante del piso 1 con «Sin origen».
+ */
 export function borrarFantasmaEnlaceEnConjunto(
   engine: IPlanoEngineCore,
   g: CrossFloorGhost,

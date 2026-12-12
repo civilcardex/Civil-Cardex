@@ -3,10 +3,9 @@
 // Sin imports del motor: tipos ESTRUCTURALES (el ciclo PlanoState→planoNets→PlanoState
 // haría fallar el guard G3 de ciclos).
 
-/** Catálogo de redes que el motor sabe dibujar (NETS): cada una con su color, el prefijo de sus
- *  etiquetas (af (Agua Fría) -> RAF1, san (Sanitaria) -> RS1) y el tipo de tubería vertical que
- *  usa (montante el que SUBE, bajante el que BAJA). Para los nombres/iconos que se muestran en la
- *  interfaz, usar uiConfig.REDES en su lugar. */
+/** Catálogo de redes que el motor dibuja (NETS (catálogo de redes del motor)): color, prefijo de etiqueta (af (Agua Fría) → RAF1, san (Sanitaria) → RS1) y tipo de vertical (montante el que SUBE, bajante el que BAJA).
+ * Para nombres/iconos de la interfaz, usar uiConfig.REDES en su lugar.
+ */
 export const NETS = [
   {
     id: 'af',

@@ -90,11 +90,9 @@ export function convergirDiametroNodoPresion(
   return changed;
 }
 
-/** Red sanitaria: el receptor no puede quedar con menor diámetro que el mayor ramal que le
- *  descarga directo (regla inversa a presión: aguas abajo SIEMPRE >= aguas arriba). Corre en
- *  updateElementById vía guardDiametroNodo para que CUALQUIER camino de dibujo (menú
- *  contextual, TramoEditor) quede validado con alerta — igual que la tabla de diseño.
- *  Solo cuentan alimentadores tipo `ramal` (tributarios y bajantes no restringen). */
+/** Red san (Sanitaria): el receptor no puede quedar con menor diámetro que el mayor ramal que le descarga directo (aguas abajo siempre ≥ aguas arriba, inversa a presión); corre en updateElementById vía guardDiametroNodo para que todo camino de dibujo quede validado con alerta.
+ * Solo cuentan alimentadores tipo ramal (tributarios y bajantes no restringen).
+ */
 export function sanReceptorDiametroPermitido(
   ramales: Array<{
     id: string;
@@ -341,11 +339,8 @@ export function propagarSanDiametroAguasAbajo(
         coSumidero.add([nacen[i], nacen[j]].sort().join('|'));
   }
   const esCoSumidero = (a: string, b: string): boolean => coSumidero.has([a, b].sort().join('|'));
-  // Alimentadores de un receptor: trazos cuyo punto de descarga (destino de flujo) cae en su
-  // cuerpo/extremos, sin contar las mitades de una misma división (hermanas mergesFrom) ni
-  // trazos con `fin` declarado hacia otro elemento (co-sumideros). SOLO el destino de flujo:
-  // con fallback de dos extremos una pieza de AGUAS ABAJO (su origen toca el cuerpo) se
-  // contaba como llegadora y bloqueaba la compuerta de todos-asignados.
+  /** Alimentadores de un receptor san (Sanitaria): trazos cuyo DESTINO de flujo (con _tribReversed (flag de flujo invertido en tributario) manda pts[0], si no el último punto) cae a <TOL de su cuerpo/extremos, sin mitades hermanas de una división (mergesFrom (genealogía de la división)) ni co-sumideros.
+   *  Solo el destino: con fallback de dos extremos, una pieza de aguas abajo (su origen toca el cuerpo) contaba como llegadora y bloqueaba la compuerta de todos-asignados. Un `fin` declarado a un tercero solo excluye si es remoto, no si pasa por esta misma descarga. */
   const feedersOf = (rec: (typeof ramales)[0]): typeof ramales => {
     const out: typeof ramales = [];
     for (const o of ramales) {

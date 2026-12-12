@@ -1,8 +1,6 @@
-/** Borrado de RAMALES en deleteSelected: la rama del recorrido en conjunto (el id cae en
- *  engine.ramales) y la ruta individual (el seleccionado vivo). Ambas limpian las referencias
- *  del ramal en los bajantes (recibeDeIds/alimentaIds/descargaEnId/desplazamientos), re-únen
- *  las mitades de una división y purgan su estado de UDs. Ej: borrar un LDesvio individual
- *  limpia su puntero en el bajante origen y mata el anillo del piso de abajo. */
+/** Borrado de RAMALES: recorrido en conjunto (id en engine.ramales) y ruta individual (seleccionado vivo); ambas limpian referencias en bajantes (recibeDeIds/alimentaIds (ramales que llegan/salen del bajante)/descargaEnId/desplazamientos), re-únen mitades de una división y purgan estado de UD (Unidades de Desagüe).
+ * Ej: borrar un Ldesvio individual limpia su puntero en el bajante origen y mata el anillo del piso inferior.
+ */
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { splitPtr } from '../../../utils/keys.ts';
 import {
@@ -103,10 +101,7 @@ export function borrarRamalEnConjunto(ctx: CtxBorradoConjunto, deleted: PlanoRam
   }
 }
 
-/** Ruta INDIVIDUAL de ramal (el seleccionado vivo): si el ramal es mitad de una división,
- *  borra TODA la división re-disparando deleteSelected con el lote expandido; si no, borra
- *  solo él — reasigna tributarios al hermano, re-une mitades, funde esquinas huérfanas,
- *  limpia referencias en bajantes y recalcula el contador de ramales de la red. */
+/** Ruta INDIVIDUAL de ramal (seleccionado vivo): si es mitad de una división, borra TODA la división re-disparando deleteSelected con el lote expandido; si no, borra solo él — reasigna tributarios al hermano, re-une mitades, funde esquinas huérfanas, limpia referencias en bajantes y recalcula el contador de la red. */
 export function borrarRamalIndividual(
   engine: IPlanoEngineCore,
   deleted: PlanoRamal,

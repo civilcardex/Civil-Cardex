@@ -37,6 +37,7 @@ export function selectAt(
 ): void {
   engine._isGhostSel = false;
 
+  /** Aplica la selección encontrada: sin modificador reemplaza la selección simple; con él, alterna el id en `multiSel` (tocar de nuevo quita) y avisa `null` al visor. Ej: clic con Shift/Ctrl sobre un id ya en `multiSel` → sale de la lista. */
   const applySelection = (
     id: string | null,
     obj: PlanoElement | null,
@@ -121,6 +122,7 @@ export function selectAt(
       }
     }
   }
+  /** ¿Se puede seleccionar este objeto según su red? Si la red no es la activa y no está permitida, avisa «Red inactiva» y devuelve false; si está permitida, cambia la red activa al tocarla. Ej: tocar un ramal ll (Lluvias) con af (Agua Fría) activa y ll (Lluvias) permitida → la red activa pasa a ll (Lluvias). */
   const checkAndSwitchNet = (obj: { net?: string }): boolean => {
     if (!obj || !obj.net) return true;
     if (obj.net !== engine.activeNet) {
@@ -384,6 +386,7 @@ export function selectById(engine: IPlanoEngineCore, id: string): void {
   }
 }
 
+/** Elemento actualmente seleccionado (`selId`) buscado en ramales, bajantes, textos, áreas, cotas y guías, en ese orden; `null` si no hay selección o el id ya no existe. Ej: `selId` de una cota → la devuelve (sin esta búsqueda, su arrastre nunca pasaba el chequeo `isDimension`). */
 export function getSelected(
   engine: IPlanoEngineCore,
 ):

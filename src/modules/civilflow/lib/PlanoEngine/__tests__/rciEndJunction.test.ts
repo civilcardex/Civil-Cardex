@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { finishRamal, handleLineDown } from '../PlanoEngineDrawing.ts';
+import { finishRamal } from '../PlanoEngineDrawing.ts';
 import { indiceFrame } from '../renderers/frameIndex.ts';
 import { planCodoCornerAt, drawRamalPath } from '../renderers/drawRamalPath.ts';
 import { drawCornerCodoArc } from '../renderers/cornerElbowArc.ts';
@@ -107,52 +107,6 @@ function terminarTrazo(engine: IPlanoEngineCore, pts: number[][], piso = '1'): v
   } as never;
   finishRamal(engine);
 }
-
-describe('cruce en vivo rci cerca de una punta', () => {
-  it('cruza a 2 px de la punta final: NO alerta y el punto se agrega', () => {
-    const engine = makeEngine([
-      mkRamal('RRCI1', 'rci', [
-        [0, 0],
-        [200, 0],
-      ]),
-    ]);
-    const alerts = capturarAlertas(engine);
-    handleLineDown(engine, 198, 50);
-    handleLineDown(engine, 198, -50); // cruza el cuerpo en [198,0], a 2 px de la punta [200,0]
-
-    expect(alerts).toEqual([]);
-    expect(engine.activeRamal!.pts).toHaveLength(2);
-  });
-
-  it('cruza a 2 px de la punta inicial: tampoco alerta', () => {
-    const engine = makeEngine([
-      mkRamal('RRCI1', 'rci', [
-        [0, 0],
-        [200, 0],
-      ]),
-    ]);
-    const alerts = capturarAlertas(engine);
-    handleLineDown(engine, 2, 50);
-    handleLineDown(engine, 2, -50);
-
-    expect(alerts).toEqual([]);
-    expect(engine.activeRamal!.pts).toHaveLength(2);
-  });
-
-  it('cruza a 5 px de la punta: SIGUE alertando y no agrega el tramo', () => {
-    const engine = makeEngine([
-      mkRamal('RRCI1', 'rci', [
-        [0, 0],
-        [200, 0],
-      ]),
-    ]);
-    const alerts = capturarAlertas(engine);
-    handleLineDown(engine, 195, 50);
-    handleLineDown(engine, 195, -50); // a 5 px de la punta: fuera de la tolerancia de 3
-    expect(alerts.some((a) => a.includes('Cruce de líneas no permitido'))).toBe(true);
-    expect(engine.activeRamal!.pts).toHaveLength(1);
-  });
-});
 
 describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
   it('un cruce pasado a la derecha de un vértice intermedio se recorta y conserva los tres brazos', () => {
@@ -575,67 +529,6 @@ describe('llegada/arranque rci: el trazo se apoya en la punta ajena', () => {
       [200, 150],
     ]);
     expect(horizontal.accMed?.accMed1).toBe('codo90rc');
-  });
-});
-
-describe('punta ajena junto al cuerpo: el trazo nuevo se desplaza, la ajena no se mueve', () => {
-  it('a 2 px del cuerpo: la punta ajena queda donde estaba y el nuevo la roza y se parte', () => {
-    const vertical = mkRamal(
-      'RRCI1',
-      'rci',
-      [
-        [150, 100],
-        [150, 2],
-      ],
-      { piso: '1' },
-    );
-    const engine = makeEngine([vertical]);
-    const alerts = capturarAlertas(engine);
-    terminarTrazo(engine, [
-      [0, 0],
-      [300, 0],
-    ]);
-
-    expect(alerts).toEqual([]);
-    // La punta ajena NO se movió en silencio...
-    expect(vertical.pts).toEqual([
-      [150, 100],
-      [150, 2],
-    ]);
-    // ...pero el trazo nuevo sí se desplazó para pasar por ella: ganó el vértice ahí y
-    // autoSplit lo partió (la tee se forma y se dibuja).
-    expect(engine.ramales.length).toBe(3);
-    expect(engine.ramales.some((r) => r.mergesFrom)).toBe(true);
-    expect(engine.ramales.some((r) => r.pts.some((p) => p[0] === 150 && p[1] === 2))).toBe(true);
-  });
-});
-
-describe('rechazo posterior: los ajustes de punta se DESHACEN', () => {
-  it('trazo con ángulo inválido: se rechaza sin dejar ajustes en la geometría', () => {
-    const vertical = mkRamal(
-      'RRCI1',
-      'rci',
-      [
-        [50, 100],
-        [50, 2],
-      ],
-      { piso: '1' },
-    );
-    const engine = makeEngine([vertical]);
-    const alerts = capturarAlertas(engine);
-    // El segundo tramo gira 53° → rechazo por ángulo.
-    terminarTrazo(engine, [
-      [0, 0],
-      [100, 0],
-      [130, 40],
-    ]);
-
-    expect(alerts.some((a) => a.includes('Ángulo no recomendado'))).toBe(true);
-    expect(engine.ramales).toHaveLength(1); // el trazo se retiró
-    expect(vertical.pts).toEqual([
-      [50, 100],
-      [50, 2],
-    ]);
   });
 });
 

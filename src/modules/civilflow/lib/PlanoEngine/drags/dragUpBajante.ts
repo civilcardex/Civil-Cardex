@@ -1,9 +1,5 @@
-/**
- * Soltar el arrastre de bajantes y del fantasma entrepisos: el ghost crea el ramal Ldesvio
- * (conector padre→fantasma) si el desplazamiento es real, y el bajante arrastrado valida
- * ángulos de sus ramales asociados (con rollback), propaga su nueva posición cross-floor
- * (Ldesvio y anillo del piso vecino van a storage). Extraído verbatim de handleDragUp.ts.
- * Ej: mover el bajante inferior del enlace re-ancla el ghost del piso superior vía storage.
+/** Al soltar el arrastre de bajantes y del fantasma entrepisos: el ghost crea el ramal Ldesvio (conector padre→fantasma) si el desplazamiento es real; el bajante arrastrado valida ángulos de asociados con rollback y propaga su posición cross-floor a storage.
+ * Ej: mover el bajante inferior re-ancla el ghost del piso superior vía storage.
  */
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { NETS } from '../PlanoState.ts';

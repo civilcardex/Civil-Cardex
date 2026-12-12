@@ -17,13 +17,8 @@ import { dragVertex } from './drags/dragVertex.ts';
 import type { DragCtx } from './drags/dragContext.ts';
 import { invalidarIndiceGeometria } from './renderers/frameIndex.ts';
 
-/**
- * Dispatcher de mousemove en arrastre: cada campo de estado de gesto (multiDrag, ramalDrag,
- * bajDrag, ptDrag, …) tiene SU módulo en drags/ — aquí solo se decide cuál corre. El orden de
- * las comprobaciones es el mismo del monolito original y cada rama retorna siempre (un gesto
- * excluye a los demás). Los índices del frame (ramalesPorId/bajantesQueReciben) los consumen
- * bajDrag y ptDrag y se construyen PEREZOSOS: solo esas 2 de las 14 ramas los usaban, y el
- * dispatcher corre por cuadro.
+/** Dispatcher de mousemove en arrastre: cada campo de gesto (multiDrag, ramalDrag, bajDrag, ptDrag…) tiene su módulo en drags/ — aquí solo se decide cuál corre, en el orden del monolito original, y cada rama retorna siempre.
+ * Los índices del frame (ramalesPorId/bajantesQueReciben) los consumen solo bajDrag y ptDrag (2 de 14 ramas) y se construyen PEREZOSOS: el dispatcher corre por cuadro.
  */
 export function handleDragMove(engine: IPlanoEngineCore, x: number, y: number): void {
   // Índices del frame, construidos UNA vez y solo si una rama los pide.

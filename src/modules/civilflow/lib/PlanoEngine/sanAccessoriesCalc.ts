@@ -1,11 +1,5 @@
-/**
- * Orquestador de los accesorios de los ramales san (Sanitaria)/vent (Ventilación) del piso:
- * detecta uniones (sanJunctionDetect), limpia yees/tapones muertos (sanTaponValidation) y
- * sincroniza los conteos con el storage hidráulico (sanAccessoryCount) para las tablas de
- * accesorios por diámetro. La geometría vive en sanJunctionGeometry (ctx compartido).
- * EJECUTAR LOS PASES EN ESTE ORDEN — las mutaciones son secuenciales con dependencias
- * (el escape de banderas muertas alimenta la limpieza; la limpieza alimenta el conteo).
- * Ej: 2 codos y una tee en RAF1 aparecen en la fila 2" del resumen.
+/** Orquestador de accesorios san (Sanitaria)/vent (Ventilación) del piso: detecta uniones (sanJunctionDetect), limpia yees/tapones muertos (sanTaponValidation) y sincroniza conteos con el storage hidráulico (sanAccessoryCount); la geometría vive en sanJunctionGeometry (ctx compartido).
+ * EJECUTAR LOS PASES EN ESTE ORDEN (mutaciones secuenciales con dependencias: el escape de banderas muertas alimenta la limpieza, y esta al conteo). Ej: 2 codos y una tee en RAF1 aparecen en la fila 2 pulgadas del resumen.
  */
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { loadFromStorage, saveToStorage } from '../../services/storageService.ts';

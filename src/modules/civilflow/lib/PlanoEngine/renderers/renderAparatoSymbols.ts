@@ -9,6 +9,7 @@ import { APARATO_IMG } from '../../../constants';
 // pase la dibuja síncronamente desde el cache.
 const aparatoImgCache = new Map<string, HTMLImageElement | null>();
 
+/** Imagen del símbolo de aparato desde el cache de módulo: la primera vez arranca la carga asíncrona y devuelve `null` (ese pase no dibuja); al cargar, `onload` guarda la imagen y re-renderiza una vez. Si la imagen falla, el `null` queda cacheado y no se reintenta en bucle. */
 const getAparatoImg = (src: string, engine: IPlanoEngineCore): HTMLImageElement | null => {
   if (aparatoImgCache.has(src)) return aparatoImgCache.get(src) || null;
   aparatoImgCache.set(src, null);
@@ -28,11 +29,8 @@ const getAparatoImg = (src: string, engine: IPlanoEngineCore): HTMLImageElement 
   return null;
 };
 
-/**
- * Símbolos de aparato (fixture) en los extremos de ramal — pase propio, tras los
- * accesorios de extremo. aparatoInicio/aparatoFin guardan un id de APARATOS_DEF
- * ('lvm'/'duc'); la imagen webp se pinta con drawImage desde el cache de módulo.
- * En af/ac/gas no se dibuja nada (el glifo del codo implícito ya marca el extremo).
+/** Símbolos de aparato (fixture) en extremos de ramal — pase propio, tras accesorios de extremo: aparatoInicio/aparatoFin guardan un id de APARATOS_DEF ("lvm"/"duc") y la imagen webp se pinta con drawImage desde el cache de módulo.
+ * En af (Agua Fría)/ac (Agua Caliente)/gas (Gas) no se dibuja nada (el glifo del codo implícito ya marca el extremo).
  */
 export function renderAparatoSymbols(
   ctx: CanvasRenderingContext2D,

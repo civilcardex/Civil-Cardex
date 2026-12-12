@@ -4,11 +4,8 @@ import { TOOL_DOWN } from '../planoToolDispatch.ts';
 import { hitTestRightClick, hitTestBajanteLabelForDrag } from '../PlanoEngineHitTesting.ts';
 import { handleSelectDown } from '../handleMouseDown.ts';
 
-/**
- * Primer clic/touch del lienzo: reparte entre paneo, menú contextual (clic derecho), terminar
- * el ramal en curso, selección (tool 'sel') o la herramienta activa (TOOL_DOWN). Movido tal cual
- * de PlanoEngine._onDownHandler — el método de la clase solo delega. Ej: clic derecho con ramal
- * a medias → finishRamal() y retorna.
+/** Primer clic/touch del lienzo: reparte entre paneo, menú contextual (clic derecho), terminar el ramal en curso, selección (tool sel) o la herramienta activa (TOOL_DOWN); el método de la clase solo delega.
+ * Ej: clic derecho con ramal a medias → finishRamal() y retorna.
  */
 export function handlePointerDown(engine: PlanoEngine, e: MouseEvent | TouchEvent): void {
   // Congelado (cambio de piso en vuelo): el motor aún muestra el piso ANTERIOR — dibujar

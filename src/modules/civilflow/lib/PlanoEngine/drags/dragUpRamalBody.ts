@@ -1,9 +1,5 @@
-/**
- * Soltar el arrastre del CUERPO de un ramal (dragRamalBody lo movió): valida ángulo, padre
- * correcto y dirección de flujo (con rollback de pts y del bajante origen si es un Ldesvio)
- * y termina con la cola postDragRamal (split en T + modal de accesorios). Los muros de RCI ya
- * no revierten el arrastre: se verifican al «Cerrar dibujo» (ped. usuario 2026-12-03).
- * Extraído verbatim de handleDragUp.ts. Ej: soltar un ramal sobre un bajante asocia al instante.
+/** Al soltar el arrastre del CUERPO de un ramal: valida ángulo, padre correcto y dirección de flujo (con rollback de pts y del bajante origen si es Ldesvio) y cierra con postDragRamal (split en T + modal de accesorios).
+ * Los muros rci (Red Contra Incendio) ya no revierten el arrastre: se verifican al «Cerrar dibujo». Ej: soltar sobre un bajante asocia al instante.
  */
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 import { detectAccesorioTrigger } from '../drawingAngles.ts';
@@ -16,10 +12,7 @@ import { dragFlowCheck, draggedOntoWrongPadre } from './dragValidation.ts';
 
 // Las uniones de san/ll/vent (tee/codo/yee) se crean solas vía calcSanitaryAccessories +
 // renderJunctions — solo AF/AC/gas necesitan que el usuario elija el tipo de tee.
-/** Cola post-arrastre común a TODA red (después de las validaciones particulares): propaga la
- *  posición del bajante de origen al piso vecino si el ramal es su Ldesvio, forma el split de
- *  unión en T (revirtiendo el arrastre si la conexión queda bloqueada) y dispara el modal de
- *  accesorios de tee si la red lo pide. Ej: postDragRamal(engine, ram, origPts, srcBaj). */
+/** Cola post-arrastre común a TODA red (tras validaciones particulares): propaga la posición del bajante origen al piso vecino si el ramal es su Ldesvio, forma el split en T (revierte si la conexión queda bloqueada) y dispara el modal de tee si la red lo pide. */
 export function postDragRamal(
   engine: IPlanoEngineCore,
   ram: IPlanoEngineCore['ramales'][number],

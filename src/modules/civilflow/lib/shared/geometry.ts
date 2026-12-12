@@ -133,14 +133,14 @@ export function origenDe(r: { pts?: number[][] | null; _tribReversed?: boolean }
 }
 
 /**
- * Colapsa vectores unitarios casi paralelos EN EL MISMO SENTIDO (`u·v > 0.99`, ≈ 8°): conserva el
- * primero de cada dirección (opuestos como 0° y 180° tienen `u·v = -1` y se mantienen separados).
- * Umbral único compartido por la detección de yees en san (Sanitaria) y rci (Red Contra Incendio).
+ * Colapsa vectores unitarios casi paralelos en el MISMO sentido (`u·v > 0.99`, ≈ 8°):
+ * conserva el primero de cada dirección; opuestos (0°/180°, `u·v = -1`) quedan separados.
  * Ej: `[0°, 5°, 90°]` → 2 direcciones; `[0°, 180°, 90°]` → 3 direcciones.
  * @param vectors - Vectores normalizados `{ x, y }`.
  * @returns Subconjunto con un vector representativo por sentido único.
  */
 export function uniqDirs<T extends { x: number; y: number }>(vectors: T[]): T[] {
+  // Umbral único compartido por la detección de yees en san (Sanitaria) y rci (Red Contra Incendio).
   const uniq: T[] = [];
   for (const v of vectors) {
     if (!uniq.some((u) => u.x * v.x + u.y * v.y > 0.99)) uniq.push(v);

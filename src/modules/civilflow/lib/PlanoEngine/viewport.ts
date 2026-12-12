@@ -1,15 +1,10 @@
-/** Encuadre y tamaño del viewport del motor (extraído de PlanoEngine.ts por el guard de
- *  líneas): re-encuadre del dibujo tras cargar, ajuste de la hoja a la vista, re-medición del
- *  lienzo al área visible y vigilancia del contenedor con ResizeObserver.
- *  Ej: tras aterrizar un piso, loadWork dispara reEncuadrarContenido(engine) para centrar. */
+/** Encuadre y tamaño del viewport del motor: re-encuadre del dibujo tras cargar, ajuste de la hoja a la vista, re-medición del lienzo al área visible y vigilancia del contenedor con ResizeObserver.
+ * Ej: tras aterrizar un piso, loadWork dispara reEncuadrarContenido(engine) para centrar.
+ */
 import type PlanoEngine from './PlanoEngine.ts';
 import { encuadrarDibujo, ptsDeDibujoConDims, tamanoLienzoDibujo } from './planoCamera.ts';
 
-/** Re-encuadra el DIBUJO (no la lámina) tras un loadWork: contenido nuevo → bbox nuevo →
- *  misma doctrina de entrada siempre centrado. La arbitración local-vs-BD que aterriza
- *  después del raster no puede mover los elementos a la vista (orig. usuario: «salto
- *  residual mientras se acomodan»). Sin dibujo cae a la hoja completa. Cámara quieta si el
- *  bbox y la lámina no cambiaron (mismo resultado, cero renders extra). */
+/** Re-encuadra el DIBUJO (no la lámina) tras un loadWork: contenido nuevo → bbox nuevo → siempre centrado; la arbitración local-vs-BD tras el raster no puede mover lo ya visible («salto residual mientras se acomodan»). Sin dibujo cae a la hoja; cámara quieta si bbox y lámina no cambiaron (cero renders extra). */
 export function reEncuadrarContenido(engine: PlanoEngine): void {
   const bbox = ptsDeDibujoConDims(engine);
   if (!bbox) {
@@ -61,11 +56,9 @@ export function fitPage(engine: FitPageEngine): void {
   engine.render();
 }
 
-/** Reajusta el lienzo de DIBUJO al ÁREA VISIBLE del visor (no a la hoja). Con zoom alto la
- *  hoja se sale del contenedor y este ya recorta: rasterizar fuera de la vista era el costo
- *  que trababa el paneo (hasta ~50 MP por frame, orig. usuario).
- *  En un motor DESACOPLADO (exportación de planos: contenedor fuera del DOM) no manda el
- *  viewport: ahí el tamaño lo fija `resizeCanvas` explícitamente. */
+/** Reajusta el lienzo de DIBUJO al ÁREA VISIBLE del visor (no a la hoja): con zoom alto la hoja se sale del contenedor y rasterizar fuera de la vista trababa el paneo (hasta ~50 MP/frame).
+ * En un motor DESACOPLADO (exportación de planos, contenedor fuera del DOM) no manda el viewport: ahí el tamaño lo fija resizeCanvas explícitamente.
+ */
 export function ensureCanvasSize(engine: PlanoEngine): void {
   if (!engine.cw || !engine.cw.isConnected) return;
   const t = tamanoLienzoDibujo({

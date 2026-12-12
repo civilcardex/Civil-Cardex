@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 
+/** Motor tributario san (Sanitaria) que captura alertas/modal en `calls`: la aserción «sin alerta de flujo» lee esa lista, no la pantalla. pxToM es identidad. */
 function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   const calls: string[] = [];
   const engine: Partial<IPlanoEngineCore> = {

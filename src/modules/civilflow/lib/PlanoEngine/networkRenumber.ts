@@ -39,10 +39,9 @@ const almacenDefecto = (): AlmacenRedes => ({
 
 /** Renumeración de la red: consecutivos sin huecos para ramales, bajantes, montantes y áreas, migrando TODO lo que cuelga del id (extremos ini/fin, punteros entre pisos, claves de UD (Unidades de Desague)) para que el renombre no deje referencias huérfanas. */
 
-/** Renumera los ramales y tributarios de una red para que no queden huecos (RAF1, RAF3, RAF4 →
- *  RAF1, RAF2, RAF3) y arrastra las claves de unidades de consumo (UD) de cada uno, para que los
- *  conteos no se queden en el id viejo.
- *  Ej: tras borrar RAF2, el RAF3 pasa a llamarse RAF2 sin perder sus aparatos. */
+/** Renumera ramales y tributarios de una red sin huecos (RAF1, RAF3, RAF4 → RAF1, RAF2, RAF3) y arrastra las claves de UD (Unidades de Desagüe) de cada uno, para que los conteos no queden en el id viejo.
+ * Ej: tras borrar RAF2, el RAF3 pasa a RAF2 sin perder sus aparatos.
+ */
 export function _renumberRamales(
   engine: IPlanoEngineCore,
   netId: string,
@@ -467,10 +466,9 @@ export function _renumberMontantes(
 
 /** Cambia el nombre de una tubería y arregla todas las referencias para que nada quede colgando:
  *  la genealogía del split (mergesFrom) y las listas de ramales que llegan (recibeDeIds). */
-/** Mueve la entrada `from`→`to` en el libro de storage `key` (mover-o-fusionar). Sin entrada en
- *  `from` o claves iguales = no-op. El choque lo decide `fusion` (default: MAX por aparato —
- *  sumar duplicaba las UD al reconvertir el mismo ramal). Ej: migrarClave(APARATOS…,
- *  'af_R1_p1', 'af_T1_p1'). */
+/** Mueve la entrada from→to en el libro de storage key (mover-o-fusionar); sin entrada en from o claves iguales = no-op. El choque lo decide fusion (default: MAX por aparato — sumar duplicaba las UD al reconvertir el mismo ramal).
+ * Ej: migrarClave(APARATOS…, "af_R1_p1", "af_T1_p1").
+ */
 function migrarClave<T>(
   key: string,
   from: string,

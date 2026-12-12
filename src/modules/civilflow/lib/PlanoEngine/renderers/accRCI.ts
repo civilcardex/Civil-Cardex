@@ -5,10 +5,9 @@ import { ROC_INACTIVO } from './accValves.ts';
 /** Coseno y seno de 45° — las X de los rociadores van en ejes absolutos, como en el PDF. */
 const DIAG = Math.SQRT1_2;
 
-/** Símbolos de rci (Red Contra Incendio): los 5 rociadores de la simbología del PDF de
- *  referencia (montante, colgante seco, de pared, oculto, que fluye) y las 3 riostras sísmicas
- *  (transversal, longitudinal, cuatro vías). Trazo negro como el resto de glifos del plano.
- *  Ej: un rociador oculto se lee como anillo discontinuo con X sobre el ramal rci. true = dibujó. */
+/** Símbolos rci (Red Contra Incendio): los 5 rociadores del PDF de referencia (montante, colgante seco, de pared, oculto, que fluye) y las 3 riostras sísmicas (transversal, longitudinal, cuatro vías), en trazo negro como el resto de glifos.
+ * Ej: rociador oculto = anillo discontinuo con X sobre el ramal rci. true = dibujó.
+ */
 export function drawRciSymbols(a: AccSimboloArgs): boolean {
   const { ctx, engine, accType, c, dx, dy, px, py } = a;
   // Tipo base sin consecutivo ni flag NF ('rociadorMontanteNF#7' → 'rociadorMontante'):
@@ -186,12 +185,9 @@ function nudo(ctx: CanvasRenderingContext2D, cx: number, cy: number, mitad: numb
   ctx.stroke();
 }
 
-/** Etiqueta ROC-N del rociador (numeración consecutiva global por piso, ped. usuario
- *  2026-11-13): INDEPENDIENTE del tipo — todos los rociadores la llevan. N = el consecutivo
- *  del `#` en el valor del accesorio ('rociadorMontante#7' → «ROC-7»); sin `#` no dibuja.
- *  Orientación: a la derecha del glifo si el ramal es vertical, arriba si es horizontal.
- *  Ej: drawEtiquetaRoc(a) tras el símbolo del montante. true = dibujó etiqueta.
- *  El ancla usa el MISMO radio del anillo (×1.2, tamaño parejo con el colgante). */
+/** Etiqueta ROC-N del rociador (consecutiva global por piso), INDEPENDIENTE del tipo: N = el consecutivo del # en el valor del accesorio ("rociadorMontante#7" → «ROC-7»); sin # no dibuja. A la derecha del glifo si el ramal es vertical, arriba si es horizontal.
+ * El ancla usa el mismo radio del anillo (×1.2). Ej: drawEtiquetaRoc(a) tras el símbolo del montante. true = dibujó etiqueta.
+ */
 export function drawEtiquetaRoc(a: {
   ctx: CanvasRenderingContext2D;
   engine: { zoom: number };

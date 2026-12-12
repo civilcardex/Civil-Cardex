@@ -1,8 +1,5 @@
-/**
- * Emisores y triggers del motor: notifican selección/estado/borrado al visor (limpiando las
- * cajas de render del objeto) y disparan alertas y modales. Extraído verbatim de
- * PlanoEngine.ts. Ej: _emitSelect(rest) le entrega al panel derecho el elemento SIN los
- * campos _circ/_box (cache de render, no datos de negocio).
+/** Emisores y triggers del motor: notifican selección/estado/borrado al visor (limpiando las cajas de render del objeto) y disparan alertas y modales.
+ * Ej: _emitSelect(rest) entrega el elemento SIN _circ/_box (caché de render, no datos de negocio).
  */
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import type {
@@ -13,12 +10,8 @@ import type {
   PlanoDimension,
 } from './PlanoState.ts';
 
-/**
- * Callbacks del visor que los emisores necesitan: solo los 7 ganchos `_on...Cb` que reciben
- * selección, estado, borrado, alertas y modales. Cada campo es OPCIONAL porque el emisor
- * simplemente no avisa si falta. El parámetro es `EngineCallbacks | IPlanoEngineCore`:
- * hoy los engines pasan el core completo, y un engine mínimo solo con callbacks también sirve.
- * Ej: emitStatus no lanza si el engine nunca registró `_onStatusCb`.
+/** Callbacks del visor que usan los emisores: solo los 7 ganchos _on...Cb (selección, estado, borrado, alertas, modales); cada campo es OPCIONAL — si falta, el emisor simplemente no avisa.
+ * El parámetro es EngineCallbacks | IPlanoEngineCore: hoy pasa el core completo y un engine mínimo solo con callbacks también sirve. Ej: emitStatus no lanza sin _onStatusCb registrado.
  */
 interface EngineCallbacks {
   _onStatusCb?: ((msg: string) => void) | null;
@@ -63,6 +56,7 @@ export function emitStatus(engine: EngineCallbacks | IPlanoEngineCore, msg: stri
   if (eng._onStatusCb) eng._onStatusCb(msg);
 }
 
+/** Avisa al visor qué elemento quedó seleccionado, sin las cajas de render internas (`_circ`, `_ghost`, `_box`…: son de pantalla, no del modelo). Con `null` avisa deselección. Ej: seleccionar un ramal → copia limpia con id/red/puntos, cero campos `_box`. */
 export function emitSelect(
   engine: EngineCallbacks | IPlanoEngineCore,
   el: PlanoRamal | PlanoBajante | PlanoArea | PlanoTextAnnotation | PlanoDimension | null,

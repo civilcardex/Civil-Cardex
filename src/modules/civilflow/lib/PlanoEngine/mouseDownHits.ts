@@ -41,10 +41,9 @@ export function _captureBajDragBackup(engine: IPlanoEngineCore, b: PlanoBajante)
   engine._bajDragBackupPts = backup;
 }
 
-/** Intenta agarrar con este clic un bajante, montante, contador, calentador, canal o fantasma
- *  entre pisos; devuelve true si lo agarró y deja el arrastre preparado. El orden importa: primero
- *  la etiqueta, luego el símbolo, luego el fantasma y por último el cuerpo del canal.
- *  Ej: un clic sobre "BAN1" arrastra el bajante; un clic sobre su símbolo lo selecciona. */
+/** Intenta agarrar con este clic un bajante, montante, contador, calentador, canal o fantasma entre pisos; true si lo agarró y deja el arrastre preparado. El orden importa: primero la etiqueta, luego el símbolo, luego el fantasma y por último el cuerpo del canal.
+ * Ej: clic sobre «BAN1» arrastra el bajante; sobre su símbolo lo selecciona.
+ */
 export function _tryBajanteHit(
   engine: IPlanoEngineCore,
   x: number,
@@ -236,10 +235,9 @@ export function _tryCanalResizeHit(
   return true;
 }
 
-/** Intenta agarrar un extremo (la punta) de una tubería. Cuando el acierto es dudoso —la
- *  etiqueta de otro ramal encima, o dos tramos que convergen en el mismo punto— cede el clic y
- *  deja que selectAt decida cuál era. Ej: un clic a 5 px de la punta de RAF1 la estira; el mismo
- *  clic sobre el cuerpo la solo selecciona. */
+/** Intenta agarrar un extremo (la punta) de una tubería; si el acierto es dudoso (etiqueta de otro ramal encima o dos tramos que convergen), cede el clic y deja que selectAt decida cuál era.
+ * Ej: clic a 5 px de la punta de RAF1 la estira; el mismo clic sobre el cuerpo solo selecciona.
+ */
 export function _tryRamalEndpointHit(
   engine: IPlanoEngineCore,
   x: number,

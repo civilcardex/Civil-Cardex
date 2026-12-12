@@ -408,6 +408,7 @@ export function autoDetectRamalConnections(engine: IPlanoEngineCore): void {
     }
   }
 
+  /** A qué se conecta el extremo `pt` del ramal `r`, por cercanía a ≤0.5 y en este orden: bajante de la misma red → nombre ya definido en ese punto por otro ramal → vértice de otro ramal de la misma red (un ramal nunca se conecta a un tributario ajeno). Empate de distancia: gana el primero de la lista original. Ej: punta a 0.3 de un bajante san (Sanitaria) → `isAcc:false` con su código, sin buscar más. */
   const findEndpointTarget = (
     r: PlanoRamal,
     pt: number[],
