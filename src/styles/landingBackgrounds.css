@@ -1,0 +1,77 @@
+/* Agrupa los fondos animados de portada conservando el orden de capas y keyframes. Ej: topoBreath hace respirar las curvas topográficas; reduced-motion los apaga en su propio bloque. */
+/* Hero aurora (antes \3c style> en HeroAurora.tsx) */
+@keyframes aurora1 {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(10%, 15%) scale(1.1);
+  }
+  66% {
+    transform: translate(-5%, 5%) scale(0.9);
+  }
+}
+@keyframes aurora2 {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(-10%, -10%) scale(1.05);
+  }
+  66% {
+    transform: translate(15%, 5%) scale(1.1);
+  }
+}
+@keyframes aurora3 {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(5%, -15%) scale(0.95);
+  }
+  66% {
+    transform: translate(-15%, 10%) scale(1.05);
+  }
+}
+.animate-aurora-1 {
+  animation: aurora1 20s ease-in-out infinite alternate;
+}
+.animate-aurora-2 {
+  animation: aurora2 25s ease-in-out infinite alternate-reverse;
+}
+.animate-aurora-3 {
+  animation: aurora3 22s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-aurora-1,
+  .animate-aurora-2,
+  .animate-aurora-3 {
+    animation: none;
+  }
+}
+
+/* Topography background (antes \3c style> en TopographyBackground.tsx) */
+@keyframes topoBreath {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+}
+.animate-topo {
+  animation: topoBreath 8s ease-in-out infinite;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-topo {
+    animation: none;
+    opacity: 0.6;
+  }
+}
