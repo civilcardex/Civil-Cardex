@@ -54,18 +54,7 @@ export function ContadorEditor({
       </div>
 
       <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid #3a494a' }}>
-        <div
-          style={{
-            fontFamily: "'Geist',monospace",
-            fontSize: 12,
-            color: '#9BA8AA',
-            marginBottom: 6,
-            textTransform: 'uppercase',
-            letterSpacing: 1,
-          }}
-        >
-          Conexión
-        </div>
+        <div className="tramo-heading">Conexión</div>
         <select
           value={selElement.diametro ?? ''}
           aria-label="Conexión"

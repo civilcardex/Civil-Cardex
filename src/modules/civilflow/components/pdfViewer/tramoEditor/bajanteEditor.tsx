@@ -72,36 +72,53 @@ export function BajanteEditor({
     );
   }
 
+  const selectorLlenado = () => (
+    <div style={{ flex: 1 }}>
+      <div className="tramo-label">Llenado (R)</div>
+      <select
+        value={Math.abs((bajRDe(selElement) ?? 7 / 24) - 7 / 24) < 0.001 ? '7/24' : '1/4'}
+        aria-label="Llenado (R)"
+        onChange={(e) => {
+          const val = e.target.value;
+          handleUpdateSel('bajR', val === '7/24' ? 7 / 24 : 0.25);
+        }}
+        style={SELECT_STYLE}
+      >
+        <option value="7/24">7/24</option>
+        <option value="1/4">1/4</option>
+      </select>
+    </div>
+  );
+  const selectorArea = () => (
+    <div style={{ flex: 1 }}>
+      <div className="tramo-label">Área</div>
+      <select
+        value={selElement.area_m2 ? String(selElement.area_m2) : ''}
+        aria-label="Área"
+        onChange={(e) => {
+          handleUpdateSel('area_m2', parseFloat(e.target.value) || 0);
+        }}
+        style={SELECT_STYLE}
+      >
+        <option value="">— Sin área —</option>
+        {(engineRef.current?.areas || [])
+          .filter((a) => a.net === selElement.net)
+          .map((a) => (
+            <option key={a.id} value={a.areaM2}>
+              {a.label} · {a.areaM2} m²
+            </option>
+          ))}
+      </select>
+    </div>
+  );
   return (
     <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid #3a494a' }}>
-      <div
-        style={{
-          fontFamily: "'Geist',monospace",
-          fontSize: 12,
-          color: '#9BA8AA',
-          marginBottom: 6,
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-        }}
-      >
-        Datos específicos
-      </div>
+      <div className="tramo-heading">Datos específicos</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {/* Código DE PRIMERAS (ped. usuario): la sección "Datos del tramo" ya no existe para
          *  montantes/bajantes — el código vive aquí. */}
         <div>
-          <div
-            style={{
-              fontSize: 12,
-              color: '#8AB4D6',
-              fontFamily: "'Geist',monospace",
-              marginBottom: 2,
-              textTransform: 'uppercase',
-              letterSpacing: 0.3,
-            }}
-          >
-            Código
-          </div>
+          <div className="tramo-detail">Código</div>
           <input
             value={selElement.code || ''}
             placeholder="Código bajante"
@@ -120,18 +137,7 @@ export function BajanteEditor({
         <div style={{ display: 'flex', gap: 6 }}>
           {mostrarH && (
             <div style={{ flex: 1 }}>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: '#9BA8AA',
-                  fontFamily: "'Geist',monospace",
-                  marginBottom: 2,
-                  textTransform: 'uppercase',
-                  letterSpacing: 1,
-                }}
-              >
-                H (m)
-              </div>
+              <div className="tramo-label">H (m)</div>
               <input
                 type="number"
                 step="0.01"
@@ -148,18 +154,7 @@ export function BajanteEditor({
           )}
           {!esMontanteRci && (
             <div style={{ flex: 1 }}>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: '#9BA8AA',
-                  fontFamily: "'Geist',monospace",
-                  marginBottom: 2,
-                  textTransform: 'uppercase',
-                  letterSpacing: 1,
-                }}
-              >
-                Diámetro
-              </div>
+              <div className="tramo-label">Diámetro</div>
               <select
                 value={
                   selElement.dNominal !== undefined &&
@@ -251,50 +246,12 @@ export function BajanteEditor({
               </select>
             </div>
           )}
-          {!mostrarH && (
-            <div style={{ flex: 1 }}>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: '#9BA8AA',
-                  fontFamily: "'Geist',monospace",
-                  marginBottom: 2,
-                  textTransform: 'uppercase',
-                  letterSpacing: 1,
-                }}
-              >
-                Llenado (R)
-              </div>
-              <select
-                value={Math.abs((bajRDe(selElement) ?? 7 / 24) - 7 / 24) < 0.001 ? '7/24' : '1/4'}
-                aria-label="Llenado (R)"
-                onChange={(e) => {
-                  const val = e.target.value;
-                  handleUpdateSel('bajR', val === '7/24' ? 7 / 24 : 0.25);
-                }}
-                style={SELECT_STYLE}
-              >
-                <option value="7/24">7/24</option>
-                <option value="1/4">1/4</option>
-              </select>
-            </div>
-          )}
+          {!mostrarH && selectorLlenado()}
         </div>
         {/* Material de cubierta (ll): arriba de Área/Caudal, misma fuente que la tabla. */}
         {selElement.net === 'll' && chipLl && (
           <div>
-            <div
-              style={{
-                fontSize: 12,
-                color: '#9BA8AA',
-                fontFamily: "'Geist',monospace",
-                marginBottom: 2,
-                textTransform: 'uppercase',
-                letterSpacing: 1,
-              }}
-            >
-              Material de cubierta
-            </div>
+            <div className="tramo-label">Material de cubierta</div>
             <select
               value={matLl?.materialDeBajante(chipLl) ?? ''}
               aria-label="Material de cubierta del bajante"
@@ -309,102 +266,13 @@ export function BajanteEditor({
         {/* Fila 2: Llenado | Área en montantes; Área sola en san/vent (ll va abajo con Caudal). */}
         {mostrarArea && selElement.net !== 'll' && (
           <div style={{ display: 'flex', gap: 8 }}>
-            {mostrarH && (
-              <div style={{ flex: 1 }}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: '#9BA8AA',
-                    fontFamily: "'Geist',monospace",
-                    marginBottom: 2,
-                    textTransform: 'uppercase',
-                    letterSpacing: 1,
-                  }}
-                >
-                  Llenado (R)
-                </div>
-                <select
-                  value={Math.abs((bajRDe(selElement) ?? 7 / 24) - 7 / 24) < 0.001 ? '7/24' : '1/4'}
-                  aria-label="Llenado (R)"
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    handleUpdateSel('bajR', val === '7/24' ? 7 / 24 : 0.25);
-                  }}
-                  style={SELECT_STYLE}
-                >
-                  <option value="7/24">7/24</option>
-                  <option value="1/4">1/4</option>
-                </select>
-              </div>
-            )}
-            <div style={{ flex: 1 }}>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: '#9BA8AA',
-                  fontFamily: "'Geist',monospace",
-                  marginBottom: 2,
-                  textTransform: 'uppercase',
-                  letterSpacing: 1,
-                }}
-              >
-                Área
-              </div>
-              <select
-                value={selElement.area_m2 ? String(selElement.area_m2) : ''}
-                aria-label="Área"
-                onChange={(e) => {
-                  handleUpdateSel('area_m2', parseFloat(e.target.value) || 0);
-                }}
-                style={SELECT_STYLE}
-              >
-                <option value="">— Sin área —</option>
-                {(engineRef.current?.areas || [])
-                  .filter((a) => a.net === selElement.net)
-                  .map((a) => (
-                    <option key={a.id} value={a.areaM2}>
-                      {a.label} · {a.areaM2} m²
-                    </option>
-                  ))}
-              </select>
-            </div>
+            {mostrarH && selectorLlenado()}
+            {selectorArea()}
           </div>
         )}
         {selElement.net === 'll' && !mostrarH && (
           <div style={{ display: 'flex', gap: 8 }}>
-            {mostrarArea && (
-              <div style={{ flex: 1 }}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: '#9BA8AA',
-                    fontFamily: "'Geist',monospace",
-                    marginBottom: 2,
-                    textTransform: 'uppercase',
-                    letterSpacing: 1,
-                  }}
-                >
-                  Área
-                </div>
-                <select
-                  value={selElement.area_m2 ? String(selElement.area_m2) : ''}
-                  aria-label="Área"
-                  onChange={(e) => {
-                    handleUpdateSel('area_m2', parseFloat(e.target.value) || 0);
-                  }}
-                  style={SELECT_STYLE}
-                >
-                  <option value="">— Sin área —</option>
-                  {(engineRef.current?.areas || [])
-                    .filter((a) => a.net === selElement.net)
-                    .map((a) => (
-                      <option key={a.id} value={a.areaM2}>
-                        {a.label} · {a.areaM2} m²
-                      </option>
-                    ))}
-                </select>
-              </div>
-            )}
+            {mostrarArea && selectorArea()}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div
                 style={{
@@ -434,18 +302,7 @@ export function BajanteEditor({
         )}
         {selElement.net === 'll' && mostrarH && (
           <div>
-            <div
-              style={{
-                fontSize: 12,
-                color: '#9BA8AA',
-                fontFamily: "'Geist',monospace",
-                marginBottom: 2,
-                textTransform: 'uppercase',
-                letterSpacing: 1,
-              }}
-            >
-              Caudal (LPS)
-            </div>
+            <div className="tramo-label">Caudal (LPS)</div>
             <div
               style={{
                 ...READONLY_CENTER_STYLE,
@@ -459,18 +316,7 @@ export function BajanteEditor({
           </div>
         )}
         <div>
-          <div
-            style={{
-              fontSize: 12,
-              color: '#9BA8AA',
-              fontFamily: "'Geist',monospace",
-              marginBottom: 2,
-              textTransform: 'uppercase',
-              letterSpacing: 1,
-            }}
-          >
-            Dirección
-          </div>
+          <div className="tramo-label">Dirección</div>
           <DireccionFlowButtons
             current={selElement.direccion || ''}
             soloSube={selElement.tipo === 'montante' && selElement.net === 'rci'}
@@ -513,18 +359,7 @@ export function BajanteEditor({
         )}
         {selElement.net === 'san' && (
           <div style={{ width: '100%' }}>
-            <div
-              style={{
-                fontSize: 12,
-                color: '#9BA8AA',
-                fontFamily: "'Geist',monospace",
-                marginBottom: 2,
-                textTransform: 'uppercase',
-                letterSpacing: 1,
-              }}
-            >
-              Aparatos (ramales conectados)
-            </div>
+            <div className="tramo-label">Aparatos (ramales conectados)</div>
             <div style={{ fontSize: 12, color: '#8AB4D6', fontFamily: "'Geist',monospace" }}>
               {(() => {
                 const eng = engineRef.current;

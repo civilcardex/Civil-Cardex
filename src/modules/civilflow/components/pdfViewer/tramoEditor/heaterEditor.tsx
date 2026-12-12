@@ -51,18 +51,7 @@ export function CalentadorEditor({
       </div>
 
       <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid #3a494a' }}>
-        <div
-          style={{
-            fontFamily: "'Geist',monospace",
-            fontSize: 12,
-            color: '#9BA8AA',
-            marginBottom: 6,
-            textTransform: 'uppercase',
-            letterSpacing: 1,
-          }}
-        >
-          Capacidad
-        </div>
+        <div className="tramo-heading">Capacidad</div>
         <select
           value={capacidadDe(selElement) ?? ''}
           aria-label="Capacidad"

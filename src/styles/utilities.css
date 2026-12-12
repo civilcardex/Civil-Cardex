@@ -99,11 +99,6 @@
 }
 
 /* Contenedores en columna (antes style={{ display: 'flex', flexDirection: 'column', gap: N }}). */
-.flex-col-4 {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 .flex-col-6 {
   display: flex;
   flex-direction: column;
@@ -113,26 +108,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.flex-col-10 {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.flex-col-12 {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.flex-col-14 {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.flex-col-0 {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
 }
 .flex-col-min {
   display: flex;
@@ -197,4 +172,23 @@
   font-weight: 700;
   font-family: var(--mono);
   font-size: 13px;
+}
+
+/* Rótulos del editor de trazos */
+.tramo-label,
+.tramo-heading,
+.tramo-detail {
+  font-family: 'Geist', monospace;
+  font-size: 12px;
+  color: #9ba8aa;
+  margin-bottom: 2px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.tramo-heading {
+  margin-bottom: 6px;
+}
+.tramo-detail {
+  color: #8ab4d6;
+  letter-spacing: 0.3px;
 }

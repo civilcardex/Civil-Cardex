@@ -68,18 +68,7 @@ export default function PdfViewerDrawnElements({
 
   return (
     <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid #3a494a' }}>
-      <h2
-        style={{
-          fontFamily: "'Geist',monospace",
-          fontSize: 12,
-          color: '#9BA8AA',
-          marginBottom: 6,
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-        }}
-      >
-        Elementos del plano ({drawnElements.length})
-      </h2>
+      <h2 className="tramo-heading">Elementos del plano ({drawnElements.length})</h2>
       {drawnElements.length === 0 ? (
         <div
           style={{

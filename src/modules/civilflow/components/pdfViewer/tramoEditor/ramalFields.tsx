@@ -152,18 +152,7 @@ export function RamalMaterialField({
 }) {
   return isGas ? (
     <div>
-      <div
-        style={{
-          fontSize: 12,
-          color: '#9BA8AA',
-          fontFamily: "'Geist',monospace",
-          marginBottom: 2,
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-        }}
-      >
-        Material
-      </div>
+      <div className="tramo-label">Material</div>
       <select
         value={currentMat}
         aria-label="Material"
@@ -190,18 +179,7 @@ export function RamalMaterialField({
     </div>
   ) : NETS_WITH_MULTIPLE_MATERIALS.has(matNet) ? (
     <div>
-      <div
-        style={{
-          fontSize: 12,
-          color: '#9BA8AA',
-          fontFamily: "'Geist',monospace",
-          marginBottom: 2,
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-        }}
-      >
-        Material
-      </div>
+      <div className="tramo-label">Material</div>
       <select
         value={matRciNormalizado((isSelActiveNet && selElement?.material) || matShort)}
         aria-label="Material"
@@ -275,18 +253,7 @@ export function RamalDiametroField({
 }) {
   return (
     <div>
-      <div
-        style={{
-          fontSize: 12,
-          color: '#9BA8AA',
-          fontFamily: "'Geist',monospace",
-          marginBottom: 2,
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-        }}
-      >
-        Diámetro
-      </div>
+      <div className="tramo-label">Diámetro</div>
       {isGas ? (
         <select
           value={currentDiam}

@@ -31,18 +31,7 @@ export function RamalesAsociadosGrid({ selElement, engineRef, setSelElement }: P
   );
   return (
     <div style={{ width: '100%' }}>
-      <div
-        style={{
-          fontSize: 12,
-          color: '#9BA8AA',
-          fontFamily: "'Geist',monospace",
-          marginBottom: 2,
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-        }}
-      >
-        Ramales asociados
-      </div>
+      <div className="tramo-label">Ramales asociados</div>
       <div style={CHECK_GRID_STYLE}>
         {(() => {
           if (bajRamales.length === 0)

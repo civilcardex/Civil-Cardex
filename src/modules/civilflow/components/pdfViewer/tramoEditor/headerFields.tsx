@@ -48,18 +48,7 @@ export function RectFuegoFields() {
   };
   return (
     <div style={{ borderTop: '1px solid #3a494a', padding: '8px 14px 10px' }}>
-      <div
-        style={{
-          fontSize: 12,
-          color: '#9BA8AA',
-          fontFamily: "'Geist',monospace",
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-          marginBottom: 6,
-        }}
-      >
-        Rectángulo de fuego
-      </div>
+      <div className="tramo-heading">Rectángulo de fuego</div>
       <div
         style={{
           fontSize: 11,
@@ -119,18 +108,7 @@ export function RejillasSectorFields() {
   const altura = selElement.alturaM ?? 2.4;
   return (
     <div style={{ borderTop: '1px solid #3a494a', paddingTop: 8 }}>
-      <div
-        style={{
-          fontSize: 12,
-          color: '#9BA8AA',
-          fontFamily: "'Geist',monospace",
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-          marginBottom: 6,
-        }}
-      >
-        Sector · Rejillas (NTC 3631)
-      </div>
+      <div className="tramo-heading">Sector · Rejillas (NTC 3631)</div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         <div>
           <div
@@ -214,18 +192,7 @@ export function AreaHeaderFields() {
   return (
     <div>
       <div>
-        <div
-          style={{
-            fontSize: 12,
-            color: '#8AB4D6',
-            fontFamily: "'Geist',monospace",
-            marginBottom: 2,
-            textTransform: 'uppercase',
-            letterSpacing: 0.3,
-          }}
-        >
-          Etiqueta
-        </div>
+        <div className="tramo-detail">Etiqueta</div>
         <input
           value={selElement.label || ''}
           placeholder="Etiqueta área"
@@ -241,34 +208,12 @@ export function AreaHeaderFields() {
         />
       </div>
       <div>
-        <div
-          style={{
-            fontSize: 12,
-            color: '#8AB4D6',
-            fontFamily: "'Geist',monospace",
-            marginBottom: 2,
-            textTransform: 'uppercase',
-            letterSpacing: 0.3,
-          }}
-        >
-          Área calculada
-        </div>
+        <div className="tramo-detail">Área calculada</div>
         <div style={READONLY_STYLE}>{selElement.areaM2 ? `${selElement.areaM2} m²` : '—'}</div>
       </div>
       {!esRejillas && (
         <div>
-          <div
-            style={{
-              fontSize: 12,
-              color: '#8AB4D6',
-              fontFamily: "'Geist',monospace",
-              marginBottom: 2,
-              textTransform: 'uppercase',
-              letterSpacing: 0.3,
-            }}
-          >
-            Asociar Bajante
-          </div>
+          <div className="tramo-detail">Asociar Bajante</div>
           <select
             aria-label="Asociar bajante"
             value={
@@ -313,18 +258,7 @@ export function TextHeaderFields() {
   const selElement = rawSelElement as PlanoTextAnnotation;
   return (
     <div>
-      <div
-        style={{
-          fontSize: 12,
-          color: '#8AB4D6',
-          fontFamily: "'Geist',monospace",
-          marginBottom: 2,
-          textTransform: 'uppercase',
-          letterSpacing: 0.3,
-        }}
-      >
-        Texto
-      </div>
+      <div className="tramo-detail">Texto</div>
       <input
         value={selElement.text || ''}
         placeholder="Texto"
@@ -401,18 +335,7 @@ export function RamalHeaderFields() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 3 }}>
         <div>
-          <div
-            style={{
-              fontSize: 12,
-              color: '#8AB4D6',
-              fontFamily: "'Geist',monospace",
-              marginBottom: 2,
-              textTransform: 'uppercase',
-              letterSpacing: 0.3,
-            }}
-          >
-            Nombre
-          </div>
+          <div className="tramo-detail">Nombre</div>
           <input
             value={displayLabelWithPiso(
               selElement.label,
@@ -431,18 +354,7 @@ export function RamalHeaderFields() {
           />
         </div>
         <div>
-          <div
-            style={{
-              fontSize: 12,
-              color: '#8AB4D6',
-              fontFamily: "'Geist',monospace",
-              marginBottom: 2,
-              textTransform: 'uppercase',
-              letterSpacing: 0.3,
-            }}
-          >
-            Inicio
-          </div>
+          <div className="tramo-detail">Inicio</div>
           <input
             /* Con rociador el ROC-N es la identidad del extremo: se muestra de solo lectura. */
             value={vistaExtremo(selElement.ini, selElement.accesorioInicio)}
@@ -462,18 +374,7 @@ export function RamalHeaderFields() {
           />
         </div>
         <div>
-          <div
-            style={{
-              fontSize: 12,
-              color: '#8AB4D6',
-              fontFamily: "'Geist',monospace",
-              marginBottom: 2,
-              textTransform: 'uppercase',
-              letterSpacing: 0.3,
-            }}
-          >
-            Final
-          </div>
+          <div className="tramo-detail">Final</div>
           <input
             /* Ídem: ROC-N del rociador de fin, de solo lectura cuando existe. */
             value={vistaExtremo(selElement.fin, selElement.accesorioFin)}

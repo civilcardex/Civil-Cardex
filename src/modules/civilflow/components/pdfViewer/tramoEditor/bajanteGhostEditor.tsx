@@ -41,34 +41,12 @@ export function BajanteGhostEditor({ selElement, engineRef, setSelElement, lvl, 
 
   return (
     <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid #3a494a' }}>
-      <div
-        style={{
-          fontFamily: "'Geist',monospace",
-          fontSize: 12,
-          color: '#9BA8AA',
-          marginBottom: 6,
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-        }}
-      >
-        Datos específicos (Fantasma)
-      </div>
+      <div className="tramo-heading">Datos específicos (Fantasma)</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {selElement.net === 'll' && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             <div>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: '#9BA8AA',
-                  fontFamily: "'Geist',monospace",
-                  marginBottom: 2,
-                  textTransform: 'uppercase',
-                  letterSpacing: 1,
-                }}
-              >
-                Caudal (LPS)
-              </div>
+              <div className="tramo-label">Caudal (LPS)</div>
               <div
                 style={{
                   ...READONLY_CENTER_STYLE,
@@ -85,18 +63,7 @@ export function BajanteGhostEditor({ selElement, engineRef, setSelElement, lvl, 
         {/* El fantasma de un montante RCI tampoco lleva selector de Ø (vive en Entradas). */}
         {!(selElement.net === 'rci' && selElement.tipo === 'montante') && (
           <div>
-            <div
-              style={{
-                fontSize: 12,
-                color: '#9BA8AA',
-                fontFamily: "'Geist',monospace",
-                marginBottom: 2,
-                textTransform: 'uppercase',
-                letterSpacing: 1,
-              }}
-            >
-              Diámetro
-            </div>
+            <div className="tramo-label">Diámetro</div>
             <select
               value={currentGhostDiam}
               aria-label="Diámetro"
@@ -157,18 +124,7 @@ export function BajanteGhostEditor({ selElement, engineRef, setSelElement, lvl, 
           </div>
         )}
         <div>
-          <div
-            style={{
-              fontSize: 12,
-              color: '#9BA8AA',
-              fontFamily: "'Geist',monospace",
-              marginBottom: 2,
-              textTransform: 'uppercase',
-              letterSpacing: 1,
-            }}
-          >
-            Dirección de flujo
-          </div>
+          <div className="tramo-label">Dirección de flujo</div>
           <DireccionFlowButtons
             current={currentGhostDir}
             soloSube={selElement.tipo === 'montante' && selElement.net === 'rci'}

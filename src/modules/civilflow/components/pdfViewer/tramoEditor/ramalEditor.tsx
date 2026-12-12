@@ -109,18 +109,7 @@ export function RamalEditor({
   // recomputeDownstreamDiameters — un solo snapshot por cambio, sin llamadas extra aquí.
   return (
     <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid #3a494a' }}>
-      <div
-        style={{
-          fontFamily: "'Geist',monospace",
-          fontSize: 12,
-          color: '#9BA8AA',
-          marginBottom: 6,
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-        }}
-      >
-        Datos específicos
-      </div>
+      <div className="tramo-heading">Datos específicos</div>
       {/* Solo si ESTE ramal tiene al menos un rociador (ped. usuario 2026-11-27); el vivo del
        *  motor manda por si el rociador se acaba de asignar. */}
       {matNet === 'rci' && ramalConRociadores(ramalVivo) ? (
