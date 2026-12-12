@@ -54,17 +54,7 @@ export function PanelNudosRci({
                 borderCollapse: 'collapse',
               }}
             >
-              <caption
-                style={{
-                  position: 'absolute',
-                  width: 1,
-                  height: 1,
-                  overflow: 'hidden',
-                  clip: 'rect(0 0 0 0)',
-                }}
-              >
-                Equilibrio de nudos
-              </caption>
+              <caption className="visually-hidden">Equilibrio de nudos</caption>
               <thead>
                 <tr>
                   <th scope="col" style={TH10}>
@@ -181,17 +171,7 @@ export function PanelDetalleRci({ rd }: { rd: RedResult }) {
                     borderCollapse: 'collapse',
                   }}
                 >
-                  <caption
-                    style={{
-                      position: 'absolute',
-                      width: 1,
-                      height: 1,
-                      overflow: 'hidden',
-                      clip: 'rect(0 0 0 0)',
-                    }}
-                  >
-                    Detalle de {d.nombre}
-                  </caption>
+                  <caption className="visually-hidden">Detalle de {d.nombre}</caption>
                   <thead>
                     <tr>
                       <th scope="col" style={TH10}>

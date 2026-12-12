@@ -126,17 +126,7 @@ function TablaTipologias({
             borderCollapse: 'collapse',
           }}
         >
-          <caption
-            style={{
-              position: 'absolute',
-              width: 1,
-              height: 1,
-              overflow: 'hidden',
-              clip: 'rect(0 0 0 0)',
-            }}
-          >
-            Tipologías: redes por calcular
-          </caption>
+          <caption className="visually-hidden">Tipologías: redes por calcular</caption>
           <thead>
             <tr>
               {COLS_T.map((l) => (

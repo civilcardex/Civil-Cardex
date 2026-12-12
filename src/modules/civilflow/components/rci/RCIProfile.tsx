@@ -180,17 +180,7 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                   borderCollapse: 'collapse',
                 }}
               >
-                <caption
-                  style={{
-                    position: 'absolute',
-                    width: 1,
-                    height: 1,
-                    overflow: 'hidden',
-                    clip: 'rect(0 0 0 0)',
-                  }}
-                >
-                  Presiones piso a piso
-                </caption>
+                <caption className="visually-hidden">Presiones piso a piso</caption>
                 <thead>
                   <tr>
                     <th scope="col" style={TH10}>

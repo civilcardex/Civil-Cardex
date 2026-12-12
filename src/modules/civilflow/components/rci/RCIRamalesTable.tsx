@@ -154,17 +154,7 @@ export function RciRamalesTable({
           className="tbl tbl-sep tbl-hline"
           style={{ fontSize: 12, minWidth: 0, width: '100%' }}
         >
-          <caption
-            style={{
-              position: 'absolute',
-              width: 1,
-              height: 1,
-              overflow: 'hidden',
-              clip: 'rect(0 0 0 0)',
-            }}
-          >
-            Ramales del piso
-          </caption>
+          <caption className="visually-hidden">Ramales del piso</caption>
           <colgroup span={1} />
           <colgroup span={2} />
           <colgroup span={4} />

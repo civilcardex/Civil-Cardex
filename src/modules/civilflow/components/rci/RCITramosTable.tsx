@@ -52,17 +52,7 @@ export function RciTramosTable({
           borderCollapse: 'collapse',
         }}
       >
-        <caption
-          style={{
-            position: 'absolute',
-            width: 1,
-            height: 1,
-            overflow: 'hidden',
-            clip: 'rect(0 0 0 0)',
-          }}
-        >
-          Tramos del piso
-        </caption>
+        <caption className="visually-hidden">Tramos del piso</caption>
         <thead>
           {/* Grupos del HTML (tr.grp): Recorrido / Tubería / Accesorios y cotas / Resultados. */}
           <tr>

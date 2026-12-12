@@ -186,17 +186,7 @@ export default function RciGabinetes({ ctx }: { ctx: RciCtx }) {
                     borderCollapse: 'collapse',
                   }}
                 >
-                  <caption
-                    style={{
-                      position: 'absolute',
-                      width: 1,
-                      height: 1,
-                      overflow: 'hidden',
-                      clip: 'rect(0 0 0 0)',
-                    }}
-                  >
-                    Ruta del montante
-                  </caption>
+                  <caption className="visually-hidden">Ruta del montante</caption>
                   <thead>
                     <tr>
                       <th scope="col" style={TH10}>
@@ -353,17 +343,7 @@ export default function RciGabinetes({ ctx }: { ctx: RciCtx }) {
                       borderCollapse: 'collapse',
                     }}
                   >
-                    <caption
-                      style={{
-                        position: 'absolute',
-                        width: 1,
-                        height: 1,
-                        overflow: 'hidden',
-                        clip: 'rect(0 0 0 0)',
-                      }}
-                    >
-                      Ruta a la siamesa
-                    </caption>
+                    <caption className="visually-hidden">Ruta a la siamesa</caption>
                     <thead>
                       <tr>
                         <th scope="col" style={TH10}>
