@@ -6,7 +6,8 @@ import { permutarEtiquetasExtremos, ramalContinuesPast } from './drawingUtils.ts
 import { sanFeederMinMsg } from '../../utils/sanitaryDiamCompat.ts';
 import { FUENTE_TIPOS, REDES_PRESION } from './nodos';
 
-/** Propaga el diámetro editado a TODA la araña conectada aguas abajo (af (Agua Fría), ac (Agua Caliente), gas, rci (Red Contra Incendio)): continuaciones y laterales lo reciben, jamás baja ni toca aguas arriba. Ej: subes RAF1 a 1/2" → toda la araña queda uniforme a 1/2". @returns true si subió algún vecino. */
+/** Propaga el diámetro editado a toda la araña aguas abajo en af (Agua Fria), ac (Agua Caliente), gas (Gas) y rci (Red Contra Incendio): los vecinos con diámetro menor o vacío lo reciben; jamás baja ni toca aguas arriba.
+ *  Ej: subir RAF1 a 1/2" sube solo a los vecinos que llevaban menos o nada, y devuelve true. */
 export function convergirDiametroNodoPresion(
   ramales: Array<{
     id: string;
@@ -90,9 +91,8 @@ export function convergirDiametroNodoPresion(
   return changed;
 }
 
-/** Red san (Sanitaria): el receptor no puede quedar con menor diámetro que el mayor ramal que le descarga directo (aguas abajo siempre ≥ aguas arriba, inversa a presión); corre en updateElementById vía guardDiametroNodo para que todo camino de dibujo quede validado con alerta.
- * Solo cuentan alimentadores tipo ramal (tributarios y bajantes no restringen).
- */
+/** En san (Sanitaria), un receptor no puede quedar menor que el mayor alimentador directo (ramal o tributario; un tributario receptor solo recibe de tributarios), para que aguas abajo nunca baje frente a quien le descarga.
+ *  Ej: receptor en 2" alimentado por uno de 3" sobre su cuerpo, y él continúa → { ok: false, msg }. */
 export function sanReceptorDiametroPermitido(
   ramales: Array<{
     id: string;
@@ -151,8 +151,9 @@ export function sanReceptorDiametroPermitido(
   return { ok: true };
 }
 
-/** Regla de diámetros en sanitarias: una tubería que RECIBE nunca puede quedar más angosta que
- *  la más ancha que le entrega (si subiste una alimentadora, el receptor sube con ella). */
+/** En san (Sanitaria), una tubería que recibe nunca queda más angosta que la
+ *  más ancha que le entrega: si subiste una alimentadora, el receptor sube con
+ *  ella o se avisa. Ej: receptor a 2" con alimentador directo de 3" → no permitido. */
 export function sanDiametroPermitido(
   ramales: Parameters<typeof sanReceptorDiametroPermitido>[0],
   ramalId: string,
@@ -200,8 +201,9 @@ export function flipRamalFlow(ram: PlanoRamal): void {
 
 // ————— Helpers compartidos de dirección de flujo (ítems 2, 5, 12, 13) —————
 
-/** ¿Este extremo ya está ocupado por otra tubería de la misma red (de punta a punta o apoyado
- *  sobre su cuerpo)? Sirve para no enganchar dos trazos al mismo hueco. */
+/** ¿Este extremo ya lo ocupa otra tubería de la misma red, de punta a punta o
+ *  apoyado sobre su cuerpo a menos de 0.5? Sirve para no enganchar dos trazos
+ *  al mismo hueco. Ej: punta a 0.3 del cuerpo de otro ramal → true. */
 function ramalExtremoOcupado(
   ramales: Array<{ id: string; net?: string; pts?: number[][] }>,
   ramal: { id: string; net?: string },
@@ -226,8 +228,9 @@ function ramalExtremoOcupado(
   return false;
 }
 
-/** ¿La punta de la tubería quedó enganchada a otra tubería o a una tubería vertical de la misma
- *  red? También cuenta si el elemento está desplazado de su piso (anillos entre pisos). */
+/** ¿La punta quedó enganchada a otra tubería o a un bajante de la misma red
+ *  (incluidos sus desplazamientos de piso)? Sirve para detectar extremos que
+ *  ya pertenecen a algo. Ej: punta a 0.3 de un bajante de la misma red → true. */
 export function extremoEntrelazado(
   ramales: Array<{ id: string; net?: string; pts?: number[][] }>,
   bajantes: Array<{
@@ -251,10 +254,9 @@ export function extremoEntrelazado(
   return false;
 }
 
-/** ¿El aparato (inodoro, lavamanos...) quedó en un extremo donde no puede estar? En af (Agua
- *  Fría), ac (Agua Caliente) y gas (Gas) el aparato va donde TERMINA el flujo, no a mitad del
- *  cuerpo ni del lado de entrada.
- *  @param lvl etiqueta de nivel (P1, S1...) para resolver desplazados (anillos entre pisos). */
+/** ¿El aparato quedó en un extremo donde no puede estar? En af (Agua Fria),
+ *  ac (Agua Caliente) y gas (Gas) va donde termina el flujo (o tocando una
+ *  fuente de su red), no a mitad del cuerpo ni del lado de entrada. Ej: lavamanos al inicio de un ramal af sin fuente tocando ahí → true. */
 export function aparatoEnExtremoInvalido(
   ramales: Array<{ id: string; net?: string; pts?: number[][] }>,
   bajantes: Array<{
@@ -292,8 +294,6 @@ export function aparatoEnExtremoInvalido(
   return bad(pts[0], r.aparatoInicio) || bad(pts[pts.length - 1], r.aparatoFin);
 }
 
-/** Un codo que SUBE (codo90rmSube) solo puede estar donde el flujo ARRANCA (entrega); uno que
- *  BAJA (codo90rmBaja) donde TERMINA (recibe). A mitad del cuerpo no vale ninguno. */
 import { flowEndsAt } from './flowChecks.ts';
 export {
   flowVecAt,
@@ -305,157 +305,4 @@ export {
 } from './flowChecks.ts';
 export { codoPolarityOk, ventFlowsIntoJunction, flowDirectionOkAt } from './flowChecks.ts';
 export { pointOnRamalSegment } from './flowChecks.ts';
-/** Propaga en cascada el MAYOR diámetro aguas abajo en sanitaria: si subiste un tramo, todo
- *  receptor directo encadena (RS1→RS2→RS3 converge completo). Dirección hidráulica: un ramal
- *  nunca alimenta a un tributario — el tributario receptor solo recibe de otros tributarios. */
-export function propagarSanDiametroAguasAbajo(
-  ramales: Parameters<typeof sanReceptorDiametroPermitido>[0],
-  ramalId: string,
-  bajantes?: Array<{ recibeDeIds?: string[]; alimentaIds?: string[] }>,
-): void {
-  const start = ramales.find((x) => x.id === ramalId);
-  if (!start || !start.pts || start.pts.length < 2) return;
-  const TOL = 2.0;
-  const esRedSan = (o: { tipo?: string }) => o.tipo === 'ramal' || o.tipo === 'tributario';
-  // Dirección hidráulica (orig. usuario): un RAMAL nunca alimenta a un TRIBUTARIO. Un
-  // tributario receptor solo recibe de otros tributarios; un ramal receptor recibe de
-  // tributarios (trib→ramal) y de la continuación del tronco (ramal→ramal, piezas de split).
-  const puedeAlimentar = (feeder: { tipo?: string }, rec: { tipo?: string }): boolean =>
-    rec.tipo === 'ramal' || feeder.tipo === 'tributario';
-  const mergeSiblingPairs = new Set<string>();
-  for (const q of ramales) {
-    if (q.mergesFrom) mergeSiblingPairs.add(q.mergesFrom.toSorted().join('|'));
-  }
-  // Pares co-sumidero: comparten bajante (ambos en recibeDeIds o ambos en alimentaIds).
-  const coSumidero = new Set<string>();
-  for (const b of bajantes || []) {
-    const llegan = b.recibeDeIds || [];
-    for (let i = 0; i < llegan.length; i++)
-      for (let j = i + 1; j < llegan.length; j++)
-        coSumidero.add([llegan[i], llegan[j]].sort().join('|'));
-    const nacen = b.alimentaIds || [];
-    for (let i = 0; i < nacen.length; i++)
-      for (let j = i + 1; j < nacen.length; j++)
-        coSumidero.add([nacen[i], nacen[j]].sort().join('|'));
-  }
-  const esCoSumidero = (a: string, b: string): boolean => coSumidero.has([a, b].sort().join('|'));
-  /** Alimentadores de un receptor san (Sanitaria): trazos cuyo DESTINO de flujo (con _tribReversed (flag de flujo invertido en tributario) manda pts[0], si no el último punto) cae a <TOL de su cuerpo/extremos, sin mitades hermanas de una división (mergesFrom (genealogía de la división)) ni co-sumideros.
-   *  Solo el destino: con fallback de dos extremos, una pieza de aguas abajo (su origen toca el cuerpo) contaba como llegadora y bloqueaba la compuerta de todos-asignados. Un `fin` declarado a un tercero solo excluye si es remoto, no si pasa por esta misma descarga. */
-  const feedersOf = (rec: (typeof ramales)[0]): typeof ramales => {
-    const out: typeof ramales = [];
-    for (const o of ramales) {
-      if (o.id === rec.id || o.net !== rec.net || !esRedSan(o)) continue;
-      if (!puedeAlimentar(o, rec)) continue;
-      if (!o.pts || o.pts.length < 2) continue;
-      const oDest = o._tribReversed ? o.pts[0] : o.pts[o.pts.length - 1];
-      if (distToPolyline(oDest, rec.pts!) >= TOL) continue;
-      if (esCoSumidero(o.id, rec.id)) continue;
-      // El `fin` declarado excluye solo si apunta a un TERCERO REMOTO. En uniones de split y
-      // trib→trib los fin/ini quedan como referencias cruzadas ENTRE PARTICIPANTES de la misma
-      // unión (RS1.fin="RS2", RS2.fin="RS1" apuntándose mutuamente — datos reales del usuario):
-      // si el tramo declarado pasa por ESTA MISMA descarga, es contabilidad de la conexión y no
-      // excluye. Solo un fin hacia un elemento remoto (co-sumidero al bajante, continuación
-      // tipeada) sigue excluyendo.
-      const oFin = o.fin || '';
-      if (oFin && oFin !== rec.id && oFin !== rec.label) {
-        const finT = ramales.find(
-          (x) => (x.id === oFin || x.label === oFin) && x.pts && x.pts.length >= 2,
-        );
-        const finEnLaUnion =
-          !!finT?.pts &&
-          distToPolyline(oDest, finT.pts) < TOL &&
-          distToPolyline(oDest, rec.pts!) < TOL;
-        if (!finEnLaUnion) continue;
-      }
-      if (mergeSiblingPairs.has([o.id, rec.id].sort().join('|'))) continue;
-      out.push(o);
-    }
-    return out;
-  };
-  const processed = new Set<string>();
-  const queue: string[] = [start.id];
-  while (queue.length > 0) {
-    const curId = queue.shift()!;
-    if (processed.has(curId)) continue;
-    processed.add(curId);
-    const cur = ramales.find((x) => x.id === curId);
-    if (!cur || !cur.pts || cur.pts.length < 2) continue;
-    const curPulg = diamPulgFromLabel(cur.diametro || '');
-    if (curPulg <= 0) continue;
-    // Descarga de cur: el destino de flujo; si no toca nada (bandera stale), el otro extremo.
-    const destFlow = cur._tribReversed ? cur.pts[0] : cur.pts[cur.pts.length - 1];
-    const destOther = cur._tribReversed ? cur.pts[cur.pts.length - 1] : cur.pts[0];
-    const destOn = (q: typeof cur): boolean =>
-      distToPolyline(destFlow, q.pts!) < TOL || distToPolyline(destOther, q.pts!) < TOL;
-    // Receptor: tramo mismo net cuyo cuerpo/extremos toca mi descarga — con la misma regla de
-    // dirección (el descargo de un ramal solo puede caer en OTRO ramal; la de un tributario,
-    // en ramal o tributario). Dos pasadas: PRIMERO los que NACEN en mi descarga (su origen
-    // toca el punto — continuación del tronco, RS3 en la unión RS1|RS2|RS3); si no hay, el
-    // más cercano. Sin esto un HERMANO que también llega (RS2, origen lejano) podía ganar el
-    // desempate por orden de array y "engullir" el caudal (orig. usuario).
-    let receptor: typeof cur | null = null;
-    let recD = Infinity;
-    for (const q of ramales) {
-      if (q.id === cur.id || q.net !== cur.net || !esRedSan(q)) continue;
-      if (!puedeAlimentar(cur, q)) continue;
-      if (esCoSumidero(cur.id, q.id)) continue;
-      if (!q.pts || q.pts.length < 2) continue;
-      const d = distToPolyline(destFlow, q.pts);
-      if (d >= TOL) continue;
-      const qOrigin = q._tribReversed ? q.pts[q.pts.length - 1] : q.pts[0];
-      if (Math.hypot(qOrigin[0] - destFlow[0], qOrigin[1] - destFlow[1]) < TOL) {
-        // nace aquí: candidato preferente inmediato.
-        receptor = q;
-        recD = d;
-        break;
-      }
-      if (d < recD) {
-        recD = d;
-        receptor = q;
-      }
-    }
-    if (!receptor) {
-      for (const q of ramales) {
-        if (q.id === cur.id || q.net !== cur.net || !esRedSan(q)) continue;
-        if (!puedeAlimentar(cur, q)) continue;
-        if (esCoSumidero(cur.id, q.id)) continue;
-        if (!q.pts || q.pts.length < 2) continue;
-        const d = distToPolyline(destOther, q.pts);
-        if (d >= TOL) continue;
-        const qOrigin = q._tribReversed ? q.pts[q.pts.length - 1] : q.pts[0];
-        if (Math.hypot(qOrigin[0] - destOther[0], qOrigin[1] - destOther[1]) < TOL) {
-          receptor = q;
-          recD = d;
-          break;
-        }
-        if (d < recD) {
-          recD = d;
-          receptor = q;
-        }
-      }
-    }
-    if (!receptor || !destOn(receptor)) continue;
-    // El receptor toma el MAYOR de los llegadores que tengan diámetro asignado (orig. usuario,
-    // regla vigente en marañas reales): los llegadores sin diámetro NO bloquean — una pieza
-    // troncal sin llegadores propios (p. ej. T6RS8) congelaría toda la cadena con la compuerta
-    // estricta "todos asignados". Nunca baja: solo escribe si el mayor supera al actual.
-    const feeders = feedersOf(receptor);
-    let maxPulg = 0;
-    let maxLbl = '';
-    for (const f of feeders) {
-      const p = diamPulgFromLabel(f.diametro || '');
-      if (p > maxPulg) {
-        maxPulg = p;
-        maxLbl = f.diametro || '';
-      }
-    }
-    if (maxPulg > 0) {
-      const recPulg = diamPulgFromLabel(receptor.diametro || '');
-      // Asigna también al receptor VACÍO (recPulg 0): el caso típico es el trazo nuevo que
-      // recibe de llegadores ya asignados.
-      if (recPulg < maxPulg) receptor.diametro = maxLbl;
-    }
-    // El receptor continúa la cadena aguas abajo (subiera o no).
-    queue.push(receptor.id);
-  }
-}
+export { propagarSanDiametroAguasAbajo } from './sanDiameterFlow.ts';

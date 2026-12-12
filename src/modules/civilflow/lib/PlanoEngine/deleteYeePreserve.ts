@@ -7,8 +7,12 @@ import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
 import { type HidroDataEntry } from './deleteCascade.ts';
 import { devError } from '../../../../utils/devError.ts';
 import { distToSegment, proyectarEnSegmento } from '../shared/geometry.ts';
+import { clasificaBrazoBorrado } from './yeeBranchRole.ts';
 
-/** Yee doble y clusters de split al borrar: qué pedazos se llevan juntos (mergesFrom) y cuándo el hueco de una yee doble se tapa. */
+/** Borrado de yee doble y de grupos de split (tubería partida al llegarle otra): qué pedazos se
+ * borran juntos según mergesFrom (genealogía del split: anfitrión + entrantes) y cuándo el hueco
+ * de una yee doble se tapa. Ej: borrar una mitad de un ramal partido borra las dos mitades y la
+ * rama que lo partió. */
 
 // Ítem 9/v2: borrar una MITAD de un ramal dividido (no la rama entrante) debe borrar TODA la
 // división — las dos mitades colineales + la rama que la partió. Si solo se borra una mitad,
@@ -17,9 +21,10 @@ import { distToSegment, proyectarEnSegmento } from '../shared/geometry.ts';
 // Excepción yee doble: los ramales del brazo principal de una yee doble se borran individualmente
 // (el símbolo persiste), no como cluster — ver isYeeDobleInvolved.
 // ponytail: transitive closure — chain A-D1-D2 shares same logical ramal, deleting any half deletes whole cluster
-/** Si borras UNA mitad de una tubería que fue partida al llegarle otra, se lleva TODA la división:
- *  las dos mitades + la rama que la partió, unidas por mergesFrom (genealogía del split:
- *  anfitrión + entrantes). Las yees dobles quedan fuera (sus brazos se borran de a uno). */
+/** Ramales que se borran junto al indicado cuando es una mitad de una tubería partida al llegarle
+ * otra: las dos mitades colineales + la rama que la partió, unidas por mergesFrom (genealogía
+ * del split: anfitrión + entrantes); las yees dobles se borran de a un brazo. Ej: ramal partido
+ * en A+B por la rama C → borrar A devuelve B y C. */
 export function splitMembersFor(engine: IPlanoEngineCore, ramalId: string): string[] {
   if (isYeeDobleInvolved(engine, ramalId)) return [];
   // divisor deletion must not expand (merge path)
@@ -76,67 +81,9 @@ function isYeeDobleInvolved(engine: IPlanoEngineCore, ramalId: string): boolean 
   return isDeletedYeeDoblePart(engine, r);
 }
 
-/** La dirección de la tubería principal (tronco) que pasa por el punto: busca el par de brazos
- *  que salen en direcciones OPUESTAS (uno es la continuación del otro).
- *  @param survivors brazos vivos; @param p punto; @returns eje o null. */
-function trunkAxisAt(survivors: PlanoRamal[], p: number[]): { x: number; y: number } | null {
-  const vecs: number[][] = [];
-  for (const sr of survivors) {
-    const pts = sr.pts || [];
-    let isVertex = false;
-    for (let i = 0; i < pts.length; i++) {
-      if (Math.hypot(pts[i][0] - p[0], pts[i][1] - p[1]) < 0.5) {
-        isVertex = true;
-        if (i > 0) {
-          const dx = pts[i - 1][0] - p[0];
-          const dy = pts[i - 1][1] - p[1];
-          const l = Math.hypot(dx, dy);
-          if (l > 0.1) vecs.push([dx / l, dy / l]);
-        }
-        if (i < pts.length - 1) {
-          const dx = pts[i + 1][0] - p[0];
-          const dy = pts[i + 1][1] - p[1];
-          const l = Math.hypot(dx, dy);
-          if (l > 0.1) vecs.push([dx / l, dy / l]);
-        }
-      }
-    }
-    if (!isVertex) {
-      // cuerpo atravesado: dos brazos opuestos a lo largo del segmento que contiene a p
-      for (let i = 0; i + 1 < pts.length; i++) {
-        const A = pts[i];
-        const B = pts[i + 1];
-        const dx = B[0] - A[0];
-        const dy = B[1] - A[1];
-        const l2 = dx * dx + dy * dy;
-        if (l2 < 1e-6) continue;
-        const t = ((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / l2;
-        if (t <= 0.001 || t >= 0.999) continue;
-        if (Math.hypot(p[0] - (A[0] + t * dx), p[1] - (A[1] + t * dy)) < 0.5) {
-          const l = Math.sqrt(l2);
-          vecs.push([dx / l, dy / l]);
-          vecs.push([-dx / l, -dy / l]);
-        }
-      }
-    }
-  }
-  const uniq: number[][] = [];
-  for (const v of vecs) {
-    if (!uniq.some((u) => u[0] * v[0] + u[1] * v[1] > 0.99)) uniq.push(v);
-  }
-  for (let i = 0; i < uniq.length; i++) {
-    for (let j = i + 1; j < uniq.length; j++) {
-      if (uniq[i][0] * uniq[j][0] + uniq[i][1] * uniq[j][1] < -0.9) {
-        return { x: uniq[i][0], y: uniq[i][1] };
-      }
-    }
-  }
-  return null;
-}
-
-/** Al borrar un brazo de una yee doble (dos uniones T encadenadas), decide si el hueco debe
- *  quedar TAPADO: si lo borrado era la tubería principal, el extremo abierto se tapa; si era un
- *  ramalito lateral, la yee sigue viva y no se tapa nada. */
+/** Tapa los extremos que quedan abiertos al borrar un tributario o parte del tronco de una yee doble.
+ * Por ejemplo, borrar el tributario T1RS1 deja un tapón y borrar el ramal lateral RS4 deja
+ * la unión sin tapón, aunque ambos lleguen a 45°. */
 export function preserveYeeDobleAt(
   engine: IPlanoEngineCore,
   deleted: PlanoRamal,
@@ -156,46 +103,7 @@ export function preserveYeeDobleAt(
     }
   }
 
-  // ¿Era LATERAL o TRONCO? Solo el TRONCO deja un extremo abierto que se tapa. Borrar un
-  // LATERAL deja la yee viva (tronco + otro lateral) SIN tapón ni re-anclaje (orig. usuario:
-  // borrar RS2/RS4 creaba tapón; PERO el segmento terminal del tronco MÁS ALLÁ de una unión
-  // sí es tronco y su extremo abierto SÍ se tapa — orig. usuario). Discriminador: DIRECCIÓN
-  // del brazo borrado contra el EJE del tronco de la doble.
-  // · Doble de DOS uniones [P1,P2]: eje = P1→P2 (colineal aunque el tronco esté partido).
-  // · Doble en UN punto [P,P]: eje = el par OPUESTO de brazos sobrevivientes en el punto
-  //   (tronco pasante o partido en piezas). Sin par no hay eje → no se clasifica → tapón.
-  // El lateral entra a ~45°/90° (|dot| < 0.9); el tronco a ~0°/180° (|dot| ≥ 0.9).
-  const f1 = deleted.yeeDobleAt[0];
-  const f2 = deleted.yeeDobleAt[1];
-  // Punto de la yee doble que ocupaba el brazo borrado: el más cercano a su trazo.
-  const delPt =
-    [...deleted.yeeDobleAt].toSorted(
-      (a, b) => minDistToPts(a, deleted.pts || []) - minDistToPts(b, deleted.pts || []),
-    )[0] || deleted.yeeDobleAt[0];
-  let dirIn: { x: number; y: number } | null = null;
-  for (const q of deleted.pts || []) {
-    const d = Math.hypot(q[0] - delPt[0], q[1] - delPt[1]);
-    if (d > 1) {
-      dirIn = { x: (delPt[0] - q[0]) / d, y: (delPt[1] - q[1]) / d };
-      break;
-    }
-  }
-  let axis: { x: number; y: number } | null = null;
-  if (Math.hypot(f2[0] - f1[0], f2[1] - f1[1]) >= 0.5) {
-    const l = Math.hypot(f2[0] - f1[0], f2[1] - f1[1]);
-    axis = { x: (f2[0] - f1[0]) / l, y: (f2[1] - f1[1]) / l };
-  } else {
-    axis = trunkAxisAt(survivors, f1);
-  }
-  // Regla del usuario consolidada: borrar un TRIBUTARIO de la doble SIEMPRE deja el extremo
-  // abierto → tapón (T1RS1/T1RS2, vertical o diagonal — orig. usuario). El discriminador por
-  // dirección aplica solo a RAMALES: lateral a ~45° sin tapón (RS2/RS4), colineal al eje =
-  // tronco → tapón. El recorte con borrador (trim) sigue su propia ruta del codo.
-  const isLateral =
-    deleted.tipo !== 'tributario' &&
-    !!axis &&
-    !!dirIn &&
-    Math.abs(axis.x * dirIn.x + axis.y * dirIn.y) < 0.9;
+  const { esLateral: isLateral, delPt } = clasificaBrazoBorrado(deleted, survivors);
   // Retira tapones anclados (extremos o accMed) a <0.5 de `p` en cualquier ramal san. Lo usa el
   // borrado de un LATERAL: si quedó un tapón persistido de un estado anterior anclado en esa
   // unión, muere con el lateral — el recuento (dueño del dibujo) lo saca de hidroData.
@@ -220,7 +128,7 @@ export function preserveYeeDobleAt(
     return;
   }
 
-  // A partir de aquí, el brazo borrado es el TRONCO (o un caso degenerado sin eje/dirección).
+  // Aquí llegan el tronco, los tributarios y los casos sin eje o dirección reconocibles.
   // La pieza borrada YA terminaba en tapón (es la que el caso anterior tapó): el tapón muere
   // con ella — no se re-ubica al vecino ni se re-cuenta (orig. usuario: borrar RS1 "movía"
   // el tapón al ramal de al lado).
@@ -314,6 +222,8 @@ export function preserveYeeDobleAt(
     }
   };
 
+  const f1 = deleted.yeeDobleAt[0];
+  const f2 = deleted.yeeDobleAt[1];
   const ports: number[][] = [];
   for (const p of [f1, f2]) {
     if (!ports.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.5) && touchesPt(p)) {
@@ -418,14 +328,11 @@ export function preserveYeeDobleAt(
   }
 }
 
-/** Distancia mínima de un punto a una lista de vértices. */
-function minDistToPts(p: number[], pts: number[][]): number {
-  let d = Infinity;
-  for (const q of pts) d = Math.min(d, Math.hypot(p[0] - q[0], p[1] - q[1]));
-  return d;
-}
-
-/** Tapa el hueco que dejó el brazo borrado: marca accesorio tapon en extremo/vértice de la tubería que sigue (diámetro del anfitrión) y suma 1 al resumen hidro. Con hidro provisto muta ESE mapa sin persistir (el caller guarda una vez); sin él, carga/persiste por sí misma. */
+/** Tapa el hueco del brazo borrado poniendo accesorio tapon en el extremo/vértice más cercano de la
+ * tubería que sigue (en un extremo, diámetro del anfitrión o 2" si estaba vacío) y sumando 1 al
+ * contador hidro. Ej: puerto en extremo libre sin accesorio → queda tapon en ese extremo; con
+ * mapa hidro provisto solo lo muta (el llamador persiste una vez) y sin él carga y guarda por sí
+ * misma. */
 function placeTaponOnHost(
   engine: IPlanoEngineCore,
   host: PlanoRamal,
@@ -504,8 +411,10 @@ function placeTaponOnHost(
   }
 }
 
-/** ¿El ramal que se borró era parte de una yee doble? Se sabe por su propia marca (yeeDobleAt)
- *  o porque su trazo pasa justo por donde estaban los brazos de otra yee. */
+/** ¿El ramal borrado era parte de una yee doble? Verdadero si trae su marca yeeDobleAt (2 puntos),
+ * si su trazo pasa a <0,5 unidades de plano de un punto de otra yee doble viva, o si un vértice
+ * suyo quedó a <20 unidades de ese punto. Ej: ramal sin marca cuyo segmento cruza a 0,3 unidades
+ * del punto de una doble ajena → true. */
 export function isDeletedYeeDoblePart(engine: IPlanoEngineCore, deleted: PlanoRamal): boolean {
   if (deleted.yeeDobleAt && deleted.yeeDobleAt.length === 2) return true;
   const pts = deleted.pts || [];

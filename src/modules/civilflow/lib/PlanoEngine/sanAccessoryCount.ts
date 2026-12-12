@@ -1,57 +1,24 @@
-/** Conteo de accesorios por ramal san (Sanitaria)/vent (Ventilación) y escritura de la hidráulica (tramo_hidro_data): yees simples/dobles, tees, codos 45°, codos reventilados (detección geométrica vent↔san), sifones, sube/baja y el pase OWNED_ACC que borra del storage los accesorios que el dibujo ya no tiene.
- * Ej: 2 codos y una tee en RAF1 aparecen en la fila 2 pulgadas del resumen de accesorios.
+/** Conteo de accesorios por ramal san (Sanitaria)/vent (Ventilación) y sincronización de la hidráulica recibida (hidroData): yees simples/dobles, tees, codos 45°, codos reventilados por detección geométrica vent↔san, sifones y sube/baja.
+ *  Borra del conteo los accesorios que el dibujo ya no tiene, para que el resumen no los conserve. Ej: ramal RS1 con una tee → hidroData['san_RS1_<planId>'].accesorios.tee = 1.
  */
 import type { PlanoRamal } from './PlanoState.ts';
 import { ANGLE_EPS } from './drawingAngles.ts';
 import type { SanJunctionCtx } from './sanJunctionGeometry.ts';
-import type { SanJunctionResult } from './sanJunctionDetect.ts';
 import { proyectarEnSegmento } from '../shared/geometry.ts';
 
-/** Entrada de hidráulica por tramo san/ll: accesorios contados, longitud horizontal (m) y
- *  accesorios. Ej: {accesorios:{c90:2,tee:1}, Lh:6.4} alimenta el resumen
- *  de accesorios por diámetro. */
+export { contarYeesYTees } from './sanJunctionCounts.ts';
+
+/** Entrada de hidráulica por tramo san (Sanitaria)/ll (Lluvias): accesorios contados y longitud horizontal Lh (m), para alimentar el resumen de accesorios por diámetro.
+ *  Ej: {accesorios:{codo45rc:2, tee:1}, Lh:6.4}.
+ */
 export interface HidroTramoEntry {
   accesorios: Record<string, number>;
   Lh: number;
 }
 
-/** Regla del usuario (definición fija): Yee doble SOLO cuando las DOS derivaciones caen en el MISMO punto (4 direcciones = 2 laterales en un glifo); dos uniones separadas —aunque pegadas— son SIEMPRE yees simples.
- * La bandera [P,P] persistida preserva la identidad a través del render y un lateral tapiado mantiene la doble viva. Ej: yeeCounts["RS1"] = {simple: 2, doble: 1}.
+/** Pase por cada ramal san (Sanitaria): calcula sus conteos y sincroniza hidroData[rKey].accesorios. Devuelve changed si hidroData cambió y hay que guardar.
+ *  Ej: ramal con accesorioInicio 'sifon' → accesorios.sifon = 1 y changed = true.
  */
-export function contarYeesYTees(
-  ctx: SanJunctionCtx,
-  junction: SanJunctionResult,
-): {
-  yeeCounts: Record<string, { simple: number; doble: number }>;
-  teeCounts: Record<string, number>;
-} {
-  const yeeCounts: Record<string, { simple: number; doble: number }> = {};
-  for (let i = 0; i < junction.junctionPositions.length; i++) {
-    const id = junction.junctionRamalIds[i];
-    if (!yeeCounts[id]) yeeCounts[id] = { simple: 0, doble: 0 };
-    const P = junction.junctionPositions[i];
-    const pt = [P.x, P.y];
-    const pair = ctx.pairOf(pt);
-    const branches = ctx.dirsAt(pt) - 2;
-    const isDoble =
-      !!pair &&
-      (branches >= 2 ||
-        ctx.taponAnchoredAt(pt) ||
-        ctx.taponAnchoredAt(pair.a) ||
-        ctx.taponAnchoredAt(pair.b));
-    if (isDoble) yeeCounts[id].doble += 1;
-    else yeeCounts[id].simple += 1;
-  }
-  const teeCounts: Record<string, number> = {};
-  for (const id of junction.teeRamalIds) {
-    if (!teeCounts[id]) teeCounts[id] = 0;
-    teeCounts[id]++;
-  }
-  return { yeeCounts, teeCounts };
-}
-
-/** Pase por cada ramal san: calcula sus conteos y sincroniza hidroData[rKey].accesorios.
- *  Devuelve `changed` (si el storage cambió y hay que guardar). */
 export function contarAccesoriosPorRamal(
   ctx: SanJunctionCtx,
   conteos: {
