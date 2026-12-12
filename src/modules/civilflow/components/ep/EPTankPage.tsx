@@ -1,3 +1,4 @@
+import { TankUsageTable } from './TankUsageTable.tsx';
 // Contenido: usos con dotaciones editables (12 categorías), geometría (útil/sedimentos/borde
 // libre, 2 compartimentos), sumergencia ANSI/HI 9.8, reserva RCI bajo la toma, volumen con
 // cotas (fondo/toma/NAM/NAV/losa) y reposición (Q acometida ≥ Q reposición); SVGs planta/corte.
@@ -10,7 +11,7 @@ import Tbl from '../shared/Tbl';
 import EditButton from '../shared/EditButton.tsx';
 import { LazyInp, Param, type EPData } from './EPShared';
 import { calcEpc } from './epAdapter.ts';
-import { EP_USO_CAT } from './epEngine.ts';
+import { EP_USO_CAT, type EpcUso } from './epCatalog.ts';
 import { svgCorteCis, svgPlantaCis } from './epSvgCis.ts';
 import { fmtUn, unS, type EpUn } from './epUnidades.ts';
 
@@ -34,23 +35,11 @@ export default function EPCisternaPage({ ep, updEP, unidad }: EPCisternaPageProp
   const cis = calc.cis;
   const usos = React.useMemo(() => {
     try {
-      return (JSON.parse(ep.usos || '[]') as Array<{ k: number; c: number; d: number }>).filter(
-        (u) => EP_USO_CAT[u.k],
-      );
+      return (JSON.parse(ep.usos || '[]') as EpcUso[]).filter((u) => EP_USO_CAT[u.k]);
     } catch {
       return [];
     }
   }, [ep.usos]);
-
-  const setUsos = (arr: Array<{ k: number; c: number; d: number }>): void =>
-    updEP('usos', JSON.stringify(arr));
-  const updUso = (i: number, f: 'k' | 'c' | 'd', v: string | number): void => {
-    const arr = usos.map((u, j) =>
-      j === i ? { ...u, [f]: f === 'k' ? Number(v) : Number(v) || 0 } : u,
-    );
-    if (f === 'k') arr[i].d = EP_USO_CAT[Number(v)][2];
-    setUsos(arr);
-  };
 
   const cdia = calc.cdia;
   const npshEvaluable = Number(ep.npshr) > 0 || isRed;
@@ -148,94 +137,13 @@ export default function EPCisternaPage({ ep, updEP, unidad }: EPCisternaPageProp
               1 · Consumo diario por usos — dotaciones <b>referenciales</b>: ajústelas a la norma
               del país
             </div>
-            <table className="ep-usos">
-              <thead>
-                <tr>
-                  <th>Uso</th>
-                  <th>Cantidad</th>
-                  <th>Unidad</th>
-                  <th>Dotación</th>
-                  <th>L/d</th>
-                  <th>%</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {usos.map((u, i) => {
-                  const cat = EP_USO_CAT[u.k];
-                  const q = u.c * u.d;
-                  return (
-                    <tr key={i}>
-                      <td>
-                        <select
-                          value={String(u.k)}
-                          onChange={(e) => updUso(i, 'k', e.target.value)}
-                          aria-label={`Uso ${i + 1}`}
-                          disabled={!editCis}
-                        >
-                          {EP_USO_CAT.map((x, j) => (
-                            <option key={x[0]} value={String(j)}>
-                              {x[0]}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={String(u.c)}
-                          onChange={(e) => updUso(i, 'c', e.target.value)}
-                          aria-label={`Cantidad ${i + 1}`}
-                          disabled={!editCis}
-                        />
-                      </td>
-                      <td className="ep-dim">{cat[1]}</td>
-                      <td>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={String(u.d)}
-                          onChange={(e) => updUso(i, 'd', e.target.value)}
-                          aria-label={`Dotación ${i + 1}`}
-                          title={`L/${cat[1]}·d · referencial ${cat[2]}`}
-                          disabled={!editCis}
-                        />
-                      </td>
-                      <td className="ep-num">{cdia ? q.toFixed(0) : '0'}</td>
-                      <td className="ep-num">{cdia ? Math.round((100 * q) / cdia) : 0}%</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="ep-uso-x"
-                          onClick={() => setUsos(usos.filter((_, j) => j !== i))}
-                          aria-label={`Quitar uso ${i + 1}`}
-                          disabled={usos.length <= 1 || !editCis}
-                        >
-                          ✕
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <div className="ep-usos-foot">
-              <button
-                type="button"
-                className="ep-btn-lt"
-                onClick={() => setUsos([...usos, { k: 1, c: 0, d: EP_USO_CAT[1][2] }])}
-                disabled={!editCis}
-              >
-                + Agregar uso
-              </button>
-              <span className="ep-dim">
-                Consumo diario <b>{cdia.toFixed(0)} L/d</b> = {(cdia / 1000).toFixed(2)} m³/d ·
-                caudal medio {(cdia / 86400).toFixed(3)} L/s
-              </span>
-            </div>
+            <TankUsageTable
+              usos={usos}
+              cdia={cdia}
+              editable={editCis}
+              mostrarCaudal
+              guardar={(json) => updEP('usos', json)}
+            />
             <Tbl
               tableClassName="tbl-calc-fixed"
               caption="Geometría y reposición"

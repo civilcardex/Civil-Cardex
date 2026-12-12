@@ -1,3 +1,5 @@
+import { EP_USO_CAT, type EpcUso } from './epCatalog.ts';
+import { TankUsageTable } from './TankUsageTable.tsx';
 // Contenido: EpAparatosModal, tabla de 20 aparatos con 3 niveles [Mínima|Confort|Máxima];
 // EpSimbologiaModal, 32 símbolos en 6 grupos filtrados por montaje; EpCisternaModal, usos y
 // geometría a la izquierda y Corte/Planta SVG + tabla cis-res a la derecha.
@@ -177,13 +179,7 @@ export function EpCisternaModal({
   if (!cis) return null;
   const usos = parseUsosSafe(ep.usos);
   const cdia = calc.cdia;
-  const setUso = (i: number, f: 'k' | 'c' | 'd', v: string): void => {
-    const arr = usos.map((u, j) =>
-      j === i ? { ...u, [f]: f === 'k' ? Number(v) : Number(v) || 0 } : u,
-    );
-    if (f === 'k') arr[i].d = EP_USO_CAT[Number(v)]?.[2] ?? arr[i].d;
-    updEP('usos', JSON.stringify(arr));
-  };
+
   const svg =
     vista === 'corte' ? svgCorteCis(cis, Number(ep.zcis), calc.vincendio > 0) : svgPlantaCis(cis);
   return (
@@ -197,93 +193,7 @@ export function EpCisternaModal({
           <p className="ep-dim">
             Dotaciones <b>referenciales</b>: ajústelas a la norma del país.
           </p>
-          <table className="ep-usos">
-            <thead>
-              <tr>
-                <th>Uso</th>
-                <th>Cantidad</th>
-                <th>Unidad</th>
-                <th>Dotación</th>
-                <th>L/d</th>
-                <th>%</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {usos.map((u, i) => {
-                const cat = EP_USO_CAT[u.k];
-                const q = u.c * u.d;
-                return (
-                  <tr key={i}>
-                    <td>
-                      <select
-                        value={String(u.k)}
-                        onChange={(e) => setUso(i, 'k', e.target.value)}
-                        aria-label={`Uso ${i + 1}`}
-                      >
-                        {EP_USO_CAT.map((x, j) => (
-                          <option key={x[0]} value={String(j)}>
-                            {x[0]}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={String(u.c)}
-                        onChange={(e) => setUso(i, 'c', e.target.value)}
-                        aria-label={`Cantidad ${i + 1}`}
-                      />
-                    </td>
-                    <td className="ep-dim">{cat[1]}</td>
-                    <td>
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={String(u.d)}
-                        onChange={(e) => setUso(i, 'd', e.target.value)}
-                        aria-label={`Dotación ${i + 1}`}
-                        title={`L/${cat[1]}·d · referencial ${cat[2]}`}
-                      />
-                    </td>
-                    <td className="ep-num">{cdia ? q.toFixed(0) : '0'}</td>
-                    <td className="ep-num">{cdia ? Math.round((100 * q) / cdia) : 0}%</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="ep-uso-x"
-                        onClick={() =>
-                          updEP('usos', JSON.stringify(usos.filter((_, j) => j !== i)))
-                        }
-                        aria-label={`Quitar uso ${i + 1}`}
-                        disabled={usos.length <= 1}
-                      >
-                        ✕
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <div className="ep-usos-foot">
-            <button
-              type="button"
-              className="ep-btn-lt"
-              onClick={() =>
-                updEP('usos', JSON.stringify([...usos, { k: 1, c: 0, d: EP_USO_CAT[1][2] }]))
-              }
-            >
-              + Agregar uso
-            </button>
-            <span className="ep-dim">
-              Consumo diario <b>{cdia.toFixed(0)} L/d</b> = {(cdia / 1000).toFixed(2)} m³/d
-            </span>
-          </div>
+          <TankUsageTable usos={usos} cdia={cdia} guardar={(json) => updEP('usos', json)} />
           <div className="ep-cis-t">2 · Geometría y reposición</div>
           <div className="ep-cis-f">
             <label>
@@ -446,23 +356,10 @@ interface EPDataLite {
   cisHsum: string;
   cisDc: string;
 }
-const EP_USO_CAT: Array<[string, string, number]> = [
-  ['Vivienda', 'hab', 150],
-  ['Oficinas', 'm²', 6],
-  ['Comercio / locales', 'm²', 6],
-  ['Restaurante / cafetería', 'm²', 40],
-  ['Hotel / hospedaje', 'huésped', 300],
-  ['Educación', 'alumno', 50],
-  ['Salud / consultorio', 'consult.', 500],
-  ['Gimnasio / club', 'usuario', 60],
-  ['Piscina (reposición)', 'm²', 10],
-  ['Riego zonas verdes', 'm²', 2],
-  ['Parqueadero cubierto', 'm²', 2],
-  ['Otro consumo fijo', 'L/d', 1],
-];
-function parseUsosSafe(json: string): Array<{ k: number; c: number; d: number }> {
+
+function parseUsosSafe(json: string): EpcUso[] {
   try {
-    const arr = JSON.parse(json || '[]') as Array<{ k: number; c: number; d: number }>;
+    const arr = JSON.parse(json || '[]') as EpcUso[];
     return Array.isArray(arr) ? arr.filter((u) => u && EP_USO_CAT[u.k]) : [];
   } catch {
     return [];
