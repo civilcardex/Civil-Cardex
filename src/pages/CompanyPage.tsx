@@ -19,20 +19,7 @@ import {
 } from '../lib/subscriptions/subscriptionsService.ts';
 import { useSuscripciones } from '../hooks/useSubscriptions.ts';
 import { devError } from '../utils/devError.ts';
-
-const MSG_ERROR: Record<string, string> = {
-  usuario_no_encontrado:
-    'No existe una cuenta con ese correo. El usuario debe registrarse primero.',
-  sin_puestos_disponibles: 'No hay puestos libres. Puedes ampliar el cupo de este módulo.',
-  ya_es_miembro: 'Ese correo ya es miembro del equipo.',
-  no_puedes_asignarte: 'Ya tienes el puesto del titular.',
-  suscripcion_vencida: 'Tu suscripción está vencida. Renuévala para asignar puestos.',
-  no_autenticado: 'Tu sesión expiró. Vuelve a entrar e intenta de nuevo.',
-  miembro_no_encontrado: 'Ese miembro ya no está en el equipo. Actualiza la lista.',
-  email_invalido: 'Correo inválido.',
-  permiso_requerido: 'Elige un rol para el miembro del equipo.',
-  no_autorizado: 'Solo el titular puede administrar este equipo.',
-};
+import { useTeamMembers } from './useTeamMembers.ts';
 
 const nombreRol = (edita: boolean | null) => (edita ? 'Editor' : 'Solo lectura');
 const formatoHistorial = new Intl.DateTimeFormat('es-CO', {
@@ -41,7 +28,8 @@ const formatoHistorial = new Intl.DateTimeFormat('es-CO', {
   timeStyle: 'short',
 });
 
-/** Historial de cambios de puestos (asignación, retiro y cambio de rol) con fecha en hora de Bogotá: el correo sale del estado actual si el cambio no guardó el suyo (miembro ya retirado). */
+/** Muestra el historial de cambios de puestos (asignación, retiro y cambio de rol) con fecha en hora de Bogotá, para que el titular pueda revisar qué pasó y cuándo.
+ *  Ej: un retiro sin correo guardado, con la persona ya fuera de la lista actual, se muestra como «Miembro retirado». */
 function HistorialEquipo({ equipo, titular }: { equipo: EquipoSuscripcion; titular?: string }) {
   if (!equipo.historial?.length) return null;
   const emails = new Map(equipo.miembros.map((m) => [m.user_id, m.email]));
@@ -93,10 +81,7 @@ function PanelSuscripcion({
   const [errorCarga, setErrorCarga] = useState(false);
   const [email, setEmail] = useState('');
   const [permiso, setPermiso] = useState<'lectura' | 'edicion'>('lectura');
-  const [aviso, setAviso] = useState<{ texto: string; ok: boolean } | null>(null);
-  const [operacion, setOperacion] = useState<string | null>(null);
   const carga = useRef(0);
-  const ocupada = useRef(false);
   const alcanceId = useId();
   const correoId = useId();
 
@@ -164,45 +149,14 @@ function PanelSuscripcion({
     proximosExcedentes === 1
       ? 'El miembro asignado más recientemente perderá el puesto.'
       : `Los ${proximosExcedentes} miembros asignados más recientemente perderán el puesto.`;
-  const bloqueado = Boolean(ejemplo) || operacion !== null || errorCarga;
+  const { operacion, aviso, modificar, bloqueado } = useTeamMembers({
+    bloqueadoBase: Boolean(ejemplo) || errorCarga,
+    recargar,
+  });
 
-  /** Ejecuta UNA operación de equipo a la vez (guard `ocupada`): ante error muestra el mensaje mapeado de MSG_ERROR; tras éxito o fallo incierto recarga el equipo para pintar el estado real del servidor. */
-  async function modificar(
-    clave: string,
-    solicitud: () => Promise<{ error: { message: string } | null }>,
-    exito: string,
-    alConfirmar?: () => void,
-  ) {
-    if (bloqueado || ocupada.current) return;
-    ocupada.current = true;
-    setOperacion(clave);
-    setAviso(null);
-    try {
-      const { error } = await solicitud();
-      if (error) {
-        setAviso({
-          texto: MSG_ERROR[error.message] ?? 'No se pudo completar la operación. Intenta de nuevo.',
-          ok: false,
-        });
-        return;
-      }
-      alConfirmar?.();
-      setAviso({ texto: exito, ok: true });
-      await recargar();
-    } catch (error) {
-      devError('equipo: cambio de puesto:', error);
-      setAviso({
-        texto: 'No se pudo confirmar la operación. Actualiza el equipo y vuelve a intentarlo.',
-        ok: false,
-      });
-      await recargar();
-    } finally {
-      ocupada.current = false;
-      setOperacion(null);
-    }
-  }
-
-  /** Asigna un puesto por correo (solo cuentas ya registradas) con el rol elegido — solo lectura por defecto — y solo si hay puestos libres; la validación final la hace el servidor. */
+  /** Asigna un puesto por correo (solo cuentas ya registradas) con el rol elegido —solo lectura por defecto— y solo si hay puestos libres.
+   *  La validación final la hace el servidor, así la pantalla no da por asignado algo que él rechazó.
+   *  Ej: con el cupo lleno no envía nada aunque haya un correo válido escrito. */
   function asignar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     const correo = email.trim();
@@ -449,7 +403,8 @@ const EJEMPLOS: { sus: SuscripcionRow; equipo: EquipoSuscripcion }[] = [
   },
 ];
 
-/** Gestiona los puestos por módulo. Ej: un titular asigna un puesto de Civil Flow en solo lectura. */
+/** Página del titular que lista sus suscripciones (un panel por módulo) para repartir puestos por correo a personas con cuenta registrada y elegir quién puede editar.
+ *  Ej: con las suscripciones desactivadas muestra 2 paneles de ejemplo (Civil Flow y Civil Manager) en vez de datos reales. */
 export default function CompanyPage() {
   usePageMeta(
     'Equipo',
