@@ -1,9 +1,6 @@
-/**
- * Validación y aplicación del borrador de zonas de almacenamiento (revisión 2026-12-11):
- * decide si el borrador se puede guardar (alturas válidas y ficha completa) y fusiona el
- * borrador sobre el estado RCI sin tocar la UI. Puro y sin React.
- * Ej: zona con arrume 5 y techo 3 → mensaje de alturas inválidas, nada se guarda.
- */
+/** Validación y aplicación del borrador de zonas de almacenamiento: decide si se puede guardar
+ *  (alturas válidas y ficha completa) y lo fusiona sobre el estado RCI sin tocar la UI. Ej:
+ *  zona con arrume 5 y techo 3 → mensaje de alturas inválidas, nada se guarda. */
 import { evaluarZona, pisoDeZona } from '../../lib/rci/storageZones.ts';
 import type { PisoRow, RciState, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
 import { propagarCambioDeBase } from '../../utils/rci/rciTypes.ts';

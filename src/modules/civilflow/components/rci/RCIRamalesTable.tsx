@@ -1,9 +1,6 @@
-/** Tabla de RAMALES del piso (sub Hidráulica): recorrido (inicio, fin), rociadores
- *  (dibujados/fluyen), tubería (Ø/L), grupo Brazo (accesorios con su Leq + cota) y
- *  resultados del cálculo (brazo geométrico, pérdidas, Pe, Q, P req, Keq, Vmax, Q/P
- *  equilibrados, estado). Extraída de RCIHydraulics por el guard de líneas (F9).
- *  El estado y los handlers viven en el padre; esta tabla es markup + handlers recibidos.
- *  Ej: <RciRamalesTable rams={rams} ... /> pinta «Ramales del piso». */
+/** Tabla de RAMALES del piso (sub Hidráulica RCI, Red Contra Incendio): recorrido, rociadores,
+ *  tubería, brazo con su Leq (longitud equivalente) y resultados del cálculo. Ej:
+ *  <RciRamalesTable rams={rams} ... /> pinta «Ramales del piso». */
 import { useState, type CSSProperties } from 'react';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { TDC } from './RCIEditableCell.tsx';
@@ -110,10 +107,9 @@ const FIN_AYUDA = (
   </>
 );
 
-/** Props de la tabla de ramales: los handlers (setRamal/moverRamal) escriben en el estado
- *  del padre vía ctx.editar; los fijos vienen de la red GRIS (candados 🔒 de dibujo).
- *  sistema/catEsp son OPCIONALES: sin ellos el brazo se resume como húmedo asumido con el
- *  catálogo por defecto. La longitud equivalente adicional se edita en la tabla. */
+/** Props de la tabla de ramales: los handlers escriben en el estado del padre vía ctx.editar;
+ *  los fijos vienen de la red GRIS. Ej: sin sistema/catEsp el brazo se resume como húmedo asumido
+ *  con el catálogo por defecto. */
 export function RciRamalesTable({
   rams,
   rd,

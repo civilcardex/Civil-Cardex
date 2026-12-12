@@ -1,8 +1,7 @@
-/** Modal de ZONAS DE ALMACENAMIENTO de un piso (RCI): sustituye a la tarjeta de Entradas
- *  (ped. usuario). Abre desde la celda «Zonas» de Pisos del edificio; también en modo
- *  REASIGNAR (piso=null) para las fichas cuyo piso ya no existe. Todo se edita en un BORRADOR
- *  y «Guardar zonas» confirma altas/ediciones/bajas en conjunto. Ej:
+/** Modal de zonas de almacenamiento de un piso (RCI, Red Contra Incendio): se edita en un
+ *  BORRADOR y «Guardar zonas» confirma altas/ediciones/bajas en conjunto. Ej:
  *  <RCIStorageZonesModal ctx={ctx} piso={{ clave: '12', nombre: 'Piso 3' }} onClose={...} />. */
+/* Con piso=null reasigna las fichas cuyo piso ya no existe (modo REASIGNAR). */
 import { useId, useMemo, useState } from 'react';
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
@@ -128,6 +127,8 @@ const GUIA: Partial<Record<Campo, string>> = {
     'Separación mínima en METROS: paso libre entre los bordes más cercanos de pilas vecinas. Solo si hay más de una pila.',
 };
 
+/** Campo editable de una ficha de zona de almacenamiento (numérico, texto o desplegable) con su
+ *  nota de unidad. Ej: el campo de arrume muestra la nota en metros y marca inválido fuera de rango. */
 function CampoZona({
   zona,
   campo,

@@ -1,10 +1,6 @@
-/**
- * Paleta compartida de los esquemas SVG del módulo RCI (Red Contra Incendio): los colores del
- * tema (fijos para memoria impresa / variables CSS del repo), los colores de tipología, el
- * formateador numérico es-CO y los estilos CSS de los <svg>. Los esquemas en sí viven en
- * RCISvgSeismic (sismo), RCISvgPump (cuarto de bombas) y RCISvgCanvas (curvas de canvas).
- * Ej: <svg style={SVG_CSS}> con stroke={COL_TEMA.steel}.
- */
+/** Paleta compartida de los esquemas SVG del módulo RCI (Red Contra Incendio): colores del tema
+ *  y de tipología, formateador es-CO y estilos de los <svg>. Ej: <svg style={SVG_CSS}> con
+ *  stroke={COL_TEMA.steel}. */
 import type { CSSProperties } from 'react';
 
 /** svg a ancho completo del contenedor, sin salto de línea (equivale a .sv / .pumpsvg del HTML). */

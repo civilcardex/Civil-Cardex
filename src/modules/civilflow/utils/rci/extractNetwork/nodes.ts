@@ -1,10 +1,6 @@
-/**
- * Nudos y nombres propios de la extracción RCI (M-02, revisión 2026-12-11): construye el
- * registro de nombres que digitó el usuario (no códigos automáticos del motor), agrupa las
- * conexiones del tronco en nudos por posición con letras, y genera claves automáticas que
- * nunca chocan con lo existente ni con un nombre del usuario.
- * Ej: dos conexiones a 0,3 m del tronco caen en el mismo nudo; la última letra es la derivación.
- */
+/** Nudos y nombres propios de la extracción RCI (Red Contra Incendio): registro de nombres que
+ *  digitó el usuario, nudos del tronco por posición con letras y claves automáticas sin choque.
+ *  Ej: dos conexiones a 0,3 m del tronco caen en el mismo nudo; la última letra es la derivación. */
 import type { RawElement } from '../../drawingSyncTypes.ts';
 import type { Punto, TrazoDib } from './types.ts';
 import { ACC_ABBR } from '../../accessoryAbbreviations.ts';

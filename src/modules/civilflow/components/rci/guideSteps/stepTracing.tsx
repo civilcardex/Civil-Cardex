@@ -1,8 +1,5 @@
-/** Pasos 2 y 3 de la Guía de diseño RCI, el trazado sobre el plano: «Distribuye los
- *  rociadores» (cuadrícula y separaciones S/L) y «Organiza ramales y tramos» (líneas, nudos
- *  y la derivación del montante). GENERAL/ILUSTRATIVA (ped. usuario): usan el ejemplo fijo
- *  ROC_GUIA — sin datos del proyecto y sin chips de verificación.
- *  Ej: <PasoRociadores /> pinta el plano con las cotas "S", "L" y "≤". */
+/** Pasos 2 y 3 de la Guía de diseño RCI (Red Contra Incendio): distribuir rociadores y organizar
+ *  ramales y tramos, ilustrativos con ROC_GUIA. Ej: <PasoRociadores /> pinta el plano con las cotas "S", "L" y "≤". */
 import { CorteSvg, PlanSvg } from '../RCISvgFloorplan.tsx';
 import { BLOQUE, BLOQUE_COMPACTO, GPAIR, TXT, UL, type PropsPasoGuia, ROC_GUIA } from './shared.ts';
 

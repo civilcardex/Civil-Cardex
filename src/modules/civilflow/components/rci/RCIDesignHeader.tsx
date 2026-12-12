@@ -1,7 +1,6 @@
-/** Barras superiores del shell de RCIDesign (extraídas tal cual): la fila de pestañas con los
- *  chips de verificaciones a la derecha y la segunda fila con el selector de piso activo y
- *  los avisos del merge centrados. Sin estado propio — todo llega por props de RCIDesign.
- *  Ej: <RciDesignTopBar tab={tab} onSelectTab={...} noCumplen={n} conteo={...} onVerVerificaciones={...} />. */
+/** Barras superiores del shell de RCIDesign: pestañas con chips de verificaciones y selector
+ *  de piso activo con los avisos del merge. Sin estado propio (todo por props). Ej:
+ *  <RciDesignTopBar tab={tab} onSelectTab={...} noCumplen={n} ... />. */
 import { AvisosRci, TabBarRci, COLOR_ESTADO, type TabRci } from './RCIUI.tsx';
 import type { PisoRciFuente } from '../../utils/rci/extract.ts';
 

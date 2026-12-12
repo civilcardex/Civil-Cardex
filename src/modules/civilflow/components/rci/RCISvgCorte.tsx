@@ -1,10 +1,6 @@
-/**
- * Corte de la derivación del montante en el esquema SVG de RCI (Red Contra Incendio): tee, VCP
- * (Válvula de Control de Piso), detector de flujo y bajada hasta la cota de los ramales.
- * Recibe los DATOS ya calculados (no llama al motor). Extraído verbatim de RCISvgFloorplan.
- * Ej: <CorteSvg roc={R.roc} mont={estado.mont} zRam={5.3} zNudoRaiz={2.5} /> dibuja la bajada
- * 5,30 − 2,50 = 2,80 m hasta la cota de los ramales.
- */
+/** Corte de la derivación del montante en el esquema SVG de RCI (Red Contra Incendio): tee, VCP
+ *  (Válvula de Control de Piso), detector de flujo y bajada a la cota de los ramales (datos ya
+ *  calculados). Ej: <CorteSvg roc={R.roc} mont={estado.mont} zRam={5.3} zNudoRaiz={2.5} />. */
 import type { Criterios, MontCfg } from '../../lib/rci/types';
 import { num } from '../../lib/rci/hydraulics';
 import { COL_TEMA, n2 } from './RCISvgSchemas';

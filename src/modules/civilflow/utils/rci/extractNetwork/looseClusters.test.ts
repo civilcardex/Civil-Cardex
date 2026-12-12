@@ -1,3 +1,8 @@
+/**
+ * M-02 (revisión 2026-12-11): clústeres de intersecciones sueltas y decisión de claves
+ * del extractor RCI (Red Contra Incendio), incluida la regla R-04 (mismo nombre en
+ * puntos distintos NO comparte nudo; en el mismo punto sí reutiliza la clave).
+ */
 import { describe, expect, it } from 'vitest';
 import {
   asignarClavesSueltas,
@@ -7,9 +12,7 @@ import {
 } from './looseClusters.ts';
 import type { Punto } from './types.ts';
 
-// M-02 (revisión 2026-12-11): clústeres de intersecciones sueltas y decisión de claves,
-// incluida la regla R-04 (mismo nombre en puntos distintos NO comparte nudo).
-
+/** Punto del plano en metros sobre el eje x (y=0 salvo que el caso lo mueva). */
 const p = (x: number, y = 0): Punto => ({ x, y });
 
 describe('clusterizarHits', () => {
@@ -29,6 +32,7 @@ describe('clusterizarHits', () => {
 });
 
 describe('asignarClavesSueltas', () => {
+  /** Contexto vacío (claves A/B ya usadas, tolerancia 0,5 m, auto-claves desde 'C'). */
   const base = () => ({
     puntosTronco: [] as Array<{ punto: Punto; clave: string }>,
     clavePorNombre: new Map<string, { clave: string; punto: Punto }>(),

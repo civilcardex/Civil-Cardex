@@ -1,8 +1,6 @@
-/** Paneles "Nudos: equilibrio de presiones" y "Detalle nudo a nudo" de la hidráulica RCI (Red
- *  Contra Incendio). En cada nudo gobierna la mayor presión requerida y los demás aportes
- *  descargan más (Q = K·√P, el "Q equilibrado"); el detalle muestra ramal por ramal el paso
- *  nudo a nudo con presiones, caudales y pérdidas. Ej: en el ejemplo el nudo A gobierna R1
- *  (20.29 psi) y R2 se equilibra a 56.51 gpm. */
+/** Paneles de nudos de la hidráulica RCI (Red Contra Incendio): en cada nudo gobierna la mayor
+ *  presión requerida y los demás aportes descargan más (Q = K·√P, el caudal equilibrado). Ej:
+ *  el nudo A gobierna R1 (20.29 psi) y R2 se equilibra a 56.51 gpm. */
 import type { CSSProperties } from 'react';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { SecRci } from './RCIUI.tsx';

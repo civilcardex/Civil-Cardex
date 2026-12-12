@@ -1,7 +1,6 @@
-/** Modal «¿Qué clase elegir?» de la pestaña ENTRADAS RCI (extraído de RCIInputs por el guard de
- *  líneas): la tabla de clases NFPA 14 que abre el botón de la celda Observación de la fila
- *  «Clase de sistema». Solo recibe cerrar — la clase la fija el código, no el diseñador.
- *  Ej: <RciClassesModal cerrar={() => setClasesAbiertas(false)} />. */
+/** Modal «¿Qué clase elegir?» de ENTRADAS RCI (Red Contra Incendio): tabla de clases NFPA 14
+ *  desde la celda Observación de «Clase de sistema»; solo recibe cerrar (la clase la fija el
+ *  código). Ej: <RciClassesModal cerrar={() => setClasesAbiertas(false)} />. */
 import { FILAS_CLASE } from './RCIInputDefs.ts';
 import { BTN, NOTA, TDCB } from './RCIInputTableStyles.ts';
 import { TH10 } from '../../styles/sharedTableStyles.ts';

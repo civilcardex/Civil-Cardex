@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+/** Gabinetes RCI (Red Contra Incendio) sobre el ejemplo de verificación: la ruta del
+ *  montante muestra UN solo diámetro (el usado) sin desalinear columnas ni resultados. */
 import { expect, it } from 'vitest';
 import { renderEnJsdom } from '../../../../test/render.tsx';
 import { clasificar, compute } from '../../lib/rci/index.ts';

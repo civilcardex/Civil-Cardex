@@ -1,11 +1,6 @@
-/**
- * Caminata de CONECTORES trazados a mano (M-02b, revisión 2026-12-11): resuelve la letra
- * de contacto de cada extremo de un trazo sin rociadores (montante, split definido,
- * tronco, ramal conectado, nombre propio sobre un suelto o conector ya resuelto) y lo
- * exporta como tramo entre nudos. Los contactos sobre el tronco SIN nudo cercano crean
- * el nudo ahí (y cortan el tronco). La resolución corre a punto fijo en el orden del dibujo.
- * Ej: vertical A→B entre derivación y ramal suelto → conector { de: derivación, a: 'B' }.
- */
+/** Caminata de CONECTORES trazados a mano: resuelve la letra de contacto de cada extremo de un
+ *  trazo sin rociadores y lo exporta como tramo entre nudos, a punto fijo en orden del dibujo.
+ *  Ej: vertical A→B entre derivación y ramal suelto → conector { de: derivación, a: 'B' }. */
 import type { Punto, TrazoDib, TramoTronco } from './types.ts';
 import type { NudoExtraido } from './nodes.ts';
 import {
@@ -39,12 +34,9 @@ export interface ArgsCaminataConectores {
   letrasDePos: Map<string, string>;
   /** Claves ya usadas (mutable: la caminata reserva ahí los contactos que acepta). */
   clavesUsadas: Set<string>;
-  /**
-   * Registra un contacto aceptado (nombre propio → clave elegida, punto del contacto).
-   * El pipeline lo expone a la pasada de sueltos para que reutilice ESA clave en el mismo
-   * punto físico (H-03): sin registro, sueltos asignaba otra clave en el mismo punto y el
-   * grafo quedaba desconectado.
-   */
+  /** Registra un contacto aceptado para reutilizar ESA clave en el mismo punto físico: sin
+   *  registro, la pasada de sueltos asignaba otra clave y el grafo quedaba desconectado. Ej: la
+   *  pasada de sueltos hereda la clave ya registrada en ese punto. */
   registrarContacto?: (nombre: string, clave: string, punto: Punto) => void;
   nextAutoClave: () => string;
   nombreEnPunto: (p: Punto) => string;

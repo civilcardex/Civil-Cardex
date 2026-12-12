@@ -1,8 +1,5 @@
-/** Bloque "Pisos del edificio" de la pestaña Tipologías RCI (extraído de RCITypologies por el
- *  guard de líneas): la tabla de pisos del PLANO con EDITAR en el header y las ayudas de
- *  sus columnas en globo popover nativo desde el rótulo (sin modal). El ALMACENAMIENTO es por piso
- *  (vacío/No/Sí) y su celda «Zonas» abre el modal de fichas al activar EDITAR. Ej:
- *  <TablaPisos ctx={ctx} filas={filas} ... />. */
+/** Tabla «Pisos del edificio» de Tipologías RCI (Red Contra Incendio): pisos del plano con EDITAR
+ *  en el header y ayudas de columna en popover. Ej: <TablaPisos ctx={ctx} filas={filas} ... />. */
 import { useRef, useState, type ReactElement } from 'react';
 import { EditTablaBtn, SecRci, useEditarTabla } from './RCIUI.tsx';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';

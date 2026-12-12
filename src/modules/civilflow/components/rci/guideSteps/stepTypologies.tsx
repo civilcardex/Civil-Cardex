@@ -1,7 +1,6 @@
-/** Paso 6 «Clasifica los pisos» de la Guía de diseño RCI: el alzado ILUSTRATIVO del edificio
- *  con sus franjas de tipología (pisos de ejemplo, sin datos del proyecto — ped. usuario: la
- *  tabla de tipologías del proyecto se quitó de la guía).
- *  Ej: <PasoTipologias /> pinta el alzado de ejemplo y la explicación de tipologías. */
+/** Paso 6 «Clasifica los pisos» de la Guía de diseño RCI (Red Contra Incendio): alzado ilustrativo del
+ *  edificio con franjas de tipología, sin datos del proyecto. Ej: <PasoTipologias /> pinta el alzado de
+ *  ejemplo y la explicación de tipologías. */
 import { ElevSvg } from '../RCISvgBuilding.tsx';
 import type { PisoRow, Tips } from '../../../lib/rci/types.ts';
 import { BLOQUE_COMPACTO, TXT, UL, type PropsPasoGuia } from './shared.ts';

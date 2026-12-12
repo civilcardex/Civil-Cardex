@@ -1,13 +1,16 @@
+/**
+ * M-02b (revisión 2026-12-11): caminata de conectores a punto fijo del extractor RCI
+ * (Red Contra Incendio). Escenario: un tronco de 10 m ([0,0]→[10,0]), un ramal
+ * conectado con clave 'M' y dos trazos sin rociadores: t2 une el tronco a mitad
+ * (pos 5, sin nudo → lo crea) con el cuerpo del ramal, y t3 (listado ANTES que t2)
+ * solo resuelve su extremo libre contra el conector ya resuelto.
+ */
 import { describe, expect, it } from 'vitest';
 import { caminarConectores } from './connectorWalk.ts';
 import type { NudoExtraido } from './nodes.ts';
 import type { TrazoDib } from './types.ts';
 
-// M-02b (revisión 2026-12-11): caminata de conectores a punto fijo. Escenario: un tronco
-// de 10 m ([0,0]→[10,0]), un ramal conectado con clave 'M' y dos trazos sin rociadores:
-// t2 une el tronco a mitad (pos 5, sin nudo → lo crea) con el cuerpo del ramal, y t3
-// (listado ANTES que t2) solo resuelve su extremo libre contra el conector ya resuelto.
-
+/** Trazo sintético de 10 m (sin rociadores); cada caso pisa pts/clave/orden según escenario. */
 const trazo = (over: Partial<TrazoDib>): TrazoDib =>
   ({
     id: 'p1|x',

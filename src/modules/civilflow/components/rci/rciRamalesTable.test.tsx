@@ -7,6 +7,7 @@ import { renderEnJsdom } from '../../../../test/render.tsx';
 import { RciRamalesTable } from './RCIRamalesTable.tsx';
 import type { FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
 
+/** Fila R1 de fábrica: 22,51 m, 5 dibujados y 4 que fluyen (Q/P en null: solo lectura). */
 const ramal: FilaRamalRci = {
   indiceOrigen: 0,
   id: '1|RRCI1',
@@ -37,6 +38,7 @@ const ramal: FilaRamalRci = {
 /** Ramal con accesorios estándar registrados: 1 codo 90° + 1 tee en 4" (Ø fijo, no auto). */
 const ramalAcc: FilaRamalRci = { ...ramal, dn: '4"', c90: 1, tee: 1 };
 
+/** Monta la tabla con/sin datos calculados (`populated`) y con guardado opcional. */
 function montar(
   rams: FilaRamalRci[],
   populated: boolean,

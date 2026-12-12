@@ -1,11 +1,14 @@
+/**
+ * R-02 (revisión 2026-12-11, motor RCI — Red Contra Incendio): un nudo con dos salidas que
+ * vuelven a reunirse no puede calcularse (el caudal completo iría por cada camino y se
+ * sumaría). Se rechaza explícito; una bifurcación que no se reúne sí es válida.
+ */
 import { describe, it, expect } from 'vitest';
 import { computeRed } from '../network.ts';
 import { criterios } from '../criteria.ts';
 import type { CalcCtx, Red } from '../types.ts';
 
-// R-02 (revisión 2026-12-11): un nudo con dos salidas que vuelven a reunirse no puede
-// calcularse (el caudal completo iría por cada camino y se sumaría). Se rechaza explícito.
-
+// Fixture de red compartida de la suite: criterios (riesgo leve húmedo) y ctx de cálculo.
 const ro = criterios(
   {
     riesgo: 'Riesgo leve',
@@ -31,6 +34,7 @@ const ctx: CalcCtx = {
   hD: 2.5,
 };
 
+/** Tramo mínimo de 10 m en 2" entre dos nudos (solo cambia nombre/de/a/material). */
 const fila = (nombre: string, de: string, a: string, mat = 'Acero SCH 40') => ({
   nombre,
   de,

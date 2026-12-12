@@ -1,12 +1,6 @@
-/**
- * Secciones de un anfitrión PARTIDO por tee(s) definida(s) (M-02b, revisión 2026-12-11):
- * aisla de la caminata del pipeline el reemplazo de la fila única del anfitrión por
- * secciones en orden de flujo — la remota y las intermedias con rociadores salen como
- * R con con=<nudo de abajo>, las sin rociadores como T encadenando hasta la conexión
- * original. El split en el extremo remoto emite el tramo de vuelta SOLO si ninguna
- * fila R ya cubre esa entrada directa (H-18: sin duplicar la arista B→origCon).
- * Ej: «RRCI7 llega a B» sobre RRCI8 → sección remota R con con=B y tramo B→origCon.
- */
+/** Secciones de un anfitrión PARTIDO por tee(s) definida(s): la remota/intermedias con rociadores
+ *  salen como R en orden de flujo; sin rociadores, como T encadenando hasta la conexión. Ej:
+ *  «RRCI7 llega a B» sobre RRCI8 → sección remota R con con=B y tramo B→origCon. */
 import type { TuberiaRow } from '../../../lib/rci/types.ts';
 import type { TrazoDib } from './types.ts';
 import {

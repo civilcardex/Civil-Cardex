@@ -43,14 +43,12 @@ export const ZONAS_SIS = ['', 'Baja', 'Intermedia', 'Alta'] as const;
 /** ¿El campo NumIn/texto está sin llenar? ("" / null / undefined). */
 const vacio = (v: unknown): boolean => v === '' || v === null || v === undefined;
 
-/**
- * Siembra los amarillos de un estado recién extraído con los valores del "Nuevo proyecto" del
- * HTML de referencia (los mismos defaults: riesgo leve, húmedo, K 5.6, S×L 4.30×3.53…) y mapea
- * cada piso a la red extraída de SU plano (planta = planId). Solo llena lo VACÍO: los datos
- * digitados jamás se tocan (idempotente — llamar tras cada mezcla es seguro).
- * OJO: el motor lee la planta del piso en MAYÚSCULAS para buscar la red (st.redes[planta]);
+/* OJO: el motor lee la planta del piso en MAYÚSCULAS para buscar la red (st.redes[planta]);
  * los planIds del proyecto son numéricos (invariantes a mayúsculas), así que planta = planId
- * siempre matchea la clave que el extractor puso en st.redes.
+ * siempre matchea la clave que el extractor puso en st.redes. */
+/**
+ * Siembra los amarillos de un estado recién extraído con los valores del "Nuevo proyecto" (riesgo
+ * leve, húmedo, K 5.6…) y mapea cada piso a la red de SU plano, llenando solo lo VACÍO: es idempotente.
  * Ej: sembrarRci(estadoVacio, 'Torre Norte').clas.riesgo = 'Riesgo leve'.
  */
 export function sembrarRci(est: RciState, metaProyecto = ''): RciState {

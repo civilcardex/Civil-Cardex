@@ -1,10 +1,6 @@
-/** Pestaña Rociadores del diseño RCI (Red Contra Incendio) en 3 sub-pestañas verticales
- *  (patrón .entr del HTML de referencia): "Datos del rociador" (QR (respuesta rápida), K y
- *  Pmin en GrupoTabla, EDITAR propio), "Criterios de diseño" (NFPA 13 (norma de rociadores),
- *  tarjeta de solo lectura del motor) y "Rectángulo de fuego" (canvas + tabla + leyenda).
- *  La separación S, la L y la DMR (distancia máxima de rociador a muro) viven por piso en
- *  Tipologías → Pisos del edificio. Los badges por sub vienen de las verificaciones vía
- *  RUTA_DE. Ej: con QR y techo de 5,30 m el área baja de 1500 a 1066 ft². */
+/** Pestaña Rociadores del diseño RCI (Red Contra Incendio) en 3 sub-pestañas: Datos del
+ *  rociador (QR, K, Pmin), Criterios de diseño y Rectángulo de fuego. Ej: con QR y techo de
+ *  5,30 m el área baja de 1500 a 1066 ft². */
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { KvTabla, SubTabsRci, type RciCtx, type SubItemRci, useNavRci } from './RCIUI.tsx';
@@ -125,10 +121,8 @@ function RectFuegoCanvas({ rect }: { rect?: RciCtx['rectFuego'] }) {
   );
 }
 
-/** Sub "Datos del rociador" (el grupo formRoc del HTML) como GrupoTabla: QR (Criterio) y
- *  K/Pmin (Fabricante). S, L y DMR ya no se editan aquí: son datos por piso en Tipologías →
- *  Pisos del edificio (columna DMR). Los límites de las ayudas salen de los criterios de la
- *  tipología activa (ro). Ej: con riesgo leve Pmin mínima 7 psi. */
+/** Sub «Datos del rociador» como GrupoTabla: QR y K/Pmin; S, L y DMR (distancia máxima de
+ *  rociador a muro) se digita por piso en Tipologías. Ej: con riesgo leve Pmin mínima 7 psi. */
 function DatosRociador({ ctx }: { ctx: RciCtx }) {
   const { estado, editar, R } = ctx;
   const campos: DefCampo[] = [
@@ -268,10 +262,9 @@ function ItemLeyenda({
   );
 }
 
-/** Sub "Rectángulo de fuego": canvas + leyenda + la tabla rectTable del HTML. CON rectángulo
- *  definido en el dibujo (ctx.rectFuego, ped. usuario) la tabla se alimenta del DIBUJO: lados
- *  del bbox del área marcada y conteo REAL de ramales/rociadores dentro (ray casting); el
- *  teórico queda como fila de comparación. Ej: definido 99 m² con 11 rociadores dentro. */
+/** Sub «Rectángulo de fuego»: canvas, leyenda y tabla; con el área definida en el dibujo la
+ *  tabla se alimenta del dibujo (lados y conteo real dentro) y lo teórico va de comparación.
+ *  Ej: definido 99 m² con 11 rociadores dentro. */
 function RectanguloFuego({ ro, rect }: { ro: Criterios; rect?: RciCtx['rectFuego'] }) {
   const d = datosRectangulo(ro);
   const filas: KvRci[] = rect
@@ -392,11 +385,10 @@ function RectanguloFuego({ ro, rect }: { ro: Criterios; rect?: RciCtx['rectFuego
   );
 }
 
-/** Pestaña Rociadores del diseño RCI. Ej: <RciRociadores ctx={ctx} /> dentro de RciDesign —
- *  la tipología activa del piso activo pinta sus criterios. Sin SecRci envolvente: los bloques
- *  se titulan solos y no necesita ancla (el fallback de «Ir al dato» usa rci-${grupoDeCheck}
- *  con grupos normativa/tipologias/hidraulica/montantes/bomba/generales — 'rociadores' no está
- *  entre ellos). */
+/* Sin SecRci envolvente: los bloques se titulan solos y no necesita ancla (el fallback de
+ * «Ir al dato» usa rci-${grupoDeCheck}; 'rociadores' no está entre sus grupos). */
+/** Pestaña Rociadores del diseño RCI (Red Contra Incendio). Ej: <RciRociadores ctx={ctx} />
+ *  dentro de RciDesign — la tipología activa del piso activo pinta sus criterios. */
 export function RciRociadores({ ctx }: { ctx: RciCtx }) {
   const { R } = ctx;
   /* La sub abierta vive en la nav del shell (RciDesign): irA conmuta pestaña+sub y recuerda. */

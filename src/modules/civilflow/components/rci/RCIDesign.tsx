@@ -1,11 +1,6 @@
-/** Pantalla de diseño de la red contra incendio (RCI), con el layout del HTML de referencia:
- *  barra superior (Guía · piso activo · estado), pestañas horizontales y cada página con
- *  sub-pestañas verticales. Conecta el dibujo con el motor: (1) extrae la parte GRIS de los
- *  trazos RCI (extraerGris), (2) mezcla lo AMARILLO digitado que sobrevivió en BD
- *  (mezclarOverrides por id estable), (3) calcula (clasificar + compute) y (4) guarda con
- *  debounce (saveRciDatos). La edición va POR TABLA (useEditarTabla + EditTablaBtn de cada
- *  GrupoTabla/tabla), sin EDITAR global. Ej: al marcar "Fluyen" en un ramal, la derivación y la
- *  bomba se recalculan al instante y quedan guardadas. */
+/** Pantalla de diseño de la red contra incendio (RCI): extrae lo GRIS de los trazos, mezcla lo
+ *  AMARILLO digitado por id estable, calcula y guarda con debounce. Ej: al marcar «Fluyen» en
+ *  un ramal, la derivación y la bomba se recalculan al instante y quedan guardadas. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDebouncedEffect } from '../../../../hooks/useDebouncedEffect.ts';
 import { focusRciInput } from './RCIInputTableScroll.tsx';
@@ -71,14 +66,12 @@ function primeraSub(tab: TabRci): string | null {
   return subs && subs.length ? subs[0].id : null;
 }
 
-/** PAÍS → NORMATIVA (ped. usuario): aplica el marco legal del perfil del país del proyecto
- *  al estado RCI SIEMPRE que meta.pais difiera del país del proyecto (cambiar país ES cambiar
- *  de marco legal). Si coincide no toca nada — lo digitado propio (ocupLocal, artículos
- *  editados) se conserva. Corre en la CARGA del estado (no en un efecto aparte: al montar
- *  estadoRef es null y el efecto aparte no volvería a correr — país nunca aplicado). Corre
- *  también al cambiar el país con el módulo abierto (proy.pais es dep del efecto de carga).
- *  Ej: proyecto 'Perú' con estado CO → codLocal/refRoc/exigeSP/sismo del perfil PE y
- *  meta.pais = 'Perú'; segunda pasada → no-op. */
+/* PAÍS → NORMATIVA (ped. usuario): corre en la CARGA del estado, no en un efecto aparte — al
+ * montar estadoRef es null y el efecto no volvería a correr (país nunca aplicado); también
+ * corre al cambiar el país con el módulo abierto (proy.pais es dep del efecto de carga). */
+/** Aplica la normativa del país del proyecto si meta.pais difiere; si coincide no toca nada
+ *  (lo digitado propio se conserva). Ej: proyecto 'Perú' con estado CO → codLocal/refRoc/
+ *  exigeSP/sismo del perfil PE y meta.pais = 'Perú'; segunda pasada → no-op. */
 function aplicarPerfilPais(e: RciState, pais: string | undefined): RciState {
   const nuevo = (pais || 'Colombia').trim();
   const p = perfilRciDe(nuevo);
@@ -159,12 +152,12 @@ function RciDesign() {
     consumir(acumuladorTrazos);
   }, [trazosTick]);
 
-  /** Fuentes por plano confirmado: label y NPT del piso del proyecto + doc de trazos RCI.
-   *  Índice por plano (ronda 4B): un EV_TRAZOS_SAVED de UN plano re-lee SOLO ese plano; el
-   *  resto se reutiliza mientras su firma no cambie. La acumulación/selección/poda vive en
-   *  fuentesRci.ts (módulo puro, testeado). El caché y el acumulador son de MÓDULO a propósito:
-   *  un ref leído durante el render lo veta el linter (react-hooks/refs), y sobreviven a los
-   *  re-montajes sin quedar rancios porque la firma incluye proyecto, piso y nombre. */
+  /* El caché y el acumulador son de MÓDULO a propósito: un ref leído en render lo veta el linter
+   * (react-hooks/refs) y sobreviven a re-montajes sin quedar rancios porque la firma incluye
+   * proyecto, piso y nombre. Un EV_TRAZOS_SAVED de UN plano re-lee SOLO ese plano. */
+  /** Fuentes por plano confirmado: label y NPT (Nivel de Piso Terminado) del piso + doc de trazos
+   *  RCI (Red Contra Incendio); la acumulación/selección/poda vive en fuentesRci.ts. Ej: dos
+   *  guardados (planos 3 y 7) → se re-leen 3 y 7; el resto sale de caché si su firma no cambió. */
   const fuentes = useMemo<PisoRciFuente[]>(() => {
     const proyecto = String(getActiveProyectoId() ?? '');
     return seleccionarFuentes(

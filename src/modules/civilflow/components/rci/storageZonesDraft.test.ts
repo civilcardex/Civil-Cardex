@@ -1,9 +1,13 @@
+/**
+ * Extra (revisión 2026-12-11): validación y fusión del borrador de zonas de
+ * almacenamiento RCI (Red Contra Incendio), puros. Ej: zona sin arrume → error que
+ * nombra la zona; arrume de 9 m con techo de 3 m → altura inválida.
+ */
 import { describe, expect, it, vi } from 'vitest';
 import { aplicarBorradorZonas, validarBorradorZonas } from './storageZonesDraft.ts';
 import type { PisoRow, RciState, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
 
-// Extra (revisión 2026-12-11): validación y fusión del borrador de zonas, puros.
-
+/** Zona incompleta de fábrica (sin arrume/techo): el caso válido la completa vía `over`. */
 const zona = (over: Partial<ZonaAlmacenamientoRci> = {}): ZonaAlmacenamientoRci =>
   ({
     id: 'z1',
@@ -13,6 +17,7 @@ const zona = (over: Partial<ZonaAlmacenamientoRci> = {}): ZonaAlmacenamientoRci 
     ...over,
   }) as ZonaAlmacenamientoRci;
 
+/** Piso 3 mínimo (planId '12') al que cuelgan las zonas; `over` pisa techo/alturas (m). */
 const piso = (over: Partial<PisoRow> = {}): PisoRow =>
   ({ planId: '12', planta: '12', nombre: 'Piso 3', ...over }) as unknown as PisoRow;
 

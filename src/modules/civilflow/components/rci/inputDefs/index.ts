@@ -1,11 +1,9 @@
-/** Definiciones de la pestaña ENTRADAS del diseño RCI (Red Contra Incendio): los campos por
- *  sub-pestaña (GRUPOS, espejo del FORM del HTML de referencia — la ayuda `ayu` es la
- *  observación que pinta la 5ª columna de GrupoTabla), la nota bajo el título, los iconos del
- *  header y las filas del modal «¿Qué clase elegir?». Datos puros (sin React). Ej:
- *  GRUPOS.siamesa[0].path === 'sia.n'. ponytail: no inscrito en MODULOS_NUEVOS (G5 exigiría un
- *  test artificial de datos puros); techo de facto = TOPE_NUEVO (700) del guard G1.
- *  Una const por sub-pestaña vive en su propio archivo (defNormativa, defBomba, …) y aquí se
- *  arma el registro GRUPOS + el índice de dependencias que usa notaDeps. */
+/* ponytail: no inscrito en MODULOS_NUEVOS (G5 exigiría un test artificial de datos puros);
+ * techo de facto = TOPE_NUEVO (700) del guard G1. Una const por sub-pestaña vive en su propio
+ * archivo y aquí se arma el registro GRUPOS + el índice de dependencias de notaDeps. */
+/** Definiciones de la pestaña ENTRADAS del diseño RCI (Red Contra Incendio): campos por
+ *  sub-pestaña (GRUPOS, espejo del FORM del HTML; la ayuda `ayu` pinta la 5ª columna). Ej:
+ *  GRUPOS.siamesa[0].path === 'sia.n'. Datos puros, sin React. */
 import type { DefCampo } from '../RCIGroupTable.tsx';
 import { GRUPO_NORMATIVA } from './defNormativa.ts';
 import { GRUPO_CLASIFICACION } from './defClasificacion.ts';
@@ -48,10 +46,8 @@ const FUENTE_DEP: Map<string, string> = new Map(
 );
 
 /** Nota del icono ⓘ de una tabla: qué condición Sí/No (de otra tabla) habilita sus filas
- *  bloqueadas. Resuelve cada dep contra el índice FUENTE_DEP y cita su tabla. En FORMATO
- *  LISTA (el title nativo respeta los saltos): primera línea con la condición y un punto
- *  por fila habilitada. Ej: en Montantes → «Requiere «Sí» en «¿Exige montantes /
- *  gabinetes?» (Normativa) para habilitar:\n• Clase de sistema\n• …». Vacío = sin deps. */
+ *  bloqueadas, resuelta contra FUENTE_DEP y citada en formato lista. Ej: en Montantes →
+ *  «Requiere «Sí» en «¿Exige montantes / gabinetes?» (Normativa) para habilitar:\n• Clase de sistema\n• …». */
 export function notaDeps(campos: DefCampo[]): string {
   const porDep = new Map<string, string[]>();
   for (const d of campos) {

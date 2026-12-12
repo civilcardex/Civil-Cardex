@@ -66,9 +66,8 @@ function filaZona(
 }
 
 /** Tabla horizontal de zonas de almacenamiento por piso (o null si no hay nada que mostrar):
- *  una fila por ficha; los pisos con almacenamiento «Sí» y sin fichas salen con «Sin zonas»;
- *  las fichas cuyo piso ya no existe van al final como «Huérfana».
- *  Ej: 3 pisos con almacenamiento y 2 fichas → 5 filas. */
+ *  una fila por ficha; pisos con almacenamiento «Sí» sin fichas salen «Sin zonas» y las fichas
+ *  huérfanas al final. Ej: 3 pisos con almacenamiento y 2 fichas → 5 filas. */
 function tablaZonasDe(st: RciState): MemoriaTable | null {
   const zonas = (st.clas.zonasAlmacenamiento ?? []).map(normalizarZonaAlmacenamiento);
   // Fichas pendientes por clave de piso: el primer piso que reclama una clave se queda con

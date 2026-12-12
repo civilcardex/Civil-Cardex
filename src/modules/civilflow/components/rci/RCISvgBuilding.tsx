@@ -1,14 +1,8 @@
-/**
- * Corte del edificio por tipologías (ElevSvg) y textos de apoyo del perfil de presiones.
- * El corte dibuja los pisos apilados por NPT (Nivel de Piso Terminado), coloreados por
- * tipología, con la columna del montante en rojo, los gabinetes marcados y la bomba en su
- * cota; con más de ELEV_MAX pisos agrupa pisos consecutivos de la misma tipología (sin
- * escala). Ej: <ElevSvg pisos={estado.pisos.rows} groups={tips} zBomba={estado.pisos.zBomba} />.
- *
- * Geometría portada LITERAL del HTML de referencia CIVILFLOW_RCI_v1.7.79 (mismos viewBox,
- * mismos px): elevSVG/elevBands/elevCompact/elevScale (~2801-2885), gabMark/GABLAB (~2643),
- * perfilSide (~3373) y PF_NOTAS (~3392) como datos/textos.
- */
+/** Corte del edificio por tipologías (ElevSvg) y textos del perfil de presiones: pisos apilados
+ *  por NPT (Nivel de Piso Terminado), coloreados por tipología, con montante y bomba. Ej:
+ *  <ElevSvg pisos={estado.pisos.rows} groups={tips} zBomba={estado.pisos.zBomba} />. */
+/* Geometría portada LITERAL del HTML de referencia CIVILFLOW_RCI_v1.7.79 (mismos viewBox/px):
+ * elevSVG/elevBands/elevCompact/elevScale, gabMark/GABLAB, perfilSide y PF_NOTAS. */
 import type { NumIn, PisoOut, PisoRow, Tipologia, Tips } from '../../lib/rci/types';
 import { num } from '../../lib/rci/hydraulics';
 import { COL_TEMA, colorTip, fmtNum, type TemaRci } from './RCISvgSchemas';
@@ -479,9 +473,8 @@ function elevScale(
 
 /* ---------------- Componente ---------------- */
 
-/** Corte del edificio por tipologías: a escala de NPT hasta ELEV_MAX pisos con NPT; arriba de
- *  eso (o con compact) agrupa pisos consecutivos de la misma tipología. `groups` acepta el Tips
- *  del motor (usa tipOf) o directamente Tipologia[] (reconstruye tipOf). Ej:
+/** Corte del edificio por tipologías: a escala de NPT (Nivel de Piso Terminado) hasta ELEV_MAX
+ *  pisos; arriba de eso (o con compact) agrupa pisos consecutivos de la misma tipología. Ej:
  *  <ElevSvg pisos={estado.pisos.rows} groups={tips} zBomba={estado.pisos.zBomba} compact />. */
 export function ElevSvg({
   pisos,

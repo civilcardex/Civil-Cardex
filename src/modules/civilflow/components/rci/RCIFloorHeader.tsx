@@ -241,11 +241,12 @@ const PISOS_PHELP: Record<string, { t: string; h: ReactNode }> = {
 export const FLOOR_COLUMN_COUNT = COLS.length;
 export const FLOOR_TYPE_COLUMN = COLS[3].l;
 
-/** Mantiene el orden de las columnas y sus puntos de acceso a la ayuda. SOLO las columnas
- *  con panel «Ver ayuda» del HTML (PISOS_PHELP: Techo, Pend., Ocultos, Salidas) muestran la
- *  segunda línea «Ver ayuda» y abren como globo popover ANCHO (ped. 2026-12-04: popover
- *  nativo, no modal); el resto abre el InfoPopover compartido con su tip al pasar el ratón
- *  (mismo estilo oscuro que las demás tablas — nada de title nativo blanco del navegador). */
+/* Solo las columnas con panel «Ver ayuda» del HTML (PISOS_PHELP: Techo, Pend., Ocultos,
+ * Salidas) muestran la segunda línea «Ver ayuda» y abren popover ANCHO nativo (ped. 2026-12-04),
+ * no modal; el resto abre el InfoPopover compartido (nada de title nativo blanco). */
+/** Columnas de Pisos del edificio con sus accesos a la ayuda: las de PISOS_PHELP abren el
+ *  popover ancho «Ver ayuda»; las demás, el InfoPopover con su tip al pasar el ratón. Ej:
+ *  «Ver ayuda» bajo Techo abre el popover ancho con el panel de la columna. */
 export function RciFloorHeader() {
   const celdaDe = (c: { l: string; tip?: string; ph?: string }): ReactNode => {
     /* Rótulo en dos líneas SOLO para las columnas con panel: nombre + «Ver ayuda» visible. */

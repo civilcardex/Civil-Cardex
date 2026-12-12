@@ -1,3 +1,9 @@
+/**
+ * Criterios de cobertura del motor RCI (Red Contra Incendio): el área de diseño según el
+ * sistema (húmedo/seco) y la cobertura efectiva con distancia a muro (Dmuro en m: el lado
+ * efectivo es max(separación, 2·Dmuro), pero el conteo de ramales usa la separación real).
+ * Ej: S=3 m y Dmuro=2 m → lado efectivo 4 m → área 16 m².
+ */
 import { expect, it } from 'vitest';
 import { criterios } from '../criteria.ts';
 

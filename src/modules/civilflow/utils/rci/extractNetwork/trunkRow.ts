@@ -1,10 +1,6 @@
-/**
- * Formación de la fila de una PIEZA DE TRONCO (M-02, revisión 2026-12-11): aísla el armado
- * de la fila (nombres T/R, textos de extremo, codos de llegada, tee automática por giro y
- * clasificación Tramos/Ramales) de la caminata y del reparto de nudos del pipeline. La
- * conectividad (`p.de`, `p.a`) llega ya resuelta.
- * Ej: pieza que llega a la derivación con altDeriv fija → fila T con desgBajada y codos.
- */
+/** Formación de la fila de una PIEZA DE TRONCO: arma la fila (nombres T/R, textos de extremo,
+ *  codos, tee automática por giro y clasificación) con la conectividad ya resuelta. Ej: pieza
+ *  que llega a la derivación con altDeriv fija → fila T con desgBajada y codos. */
 import type { TuberiaRow } from '../../../lib/rci/types.ts';
 import type { PiezaTronco, Punto, TramoTronco } from './types.ts';
 import type { RawElement } from '../../drawingSyncTypes.ts';

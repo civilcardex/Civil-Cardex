@@ -1,11 +1,6 @@
-/**
- * Modelo de filas EXTRAS de la UI de diseño RCI (Red Contra Incendio) — PARTE 2: hermana de
- * rowsModel.ts y rowsModelRci2.ts, misma doctrina (puro, sin React, sin find en bucles). Aquí
- * viven las cards de bomba y tanque (demandas, selección, cuarto, succión, jockey, tanque), el
- * rectángulo de fuego, el conteo de soportes sísmicos, el resumen de hidráulica, el strip de la
- * derivación y el mapa de navegación de las verificaciones (RUTA_DE + SUBS_POR_TAB).
- * Ej: kvDemandas(R.bomba)[1].v = "500,0" (la demanda D2 de los montantes del ejemplo).
- */
+/** Modelo de filas EXTRAS de la UI de diseño RCI (Red Contra Incendio) — PARTE 2: cards de
+ *  bomba/tanque, rectángulo de fuego, sismo, resumen de hidráulica y mapa de navegación. Ej:
+ *  kvDemandas(R.bomba)[1].v = "500,0" (la demanda D2 de los montantes del ejemplo). */
 
 import { PIPES } from '../../lib/rci/tables.ts';
 import { num } from '../../lib/rci/hydraulics.ts';
@@ -401,13 +396,9 @@ export function rangoTipologia(g: Tipologia, rows: PisoRow[]): string {
   return n.length <= 3 ? n.join(', ') : `${n[0]} a ${n[n.length - 1]} (${n.length})`;
 }
 
-/**
- * Port del sismoConteo del HTML: conteo indicativo de soportes sísmicos (NFPA 13 cap. 18) por
- * tipología — tramos con riostras lateral/longitudinal, ramales de 2½"+ con riostra y los
- * menores con restricción, cuatro vías por altura (sin restricción de losa), acoples por
- * penetración y holguras por diámetro.
- * Ej: el ejemplo (montante de 14.7 m, losaRestr Sí) da four = 1 y acop = 6.
- */
+/** Port del sismoConteo del HTML: conteo indicativo de soportes sísmicos (NFPA 13 cap. 18) por
+ *  tipología — riostras, restricciones, cuatro vías por altura, acoples y holguras. Ej: el
+ *  ejemplo (montante de 14.7 m, losaRestr Sí) da four = 1 y acop = 6. */
 export function sismoConteo(
   edif: Edificio,
   pisos: PisoRow[],

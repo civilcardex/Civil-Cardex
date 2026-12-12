@@ -1,9 +1,6 @@
-/** Sección 6 del diseño RCI (Red Contra Incendio): perfil de presiones del edificio — franja
- *  de resumen encima y dos bloques titulados (SecRci): "Gráfico del perfil" (el esquema del
- *  montante piso a piso, curvas requerida/disponible/estática y franja del jockey en reposo,
- *  con su panel lateral de diagnóstico) y "Presiones piso a piso" (la tabla con la acción
- *  sugerida en cada piso). Ej: en el ejemplo P3 gobierna la bomba y P1 pide válvulas por su
- *  estática de 170.62 psi cerca de los 175 psi de los componentes. */
+/** Sección 6 del diseño RCI (Red Contra Incendio): perfil de presiones del edificio — franja de
+ *  resumen, el esquema del montante piso a piso con curvas y la tabla de presiones por piso.
+ *  Ej: en el ejemplo P3 gobierna la bomba y P1 pide válvulas por su estática de 170.62 psi. */
 import { SecRci, SubTabsRci, type RciCtx, type SubItemRci, useNavRci } from './RCIUI.tsx';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';

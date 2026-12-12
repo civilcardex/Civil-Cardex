@@ -1,11 +1,6 @@
-/**
- * Modelo de filas EXTRAS de la UI de diseño RCI (Red Contra Incendio) — PARTE 1: hermana de
- * rowsModel.ts, misma doctrina (puro, sin React, sin find en bucles). Aquí viven el perfil de
- * presiones (filas, chips de acción y panel "qué hacer"), el equilibrio de nudos, el detalle
- * nudo a nudo y la ruta de gabinetes. Las cards de bomba/tanque, el sismo, el resumen de
- * hidráulica y el mapa de navegación están en rowsModelExtras.ts.
- * Ej: filasPerfilPiso(R.edif)[0].nombre = "P3" (el piso más alto gobierna la bomba).
- */
+/** Modelo de filas EXTRAS de la UI de diseño RCI (Red Contra Incendio) — PARTE 1: perfil de
+ *  presiones, equilibrio de nudos, detalle nudo a nudo y ruta de gabinetes (puro, sin React).
+ *  Ej: filasPerfilPiso(R.edif)[0].nombre = "P3" (el piso más alto gobierna la bomba). */
 
 import { FIT } from '../../lib/rci/tables.ts';
 import { num } from '../../lib/rci/hydraulics.ts';
@@ -196,18 +191,12 @@ const nombreAporte = (f: Inflow): string => {
   return `${nom} (${f.y.de} → ${f.y.a})`;
 };
 
+/* Los nudos NO resueltos también salen con su equilibrio local ('—' solo donde no hubo cálculo ni
+ * aportes). Solo salen los nudos DEFINIDOS por el usuario con nombre propio (`def:true`); la fila
+ * se titula con ese nombre propio. Registros sin marcas `def` muestran todo como antes. */
 /**
- * Tabla de equilibrio de nudos de la red: nudo, aportes con su Q/P/→Q equilibrado, gobierna,
- * Preq, Qtotal, Pequilibrada y se alimenta de. Los nudos NO resueltos también salen: con
- * aportes muestran su equilibrio local ('—' solo donde no hubo cálculo ni aportes): la tabla
- * muestra la info del dibujo aunque la red no cierre.
- *
- * Solo salen los nudos DEFINIDOS por el usuario con nombre propio en el dibujo (registro
- * `def:true`: primero se define el nudo, si no, no se muestra nada — ni las claves
- * automáticas del extractor ni códigos automáticos estampados en ini/fin). La fila se
- * titula con ese nombre propio, no con la clave hidráulica interna. Registros sin marcas
- * `def` (redes manuales/legado) muestran todo como antes.
- * Ej: en el ejemplo el nudo A gobierna R1 con 20.29 psi y R2 se equilibra a 56.51 gpm.
+ * Tabla de equilibrio de nudos de la red: nudo, aportes equilibrados, quién gobierna y presiones
+ * requeridas. Ej: en el ejemplo el nudo A gobierna R1 con 20.29 psi y R2 se equilibra a 56.51 gpm.
  */
 export function filasNudos(
   red: RedResult,
@@ -279,6 +268,9 @@ export function filasNudos(
       pLocal !== null && pLocal > 0
         ? n.inflows.reduce((s, f) => s + (f.P > 0 ? f.Q * Math.sqrt(pLocal / f.P) : f.Q), 0)
         : null;
+    /* Todas las salidas del nudo (un nudo puede ramificar): con una sola el texto es el
+     * de siempre («B»); el fallback a `out` cubre nodos sin `outs` (mocks/legado). */
+    const salidas = n.outs?.length ? n.outs : n.out ? [n.out] : [];
     filas.push({
       nudo: visible,
       esRaiz: n.nombre === red.root,
@@ -287,7 +279,11 @@ export function filasNudos(
       Preq: n.solved ? (n.P ?? 0) : pLocal,
       Qtotal: n.solved ? (n.Q ?? 0) : qLocal,
       Pequilibrada: n.Peq ?? (n.solved ? (n.P ?? 0) : null),
-      seAlimentaDe: n.out ? destinoDe(n.out.a) : n.nombre === red.root ? 'Montante' : '—',
+      seAlimentaDe: salidas.length
+        ? [...new Set(salidas.map((o) => destinoDe(o.a)))].join(', ')
+        : n.nombre === red.root
+          ? 'Montante'
+          : '—',
     });
     clavesVistas.add(n.nombre);
     resuelto.set(visible, !!n.solved);

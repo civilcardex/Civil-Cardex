@@ -1,10 +1,6 @@
-/**
- * Formación de las filas T de los CONECTORES trazados a mano (M-02, revisión 2026-12-11):
- * aísla el armado de la presentación de un conector (de/a orientados hacia la derivación,
- * textos de extremo, conteo de accesorios y desglose de planta) de la caminata topológica
- * del pipeline. La conectividad (qué nudo es `de` y cuál `a`) llega ya resuelta.
- * Ej: conector B→C con la derivación en B y sin nudo derivado → fila T C→B.
- */
+/** Formación de las filas T de los CONECTORES trazados a mano: arma la fila (de/a hacia la
+ *  derivación, textos de extremo, accesorios y desglose de planta) con la conectividad ya
+ *  resuelta. Ej: conector B→C con la derivación en B y sin nudo derivado → fila T C→B. */
 import type { TuberiaRow } from '../../../lib/rci/types.ts';
 import type { RawElement } from '../../drawingSyncTypes.ts';
 import { RE_CODO45, RE_CODO90, RE_TEE, contarAcc } from './puras.ts';

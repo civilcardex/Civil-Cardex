@@ -1,5 +1,6 @@
 /** Sidebar del visor 3D de la red rci (Red Contra Incendio): componentes del catálogo con
- *  descripción para montarlos en la escena de la red completa. */
+ *  descripción para montarlos en la escena de la red completa.
+ *  Ej: elegir uno de los 14 componentes de la red muestra su descripción y su referencia normativa. */
 import { COMPONENTS, COMP_DESC } from './RCINetworkData.ts';
 import { RCI_MONO } from '../rci3d/RCI3dData.ts';
 import { NotaDisenoRci } from '../rci3d/RCISidebar.tsx';

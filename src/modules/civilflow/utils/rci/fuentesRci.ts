@@ -1,9 +1,6 @@
 /** Fuentes RCI (Red Contra Incendio): la lista de pisos (uno por plano confirmado) que alimenta
- *  a extraerGris. Módulo PURO (sin React ni window) que concentra la lógica que vivía inline en
- *  RCIDesign: acumular los EV_TRAZOS_SAVED agrupados entre renders, decidir qué fuentes se
- *  re-leen del storage y podar las de planos borrados. Ej: dos guardados (planos 3 y 7) antes
- *  del render → los DOS se re-leen; antes una marca escalar pisaba al primero y el plano 3
- *  quedaba con su doc de trazos rancio. */
+ *  a extraerGris — módulo PURO que concentra la lógica que vivía inline en RCIDesign. Ej: dos
+ *  guardados (planos 3 y 7) antes del render → los DOS se re-leen. */
 import type { DrawingData } from '../drawingSyncTypes.ts';
 import type { TrazosSavedDetail } from '../fixtureEvents.ts';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
@@ -41,10 +38,9 @@ export function nuevoAcumulador(): AcumuladorTrazos {
   return { cambiados: new Set<string>(), invalidarTodas: false };
 }
 
-/** Acumula un EV_TRAZOS_SAVED: sin identidad (detalle null) marca invalidarTodas (prevalece
- *  sobre la lista); de OTRO proyecto lo ignora y devuelve false; válido apunta el plano en
- *  cambiados (ACUMULA: A+B antes del render → ambos re-leen) y devuelve true.
- *  Ej: registrarEvento(acc, { proyectoId: 'p1', planoId: 3 }, 'p1') → cambiados {'3'}. */
+/** Acumula un EV_TRAZOS_SAVED: sin identidad marca invalidarTodas; de otro proyecto lo ignora
+ *  (false); válido apunta el plano en cambiados y devuelve true. Ej: registrarEvento(acc,
+ *  { proyectoId: 'p1', planoId: 3 }, 'p1') → cambiados {'3'}. */
 export function registrarEvento(
   acumulador: AcumuladorTrazos,
   detalle: TrazosSavedDetail | null,
@@ -81,16 +77,12 @@ function versionDeDoc(doc: DrawingData | null): number | null {
   return typeof ua === 'number' && ua > 0 ? ua : null;
 }
 
-/** Selecciona las fuentes de los planos CONFIRMADOS: reutiliza la caché (clave
- *  `${proyecto}|${id}`) mientras la firma no cambie, el plano no esté marcado y la
- *  VERSIÓN del doc en storage no haya cambiado (la lectura es barata y local; sin chequeo
- *  de versión, un evento de guardado perdido con la pestaña desmontada dejaba la fuente
- *  rancia para siempre — rociadores sembrados que la tabla no veía, orig. usuario).
- *  Con `invalidarTodas` re-lee TODAS. Cada re-lectura pasa por leerDoc (el consumidor
- *  inyecta su loadFromStorage — aquí no se toca storage) y actualiza la caché; al final
- *  poda las claves de planos ya inexistentes (poda por clave COMPLETA: con dos proyectos
- *  no borra la del otro por id coincidente). Ej: eventos de 3 y 7 → leerDoc se llama para
- *  3 y 7 y el resto sale de caché con la MISMA referencia si su versión no cambió. */
+/* Sin chequeo de versión, un evento de guardado perdido dejaba la fuente rancia para siempre.
+ * Con `invalidarTodas` re-lee TODAS; poda las claves de planos ya inexistentes por clave COMPLETA
+ * (con dos proyectos no borra la del otro por id coincidente). */
+/** Selecciona las fuentes de los planos CONFIRMADOS, reutilizando la caché mientras la firma y la
+ *  versión del doc en storage no cambien. Ej: eventos de 3 y 7 → leerDoc se llama para 3 y 7 y el
+ *  resto sale de caché con la MISMA referencia si su versión no cambió. */
 export function seleccionarFuentes(
   acumulador: AcumuladorTrazos,
   planes: readonly PlanoRciEntrada[],

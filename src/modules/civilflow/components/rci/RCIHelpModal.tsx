@@ -1,7 +1,6 @@
-/** Modal «Ver ayuda» compartido por las tablas RCI (Red Contra Incendio): overlay + tarjeta
- *  limpia con encabezado acentuado y cuerpo tipografiado (clases .rci-help de index.css).
- *  Unifica el mini-modal que cada tabla duplicaba (Pisos del edificio, Ramales del piso).
- *  Ej: <RciHelpModal titulo="Conecta en: nudos y tramos" onClose={cerrar}>{contenido}</RciHelpModal>. */
+/** Modal «Ver ayuda» compartido por las tablas RCI (Red Contra Incendio): overlay + tarjeta con
+ *  encabezado acentuado y cuerpo tipografiado (.rci-help). Ej: <RciHelpModal titulo="Conecta en:
+ *  nudos y tramos" onClose={cerrar}>{contenido}</RciHelpModal>. */
 import type { ReactNode } from 'react';
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
 

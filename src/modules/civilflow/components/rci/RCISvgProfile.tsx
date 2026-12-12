@@ -1,24 +1,16 @@
-/**
- * Perfil de presiones del edificio (RCI, Red Contra Incendio): a la izquierda el esquema del
- * montante con VCP (Válvula de Control de Piso), VRP (Válvula Reductora de Presión) y
- * gabinetes por piso; al centro las columnas Q/holgura/estática y las curvas de presión
- * requerida, disponible y estática con la franja del jockey; a la derecha el estado de cada
- * piso. Recibe el Edificio ya calculado (no llama al motor). Ej:
- * <PerfilSvg edif={R.edif} bomba={R.bomba} tips={tips} /> en pantalla; con rep para la memoria.
- *
- * Geometría portada LITERAL del HTML de referencia CIVILFLOW_RCI_v1.7.79 (mismos viewBox,
- * mismos px): perfilSVG (~3300-3372). Las franjas de tooltip (.pfhit) quedan fuera: son
- * interacción, no geometría.
- */
+/** Perfil de presiones del edificio (RCI, Red Contra Incendio): montante con VCP (Válvula de
+ *  Control de Piso) y VRP (Válvula Reductora de Presión), curvas requerida/disponible/estática
+ *  y estado por piso (datos ya calculados). Ej: <PerfilSvg edif={R.edif} bomba={R.bomba} tips={tips} />. */
+/* Geometría portada LITERAL del HTML CIVILFLOW_RCI_v1.7.79 (mismos viewBox/px): perfilSVG.
+ * Las franjas de tooltip (.pfhit) quedan fuera: son interacción, no geometría. */
 import type { BombaResult, Edificio, PisoOut, Tips, Tipologia } from '../../lib/rci/types';
 import type { CSSProperties } from 'react';
 import { num } from '../../lib/rci/hydraulics';
 import { colorTip, fmtNum, niceStep, temaRci, type TemaRci } from './RCISvgSchemas';
 
-/** Perfil de presiones: montante + curvas + estado por piso (ver cabecera del archivo).
- *  `bomba` aporta el arranque/parada del jockey (franja gris de reposo); `tips` los colores de
- *  tipología; `sp` dibuja la línea de 100 psi de la válvula reguladora 1½" (pásese
- *  exigeSP && clase !== 'Clase I'); `rep` usa la paleta fija de la memoria impresa. */
+/** Perfil de presiones: montante, curvas y estado por piso (ver cabecera). `sp` dibuja la línea
+ *  de 100 psi de la válvula reguladora 1½"; `rep` usa la paleta de la memoria impresa. Ej: con
+ *  exigeSP y clase distinta de I se pasa sp = true. */
 export function PerfilSvg({
   edif,
   bomba,

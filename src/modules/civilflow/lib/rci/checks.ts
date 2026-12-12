@@ -1,13 +1,11 @@
 /**
- * Las 44 verificaciones normativas del motor RCI (Red Contra Incendio): cada una evalúa por
- * tipología y se informa la peor, con estado CUMPLE / NO CUMPLE / REVISAR / PENDIENTE, el valor
- * formateado, la norma (NFPA (National Fire Protection Association) u otra fuente), la guía de
- * corrección y el dato a donde ir ("go"). Ej: checks() del ejemplo devuelve 44 en "CUMPLE".
- *
- * Fachada: compone los verificadores por dominio (carpeta checks/) en el MISMO orden histórico.
- * El orden de la lista L es contrato (tests e informes comparan por posición/label); los
- * agregadores add/addT/addR viven en checks/helpers.ts y viajan en el ChecksCtx.
+ * Las 44 verificaciones normativas del motor RCI (Red Contra Incendio): por tipología se informa la
+ * peor, con estado (CUMPLE/NO CUMPLE/REVISAR/PENDIENTE), valor, norma, guía de corrección y "go".
+ * Ej: checks() del ejemplo devuelve 44 en "CUMPLE".
  */
+/* Fachada: compone los verificadores por dominio (carpeta checks/) en el MISMO orden histórico.
+ * El orden de la lista L es contrato (tests e informes comparan por posición/label); los
+ * agregadores add/addT/addR viven en checks/helpers.ts y viajan en el ChecksCtx. */
 import { rciTxt } from '../../constants/rciCountryStandards.ts';
 import type {
   Criterios,

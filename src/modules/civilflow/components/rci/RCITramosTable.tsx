@@ -1,8 +1,6 @@
-/** Tabla de TRAMOS del piso (sub Hidráulica): 18 columnas del HTML — recorrido De→A, tubería
- *  (material/Ø/L con desglose planta+bajada), cotas por nudo (inicio/fin, editables — una cota
- *  por nudo se refleja en todas sus filas) y resultados (Ø usado, Q propio/de otros/total,
- *  pérdidas, Pe, P inicio/fin, V, estado). Extraída de RCIHydraulics por el guard de líneas
- *  (F9, mismo criterio que RciRamalesTable). Ej: <RciTramosTable trams={trams} ... />. */
+/** Tabla de TRAMOS del piso (sub Hidráulica RCI, Red Contra Incendio): recorrido De→A, tubería,
+ *  cotas por nudo editables y resultados (Ø usado, caudales, pérdidas, presiones, estado). Ej:
+ *  <RciTramosTable trams={trams} ... />. */
 import type { CSSProperties } from 'react';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { anchoValor, celdaEditable } from './RCIEditableCell.tsx';

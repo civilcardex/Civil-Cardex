@@ -1,13 +1,9 @@
-/**
- * Resumen de accesorios del BRAZO de un ramal RCI (Red Contra Incendio): a partir de las
- * cantidades estándar de la fila (c45…ret, en el orden FIT/LEQ de tables.ts) y del texto de
- * especiales (esp: «VA+DF»), arma las partes
- * para la tabla y el total corregido de longitud equivalente (Leq, en m)
- * (LEQ[dn] × cfOf(C) × (id/ref40)^4.87, con C de Hazen-Williams del material y sistema,
- * + la longitud equivalente adicional guardada leqOtros, en m directos, igual que en
- * hydraulics.ts). Solo lectura: esta función nunca escribe la fila.
- * Puro: sin React ni storage. Ej: 1 codo 90° + 1 tee en 4" acero húmedo → Leq 9,15 m.
- */
+/* Leq (longitud equivalente, en m) = LEQ[dn] × cfOf(C) × (id/ref40)^4.87, con C de
+ * Hazen-Williams del material y sistema, + leqOtros (longitud equivalente adicional guardada,
+ * en m directos, igual que en hydraulics.ts). Solo lectura: nunca escribe la fila. */
+/** Resumen de accesorios del BRAZO de un ramal RCI (Red Contra Incendio): partes para la tabla
+ *  y el total corregido de Leq (longitud equivalente). Puro: sin React ni storage. Ej: 1 codo
+ *  90° + 1 tee en 4" acero húmedo → Leq 9,15 m. */
 
 import { parseEsp, num } from '../../../lib/rci/hydraulics.ts';
 import {

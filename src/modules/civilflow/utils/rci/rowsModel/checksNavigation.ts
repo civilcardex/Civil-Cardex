@@ -1,7 +1,6 @@
 /** Mapa de navegación de las verificaciones del diseño RCI (Red Contra Incendio): a qué sección
- *  de la pantalla salta cada "Ir al dato" y cómo se agrupan las 44 verificaciones del compute
- *  para la tabla. Puro: sin React ni storage.
- *  Ej: grupoDeCheck({ go: ['tipologias', 'clas.riesgo'], … }) = 'tipologias'. */
+ *  salta cada «Ir al dato» y cómo se agrupan las 44 verificaciones para la tabla. Puro. Ej:
+ *  grupoDeCheck({ go: ['tipologias', 'clas.riesgo'], … }) = 'tipologias'. */
 import type { Verificacion } from '../../../lib/rci/types.ts';
 
 /* ============================ Sección 7: verificaciones ============================ */

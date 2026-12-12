@@ -9,6 +9,7 @@ import { clasificar } from '../../lib/rci/index.ts';
 import { ejemploVerificacion } from '../../lib/rci/example.ts';
 import type { ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
 
+/** Zona de arrume bajo con la altura dada en m (el umbral del chip: > 3,66 m). */
 const zonaConArrume = (arrume: string): ZonaAlmacenamientoRci => ({
   id: 'z1',
   piso: 'piso-1',
@@ -22,6 +23,7 @@ const zonaConArrume = (arrume: string): ZonaAlmacenamientoRci => ({
   repisa: 'Por determinar',
 });
 
+/** Ejemplo de verificación con el primer piso marcado «almacen = Sí» (riesgo G2). */
 function estadoConZona() {
   const st = ejemploVerificacion();
   Object.assign(st.pisos.rows[0], { planId: 'piso-1', riesgo: 'Riesgo ordinario G2' });

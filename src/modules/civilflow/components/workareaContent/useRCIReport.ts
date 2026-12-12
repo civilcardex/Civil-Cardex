@@ -1,11 +1,6 @@
-/** Hook del bloque RCI (Red Contra Incendio) del Informe: re-extrae la geometría GRIS del
- *  dibujo EN FRESCO (extraerGris sobre los trazos RCI de cada piso confirmado — los mismos
- *  docs de localStorage que lee RciDesign) y mezcla encima lo AMARILLO digitado guardado en
- *  BD (mezclarOverrides sobre el blob de loadRciDatos). El blob SOLO aporta overrides, jamás
- *  la geometría: si el usuario edita el plano sin abrir la pestaña RCI (que re-extrae y
- *  guarda con debounce 600ms), la memoria sale con el dibujo de HOY y no con el guardado
- *  viejo. Misma regla de "recalcular sin depender de visitar pantallas" de bom/ep, ahora
- *  cierta de verdad. Ej: const rciInf = useRciInforme(hasRci) → rciInf.tabla va a la memoria. */
+/** Informe RCI (Red Contra Incendio): re-extrae la geometría gris del dibujo de HOY y le
+ *  mezcla solo los overrides amarillos guardados en BD (base de datos) — el blob nunca
+ *  aporta geometría. Ej: plano editado sin visitar la pestaña → memoria con el dibujo de hoy. */
 import { useEffect, useMemo, useState } from 'react';
 import { getActiveProyectoId, loadFromStorage } from '../../services/storageService.ts';
 import { loadRciDatos } from '../../services/projectDataService.ts';

@@ -1,7 +1,6 @@
 /** Resultados del cálculo RCI (Red Contra Incendio) en pares etiqueta/valor: las líneas
- *  "etiqueta: valor unidad (nota)" de las tarjetas de solo lectura — criterios de rociadores,
- *  siamesa, bomba y tanque. Puro: sin React ni storage.
- *  Ej: kvRociadorDiseno(ro, qrTxt, sistemaTxt)[1] = { l: 'Factor K', v: '5,6', u: 'gpm/psi½' }. */
+ *  «etiqueta: valor unidad (nota)» de las tarjetas de solo lectura. Puro. Ej:
+ *  kvRociadorDiseno(ro, qrTxt, sistemaTxt)[1] = { l: 'Factor K', v: '5,6', u: 'gpm/psi½' }. */
 
 import { fmtEs as f1 } from '../../../lib/rci/fmtEs.ts';
 import type { BombaResult, Criterios, SiaResult, TanqueResult } from '../../../lib/rci/types.ts';
@@ -81,10 +80,9 @@ export function kvRociadorDiseno(ro: Criterios, qrTxt: string, sistemaTxt: strin
   ];
 }
 
-/** Criterios de rociadores — tabla 2 «Cobertura y caudales» (9 filas, orden del HTML).
- *  S y L faltantes se muestran «—» con la indicación del dato (nunca un cero calculado). La
- *  distancia a muro no se presenta aquí: se verifica en el dibujo (ped. usuario 2026-12-03).
- *  Ej: con el ejemplo, «Rociadores requeridos» = 7 (3 ramales × 3; 7 con flujo). */
+/** Criterios de rociadores — tabla 2 «Cobertura y caudales» (9 filas, orden del HTML): S y L
+ *  faltantes se muestran «—» (nunca un cero calculado); la distancia a muro se verifica en el
+ *  dibujo. Ej: con el ejemplo, «Rociadores requeridos» = 7 (3 ramales × 3; 7 con flujo). */
 export function kvRociadorCobertura(ro: Criterios, Nop: number | null): KvRci[] {
   const faltaSL = !(ro.S > 0) || !(ro.L > 0);
   const faltaS = !(ro.S > 0);

@@ -1,11 +1,6 @@
-/**
- * Nudos de las secciones SUELTAS (M-02, revisión 2026-12-11): agrupa las intersecciones
- * detectadas en clústeres por punto y decide la clave de cada nudo con nombre propio:
- * hereda la del tronco si es el MISMO punto físico; reutiliza la del extremo remoto solo
- * con coincidencia geométrica (R-04); si el nombre ya identifica otra clave en OTRO punto,
- * usa una clave automática. Sin nombre propio, la intersección no llega a nudo.
- * Ej: dos «B» separados → el suelto recibe clave automática, no la B del tronco.
- */
+/** Nudos de las secciones SUELTAS: agrupa intersecciones por punto y decide la clave de cada
+ *  nudo con nombre propio (hereda la del tronco solo si es el mismo punto físico). Ej: dos «B»
+ *  separados → el suelto recibe clave automática, no la B del tronco. */
 import type { Punto } from './types.ts';
 
 export interface HitCluster {
@@ -52,9 +47,8 @@ export function asignarClavesSueltas(args: {
   tolCluster: number;
   nextAutoClave: () => string;
   /**
-   * Contactos YA aceptados por la caminata de conectores sobre ramales sueltos (H-03):
-   * un clúster en el mismo punto físico reutiliza ESA clave (la del conector), aunque el
-   * nombre también figure en `clavesDeRed`; solo con coincidencia geométrica (< tolCluster).
+   * Contactos ya registrados por los conectores o por un ramal partido en una tee.
+   * La sección reutiliza esa clave si el nombre y el punto coinciden (< tolCluster).
    */
   registrosContacto?: ReadonlyArray<{ nombre: string; clave: string; punto: Punto }>;
 }): Array<[string, string]> {
@@ -81,8 +75,7 @@ export function asignarClavesSueltas(args: {
       c.clave = enTronco.clave;
       continue;
     }
-    /* Un contacto de conector ya aceptado en este MISMO punto manda: el clúster es ese
-     * nodo y hereda su clave (H-03), sin pasar por la regla de colisión de abajo. */
+    // El clúster reutiliza la clave de la intersección ya registrada en ese punto.
     const porContacto = registrosContacto?.find(
       (r) =>
         r.nombre === c.nombre &&

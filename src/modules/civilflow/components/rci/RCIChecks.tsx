@@ -1,9 +1,6 @@
-/** Pestaña "Verificaciones" del diseño RCI (Red Contra Incendio): la franja de proporciones
- *  encima (ancla rci-generales del fallback de «Ir al dato») y los checks normativos del
- *  compute en 3 sub-pestañas, cada una su bloque titulado (SecRci) — Con observaciones (las que
- *  no cumplen, o el verde de "las N cumplen"), Todas y Grupos (un bloque por categoría) — con
- *  el botón «Ir al dato» que salta por la nav (RUTA_DE → pestaña + sub + campo exacto).
- *  Ej: el ejemplo cierra con las 44 en CUMPLE y la sub de observaciones toda verde. */
+/** Pestaña «Verificaciones» del diseño RCI (Red Contra Incendio): los checks normativos del
+ *  cálculo en 3 sub-pestañas (Con observaciones, Todas, Grupos), cada una su bloque SecRci.
+ *  Ej: el ejemplo cierra con las 44 en CUMPLE y «Ir al dato» salta a (pestaña, sub, campo). */
 import {
   SecRci,
   ChipEstado,
@@ -27,10 +24,9 @@ const TDC = { ...TD, fontSize: 13, padding: '2px 4px', textAlign: 'left' } as co
 /** Etiqueta de cada grupo (índice fijo: el render no busca). */
 const LBL_GRUPO = new Map(GRUPOS_CHECK.map((g) => [g.id, g.l]));
 
-/** «Ir al dato» reescrito: RUTA_DE convierte el "go" del motor en (pestaña, sub, campo) y el
- *  saltador de la nav (montado por RciDesign) conmuta pestaña+sub y enfoca el campo.
- *  Fallback: si el "go" no trajo campo exacto, scroll a la sección del grupo y foco al
- *  data-campo si está en pantalla (camino viejo, patrón de las secciones con ancla). */
+/** Salta de una verificación a su dato: RUTA_DE convierte el "go" del motor en (pestaña, sub,
+ *  campo) y la nav conmuta y enfoca; sin campo exacto cae a la sección del grupo. Ej: go
+ *  ['tipologias', 'clas.riesgo'] enfoca el campo de riesgo de Tipologías. */
 function irAlDato(v: Verificacion, irA: (tab: TabRci, sub?: string, campo?: string) => void): void {
   const r = RUTA_DE(v.go || []);
   irA(r.tab as TabRci, r.sub, r.campo);

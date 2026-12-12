@@ -1,8 +1,5 @@
-/** Pasos 4 y 5 de la Guía de diseño RCI, el área que calcula: «Ubica el área de diseño» (el
- *  rectángulo hidráulicamente más desfavorable) y «Numera la ruta crítica» (rociadores y
- *  nudos desde lo más remoto hacia la derivación). GENERAL/ILUSTRATIVA: ejemplo fijo ROC_GUIA.
- *  Paso 4 con el SVG AMPLIO y centrado y las notas debajo (ped. usuario 2026-11-13).
- *  Ej: <PasoAreaDiseno /> pinta el plano centrado y las notas debajo. */
+/** Pasos 4 y 5 de la Guía de diseño RCI (Red Contra Incendio): ubicar el área de diseño y numerar
+ *  la ruta crítica, ilustrativos con ROC_GUIA. Ej: <PasoAreaDiseno /> pinta el plano centrado y las notas debajo. */
 import { PlanSvg } from '../RCISvgFloorplan.tsx';
 import { n2 } from '../RCISvgSchemas.tsx';
 import { BLOQUE_COMPACTO, TXT, UL, type PropsPasoGuia, ROC_GUIA } from './shared.ts';

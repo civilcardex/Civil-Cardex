@@ -1,9 +1,8 @@
-/** Celda de valor de las tablas editables RCI (Red Contra Incendio) — patrón «Diseño de red
- *  sanitaria»: el control (input/select) SIEMPRE está montado con el mismo ancho, así activar
- *  EDITAR no desplaza ni agranda nada — solo cambia fondo y borde:
- *  ON → caja visible (borde var(--line) + fondo bg2); OFF → borde/fondo transparentes y el
- *  dato se lee como celda normal (selects gris por disabled). Los params valor/ancho quedan
- *  por compatibilidad con los ~40 call sites (no se usan). Ej:
+/* ON → caja visible (borde var(--line) + fondo bg2); OFF → borde/fondo transparentes y el dato
+ * se lee como celda normal (selects gris por disabled). valor/ancho quedan por compatibilidad
+ * con los ~40 call sites (no se usan). */
+/** Celda de valor de las tablas editables RCI (Red Contra Incendio): el control siempre está
+ *  montado con el mismo ancho, así EDITAR no desplaza nada (solo cambian fondo y borde). Ej:
  *  {celdaEditable(edit && !off, <input style={{ ...IN_CELDA, fontSize: 13, width: 64 }} />)}. */
 import { cloneElement, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { TD } from '../../styles/sharedTableStyles.ts';
@@ -51,11 +50,10 @@ export function anchoValor(v: unknown): string {
   return `${Math.min(28, Math.max(6, String(v ?? '').length + 2))}ch`;
 }
 
-/** Contenido de una celda de valor: SIEMPRE el control (mismo ancho en ON y OFF), con
- *  readOnly/disabled gateado por `on` y el estilo cambiando solo fondo+borde. Los selects en
- *  OFF van disabled (grises, como las otras redes) y en ON con flecha SVG propia (Chromium no
- *  centra el valor mostrado con la flecha nativa). Ej:
- *  {celdaEditable(edit && !off, <input style={{ ...IN_CELDA, fontSize: 13, width: 64 }} />)}. */
+/* Selects en OFF van disabled (grises, como las otras redes) y en ON con flecha SVG propia:
+ * Chromium no centra el valor mostrado con la flecha nativa. */
+/** Contenido de una celda de valor: siempre el control (mismo ancho en ON y OFF), con
+ *  readOnly/disabled gateado por `on`. Ej: {celdaEditable(edit && !off, <input ... />)}. */
 export function celdaEditable(on: boolean, control: ReactElement): ReactNode {
   const isSelect = control.type === 'select';
   const props = control.props as { style?: CSSProperties; disabled?: boolean; readOnly?: boolean };

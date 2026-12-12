@@ -1,11 +1,6 @@
-/** Pestaña Tipologías del diseño RCI (Red Contra Incendio) en 3 sub-pestañas verticales, cada
- *  una su bloque titulado (SecRci): "Pisos del edificio" (ancla rci-tipologias del «Ir al
- *  dato»; tabla gris = nombre y NPT (Nivel de Piso Terminado, del PLANO) / amarillo = editable,
- *  EDITAR en el header), "Tipologías" (+ bloque "Avisos" cuando hay tipologías sin red) y
- *  "Corte esquemático" (pisos apilados por NPT con montante y bomba). Los defaults ya NO se
- *  editan aquí: clas.qr, roc.K y roc.Pmin viven en Rociadores → "Datos del rociador"; S, L y
- *  DMR se digitan por piso en la tabla de esta pestaña. Ej: marcar P3 con
- *  «★ aquí» calcula la red de T1 sobre el NPT de P3. */
+/** Pestaña Tipologías del diseño RCI (Red Contra Incendio): Pisos del edificio (tabla gris/
+ *  amarillo, EDITAR en el header), Tipologías con sus avisos y el corte esquemático. Ej:
+ *  marcar P3 con «★ aquí» calcula la red de T1 sobre el NPT (Nivel de Piso Terminado) de P3. */
 import { type CSSProperties } from 'react';
 import { SecRci, SubTabsRci, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';
 import { filasTipologias, resumenTipologias } from '../../utils/rci/RCIRowsModel.ts';

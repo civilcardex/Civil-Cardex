@@ -51,6 +51,7 @@ export function useRciRedCarga(
       let paso = 0;
       const totalPasos = BASE_KEYS.length + SPLIT_KEYS.length;
 
+      /** Carga una pieza base: GLB con caché (recurso externo), posición/escala calibradas y translucidez forzada (mampostería 0.35, losas 0.20, porque el GLB pierde el alpha de AutoCAD); false si falla, sin tumbar la secuencia. */
       const cargarBase = async (name: string): Promise<boolean> => {
         try {
           const buf = await cargarGlbBuffer(`/models/rci-red/${name}.glb`);
@@ -103,6 +104,7 @@ export function useRciRedCarga(
         }
       };
 
+      /** Arma una abrazadera SPLIT desde el GLB único: clasifica argolla/varilla por tamaño (>0.5 m), hornea matrices de mundo, y monta cada subpieza con su escala/desplazamiento/rotación calibrados en build.mount. */
       const cargarSplit = async (name: string): Promise<boolean> => {
         try {
           const build = SPLIT_BUILDS[name];
@@ -211,9 +213,8 @@ export function useRciRedCarga(
   }, []);
 }
 
-// mergeModel del HTML (port): fusiona los meshes de la pieza en buckets material+occ+celda
-// (rejilla 4×4×4). Arregla RENDIMIENTO (3525 draw calls → decenas) y el ORDEN de las
-// transparencias: los buckets opacos se pintan primero, las paredes translúcidas al final.
+/** Fusiona los meshes de la pieza en buckets material+oclusor+celda (rejilla 4×4×4) horneando transforms a la pieza: baja de miles de draw calls a decenas y deja los opacos antes que los translúcidos.
+ * Ej: mampostería con miles de meshes sueltos -> decenas de meshes fusionados, mismo aspecto. */
 function fusionarPieza(api: Rci3DApi, name: string): void {
   const THREE = api.THREE;
   const grp = api.piezas.get(name);

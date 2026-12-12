@@ -1,11 +1,13 @@
+/**
+ * M-02b (revisión 2026-12-11): secciones de un anfitrión partido por tee(s) definida(s)
+ * del extractor RCI (Red Contra Incendio), puro. Geometría base: pts de 0 a 40 px con
+ * L=40 m → la fracción de arco de idx i es i/4 en un trazo de 5 vértices (0, 0.25, 0.5, 0.75, 1).
+ */
 import { describe, expect, it } from 'vitest';
 import { filasDeSeccionesPartidas, type DepsFilasSplit } from './ramalSplitRows.ts';
 import type { TrazoDib } from './types.ts';
 
-// M-02b (revisión 2026-12-11): secciones de un anfitrión partido por tee(s) definida(s), puro.
-// Geometría base: pts de 0 a 40 px con L=40 m → la fracción de arco de idx i es i/4 en un
-// trazo de 5 vértices (0, 0.25, 0.5, 0.75, 1).
-
+/** Anfitrión RRCI8 de 40 m con rociadores en los vértices 0 y 4 (extremos del arco). */
 const trazo = (over: Partial<TrazoDib> = {}): TrazoDib =>
   ({
     id: 'p1|RRCI8',
@@ -38,6 +40,7 @@ const trazo = (over: Partial<TrazoDib> = {}): TrazoDib =>
     ...over,
   }) as unknown as TrazoDib;
 
+/** Deps stub: derivación D (bajada 2,8 m en llegadas), rociadores 1–2 y nombres R correlativos. */
 const deps = (): DepsFilasSplit => {
   let n = 0;
   return {

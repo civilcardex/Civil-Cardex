@@ -1,3 +1,9 @@
+/**
+ * Verificaciones de dibujo contra muros (motor RCI — Red Contra Incendio): distancia
+ * mínima rociador–muro (en m) y cruce de tubería con muro. Sin dibujo o sin muros no
+ * aparecen filas de muro y el motor puro queda intacto. Ej: rociador a 0,05 m del muro
+ * → «Distancia mínima rociador–muro ≥ 0,10 m» NO CUMPLE.
+ */
 import { describe, it, expect } from 'vitest';
 import { checks, type DibujoPiso } from '../../../lib/rci/checks.ts';
 import { compute } from '../../../lib/rci/index.ts';
@@ -9,8 +15,10 @@ const R = compute(st);
 /* La fila DMR («Distancia de ramales a muros ≤ DMR») ya NO existe aquí (ped. usuario
  * 2026-11-27): ese chequeo vive SOLO en el dibujo (RCIAutoDraw.chequeoMurosTrazo). Quedan
  * la distancia MÍNIMA rociador–muro y el cruce de tubería. */
+/** Busca la verificación de distancia mínima por su rótulo exacto (sin rótulo, no existe). */
 const checkMin = (L: Verificacion[]) =>
   L.find((v) => v.lab === 'Distancia mínima rociador–muro ≥ 0,10 m');
+/** Busca la verificación de cruce con muro por su rótulo exacto. */
 const checkCruce = (L: Verificacion[]) =>
   L.find((v) => v.lab === 'Cruce de tubería con muro (criterio de diseño)');
 

@@ -1,10 +1,13 @@
+/**
+ * M-02 (revisión 2026-12-11): armado de la fila R de un ramal del extractor RCI
+ * (Red Contra Incendio), puro. La conectividad y la caminata se cubren con la
+ * extracción completa (extract.test).
+ */
 import { describe, expect, it } from 'vitest';
 import { filaDeRamal, type ArgsFilaRamal, type DepsFilaRamal } from './ramalRow.ts';
 import type { TrazoDib } from './types.ts';
 
-// M-02 (revisión 2026-12-11): armado de la fila R de un ramal, puro. La conectividad y la
-// caminata se cubren con la extracción completa (extract.test).
-
+/** Ramal RRCI1 de 10 m con 2 rociadores; cada caso pisa accesorios/orden según ejercita. */
 const trazo = (over: Partial<TrazoDib> = {}): TrazoDib =>
   ({
     id: 'p1|RRCI1',
@@ -37,6 +40,7 @@ const trazo = (over: Partial<TrazoDib> = {}): TrazoDib =>
     ...over,
   }) as unknown as TrazoDib;
 
+/** Args base: ramal de llegada a D con bajada de 3 m (Lr = 10 m de planta + 3 m). */
 const args = (over: Partial<ArgsFilaRamal> = {}): ArgsFilaRamal => ({
   t: trazo(),
   con: 'D',
@@ -50,6 +54,7 @@ const args = (over: Partial<ArgsFilaRamal> = {}): ArgsFilaRamal => ({
   ...over,
 });
 
+/** Dependencias stub: nombre R1 fijo y numeración de rociadores 1–2 (altDeriv 2,5 m). */
 const deps = (over: Partial<DepsFilaRamal> = {}): DepsFilaRamal => ({
   nombreR: () => 'R1',
   delExtremo: (_idx, texto) => texto || '',

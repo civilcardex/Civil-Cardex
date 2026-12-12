@@ -1,10 +1,13 @@
+/**
+ * M-02 (revisión 2026-12-11): el armado de la fila del conector del extractor RCI
+ * (Red Contra Incendio) se prueba puro; la conectividad (de/a) y la caminata del
+ * pipeline quedan fuera.
+ */
 import { describe, expect, it } from 'vitest';
 import { filaDeConector, type ConectorDib } from './connectorRows.ts';
 import type { RawElement } from '../../drawingSyncTypes.ts';
 
-// M-02 (revisión 2026-12-11): el armado de la fila del conector se prueba puro; la
-// conectividad (de/a) y la caminata del pipeline quedan fuera.
-
+/** Trazo crudo mínimo (recta de 10 m) del que cuelga el conector bajo prueba. */
 const el = (over: Partial<RawElement> = {}): RawElement =>
   ({
     id: 'c1',
@@ -17,6 +20,7 @@ const el = (over: Partial<RawElement> = {}): RawElement =>
     ...over,
   }) as RawElement;
 
+/** Conector ya resuelto B→C sobre ese trazo (cada test voltea qué extremo manda). */
 const conector = (over: Partial<ConectorDib> = {}): ConectorDib => ({
   t: {
     id: 'p1|c1',

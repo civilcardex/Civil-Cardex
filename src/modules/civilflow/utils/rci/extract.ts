@@ -1,34 +1,30 @@
-/**
- * Extractor RCI (Red Contra Incendio): convierte los trazos dibujados (red RCI del PlanoEngine)
- * al estado del motor de cálculo `RciState` — la parte "gris con candado" — y conserva lo
- * "amarillo" (lo digitado por el diseñador) al re-exportar.
- *
- * extraerGris lee por piso el doc de trazos (el que vive en `TRAZOS_PREFIX + plano.id`; el
- * consumidor UI lo carga como hace GasDesign: `loadFromStorage(TRAZOS_PREFIX + plano.id)` y
- * filtra `net === 'rci' && tipo !== 'tributario'` en ramales, `net === 'rci' && tipo ===
- * 'montante'` en bajantes) y arma, para cada piso con trazos RCI: ramales y tramos EN EL ORDEN
- * DEL DIBUJO (el primero es el más remoto — regla HU), nombres generados R1…/T1…, ids ESTABLES
- * `"<planId>|<idTrazo>"` (renombrar en el dibujo cambia `code`, no `id`), nudos A, B, C… desde
- * lo más remoto hasta la derivación (última letra, donde conecta el montante), el tramo hacia la
- * derivación con L = planta + bajada (techo − altDeriv) y sus 2 codos, y los rociadores dibujados
- * por ramal. La red se guarda bajo la clave del planId (id estable del piso); el amarillo de la
- * tipología/clasificación decide después qué red usa cada tipología.
- *
- * mezclarOverrides(gris, prev) re-arma el estado completo: lo gris se re-extrae (geometría) y lo
- * amarillo sobrevive POR ID ESTABLE (nunca por nombre — renombrar en el plano no pierde datos),
- * incluidas las claves de red que la UI edita (raiz, zRam, cotas de nudos) y el orden manual de
- * los ramales. Todo id del prev que quede sin dueño en el gris se reporta en `huerfanos` (con
- * sus datos, para que la UI avise y permita rescatarlo) — jamás se borra en silencio.
- *
+/** Extractor RCI (Red Contra Incendio): convierte los trazos dibujados al estado del motor
+ *  (parte gris con candado) y conserva lo amarillo digitado al re-exportar, por id estable. Ej:
+ *  mezclarOverrides(gris, prev).estado.redes['7'].ramales[0].fluyen === 3 conserva lo digitado. */
+/* Detalle del extractor (contrato de ids y orden):
+ * extraerGris lee por piso el doc de trazos (el que vive en TRAZOS_PREFIX + plano.id; el
+ * consumidor UI lo carga como hace GasDesign: loadFromStorage(TRAZOS_PREFIX + plano.id) y
+ * filtra net === 'rci' && tipo !== 'tributario' en ramales, net === 'rci' && tipo === 'montante'
+ * en bajantes) y arma, para cada piso con trazos RCI: ramales y tramos EN EL ORDEN DEL DIBUJO
+ * (el primero es el más remoto — regla HU), nombres generados R1…/T1…, ids ESTABLES
+ * "<planId>|<idTrazo>" (renombrar en el dibujo cambia code, no id), nudos A, B, C… desde lo
+ * más remoto hasta la derivación (última letra, donde conecta el montante), el tramo hacia la
+ * derivación con L = planta + bajada (techo − altDeriv) y sus 2 codos, y los rociadores
+ * dibujados por ramal. La red se guarda bajo la clave del planId (id estable del piso); el
+ * amarillo de la tipología/clasificación decide después qué red usa cada tipología.
+ * mezclarOverrides(gris, prev) re-arma el estado completo: lo gris se re-extrae (geometría) y
+ * lo amarillo sobrevive POR ID ESTABLE (nunca por nombre — renombrar en el plano no pierde
+ * datos), incluidas las claves de red que la UI edita (raiz, zRam, cotas de nudos) y el orden
+ * manual de los ramales. Todo id del prev que quede sin dueño en el gris se reporta en
+ * `huerfanos` (con sus datos, para que la UI avise y permita rescatarlo) — jamás se borra en silencio.
  * Simplificaciones Fase 1 (documentadas): techo 5.30 m por defecto (la tipología lo pasará vía
- * `opciones.techo`); el tronco es lineal (si se ramifica se toma la ruta más larga y se avisa);
- * un ramal se conecta donde su punta toca el tronco, o hereda el nudo del ramal ya conectado con
- * el que toca (cadena ramal→ramal); la tee con giro la lleva el elemento ENTRANTE al nudo (su
- * flujo gira) salvo que el dibujo ya traiga una tee en ese vértice; la derivación no lleva
+ * opciones.techo); el tronco es lineal (si se ramifica se toma la ruta más larga y se avisa);
+ * un ramal se conecta donde su punta toca el tronco, o hereda el nudo del ramal ya conectado
+ * con el que toca (cadena ramal→ramal); la tee con giro la lleva el elemento ENTRANTE al nudo
+ * (su flujo gira) salvo que el dibujo ya traiga una tee en ese vértice; la derivación no lleva
  * auto-tee; el piso se exporta SIEMPRE que tenga trazos — sin montante conectado la red sale
  * con raíz vacía (los avisos de conexión los pone computeRed al calcular) y el ramal marcado
- * «ramal final de derivación» aporta su fila R garantizada (≥1 codo 90° y ≥1 tee).
- */
+ * «ramal final de derivación» aporta su fila R garantizada (≥1 codo 90° y ≥1 tee). */
 
 import { ESP_DEF } from '../../lib/rci/tables.ts';
 import type {
@@ -294,13 +290,12 @@ function siPrev<T>(vPrev: T | undefined, vGris: T): T {
     : vPrev;
 }
 
-/** Mezcla los nudos de una red: la cota digitada del prev gana en SUS claves (la UI escribe
- *  nodos[raiz].z con "Cota de la derivación") y los nudos nuevos del gris se añaden con la cota
- *  del dibujo (la derivación trae altDeriv; los demás nacen vacíos). Las marcas def/nombre del
- *  gris se CONSERVAN tal cual (si no, la tabla Nudos no puede filtrar los definidos: el merge
- *  las descartaba y arrastraba claves viejas del prev —E, F, C90C— que el dibujo ya no trae).
- *  Ej: gris {B:{z:'',def:true,nombre:'ZONA Z'}} + prev con B=2.9 y E:{z:''} (viejo) →
- *  {B:{z:2.9,def:true,nombre:'ZONA Z'}} (sin E). */
+/* Las marcas def/nombre del gris se CONSERVAN tal cual: si no, la tabla Nudos no puede filtrar
+ * los definidos (el merge las descartaba y arrastraba claves viejas del prev —E, F, C90C— que
+ * el dibujo ya no trae). */
+/** Mezcla los nudos de una red: la cota digitada del prev gana en SUS claves y los nudos nuevos
+ *  del gris se añaden con la cota del dibujo (la derivación trae altDeriv; los demás, vacíos).
+ *  Ej: gris {B:{z:'',def:true,nombre:'ZONA Z'}} + prev B=2.9 y E viejo → {B:{z:2.9,...}} (sin E). */
 function mezclarNodos(grises: Red['nodos'], previos: Red['nodos']): NonNullable<Red['nodos']> {
   const g = grises || {};
   const p = previos || {};
@@ -321,9 +316,8 @@ function idDe(fila: TuberiaRow | PisoRow): string {
 }
 
 /** Mezcla lo amarillo del prev sobre el gris recién extraído, POR ID ESTABLE (nunca por nombre):
- *  renombrar en el plano no pierde datos, y todo id del prev sin dueño en el gris se reporta en
- *  `huerfanos` con sus datos (la UI avisa, jamás borra en silencio). Ej: mezclarOverrides(gris,
- *  prev).estado.redes['7'].ramales[0].fluyen === 3 conserva lo digitado. */
+ *  renombrar en el plano no pierde datos y todo id sin dueño se reporta en `huerfanos`. Ej:
+ *  mezclarOverrides(gris, prev).estado.redes['7'].ramales[0].fluyen === 3 conserva lo digitado. */
 export function mezclarOverrides(gris: GrisRci, prev?: RciState | null): MezclaRci {
   const g = gris.estado;
   const huerfanos: HuerfanoRci[] = [];
@@ -490,11 +484,9 @@ export function mezclarOverrides(gris: GrisRci, prev?: RciState | null): MezclaR
   return { estado: est, huerfanos, formatVersion: RCI_FORMAT_VERSION };
 }
 
-/** Mezcla una lista de filas (ramales o tramos): geometría, nombres y nudos del gris; lo
- *  digitado del prev (fluyen, diámetro si el dibujo calla, S, especiales…) sobrevive por id.
- *  El ORDEN del prev manda (el diseñador lo fija con moverRamal y el reparto de flujos corre
- *  en orden de array); las filas nuevas del gris entran al final y las del prev cuyo id ya no
- *  existe en el gris se reportan como huérfanos. */
+/** Mezcla una lista de filas (ramales o tramos): geometría y nombres del gris; lo digitado del
+ *  prev sobrevive por id y su ORDEN manda (el reparto de flujos corre en orden de array). Ej:
+ *  fila con fluyen = 3 en el prev conserva 3 aunque el gris la re-extraiga. */
 function mezclarFilas(
   grises: TuberiaRow[],
   previas: TuberiaRow[] | undefined,

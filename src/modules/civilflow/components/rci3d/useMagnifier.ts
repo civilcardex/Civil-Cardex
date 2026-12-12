@@ -13,8 +13,8 @@ const LENS_SIZE = 350;
 const LENS_MIN = 2.0;
 const LENS_MAX = 12.0;
 
-/** Lupa con toggle (botón del visor, como el HTML). visorRef = elemento que recibe los
- *  pointer events y define el rect del NDC (el canvas principal, como el HTML 1752). */
+/** Lupa circular con toggle: segundo renderer WebGL creado solo al prenderla, cámara clonada recentrada bajo el cursor (NDC desde el rect del canvas principal, visorRef) y magnificación ×2–×12; la rueda en captura sobre el visor amplía la lupa, no la vista.
+ * Ej: lupa apagada -> la rueda vuelve a acercar la vista principal y fuera del visor el scroll queda intacto. */
 export function useLupa(
   apiRef: React.MutableRefObject<Rci3DApi | null>,
   visorRef: React.RefObject<HTMLElement | null>,

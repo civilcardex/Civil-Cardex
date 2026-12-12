@@ -1,10 +1,12 @@
+/**
+ * M-02 (revisión 2026-12-11): nombres propios, agrupación de nudos por posición y claves
+ * automáticas del extractor RCI (Red Contra Incendio), puros. Coordenadas en metros.
+ */
 import { describe, expect, it } from 'vitest';
 import { crearNombresPropios, crearNextAutoClave, nudosDeConexiones } from './nodes.ts';
 import type { Punto, TrazoDib } from './types.ts';
 
-// M-02 (revisión 2026-12-11): nombres propios, agrupación de nudos por posición y claves
-// automáticas, puros.
-
+/** Trazo sintético a→b (10 m) con nombres de extremo ini/fin ya digitados o vacíos. */
 const trazo = (id: string, a: Punto, b: Punto, ini = '', fin = '', over: Partial<TrazoDib> = {}) =>
   ({
     id,

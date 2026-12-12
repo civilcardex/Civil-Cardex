@@ -1,8 +1,6 @@
-/** Tubería del cuarto de bombas de la pestaña ENTRADAS RCI (extraída de RCIInputs por el guard
- *  de líneas): de la base del montante a la brida de descarga (CB) — una fila con longitud,
- *  accesorios y desnivel, con el esquema PumpSvg en modal. Estado local (edit/esquema); estado
- *  y editar llegan por props.
- *  Ej: L = 2,80 m con 2 codos calcula sus pérdidas en la pestaña Bomba y tanque. */
+/** Tubería del cuarto de bombas de ENTRADAS RCI (Red Contra Incendio): de la base del montante
+ *  a la brida de descarga (CB) — longitud, accesorios y desnivel, con el esquema en modal. Ej:
+ *  L = 2,80 m con 2 codos calcula sus pérdidas en la pestaña Bomba y tanque. */
 import { useState } from 'react';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { EditTablaBtn, useEditarTabla } from './RCIUI.tsx';
@@ -52,6 +50,8 @@ const FILA_BASE: Record<string, unknown> = {
   zf: 0,
 };
 
+/** Tabla del cuarto de bombas (tramo Base→CB): muestra la fila base sembrada hasta la primera
+ *  edición. Ej: sin filas guardadas se ve Base→CB con L 5 y la primera edición la persiste. */
 function TablaCuarto({ estado, editar }: { estado: RciState; editar: EditarRci }) {
   const [edit, toggleEdit] = useEditarTabla();
   const [esquema, setEsquema] = useState(false);

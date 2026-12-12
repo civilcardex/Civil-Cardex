@@ -1,7 +1,5 @@
-/** Grupo de campos RCI (Red Contra Incendio) como tarjeta con tabla Dato/Valor/Unidad/Tipo/
- *  Observación: una fila por campo, EDITAR propio por tabla (sin EDITAR global), chip de
- *  naturaleza (TAGS_RCI: qué fija la norma y qué decide el diseñador) y la ayuda SIEMPRE
- *  visible en la columna Observación (la etiqueta la repite en globo popover). Ej:
+/** Grupo de campos RCI (Red Contra Incendio) como tarjeta Dato/Valor/Unidad/Tipo/Observación:
+ *  EDITAR propio por tabla (sin EDITAR global) y ayuda siempre visible en Observación. Ej:
  *  <GrupoTabla titulo="Normativa" campos={GRUPOS.normativa} estado={estado} R={R} editar={editar} grande />. */
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
@@ -90,10 +88,9 @@ export const TAGS_RCI: Record<string, string> = {
 type Ayuda = string | ((r: RciResult, e: RciState) => string);
 
 /** Definición de un campo del formulario: ruta del estado (path), etiqueta, ayuda, opciones o
- *  entrada numérica, unidad y el path Sí/No del que depende (dep → campo deshabilitado).
- *  `optsPar` son opciones [valor, etiqueta] — el select guarda el valor corto y muestra la
- *  etiqueta larga. Ej: clas.constr guarda 'Combustible obstruida' y muestra '…, elementos a
- *  ≥ 0,91 m'. */
+ *  entrada numérica, unidad y su dependencia Sí/No (dep deshabilita). Ej: clas.constr guarda
+ *  'Combustible obstruida' y muestra '…, elementos a ≥ 0,91 m'. */
+/* optsPar: opciones [valor, etiqueta] — el select guarda el valor corto y muestra la larga. */
 export interface DefCampo {
   path: string;
   lbl: string;
@@ -132,10 +129,10 @@ const LBL_TD: CSSProperties = {
   color: 'var(--txt2)',
   textAlign: 'left',
 };
-/** Celda de observación: la ayuda del campo SIEMPRE visible (no solo el title), texto que
- *  puede ocupar varias líneas (maxWidth para envolver). Ej: tub.Vmax muestra
- *  «NFPA 13 no fija límite; 6 m/s es práctica común» sin pasar el mouse. Las subpestañas
- *  anchas la liberan (maxWidth undefined) para que absorba el excedente de la tabla a 100%. */
+/** Celda de observación: la ayuda del campo SIEMPRE visible (no solo el title), con texto que
+ *  puede ocupar varias líneas (maxWidth permite envolver). Ej: tub.Vmax muestra «NFPA 13 no
+ *  fija límite; 6 m/s es práctica común» sin pasar el mouse. */
+/* Las subpestañas anchas pasan maxWidth undefined para absorber el excedente a 100%. */
 const OBS_TD: CSSProperties = {
   ...TD,
   fontSize: 13,
@@ -209,13 +206,11 @@ interface PropsGrupo {
   extra?: ReactNode;
 }
 
-/** Un grupo de campos como tarjeta (section.card): cabecera card-h con título 15px gris +
- *  EditTablaBtn a la derecha; debajo la tabla Dato/Valor/Unidad/Tipo/Observación. La edición
- *  la gatea el flag LOCAL de esta tabla (useEditarTabla propio, no el EDITAR global de la
- *  barra); las deps (dep ≠ 'Sí') deshabilitan encima y cada control lleva data-campo para
- *  «Ir al dato». `icono` queda a la IZQUIERDA del título, dentro del h3. La tabla es compacta:
- *  width auto (abraza el contenido) y alineada a la izquierda.
- *  Ej: la sub 'normativa' pinta 14 filas de st.local. */
+/* La edición la gatea el flag LOCAL de esta tabla (useEditarTabla propio, no el EDITAR global);
+ * las deps (dep ≠ 'Sí') deshabilitan encima y cada control lleva data-campo para «Ir al dato».
+ * `icono` va a la IZQUIERDA del título, dentro del h3. Tabla compacta: width auto a la izquierda. */
+/** Un grupo de campos como tarjeta (section.card) con EDITAR a la derecha del título. Ej: la
+ *  sub 'normativa' pinta 15 filas de st.local. */
 export function GrupoTabla({
   titulo,
   icono,

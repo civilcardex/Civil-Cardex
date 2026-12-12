@@ -1,13 +1,7 @@
-/**
- * Modelo de filas de la UI de diseño RCI (Red Contra Incendio): convierte el estado del motor
- * (RciState) y su resultado (RciResult) en las filas planas que pintan las tablas — tipologías,
- * ramales, tramos, verificaciones agrupadas y pares etiqueta/valor de resultados — más las
- * semillas amarillas del "proyecto nuevo" del HTML de referencia. Puro: sin React ni storage.
- * Ej: filasRamales(red, rd)[1].Q = 50.75 (el ramal R1 del ejemplo cierra con 50.75 gpm).
- * Fachada: el contenido vive dividido por responsabilidad en rowsModel/ (defaults + siembra,
- * filas de tablas, navegación de verificaciones y resultados Kv) — este archivo re-exporta
- * TODO con los mismos nombres para que los consumidores no cambien.
- */
+/** Modelo de filas de la UI de diseño RCI (Red Contra Incendio): convierte el estado del motor
+ *  y su resultado en las filas planas de las tablas (puro, sin React ni storage). Ej:
+ *  filasRamales(red, rd)[1].Q = 50.75 (el ramal R1 del ejemplo cierra con 50.75 gpm). */
+/* Fachada: el contenido vive en rowsModel/ (defaults, filas, navegación y resultados Kv). */
 
 export {
   SINO,

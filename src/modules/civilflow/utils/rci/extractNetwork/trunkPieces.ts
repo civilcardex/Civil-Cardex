@@ -1,11 +1,8 @@
-/**
- * Cálculo de las PIEZAS del tronco entre nudos (M-02b, revisión 2026-12-11): cortes en las
- * posiciones de nudo, reparto de accesorios por posición (con dedupe de la unión repetida
- * en ambos trazos del quiebre), ids ESTABLES por trazo ancla + ordinal de corte, y la
- * fusión de la primera pieza sin nudo sobre la primera útil. Solo cálculo: no registra
- * nudos ni claves (eso queda en el pipeline, que posee los registros vivos).
- * Ej: tronco t1+t2 con nudo en la unión → piezas T1='…t1' (fusionada) y T2='…t2'.
- */
+/** Cálculo de las PIEZAS del tronco entre nudos: cortes en posiciones de nudo, reparto de
+ *  accesorios por posición (con dedupe del quiebre) e ids ESTABLES por trazo ancla + ordinal. Ej:
+ *  tronco t1+t2 con nudo en la unión → piezas T1='…t1' (fusionada) y T2='…t2'. */
+/* Incluye la fusión de la primera pieza sin nudo sobre la primera útil; solo cálculo: no
+ * registra nudos ni claves (eso queda en el pipeline). */
 import type { PiezaTronco, TramoTronco } from './types.ts';
 import {
   RE_CODO45,

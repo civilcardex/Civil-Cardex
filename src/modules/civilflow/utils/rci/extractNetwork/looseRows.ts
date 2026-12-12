@@ -1,10 +1,6 @@
-/**
- * Emisión de las secciones de un trazo SUELTO (M-02, revisión 2026-12-11): a partir de sus
- * fronteras (extremos + intersecciones definidas) arma una fila por sección — tramo T si
- * está entre dos nudos, ramal R si tiene un extremo libre — con sus accesorios y rociadores.
- * La conectividad y las fronteras llegan ya resueltas.
- * Ej: horizontal con nudo N1–N2 en el centro y puntas libres → T central + 2 R de extremos.
- */
+/** Emisión de las secciones de un trazo SUELTO: una fila por sección (tramo T entre dos nudos,
+ *  ramal R con extremo libre) con accesorios y rociadores; fronteras ya resueltas. Ej:
+ *  horizontal con nudo N1–N2 en el centro y puntas libres → T central + 2 R de extremos. */
 import type { TuberiaRow } from '../../../lib/rci/types.ts';
 import type { TrazoDib } from './types.ts';
 import {

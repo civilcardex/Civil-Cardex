@@ -1,7 +1,6 @@
-/** Lo que comparten los pasos de la Guía de diseño RCI: los estilos (franjas y texto del HTML
- *  de referencia, con variables del repo), los prefijos de verificación que la guía consulta y
- *  el paquete de props con el que la fachada RCIGuideSteps alimenta a cada paso.
- *  Ej: <PasoRiesgo ctx={ctx} /> usa TXT/UL/GST para pintar "Clasifique el riesgo". */
+/** Lo que comparten los pasos de la Guía de diseño RCI (Red Contra Incendio): estilos, prefijos
+ *  de verificación y el paquete de props con que la fachada alimenta a cada paso. Ej:
+ *  <PasoRiesgo ctx={ctx} /> usa TXT/UL/GST para pintar «Clasifique el riesgo». */
 import type { CSSProperties } from 'react';
 import type { RciCtx } from '../RCIUI.tsx';
 import { criterios } from '../../../lib/rci/criteria.ts';

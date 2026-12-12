@@ -64,6 +64,8 @@ interface RciRamalRowProps {
   catEsp?: EspAcc[];
 }
 
+/** Fila de un ramal rci (Red Contra Incendio) en la tabla de ramales: extremos, tramos y Leq
+ *  (longitud equivalente) del brazo. Ej: dn 'auto' o vacío se muestra como sin asignar (guion). */
 function RciRamalRow_({ f, editRam, setRamal, zRamTxt, sistema, catEsp }: RciRamalRowProps) {
   /* Ø asignado en el dibujo; 'auto'/vacío = sin asignar → el desplegable muestra el guion. */
   const dnSel = f.dn && f.dn !== 'auto' ? f.dn : '';

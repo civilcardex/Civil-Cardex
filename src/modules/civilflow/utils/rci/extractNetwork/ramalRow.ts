@@ -1,10 +1,6 @@
-/**
- * Formación de la fila R de un RAMAL sin secciones de split (M-02, revisión 2026-12-11):
- * aísla el armado de la fila de la tabla de Ramales del piso (textos de extremo, codos y
- * tees contables, desglose, posiciones reales de rociador) de la caminata del pipeline.
- * La conectividad (`con`, `esB`, `idxCon`) llega ya resuelta.
- * Ej: ramal con 2 rociadores y giro en el nudo → fila R con dib 2, tee +1 y posDib reales.
- */
+/** Formación de la fila R de un RAMAL sin secciones de split: arma la fila de Ramales (textos,
+ *  codos/tees, desglose y posiciones de rociador) con la conectividad ya resuelta. Ej: ramal
+ *  con 2 rociadores y giro en el nudo → fila R con dib 2, tee +1 y posDib reales. */
 import type { TuberiaRow } from '../../../lib/rci/types.ts';
 import type { TrazoDib } from './types.ts';
 import {

@@ -1,13 +1,15 @@
+/**
+ * El bloque RCI (Red Contra Incendio) del Informe corre el motor sobre el estado guardado
+ * y lo aplana a una tabla Concepto/Valor. Con el ejemplo de verificación (edificio
+ * completo, todo calculable) debe salir la tabla completa: tipologías, derivación, bomba,
+ * tanque y el conteo de verificaciones. Con un estado degenerado NO debe tirar la pestaña
+ * Informe: null y listo. Ej: bomba «500 gpm @ ... psi · Motor ... HP», reserva en m³.
+ */
 import { describe, it, expect } from 'vitest';
 import { construirInformeRci, type RciInforme } from '../RCIReport.ts';
 import {} from '../../../lib/rci/index.ts';
 import { ejemploVerificacion } from '../../../lib/rci/example.ts';
 import type { RciState, ZonaAlmacenamientoRci } from '../../../lib/rci/types.ts';
-
-// El bloque RCI del Informe corre el motor sobre el estado guardado y lo aplana a una tabla
-// Concepto/Valor. Con el ejemplo de verificación (edificio completo, todo calculable) debe
-// salir la tabla completa: tipologías, derivación, bomba, tanque y el conteo de verificaciones.
-// Con un estado degenerado NO debe tirar la pestaña Informe: null y listo.
 
 describe('construirInformeRci', () => {
   it('ejemplo de verificación: tabla completa con tipología, bomba y verificaciones', () => {

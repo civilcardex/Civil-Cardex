@@ -281,13 +281,9 @@ export function computeRed(
         `Tramo ${y.t.nombre || `T${y.i + 1}`}: sin nudos de red; se exporta sin cálculo hidráulico.`,
       );
     else {
-      /* Varias salidas del mismo nudo: la regla pedida por el usuario es «mínimo una
-       * ENTRADA», no un solo camino. La presión/caudal de las salidas sencillamente sale
-       * del nudo resuelto (un nudo con 2 salidas no es error; queda el aviso). */
-      if (node(y.de).out)
-        avisos.push(
-          `El nudo ${nombreNudoVisible(y.de)} tiene más de un tramo de salida; el cálculo reparte desde su entrada.`,
-        );
+      /* out conserva la ÚLTIMA salida para los chequeos históricos; `outs` guarda TODAS
+       * (un nudo puede tener varias salidas válidas — la red se ramifica). */
+      (node(y.de).outs ||= []).push(y);
       node(y.de).out = y;
       node(y.a);
     }
@@ -344,6 +340,7 @@ export function computeRed(
     return true;
   };
   const pend = new Set(tramos.filter((y) => y.de && y.a && !y.t.sinConexion));
+  const nudosSinCaudal = new Set<string>();
   let prog = true;
   while (prog && pend.size) {
     prog = false;
@@ -360,12 +357,13 @@ export function computeRed(
       const nd = node(y.de);
       pend.delete(y);
       prog = true;
-      /* Un solo solve y UN solo aviso por nudo aunque tenga varias salidas (antes cada
-       * salida repetía «no llega ningún ramal con flujo»): el nudo ya resuelto conserva su
-       * P y Q. */
-      const tieneAportes = nd.solved ? true : solve(nd, y.ramal ? ro.Prem : undefined);
+      // Las salidas comparten el estado del nudo y el diagnóstico si no se pudo resolver.
+      const tieneAportes = nd.solved || solve(nd, y.ramal ? ro.Prem : undefined);
       if (!tieneAportes && !y.ramal) {
-        errs.push(`Al nudo ${nombreNudoVisible(y.de)} no llega ningún ramal con flujo.`);
+        if (!nudosSinCaudal.has(y.de)) {
+          nudosSinCaudal.add(y.de);
+          errs.push(`El nudo ${nombreNudoVisible(y.de)} no tiene un aporte de caudal calculado.`);
+        }
         y.res = null;
         continue;
       }
@@ -402,16 +400,56 @@ export function computeRed(
       `Tramos sin resolver (${[...pend].map((y) => `${nombreNudoVisible(y.de)}→${nombreNudoVisible(y.a)}`).join(', ')}): revise que no haya ciclos.`,
     );
   if (!root) errs.push('Falta el nudo final de la red del piso.');
-  Object.values(nodes).forEach((nd) => {
-    if (nd.nombre !== root && !nd.out && nd.inflows.length)
-      errs.push(
-        `El nudo ${nombreNudoVisible(nd.nombre)} no tiene salida: conéctelo con un tramo hacia ${root ? nombreNudoVisible(root) : 'el nudo de alimentación'}.`,
-      );
-  });
+  /* Dos diagnósticos de conectividad, un solo recorrido por nudo:
+   * - Rama muerta (local): el nudo tiene caudal entrando pero ninguna salida hidráulica
+   *   (`outs` excluye los tramos sueltos sinConexion). Aunque el nudo toque la raíz vía
+   *   su predecesor (B→C y B→D, C sin continuación), su caudal no tiene a dónde ir: sin
+   *   este chequeo la rama muerta pasaba en silencio y el Q completo del nudo se
+   *   duplicaba por cada salida.
+   * - «Interrumpido» (componente): el nudo no está en la misma componente que la
+   *   derivación en la red HIDRÁULICA (solo tramos con cálculo, no los sinConexion que
+   *   quedan fuera del cálculo, aunque sí dibujados y en la tabla). Si la raíz no
+   *   pertenece al grafo (raíz inventada sin montante), se salta: ya lo dice «Ningún
+   *   ramal llega…», y repetir «se interrumpe en X» por cada nudo solo ruido. */
+  {
+    const ady = new Map<string, string[]>();
+    const enlazar = (x: string, y: string): void => {
+      if (!x || !y) return;
+      (ady.get(x) || ady.set(x, []).get(x)!).push(y);
+      (ady.get(y) || ady.set(y, []).get(y)!).push(x);
+    };
+    for (const y of tramos) if (!y.t.sinConexion) enlazar(y.de, y.a);
+    const raizEnGrafo = ady.has(root);
+    const componenteRaiz = new Set<string>();
+    if (root) {
+      componenteRaiz.add(root);
+      const cola = [root];
+      while (cola.length) {
+        const cur = cola.shift()!;
+        for (const nb of ady.get(cur) || []) {
+          if (componenteRaiz.has(nb)) continue;
+          componenteRaiz.add(nb);
+          cola.push(nb);
+        }
+      }
+    }
+    const llegaARaiz = (desde: string): boolean => componenteRaiz.has(desde);
+    Object.values(nodes).forEach((nd) => {
+      if (nd.nombre !== root && !nd.outs?.length && nd.inflows.length)
+        errs.push(
+          `El nudo ${nombreNudoVisible(nd.nombre)} no tiene salida: conéctelo con un tramo hacia ${root ? nombreNudoVisible(root) : 'el nudo de alimentación'}.`,
+        );
+      if (raizEnGrafo && nd.nombre !== root && nd.inflows.length && !llegaARaiz(nd.nombre))
+        errs.push(
+          `El recorrido hidráulico se interrumpe en el nudo ${nombreNudoVisible(nd.nombre)} antes de llegar a ${root ? `la derivación ${nombreNudoVisible(root)}` : 'la derivación'}.`,
+        );
+    });
+  }
   const rt = root ? node(root) : null;
-  if (rt && rt.out)
+  const salidasRaiz = rt ? (rt.outs?.length ? rt.outs : rt.out ? [rt.out] : []) : [];
+  if (salidasRaiz.length)
     errs.push(
-      `La derivación ${nombreNudoVisible(root)} tiene un tramo de salida (${nombreNudoVisible(root)} → ${nombreNudoVisible(rt.out.a)}): la red del piso termina en ${nombreNudoVisible(root)}. Elimine ese tramo o elija otra derivación.`,
+      `La derivación ${nombreNudoVisible(root)} tiene ${salidasRaiz.length > 1 ? 'tramos' : 'un tramo'} de salida (${salidasRaiz.map((y) => `${nombreNudoVisible(root)} → ${nombreNudoVisible(y.a)}`).join(', ')}): la red del piso termina en ${nombreNudoVisible(root)}. Elimine ${salidasRaiz.length > 1 ? 'esos tramos' : 'ese tramo'} o elija otra derivación.`,
     );
   /* La derivación ya resuelta como nudo interior (un ramal o tramo con flujo llegó a ella)
    * cuenta como alimentada: no se re-solve ni se avisa «ningún ramal llega». */

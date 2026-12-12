@@ -1,9 +1,6 @@
-/** Átomos de UI del diseño RCI (Red Contra Incendio): la sección-card con ancla para "Ir al
- *  dato", el campo con su candado de gris y la tabla de resultados etiqueta/valor. Ej: los
- *  campos del dibujo se pintan con 🔒 y fondo gris (no editables), los amarillos con input.
- *  Además el shell de navegación: TabBarRci (pestañas horizontales), SubTabsRci (nav vertical
- *  de sub-pestañas, patrón .entr del HTML) y el contexto de navegación que usan «Ir al dato»
- *  y los botones «Ir a» de la guía para saltar a (pestaña, sub-pestaña, campo). */
+/** Átomos de UI del diseño RCI (Red Contra Incendio): sección-card con ancla para «Ir al dato»,
+ *  campo con candado de gris y tabla de resultados etiqueta/valor, más el shell de navegación. Ej:
+ *  los campos del dibujo se pintan con 🔒 y fondo gris (no editables), los amarillos con input. */
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { useMediaQuery } from '../../../../hooks/useMediaQuery.ts';
@@ -50,10 +47,9 @@ export function useEditarTabla(): [boolean, () => void] {
   return [on, () => setOn((v) => !v)];
 }
 
-/** Botón EDITAR/LISTO de UNA tabla, arriba de ella: mismo lenguaje que EditButton (borde 1px,
- *  fontSize 10, peso 700) pero con el acento de RCI (var(--rci)) y neutral de alineación —
- *  cada call site lo coloca en su esquina (p. ej. wrapper con marginLeft:'auto' a la derecha).
- *  Ej: <div style={{ marginLeft: 'auto' }}><EditTablaBtn on={edit} onToggle={toggle} /></div>. */
+/** Botón EDITAR/LISTO de UNA tabla, arriba de ella: mismo lenguaje que EditButton pero con el
+ *  acento de RCI (var(--rci)); cada call site lo coloca en su esquina. Ej: <div style={{
+ *  marginLeft: 'auto' }}><EditTablaBtn on={edit} onToggle={toggle} /></div>. */
 export function EditTablaBtn({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   // Mismo color que EditButton de las demás redes (ped. usuario): acento var(--acc), no el
   // rojo rci.
@@ -83,10 +79,9 @@ export function EditTablaBtn({ on, onToggle }: { on: boolean; onToggle: () => vo
 
 /* ---------- Navegación (pestaña + sub-pestaña activas) ---------- */
 
-/** Ids de las pestañas principales — orden alineado a v1.7.82: la Guía de diseño abre y
- *  «Rociadores» desaparece (QR/K/Pmin/S/L/DMR viven POR PISO en Tipologías; el grupo global
- *  roc queda como fallback interno del cálculo). «Resumen de accesorios por diámetro» cierra
- *  (el conteo de rociadores se verifica allí). */
+/** Ids de las pestañas principales: la Guía abre y «Rociadores» no existe (QR/K/Pmin/S/L/DMR
+ *  viven POR PISO en Tipologías; el grupo global roc queda de fallback). Ej: TABS_RCI[0].id ===
+ *  'guia' y 'rociadores' no está entre los ids. */
 export const TABS_RCI = [
   { id: 'guia', lbl: 'Guía de diseño' },
   { id: 'entradas', lbl: 'Entradas' },
@@ -121,10 +116,9 @@ export function useNavRci(): NavRci {
   return useContext(NavCtx);
 }
 
-/** Pestañas principales del diseño RCI, mismo estilo de botones-pill de las páginas de las
- *  otras redes (PageNav de gas/af: borde, activo con acento). Una sola FILA (ped. usuario
- *  2026-11-23, guía tabs): en pantallas angostas scrollean horizontal en vez de envolver a
- *  dos filas — el envuelve era lo que amontonaba los chips de verificaciones encima. Ej: clic en «Hidráulica». */
+/** Pestañas principales del diseño RCI (Red Contra Incendio): botones-pill en UNA fila que
+ *  scrollea horizontal en pantallas angostas (ped. usuario), en vez de envolver a dos filas. Ej:
+ *  clic en «Hidráulica». */
 export function TabBarRci({
   tab,
   setTab,
@@ -485,9 +479,8 @@ export function ChipEstado({
 }
 
 /** Tabla de resultados etiqueta/valor/nota (kv). Ej: <KvTabla filas={kvBombaTanque(...)} />.
- *  Con `unidad` la unidad sale en SU columna (Parámetro · Valor · Unidad · Referencia, ped.
- *  2026-11-27) y «—» cuando la fila no tiene unidad; sin ella queda inline tras el valor.
- *  fontSize uniforme con el estándar de GrupoTabla (14; la nota queda en 13.5). */
+ *  Con `unidad` la unidad sale en SU columna (Parámetro · Valor · Unidad · Referencia) y «—»
+ *  cuando la fila no tiene unidad; sin ella queda inline tras el valor. */
 export function KvTabla({
   filas,
   label,

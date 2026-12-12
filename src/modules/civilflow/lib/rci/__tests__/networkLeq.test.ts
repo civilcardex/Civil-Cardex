@@ -1,13 +1,16 @@
+/**
+ * R-03 (revisión 2026-12-11, motor RCI — Red Contra Incendio): la longitud equivalente
+ * adicional guardada (`leqOtros`, en m) de un ramal debe llegar a la fila del último
+ * tramo y sumar pérdida. Antes el armado de la fila la descartaba y el cálculo la
+ * omitía en silencio. Ej: leqOtros='10' sobre 20 m aumenta la pérdida (Pf) de la fila.
+ */
 import { describe, it, expect } from 'vitest';
 import { computeRed } from '../network.ts';
 import { pipeRow } from '../hydraulics.ts';
 import { criterios } from '../criteria.ts';
 import type { CalcCtx, Red, TuberiaRow } from '../types.ts';
 
-// R-03 (revisión 2026-12-11): la longitud equivalente adicional guardada (`leqOtros`) de un
-// ramal debe llegar a la fila del último tramo y sumar pérdida. Antes el armado de la fila
-// la descartaba y el cálculo la omitía en silencio.
-
+// Fixture de red compartida de la suite: criterios (riesgo leve húmedo) y ctx de cálculo.
 const ro = criterios(
   {
     riesgo: 'Riesgo leve',
@@ -33,6 +36,7 @@ const ctx: CalcCtx = {
   hD: 2.5,
 };
 
+/** Red mínima de un ramal R1 de 20 m colgando de D, con la leqOtros (m) bajo prueba. */
 function redConLeq(leqOtros: string): Red {
   return {
     raiz: 'D',

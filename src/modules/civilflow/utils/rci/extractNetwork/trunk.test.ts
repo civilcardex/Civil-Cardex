@@ -1,11 +1,15 @@
+/**
+ * M-02 (revisión 2026-12-11): la caminata del tronco y la ubicación por arco del
+ * extractor RCI (Red Contra Incendio) se prueban puras, sin el pipeline del piso.
+ * Longitudes en metros (posiciones del tronco: arco desde la derivación).
+ */
 import { describe, expect, it } from 'vitest';
 import { caminarTronco, puntoEnTronco } from './trunk.ts';
 import type { Punto, TrazoDib } from './types.ts';
 
-// M-02 (revisión 2026-12-11): la caminata del tronco y la ubicación por arco se prueban
-// puras, sin el pipeline del piso.
-
+// Contador mutable a propósito: `orden` crece en cada `trazo()` (orden de dibujo).
 let nOrden = 0;
+/** Trazo sintético a→b con `orden` correlativo (de ahí el contador de arriba). */
 const trazo = (id: string, a: Punto, b: Punto, L: number, over: Partial<TrazoDib> = {}): TrazoDib =>
   ({
     id,

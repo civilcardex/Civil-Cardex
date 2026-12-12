@@ -1,9 +1,6 @@
-/**
- * Planta tipo de la red de rociadores en esquema SVG de RCI (Red Contra Incendio): ramales
- * horizontales que entregan en tramos verticales hasta la derivación del montante, con capas
- * conmutables (cotas, nodos, numeración, área). Extraído verbatim de RCISvgFloorplan.
- * Ej: <PlanSvg roc={R.roc} opts={{ area: true, number: true, nodes: true }} />.
- */
+/** Planta tipo de la red de rociadores en esquema SVG de RCI (Red Contra Incendio): ramales
+ *  horizontales hasta la derivación del montante, con capas conmutables (cotas, nodos,
+ *  numeración, área). Ej: <PlanSvg roc={R.roc} opts={{ area: true, number: true, nodes: true }} />. */
 import type { Criterios } from '../../lib/rci/types';
 import { COL_TEMA } from './RCISvgSchemas';
 import type { CSSProperties } from 'react';

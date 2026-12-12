@@ -1,7 +1,6 @@
-/** Pasos 8 y 9 de la Guía de diseño RCI, la fase después del criterio: «Captura la red en el
- *  plano» (el orden de trazado en el módulo PLANO) y «Revisa el cálculo y las verificaciones»
- *  (el orden de revisión y los criterios de bomba, montantes y jockey).
- *  Ej: <PasoDibujo ctx={ctx} /> pinta "Orden de trazado en el módulo de dibujo". */
+/** Pasos 8 y 9 de la Guía de diseño RCI (Red Contra Incendio): capturar la red en el plano y
+ *  revisar el cálculo y las verificaciones. Ej: <PasoDibujo ctx={ctx} /> pinta «Orden de
+ *  trazado en el módulo de dibujo». */
 import { PlanSvg } from '../RCISvgFloorplan.tsx';
 import { BLOQUE_COMPACTO, TXT, UL, type PropsPasoGuia, ROC_GUIA } from './shared.ts';
 

@@ -1,10 +1,6 @@
-/** Pestaña "Soportes sísmicos" del diseño RCI (Red Contra Incendio): guía de ubicación de
- *  riostras, acoples flexibles, restricciones y holguras según NFPA 13 cap. 18 y la zona
- *  sísmica del proyecto — indicativa, no calcula fuerzas. Port del renderSismo del HTML:
- *  grilla de 6 métricas encima y dos bloques titulados (SecRci): "Dónde van los soportes
- *  sísmicos" (esquema + 7 reglas) y "Riostras estimadas por piso de cada tipología". Sin
- *  reqSismo o sin edificio la pestaña es un card simple con el aviso.
- *  Ej: con reqSismo "No" muestra el vacío con el botón que salta a Entradas → Normativa local. */
+/** Pestaña «Soportes sísmicos» del diseño RCI (Red Contra Incendio): guía de riostras, acoples
+ *  flexibles y holguras según NFPA 13 cap. 18 — indicativa, no calcula fuerzas. Ej: con
+ *  reqSismo «No» muestra el vacío con el salto a Entradas → Normativa local. */
 import { SecRci, KvTabla, SubTabsRci, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';

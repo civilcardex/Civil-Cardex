@@ -1,7 +1,6 @@
-/** Contenido de la pestaña activa del shell de RCIDesign (extraído tal cual): el área
- *  desplazable con el panel de cada pestaña principal — cada página maneja sus
- *  sub-pestañas verticales. Sin estado propio: el shell pasa el ctx RCI ya calculado.
- *  Ej: con tab 'hidraulica' monta <RciHidraulica ctx planId tip red grisRed />. */
+/** Contenido de la pestaña activa del shell de RCIDesign: el área desplazable de cada página
+ *  principal (cada una maneja sus sub-pestañas verticales). Sin estado propio. Ej: con tab
+ *  'hidraulica' monta <RciHidraulica ctx planId tip red grisRed />. */
 import type { RefObject } from 'react';
 import type { RciCtx, TabRci } from './RCIUI.tsx';
 import type { Red, TipCalc } from '../../lib/rci/types.ts';

@@ -1,9 +1,6 @@
-/** Sección 5 del diseño RCI (Red Contra Incendio): gabinetes y siamesa NFPA 14 — el resumen de
- *  la demanda de montantes (franja encima) y los bloques "Ruta del montante" (ancla
- *  rci-montantes del «Ir al dato», desde la salida más remota hasta el cuarto de bombas con el
- *  estado de cada tramo) y "Siamesa" (chequeo de la conexión de bomberos). Sin local.exigeSP la
- *  pestaña es un card simple con el salto a Entradas. Ej: Clase III pide 500 gpm @ 100 psi en
- *  la salida más remota y cierra con 127.36 psi en la brida de la bomba. */
+/** Sección 5 del diseño RCI (Red Contra Incendio): gabinetes y siamesa NFPA 14 — la demanda de
+ *  montantes y la ruta del montante hasta el cuarto de bombas. Ej: Clase III pide 500 gpm @ 100 psi
+ *  en la salida más remota y cierra con 127.36 psi en la brida de la bomba. */
 import type { CSSProperties } from 'react';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { SecRci, SubTabsRci, KvTabla, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';

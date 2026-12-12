@@ -1,12 +1,6 @@
-/** Pestaña ENTRADAS del diseño RCI (Red Contra Incendio): el formulario del HTML de referencia
- *  en 9 sub-pestañas verticales (SubTabsRci), cada grupo de campos en SU tarjeta GrupoTabla
- *  (section.card con tabla tbl y botón EDITAR propio arriba a la derecha — cada tabla se edita
- *  sola, sin EDITAR global). Cada fila: etiqueta (con la ayuda al pasar el mouse), control con
- *  data-campo para «Ir al dato», unidad, chip de naturaleza (TAGS_RCI del HTML) y la OBSERVACIÓN
- *  siempre visible (la ayuda del campo; los defs viven en RCIInputDefs.ts). Las deps (p. ej.
- *  local.exigeSP) siguen deshabilitando campos encima del flag de edición. Ej: la sub 'tuberia'
- *  muestra los 5 campos de tubería/mangueras junto a la tabla de C por material, con el catálogo
- *  de accesorios especiales debajo. */
+/** Pestaña ENTRADAS del diseño RCI (Red Contra Incendio): 9 sub-pestañas, cada grupo en su
+ *  tarjeta GrupoTabla con EDITAR propio (sin EDITAR global); las deps deshabilitan encima. Ej:
+ *  la sub 'tuberia' muestra los 5 campos de tubería/mangueras y el catálogo de accesorios. */
 import { useEffect, useState } from 'react';
 import { useMediaQuery } from '../../../../hooks/useMediaQuery.ts';
 import { SubTabsRci, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';

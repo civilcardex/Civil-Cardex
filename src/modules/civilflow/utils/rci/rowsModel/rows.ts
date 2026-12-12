@@ -1,7 +1,6 @@
 /** Filas de las tablas de tipologías e hidráulica del diseño RCI (Red Contra Incendio):
- *  convierte el estado del motor (RciState) y su resultado (RciResult) en las filas planas que
- *  pintan las tablas — pisos/tipologías, ramales y tramos del piso activo. Puro: sin React ni
- *  storage. Ej: filasRamales(red, rd)[1].Q = 50.75 (el ramal R1 del ejemplo cierra con 50.75 gpm). */
+ *  convierte el estado del motor y su resultado en filas planas. Puro: sin React ni storage.
+ *  Ej: filasRamales(red, rd)[1].Q = 50.75 (el ramal R1 del ejemplo cierra con 50.75 gpm). */
 
 import { num } from '../../../lib/rci/hydraulics.ts';
 import type {

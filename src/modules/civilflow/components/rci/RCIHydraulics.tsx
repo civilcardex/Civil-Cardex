@@ -1,12 +1,9 @@
-/** Sección 4 del diseño RCI (Red Contra Incendio): hidráulica del piso activo en sub-pestañas
- *  verticales, cada una su bloque titulado (SecRci) — Ramales (ancla rci-hidraulica del «Ir al
- *  dato», EDITAR en el header; con orden manual y totales), Tramos (derivación del montante e
- *  instalación típica VRP), Nudos (equilibrio de presiones) y Detalle nudo a nudo. Los avisos
- *  de la red van encima de los bloques. GRIS CON CANDADO 🔒 = geometría del plano (nombre,
- *  conexión, rociadores dibujados, L con su desglose planta+bajada); AMARILLO = lo que el
- *  diseñador ajusta (fluyen, Ø, material si el dibujo no lo trae, S, material/cotas de la red).
- *  Los resultados (Q, P, pérdida, P final) los llena el compute. Ej: R1 del ejemplo cierra con
- *  87.87 gpm @ 19.70 psi y la derivación C pide 45.08 psi con 311.17 gpm (16 rociadores). */
+/* GRIS CON CANDADO 🔒 = geometría del plano (nombre, conexión, rociadores dibujados, L);
+ * AMARILLO = lo que el diseñador ajusta (fluyen, Ø, material, S, cotas). Los resultados
+ * (Q, P, pérdida, P final) los llena el compute. */
+/** Sección 4 del diseño RCI (Red Contra Incendio): hidráulica del piso activo en sub Ramales,
+ *  Tramos, Nudos y Detalle nudo a nudo, con los avisos de la red encima de los bloques. Ej: R1
+ *  del ejemplo cierra con 87.87 gpm @ 19.70 psi y la derivación C pide 45.08 psi con 311.17 gpm. */
 import {
   Children,
   Fragment,
@@ -85,7 +82,7 @@ const BTN_INL: CSSProperties = {
   cursor: 'pointer',
 };
 
-/* Barra .hbar del HTML (ped. usuario 2026-11-20): controles EMPAQUETADOS A LA IZQUIERDA,
+/** Barra .hbar del HTML (ped. usuario 2026-11-20): controles EMPAQUETADOS A LA IZQUIERDA,
  *  separados por una LÍNEA DIVISORIA vertical entre cada uno, y la nota también a la
  *  izquierda tras una divisoria más. Ej: <Hbar nota={…}>3 controles</Hbar>. */
 function Hbar({ children, nota }: { children: ReactNode; nota: ReactNode }) {

@@ -1,23 +1,20 @@
 /**
- * Promoción de secciones sueltas a tramos calculables (extraída de pipeline.ts, H-08):
- * una sección marcada `sinConexion` que descarga en un nudo del árbol (derivación,
- * clúster del tronco, nudo partido o nodo con ramales conectados) deja de ser suelta y
- * se orienta hacia la raíz, en cadena desde la derivación hacia atrás.
- *
- * CONTRATO de acoplamiento con las filas: esta función solo LEE de las filas los campos
+ * Promoción de secciones sueltas a tramos calculables: una sección `sinConexion` que descarga en un
+ * nudo del árbol deja de ser suelta y se orienta hacia la raíz. Ej: suelta dibujada B→C con tramo
+ * real A→B se promueve y se voltea a C→B.
+ */
+/* CONTRATO de acoplamiento con las filas: esta función solo LEE de las filas los campos
  * de conexión `de`, `a` (tramos), `nudoEntrada` y `con` (ramales), y solo ESCRIBE en las
  * sueltas `de`, `a`, `iniDibujo`, `finDibujo` y `sinConexion`. Claves, orden, accesorios
  * y el resto de columnas quedan intactos. Sin esto la cadena dibujada completa
- * (A→B→D→C) quedaba fuera del cálculo aunque todo se tocara en el plano.
- * Ej: tramo real A→B y sección suelta dibujada B→C: se promueve y se voltea a C→B.
- */
+ * (A→B→D→C) quedaba fuera del cálculo aunque todo se tocara en el plano. */
 import type { TuberiaRow } from '../../../lib/rci/types.ts';
 
-/** Promueve en sitio las filas `sinConexion` de `tramosRows` que alcanzan la red.
- *  `sinDeriv` = piso sin montante: no hay raíz desde la que alcanzar.
- *  `aristasExplicitas` (A-08): conexiones ya resueltas por la extracción (`de`→`a`). Si se
- *  pasan, la promoción NO lee columnas de presentación de las filas; si faltan, las deriva
- *  de `de`/`a` y `nudoEntrada`/`con` por compatibilidad. */
+/** Promueve en sitio las filas `sinConexion` que alcanzan la red (`sinDeriv` = sin montante: no
+ *  hay raíz desde la que alcanzar). Ej: suelta B→C dibujada con tramo real A→B se promueve y
+ *  se voltea a C→B. */
+/* Con `aristasExplicitas` (A-08) la promoción no lee columnas de presentación de las filas;
+ * sin ellas las deriva de `de`/`a` y `nudoEntrada`/`con` por compatibilidad. */
 export function promoverSeccionesSueltas(
   tramosRows: TuberiaRow[],
   ramalesRows: TuberiaRow[],
@@ -75,13 +72,11 @@ export function promoverSeccionesSueltas(
   }
 }
 
-/** Voltea cada tramo de `tramosRows` que quede al revés del flujo hacia la derivación (de
- *  más lejano → a más cercano en el BFS del grafo de conexiones). No toca extremos vacíos,
- *  tramos fuera del árbol ni su marca `sinConexion`. Ej: C→B dibujado con B del lado de la
- *  bomba pasa a B→C. Con `aristasExplicitas` el grafo se construye desde ellas más las
- *  propias sueltas (sin leer las columnas `de`/`a`/`nudoEntrada`/`con` de las filas
- *  no-sueltas ni de los ramales: A-08); sin ellas se deriva de las filas por
- *  compatibilidad. */
+/** Voltea cada tramo que quede al revés del flujo hacia la derivación (BFS de más lejano a más
+ *  cercano); no toca extremos vacíos, tramos fuera del árbol ni su marca `sinConexion`. Ej:
+ *  C→B dibujado con B del lado de la bomba pasa a B→C. */
+/* Con `aristasExplicitas` el grafo va desde ellas más las sueltas (A-08); sin ellas se deriva
+ * de las filas por compatibilidad. */
 export function orientarTramosHaciaRaiz(
   tramosRows: TuberiaRow[],
   ramalesRows: TuberiaRow[],

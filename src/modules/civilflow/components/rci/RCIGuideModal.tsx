@@ -1,8 +1,6 @@
-/** Guía de diseño RCI como modal: el recorrido de 9 pasos del HTML de referencia (GUIDE ~2473).
- *  Nav izquierda de pasos agrupados por fase (sticky), contenido del paso activo (los textos,
- *  tablas y esquemas SVG viven en RciGuiaPasos) y botones ◀ Anterior / Siguiente ▶. Los
- *  botones «Ir a…» saltan con irA(tab, sub, campo) y cierran el modal; Escape también cierra.
- *  Ej: RciDesign monta <RciGuiaModal ctx pisoNombre onClose /> al pulsar «Guía de diseño». */
+/** Guía de diseño RCI (Red Contra Incendio) como modal: recorrido de 9 pasos con nav izquierda
+ *  por fase, cuerpo del paso activo y botones Anterior/Siguiente; «Ir a…» salta y cierra. Ej:
+ *  RciDesign monta <RciGuiaModal ctx pisoNombre onClose /> al pulsar «Guía de diseño». */
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useNavRci, type RciCtx, type TabRci } from './RCIUI.tsx';
@@ -55,6 +53,8 @@ const BTN_PRIMARIO: CSSProperties = {
 
 /* ---------------- Componente ---------------- */
 
+/** Guía paso a paso del diseño rci (Red Contra Incendio) en un modal: avanza por los pasos sin
+ *  perder el piso activo. Ej: al cambiar de paso el cuerpo del modal vuelve arriba (scroll 0). */
 export default function RciGuiaModal({
   ctx,
   pisoNombre,

@@ -1,7 +1,6 @@
 /** «Nivel tipo» del diseño RCI (Red Contra Incendio): el nombre con el que el usuario agrupa
- *  pisos repetidos para no volver a digitar sus criterios. Ej: definir «A» en Piso 1 (★) y
- *  asignar «A» a Piso 2 y Piso 3 copia las características editables del ★ en esos dos pisos.
- *  No modifica la identidad ni la geometría de los planos. */
+ *  pisos repetidos para no volver a digitar sus criterios, sin tocar planos. Ej: definir «A»
+ *  en Piso 1 (★) y asignarlo a Piso 2 y 3 copia las características editables del ★ en ambos. */
 import type { PisoRow, RciState, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
 import { nuevoIdZona, pisoDeZona } from '../../lib/rci/storageZones.ts';
 
@@ -120,6 +119,9 @@ function firmaZona(z: ZonaAlmacenamientoRci): string {
   );
 }
 
+/** Lleva las fichas de zona del piso base al piso destino cuando cambia el piso o se reactiva el
+ *  almacenamiento, conservando las personalizadas y las omitidas. Ej: destino igual al piso base →
+ *  devuelve el estado sin tocar. */
 function sincronizarZonas(
   estado: RciState,
   fila: PisoRow,

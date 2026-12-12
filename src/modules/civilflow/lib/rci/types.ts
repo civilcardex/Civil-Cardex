@@ -278,11 +278,11 @@ export interface MontanteCfg {
   pisos: number[];
 }
 
+/* `def`/`nombre` los marca el extractor: def=true solo si el usuario definió ese nudo con nombre
+ * propio en el dibujo (ini/fin digitado real, no código automático); nombre es ese texto, que es
+ * lo que la tabla Nudos muestra en vez de la clave hidráulica automática. */
 /** Cota de un nodo del árbol de la red (z, en m — la misma referencia que zRam). Ej:
- *  nodos:{A:{z:3.5}} fija la altura del nudo A para el perfil de presiones. `def`/`nombre`
- *  los marca el extractor: def=true solo si el usuario definió ese nudo con nombre propio
- *  en el dibujo (ini/fin digitado real, no código automático); nombre es ese texto, que es
- *  lo que la tabla Nudos muestra en vez de la clave hidráulica automática. */
+ *  nodos:{A:{z:3.5}} fija la altura del nudo A para el perfil de presiones. */
 interface NodoCfg {
   z: NumIn;
   def?: boolean;
@@ -522,6 +522,8 @@ export interface NudoCalc {
   nombre: string;
   inflows: Inflow[];
   out: TramoCalc | null;
+  /** TODAS las salidas del nudo (un nudo puede ramificar en varias): `out` conserva la última. */
+  outs?: TramoCalc[];
   P?: number;
   Q?: number;
   gov?: Inflow;

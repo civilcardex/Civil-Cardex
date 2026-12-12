@@ -1,10 +1,6 @@
-/** Contenido de los 9 pasos de la Guía de diseño RCI (los bodies del GUIDE del HTML de
- *  referencia, portados literales): textos, tablas de criterios y de tipologías, franjas de
- *  estado con los chips de las verificaciones y los esquemas SVG del proyecto. El shell
- *  (nav + botones) vive en RciGuiaModal; este archivo solo dibuja el paso activo.
- *  Ej: <PasoGuia paso={0} ctx={ctx} irGo={(go) => irGo(go)} /> pinta "Clasifique el riesgo".
- *  Los pasos viven en guideSteps/ (uno o dos por archivo, con sus estilos en guideSteps/shared);
- *  aquí queda el despacho del paso activo. */
+/** Contenido de los 9 pasos de la Guía de diseño RCI (Red Contra Incendio): textos, tablas,
+ *  franjas de estado y esquemas SVG del paso activo (el shell vive en RciGuiaModal). Ej:
+ *  <PasoGuia paso={0} ctx={ctx} irGo={(go) => irGo(go)} /> pinta «Clasifique el riesgo». */
 import type { RciCtx } from './RCIUI.tsx';
 import type { PrefijoChk } from './guideSteps/shared.ts';
 import { PasoRiesgo } from './guideSteps/stepRisk.tsx';

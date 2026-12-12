@@ -1,11 +1,14 @@
+/**
+ * M-02 (revisión 2026-12-11): armado de la fila de una pieza de tronco del extractor
+ * RCI (Red Contra Incendio), puro. La caminata y el reparto de nudos se prueban por la
+ * extracción completa (extract.test).
+ */
 import { describe, expect, it } from 'vitest';
 import { filaDePiezaTronco, type DepsFilaTronco } from './trunkRow.ts';
 import type { PiezaTronco, TramoTronco } from './types.ts';
 import type { RawElement } from '../../drawingSyncTypes.ts';
 
-// M-02 (revisión 2026-12-11): armado de la fila de una pieza de tronco, puro. La caminata y
-// el reparto de nudos se prueban por la extracción completa (extract.test).
-
+/** Trazo crudo mínimo (recta de 10 m) del tronco bajo prueba. */
 const el = (over: Partial<RawElement> = {}): RawElement =>
   ({
     id: 't1',
@@ -18,6 +21,7 @@ const el = (over: Partial<RawElement> = {}): RawElement =>
     ...over,
   }) as RawElement;
 
+/** Pieza de 10 m que descarga en B; cada caso mueve posIni/posFin/extremo según ejercita. */
 const pieza = (over: Partial<PiezaTronco> = {}): PiezaTronco => ({
   id: 'p1|t1',
   posIni: 0,
@@ -32,6 +36,7 @@ const pieza = (over: Partial<PiezaTronco> = {}): PiezaTronco => ({
   ...over,
 });
 
+/** Deps stub: un solo tramo de tronco de 10 m (0→10), derivación A y nombres fijos T1/R1. */
 function deps(over: Partial<DepsFilaTronco> = {}): DepsFilaTronco {
   const troncoPos = [
     { t: { el: el(), acc: [], L: 10, id: 'p1|t1' }, o: 0, fin: 10, remotoEsA: true },

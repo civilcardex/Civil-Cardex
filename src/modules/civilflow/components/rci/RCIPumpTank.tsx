@@ -1,10 +1,6 @@
 /** Sección 6 del diseño RCI (Red Contra Incendio): bomba principal (NFPA 20) y tanque (NFPA 22)
- *  en SOLO LECTURA — las dos sub-pestañas del HTML, cada bloque titulado (SecRci, el primero
- *  ancla rci-bomba del «Ir al dato», con su nota «gobierna X» y botón "Ver esquema" en el
- *  header): "Demanda, selección y succión" (Demandas, Selección, Cuarto, Succión y NPSH) y
- *  "Curva, jockey y tanque" (curva envolvente en canvas, Jockey, Tanque). Los campos EDITABLES
- *  (margen, succión, jockey, tanque) viven en Entradas → Bomba.
- *  Ej: el ejemplo muestra D2 de 500 gpm @ 127.36 psi en la brida y curva nominal a 141 psi. */
+ *  en SOLO LECTURA; los campos editables viven en Entradas → Bomba. Ej: el ejemplo muestra D2
+ *  de 500 gpm @ 127.36 psi en la brida y curva nominal a 141 psi. */
 import { useEffect, useRef, useState } from 'react';
 import { SecRci, KvTabla, SubTabsRci, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';
 import type { KvRci } from '../../utils/rci/RCIRowsModel.ts';
@@ -39,11 +35,10 @@ const BTN_MIN: React.CSSProperties = {
   fontFamily: 'var(--body)',
 };
 
-/** Bloque de solo lectura (SecRci): título en el header, nota opcional, tabla kv y (si trae
- *  `esquema`) el botón "Ver esquema" a la derecha del header — abre el modal con el esquema del
- *  cuarto de bombas resaltando esa sección. `icono` va a la IZQUIERDA del título (SecRci).
- *  `ayuda` sale en globo popover bajo el título del bloque (InfoPopover).
- *  Ej: <CardKv id="bomba" titulo="Demandas en la brida de descarga" filas={kvDemandas(R.bomba)} esquema="desc" … />. */
+/** Bloque de solo lectura (SecRci): título y nota en el header, tabla kv y, si trae `esquema`,
+ *  el botón «Ver esquema» que abre el modal del cuarto de bombas. Ej: <CardKv id="bomba"
+ *  titulo="Demandas en la brida de descarga" filas={kvDemandas(R.bomba)} esquema="desc" … />. */
+/* `icono` va a la IZQUIERDA del título; `ayuda` sale en popover bajo el título (InfoPopover). */
 function CardKv({
   id,
   titulo,

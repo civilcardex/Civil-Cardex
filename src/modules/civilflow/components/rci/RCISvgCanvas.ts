@@ -1,16 +1,14 @@
-/** Curvas de canvas del módulo RCI (extraídas de RCISvgSchemas por el guard de líneas):
- *  rectángulo de fuego DESDE EL DIBUJO (NFPA 13) y curva de la bomba (NFPA 20). NO usan
- *  var(--x): reciben colores resueltos (temaResuelto()).
- *  Ej: dibujaRectFuegoDibujo(ctx, w, h, rect, temaResuelto()). */
+/** Curvas de canvas del módulo RCI (Red Contra Incendio): rectángulo de fuego desde el dibujo
+ *  (NFPA 13) y curva de la bomba (NFPA 20), con colores resueltos (temaResuelto()). Ej:
+ *  dibujaRectFuegoDibujo(ctx, w, h, rect, temaResuelto()). */
 import type { BombaResult } from '../../lib/rci/types';
 import { puntoEnORectangulo } from '../../lib/shared/geometry.ts';
 import { COL_RCI, fmtNum, niceStep, type TemaRci } from './RCISvgTheme.tsx';
 /* ---------------- Canvas: rectángulo de fuego y curva de la bomba ---------------- */
 
-/** Curva de la bomba (NFPA 20) sobre canvas: rejilla con pasos "bonitos", líneas de 100 % y
- *  150 % del caudal, la curva P = a·Q² + b·Q + churn y los puntos de demanda D1/D2.
- *  Escalas siempre positivas: con demanda nula el gráfico queda vacío (aviso centrado).
- *  Ej: dibujaCurvaBomba(ctx, cv.clientWidth, 360, R.bomba, temaResuelto()). */
+/** Curva de la bomba (NFPA 20) sobre canvas: rejilla, líneas 100 %/150 % del caudal y la curva
+ *  P = a·Q² + b·Q + churn; con demanda nula el gráfico queda vacío con aviso centrado. Ej:
+ *  dibujaCurvaBomba(ctx, cv.clientWidth, 360, R.bomba, temaResuelto()). */
 export function dibujaCurvaBomba(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -112,10 +110,9 @@ export interface RectFuegoDibujo {
   rocPts: number[][];
 }
 
-/** Rectángulo de fuego desde el DIBUJO REAL (ped. usuario): ramales en gris, el polígono del
- *  área definida en rojo sólido, los rociadores del dibujo verdes (dentro del área) o grises
- *  (fuera) y la envolvente de los que quedan dentro. Escala: fit al bbox de todo.
- *  Ej: dibujaRectFuegoDibujo(g, w, h, { ptsM, ramPtsM, rocPts }, temaResuelto()). */
+/** Rectángulo de fuego desde el DIBUJO REAL: ramales en gris, el polígono del área en rojo, los
+ *  rociadores dentro en verde y fuera en gris, a escala fit al bbox. Ej:
+ *  dibujaRectFuegoDibujo(g, w, h, { ptsM, ramPtsM, rocPts }, temaResuelto()). */
 export function dibujaRectFuegoDibujo(
   ctx: CanvasRenderingContext2D,
   w: number,

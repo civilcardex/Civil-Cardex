@@ -1,7 +1,6 @@
-/** Strip resumen del HTML de referencia (#hidSummary): los 5 indicadores del cálculo del piso
- *  en una banda con divisores — rociador más remoto, lo que exige el área, la derivación del
- *  piso, cuántos entraron al cálculo y el pedido de gabinetes. Ej: «Rociador más remoto
- *  25.97 gpm @ 20.20 psi · El área exige 7 rociadores (3 + 3 + 1) …». */
+/** Strip resumen (#hidSummary) de la hidráulica RCI (Red Contra Incendio): los 5 indicadores del
+ *  cálculo del piso (remoto, lo que exige el área, derivación, conteo y pedido de gabinetes).
+ *  Ej: «Rociador más remoto 25.97 gpm @ 20.20 psi · El área exige 7 rociadores (3 + 3 + 1) …». */
 import type { RciResult, RciState, TipCalc } from '../../lib/rci/types.ts';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { numMontantesDibujados } from '../../lib/rci/building.ts';

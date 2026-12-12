@@ -1,7 +1,5 @@
-/** Paso 1 «Clasifica el riesgo» de la Guía de diseño RCI: la tabla de criterios NFPA 13 por
- *  riesgo (catálogo fijo, fila de ejemplo resaltada) y la explicación de cómo elegirlo.
- *  GENERAL/ILUSTRATIVA (ped. usuario): sin datos del proyecto — usa el ejemplo fijo ROC_GUIA.
- *  Ej: <PasoRiesgo /> pinta la tabla con la fila "Leve" resaltada. */
+/** Paso 1 «Clasifica el riesgo» de la Guía de diseño RCI (Red Contra Incendio): tabla de criterios
+ *  NFPA 13 por riesgo, ilustrativa sin datos del proyecto. Ej: <PasoRiesgo /> pinta la tabla con la fila "Leve" resaltada. */
 import { HZ } from '../../../lib/rci/tables.ts';
 import { GCAP, TXT, UL, RIESGO_GUIA, type PropsPasoGuia } from './shared.ts';
 

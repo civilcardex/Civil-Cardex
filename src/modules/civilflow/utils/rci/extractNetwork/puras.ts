@@ -39,11 +39,9 @@ export const RE_CODO45 = /codo45|codos_45/i;
  *   sección de gabinetes en RciState; la fase de diseño de gabinetes lo leerá de aquí.
  * ========================================================================== */
 
-/** Conteo de rociadores por VÉRTICE (sin duplicar el mismo punto físico): un rociador de
- *  extremo puede venir a la vez como accesorioInicio/Fin y como accMed del mismo vértice
- *  (sembrado + colocado a mano) — contarlo dos veces inflaba dibujados/fluyen y rompía la
- *  geometría posDib del brazo. Por vértice manda «fluye» si CUALQUIER fuente lo marca
- *  fluyendo. Devuelve {dib: todos los vértices con rociador, fluyen: los que fluyen}. */
+/** Conteo de rociadores por VÉRTICE, sin duplicar el mismo punto físico: por vértice manda
+ *  «fluye» si CUALQUIER fuente lo marca fluyendo. Ej: accesorioInicio y accMed del mismo
+ *  vértice cuentan 1 rociador, no 2. */
 export function conteoRociadores(el: RawElement): { dib: number; fluyen: number } {
   const porVertice = new Map<string, boolean>();
   const registra = (clave: string, v: unknown): void => {
@@ -121,11 +119,8 @@ export function totalPxDe(pts: number[][]): number {
 }
 
 /** Tolerancia de contacto extremo↔red EN UNIDADES DEL DOC (px de plano en dibujos reales):
- *  0,10 m convertidos con la escala del propio trazo (`totalPx / L`), con piso TOL_PUNTO.
- *  El editor comparte vértices exactos, pero un dibujo con huecos de pocos px entre extremos
- *  que se tocan visualmente quedaba cortado (cadena del tronco rota, conectores perdidos y
- *  avisos de «no conecta» en falso). 0,10 m es el orden del diámetro de tubería: dentro de
- *  eso, dos trazos se están tocando a efectos de red. Ej: trazo de 400 px = 4 m → tol 10 px. */
+ *  0,10 m convertidos con la escala del trazo (totalPx / L), con piso TOL_PUNTO. Ej: trazo de
+ *  400 px = 4 m → tol 10 px. */
 export function tolContactoDe(t: TrazoDib): number {
   const totalPx = totalPxDe(t.el.pts || []);
   const pxPorM = t.L > 0 ? totalPx / t.L : 0;
@@ -167,11 +162,9 @@ export function esDerivFinal(el: RawElement): boolean {
   return el.ramalFinalDerivacion === true;
 }
 
-/** Punta de arranque del tronco cuando el piso NO tiene montante conectado: un extremo LIBRE
- *  (grado 1) de la cadena de trazos sin rociadores — el más al noroeste (x, y menores) para
- *  que la elección no dependa del orden del dibujo. Sin puntas (cadena cerrada o sin cadena):
- *  el primer trazo sin rociadores, o el primer trazo a secas. Ej: tronco t1+t2 (0,0 → 5.79,0)
- *  arranca en (0,0) y la derivación queda en la otra punta (5.79,0). */
+/** Punta de arranque del tronco cuando el piso NO tiene montante conectado: el extremo LIBRE
+ *  (grado 1) más al noroeste (x, y menores), para no depender del orden del dibujo. Ej: tronco
+ *  t1+t2 (0,0 → 5.79,0) arranca en (0,0) y la derivación queda en (5.79,0). */
 export function arranqueTroncoSinDeriv(trazos: readonly TrazoDib[]): Punto {
   const sinRoci = trazos.filter((t) => t.rociTot === 0 && !esDerivFinal(t.el));
   const toca = (p: Punto, t: TrazoDib): boolean =>
@@ -286,12 +279,11 @@ function interseccionSegmentos(a1: Punto, a2: Punto, b1: Punto, b2: Punto): Punt
   return { x: a1.x + t * rx, y: a1.y + t * ry };
 }
 
-/** Mejor conexión de un ramal: su punta más cercana al tronco, al montante (derivación) o a un
- *  ramal ya conectado (cadena ramal→ramal hereda su nudo). Null si nada queda a TOL_PUNTO.
- *  PARALELOS copia pura (ped. usuario): con el conector eliminado, la copia cuelga de la base
- *  por PROXIMIDAD — tolerancia = la longitud del ramal conectado convertida a px (mPorPx del
- *  doc): su extremo cae a la distancia de separación (≤ L) sobre la polilínea y hereda el nudo.
- *  Ej: copia a 1,5 m de la base (113 px a escala 0,5) conecta si la base mide ≥ 1,5 m. */
+/* PARALELOS copia pura (ped. usuario): con el conector eliminado, la copia cuelga de la base por
+ * PROXIMIDAD — tolerancia = longitud del ramal conectado en px (mPorPx del doc). */
+/** Mejor conexión de un ramal: su punta más cercana al tronco, al montante o a un ramal ya
+ *  conectado (hereda su nudo); null si nada queda a TOL_PUNTO. Ej: copia a 1,5 m de la base
+ *  (113 px a escala 0,5) conecta si la base mide ≥ 1,5 m. */
 export function mejorConexion(
   t: TrazoDib,
   troncoPos: readonly TramoTronco[],

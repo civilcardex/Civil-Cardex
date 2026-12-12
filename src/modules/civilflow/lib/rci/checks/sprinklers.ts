@@ -35,6 +35,8 @@ function sinDimensionValido(t: TpsItem): { st: string; val: string; guide: strin
  * entre rociadores); L solo L ≤ máximo (el mínimo de 1,8 m se mide entre centros reales en el
  * plano, no entre ramales). Sin valor en la celda → PENDIENTE nombrando el piso (antes leía el
  * agregado de tipologías y mostraba «0,00» cuando la fila del representante estaba vacía). */
+/** Chequea por piso las separaciones S (entre rociadores) y L (entre ramales) contra el máximo de SU
+ *  riesgo, en metros. Ej: S = 2,4 m con S máx. 4,6 → CUMPLE; celda vacía o piso sin riesgo → PENDIENTE. */
 function chequearSl(ctx: ChecksCtx, k: 'S' | 'L'): void {
   const { st, add, cita } = ctx;
   const lab =

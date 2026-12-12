@@ -1,9 +1,6 @@
-﻿/** Normativa local de protección contra incendios por país (RCI): el marco LEGAL que cada
- *  país impone alrededor del diseño con NFPA 13/14 (código local, artículos típicos que
- *  exigen rociadores/montantes, adopción nacional, norma eléctrica y bloque sísmico).
- *  Los RANGOS numéricos (S/L/Dmuro…) son NFPA 13 en los 6 países — nadie diverge hoy; el
- *  campo `hz` queda cableado para un override futuro.
- *  Ej: perfilRciDe('Colombia').codLocal = 'NSR-10 Título J · NTC 1500'. */
+﻿/** Norma local de incendios por país: código, rociadores/montantes exigidos, adopción
+ *  de NFPA 13/14, norma eléctrica y bloque sísmico — marco legal de la rci (Red Contra Incendio).
+ *  Ej: perfilRciDe('Colombia').codLocal = 'NSR-10 Título J (D.926/2010 y mods.)'. */
 import { NORMAS_PAIS } from './countryStandards.ts';
 
 /** Perfil RCI de un país: textos de referencia predecibles y editables (siPrev del merge

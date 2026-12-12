@@ -1,10 +1,12 @@
+/**
+ * Test de CARACTERIZACIÓN de RCIInputDefs (RCI — Red Contra Incendio; escrito ANTES del
+ * split en inputDefs/): congela el total de defs por sub-pestaña, una def resuelta POR
+ * PAÍS (la ayuda lee perfilRciDe) y defs completas — si el split rompe un nombre o un
+ * dato, esto grita. Ej: borrar por accidente la fila `sia.h` bajaría el total y el
+ * deep-equal falla.
+ */
 import { describe, it, expect } from 'vitest';
 import { GRUPOS, notaDeps, ICONO_SUB, FILAS_CLASE } from '../RCIInputDefs.ts';
-
-/* Test de CARACTERIZACIÓN de RCIInputDefs (escrito ANTES del split en inputDefs/): congela el
- * total de defs por sub-pestaña, una def resuelta POR PAÍS (la ayuda lee perfilRciDe) y defs
- * completas — si el split rompe un nombre o un dato, esto grita. Ej: borrar por accidente la
- * fila `sia.h` bajaría el total y el deep-equal falla. */
 
 /** Ayudas de `local.codLocal` evaluadas por país (la def es la misma; cambia el perfil leído). */
 const COD_LOCAL_POR_PAIS: Record<string, string> = {

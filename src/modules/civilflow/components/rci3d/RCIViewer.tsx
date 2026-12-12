@@ -21,6 +21,7 @@ export default function RciViewer(): React.JSX.Element {
   return <RciViewerInner key={montaje} onReintentar={() => setMontaje((k) => k + 1)} />;
 }
 
+/** Visor interno rci (Red Contra Incendio): el wrapper lo remonta con key al reintentar tras un fallo de carga; el ensamble queda siempre visible y la selección solo enfoca etiqueta y descripción, con reset de la caché de etiquetas al desmontar. */
 function RciViewerInner({ onReintentar }: { onReintentar: () => void }): React.JSX.Element {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);

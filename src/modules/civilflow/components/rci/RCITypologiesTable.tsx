@@ -1,7 +1,6 @@
-/** Bloque "Tipologías" de la pestaña Tipologías RCI (extraído de RCITypologies por el guard de
- *  líneas): una fila por tipología con rango de pisos, representativo y chip del estado de su
- *  red. Markup + handlers por props — el estado vive en el padre.
- *  Ej: <TablaTipologias grupos={tips.groups} rows={estado.pisos.rows} typ={R.edif.typ} onRep={setRep} />. */
+/** Bloque «Tipologías» de la pestaña Tipologías RCI (Red Contra Incendio): una fila por tipología
+ *  con rango de pisos, representativo y chip del estado de su red (estado en el padre). Ej:
+ *  <TablaTipologias grupos={tips.groups} rows={estado.pisos.rows} typ={R.edif.typ} onRep={setRep} />. */
 import { type CSSProperties } from 'react';
 import { ChipEstado, SecRci } from './RCIUI.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
@@ -81,10 +80,11 @@ function ChipRed({
     />
   );
 }
-/** Bloque "Tipologías": una fila por tipología con su rango de pisos, representativo, planta y
- *  el chip de su red. El botón «Abrir su red» del HTML se omite: requiere cambiar el piso
- *  activo de RciDesign y este componente solo recibe { ctx } (sin setter de piso) — si el shell
- *  pasa un onAbrirRed(gid) algún día, va aquí. */
+/* El botón «Abrir su red» del HTML se omite: requiere cambiar el piso activo en RciDesign y
+ * este componente solo recibe { ctx } (sin setter de piso); si el shell pasa un
+ * onAbrirRed(gid) algún día, va aquí. */
+/** Bloque «Tipologías»: una fila por tipología con rango de pisos, representativo, planta y el
+ *  chip de su red. Ej: <TablaTipologias grupos={tips.groups} ... /> pinta una fila por tipología. */
 function TablaTipologias({
   grupos,
   rows,

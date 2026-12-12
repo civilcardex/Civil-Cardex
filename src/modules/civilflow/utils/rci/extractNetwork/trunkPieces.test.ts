@@ -1,11 +1,13 @@
+/**
+ * M-02b (revisión 2026-12-11): cálculo puro de piezas del tronco del extractor RCI
+ * (Red Contra Incendio). Base: dos trazos de 10 m (t1: 0→10, t2: 10→20, ambos
+ * remotoEsA) con un nudo en la unión (pos 10, letra A) y la derivación en pos 20 (letra B).
+ */
 import { describe, expect, it } from 'vitest';
 import { calcularPiezasTronco } from './trunkPieces.ts';
 import type { TrazoDib } from './types.ts';
 
-// M-02b (revisión 2026-12-11): cálculo puro de piezas del tronco. Base: dos trazos de 10 m
-// (t1: 0→10, t2: 10→20, ambos remotoEsA) con un nudo en la unión (pos 10, letra A) y la
-// derivación en pos 20 (letra B).
-
+/** Trazo sintético de 10 m; `escenario` lo especializa a t1/t2 con sus accesorios. */
 const trazo = (over: Partial<TrazoDib>): TrazoDib =>
   ({
     id: 'p1|t1',
@@ -30,6 +32,7 @@ const trazo = (over: Partial<TrazoDib>): TrazoDib =>
     ...over,
   }) as unknown as TrazoDib;
 
+/** Escenario base de la cabecera con los accesorios de cada trazo ya puestos por el caso. */
 const escenario = (acc1: TrazoDib['acc'], acc2: TrazoDib['acc']) => {
   const t1 = trazo({ id: 'p1|t1', orden: 1, acc: acc1 });
   const t2 = trazo({

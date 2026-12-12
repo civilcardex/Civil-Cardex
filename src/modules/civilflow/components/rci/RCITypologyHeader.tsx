@@ -1,8 +1,6 @@
-/** Cabecera compartida de la tipología activa para Criterios, Rectángulo de fuego y
- *  Hidráulica: un solo selector (Tipologías · rango de pisos) con el representativo, la cota
- *  y el estado de la red. `modo="header"` es la versión compacta que va DENTRO del encabezado
- *  de «Ramales del piso», en lugar del texto «tipología T1». Cambiar aquí NO cambia el plano
- *  abierto en Dibujo. Ej: T1 · P1 → «Pisos del edificio» enfoca el piso base. */
+/** Cabecera compartida de la tipología activa: selector (Tipologías · rango de pisos) con el
+ *  representativo, la cota y el estado de la red; modo="header" va dentro de «Ramales del piso».
+ *  Ej: T1 · P1 → «Pisos del edificio» enfoca el piso base. */
 import type { CSSProperties } from 'react';
 import { ChipEstado, useNavRci, type RciCtx } from './RCIUI.tsx';
 import { rangoTipologia } from '../../utils/rci/RCIRowsModelExtras.ts';
@@ -65,6 +63,8 @@ function EstadoRed({ ctx, tipId }: { ctx: RciCtx; tipId: string }) {
   );
 }
 
+/** Encabezado de la tipología activa —o del piso de cálculo en modo hidráulica— con el estado de
+ *  su red. Ej: con la red calculada muestra «Red calculada»; sin pisos, el estado vacío. */
 export function TipologyHeader({
   ctx,
   modo = 'tipologia',

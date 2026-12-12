@@ -1,10 +1,7 @@
-/**
- * Caminata del TRONCO de un piso RCI (Red Contra Incendio) — M-02, revisión 2026-12-11:
- * desde la derivación hacia lo remoto se encadenan los trazos SIN rociadores; si la cadena
- * se ramifica, gana la continuación más larga (simplificación Fase 1). Aquí también se
- * ubica un punto del tronco por su posición de arco (m desde lo remoto).
- * Ej: derivación en A y cadena A→B→C de trazos sin rociadores → tronco [C→B, B→A] remoto→derivación.
- */
+/** Caminata del TRONCO de un piso RCI (Red Contra Incendio): desde la derivación hacia lo remoto
+ *  se encadenan los trazos SIN rociadores (si se ramifica, gana la más larga). Ej: derivación en
+ *  A y cadena A→B→C sin rociadores → tronco [C→B, B→A] remoto→derivación. */
+/* Aquí también se ubica un punto del tronco por su posición de arco (m desde lo remoto). */
 import type { Punto, TrazoDib, TramoTronco } from './types.ts';
 import { lonSeg, tolContactoDe, totalPxDe } from './puras.ts';
 

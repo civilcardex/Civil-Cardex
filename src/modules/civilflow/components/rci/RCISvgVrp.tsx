@@ -1,17 +1,13 @@
-/**
- * Instalación típica con VRP (Válvula Reductora de Presión) en esquema SVG de RCI (Red Contra
- * Incendio): VCP con supervisión, VRP, detector de flujo, prueba y drenaje a la columna de
- * desagüe, bajada con dos codos y gabinete. Extraído verbatim de RCISvgFloorplan.
- * Ej: <VrpSvg /> dentro del panel de ayuda del perfil.
- */
+/** Instalación típica con VRP (Válvula Reductora de Presión) en esquema SVG de RCI (Red Contra
+ *  Incendio): VCP con supervisión, detector de flujo, prueba, drenaje y gabinete. Ej: <VrpSvg />
+ *  dentro del panel de ayuda del perfil. */
 import { COL_TEMA } from './RCISvgSchemas';
 import type { CSSProperties } from 'react';
 import { SVG_CSS } from './RCISvgCotas';
 
 /** Instalación típica de la derivación del piso: VCP con supervisión, VRP (solo si la estática
- *  en la derivación supera la presión de los componentes), detector de flujo, prueba y drenaje
- *  a la columna de desagüe, bajada con dos codos y gabinete con válvula reguladora 1½".
- *  Estático: no depende de datos. Ej: <VrpSvg /> dentro del panel de ayuda del perfil. */
+ *  supera la presión de los componentes), detector de flujo, prueba y drenaje. Estático: no
+ *  depende de datos. Ej: <VrpSvg /> dentro del panel de ayuda del perfil. */
 export function VrpSvg() {
   const y = 160,
     yR = 56,

@@ -17,10 +17,12 @@ const escribir = (input: HTMLInputElement, valor: string): void => {
   setter?.call(input, valor);
   input.dispatchEvent(new Event('input', { bubbles: true }));
 };
+/** Sale del input (focusout): dispara el onBlur que confirma el tipo digitado. */
 const salir = (input: HTMLInputElement): void => {
   input.dispatchEvent(new Event('focusout', { bubbles: true }));
 };
 
+/** Monta TablaPisos con el tipo 'A' (rep P3, 2 pisos) ya sembrado en `tipos`. */
 function montarTabla(
   ctx: RciCtx,
   filas: ReturnType<typeof filasTipologias>,

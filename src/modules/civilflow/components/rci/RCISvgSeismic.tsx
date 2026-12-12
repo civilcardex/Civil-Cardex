@@ -1,7 +1,6 @@
-/** Esquema de soportes sísmicos del módulo RCI (extraído de RCISvgSchemas por el guard de
- *  líneas): guía de ubicación de riostras laterales/longitudinales en planta (NFPA 13 cap. 18).
- *  Geometría portada LITERAL del HTML de referencia (mismo viewBox, mismos px).
- *  Ej: <SismoSvg losaRestr /> dibuja "la losa hace de apoyo" en lugar de la riostra intermedia. */
+/** Esquema de soportes sísmicos del módulo RCI: guía de riostras laterales/longitudinales en
+ *  planta (NFPA 13 cap. 18). Ej: <SismoSvg losaRestr /> dibuja «la losa hace de apoyo» en
+ *  lugar de la riostra intermedia. */
 import { COL_TEMA, SVG_CSS, type TemaRci } from './RCISvgTheme.tsx';
 /* ---------------- Sismo: guía de ubicación de soportes (NFPA 13 cap. 18) ---------------- */
 

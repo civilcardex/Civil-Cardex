@@ -1,7 +1,6 @@
-/** Catálogo de accesorios especiales de la pestaña ENTRADAS RCI (extraído de RCIInputs por el
- *  guard de líneas): filas con código/nombre/modo/valor editables, alta y borrado. Estado local
- *  (edit); estado y editar llegan por props.
- *  Ej: 'VA' (válvula de alarma) con modo LD y valor 50 aparece en el panel de accesorios. */
+/** Catálogo de accesorios especiales de ENTRADAS RCI (Red Contra Incendio): filas código/
+ *  nombre/modo/valor editables, con alta y borrado. Ej: 'VA' (válvula de alarma) con modo LD
+ *  y valor 50 aparece en el panel de accesorios. */
 import { EditTablaBtn, useEditarTabla } from './RCIUI.tsx';
 import { celdaEditable } from './RCIEditableCell.tsx';
 import { BTN, INC, NOTAC, TDCC, TH_TUBERIA, type EditarRci } from './RCIInputTableStyles.ts';

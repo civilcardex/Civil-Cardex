@@ -1,9 +1,13 @@
+/**
+ * M-02 (revisión 2026-12-11): emisión de filas por sección de un trazo suelto del
+ * extractor RCI (Red Contra Incendio), pura. El caso NF en k=0 (rociador NF en el
+ * vértice 0, extremo libre) fija que su pieza de extremo no bloquea el tramo intermedio.
+ */
 import { describe, expect, it } from 'vitest';
 import { filasDeSeccionesSueltas } from './looseRows.ts';
 import type { TrazoDib } from './types.ts';
 
-// M-02 (revisión 2026-12-11): emisión de filas por sección de un trazo suelto, pura.
-
+/** Trazo suelto RRCI6 de 10 m con 2 rociadores (uno NF); cada caso pisa roci/acc según sección. */
 const trazo = (over: Partial<TrazoDib> = {}): TrazoDib =>
   ({
     id: 'p1|RRCI6',

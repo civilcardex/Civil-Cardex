@@ -1,11 +1,14 @@
+/**
+ * Caso RRCI4×RRCI9 (pedido del usuario 2026-12-09, extractor RCI — Red Contra Incendio):
+ * el ramal horizontal se pasa de largo a la derecha del tronco vertical — su punta cruza
+ * el cuerpo y queda a 0,40 m del cruce, fuera de la tolerancia de contacto del tronco
+ * (0,30 m). Debe conectar EN el cruce; con muñón de 0,80 m ya es demasiado.
+ */
 import { describe, it, expect } from 'vitest';
 import { mejorConexion } from '../extractNetwork/puras.ts';
 import type { TrazoDib } from '../extractNetwork/types.ts';
 
-// Caso RRCI4×RRCI9 (ped. usuario 2026-12-09): el ramal horizontal se pasa de largo a la
-// derecha del tronco vertical — su punta cruza el cuerpo y queda a 0,40 m del cruce,
-// fuera de la tolerancia de contacto del tronco (0,30 m). Debe conectar EN el cruce.
-
+/** Trazo mínimo en px con su largo ya en metros (escala de los casos: 100 px = 1 m). */
 function trazo(id: string, pts: number[][], lMetros: number, orden: number): TrazoDib {
   return {
     el: { id, net: 'rci', tipo: 'ramal', pts, totalL: lMetros },

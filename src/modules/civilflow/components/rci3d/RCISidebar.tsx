@@ -50,6 +50,9 @@ export function NotaDisenoRci() {
   );
 }
 
+/** Sidebar del visor 3D del cuarto de bombas rci (Red Contra Incendio): desplegable de
+ *  componentes del catálogo con su descripción y referencia normativa, más la nota de diseño fija.
+ *  Ej: al elegir un componente se ve su descripción (COMP_DESC) y su norma bajo el desplegable. */
 export default function RciSidebar({ selectedId, onSelect }: Props): React.JSX.Element {
   const selDesc = selectedId != null ? COMP_DESC[selectedId] : undefined;
   const selComp = selectedId != null ? COMPONENTS.find((c) => c.id === selectedId) : undefined;

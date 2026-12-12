@@ -22,9 +22,8 @@ const FONT_MONO = 'JetBrains Mono, monospace';
 // ISO y ⟳ van a la pose ISO_DEFAULT calibrada (HTML VIEWS.iso / rst). Selección con detalle
 // abre el mini visor y el canvas se corre a la derecha (HTML syncLayoutForMini).
 
-// Dibuja las etiquetas de la RED — SIEMPRE ON (orig. usuario, sin toggle): con componente
-// seleccionado dibuja SOLO sus etiquetas (modo foco, HTML 1215); sin selección, nada. Occlusion-cast por etiqueta en cada frame pintado (el HTML cachéa cada
-// 4 frames; con foco son ≤4 etiquetas — simplificación deliberada).
+/** Dibuja las etiquetas de la RED siempre activas (orig. usuario, sin toggle): con componente seleccionado solo las suyas (modo foco); sin selección, ninguna. La oclusión se comprueba por etiqueta en cada frame pintado (con foco son ≤4).
+ * Ej: sin selección el overlay queda limpio aunque el modelo esté cargado. */
 function dibujarEtiquetasRed(
   api: Rci3DApi,
   lblCanvas: HTMLCanvasElement | null,
@@ -53,6 +52,7 @@ function dibujarEtiquetasRed(
   const THREE = api.THREE;
   const ray = new THREE.Raycaster();
 
+  /** Rayo cámara->etiqueta (en orto, desde 1000 m atrás en la dirección de vista): true si un oclusor tapa la etiqueta antes de llegar a ella (far = distancia − 0.01). */
   const checkOcclusion = (pos3d: { x: number; y: number; z: number }): boolean => {
     if (!api.occluders.length) return false;
     if (api.orthoOn) {
@@ -150,6 +150,7 @@ export default function RciRedViewer(): React.JSX.Element {
   return <RciRedInner key={montaje} onReintentar={() => setMontaje((k) => k + 1)} />;
 }
 
+/** Visor interno de la RED rci (Red Contra Incendio): el wrapper lo remonta con key al reintentar tras un fallo; aquí la selección manda foco en etiquetas, abre el mini visor y corre el canvas principal a la derecha. */
 function RciRedInner({ onReintentar }: { onReintentar: () => void }): React.JSX.Element {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);

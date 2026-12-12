@@ -1,11 +1,14 @@
+/**
+ * H-08 (auditoría 2026-12-11): caracteriza la conectividad de la promoción de secciones
+ * sueltas del extractor RCI (Red Contra Incendio) con datos EXPLÍCITOS de conexión
+ * (de/a de tramos, nudoEntrada/con de ramales), sin el pipeline completo del piso.
+ * Contrato: solo toca de/a/iniDibujo/finDibujo/sinConexion de las sueltas.
+ */
 import { describe, expect, it } from 'vitest';
 import { promoverSeccionesSueltas } from './promoteSections.ts';
 import type { TuberiaRow } from '../../../lib/rci/types.ts';
 
-// H-08 (auditoría 2026-12-11): caracteriza la conectividad de la promoción con datos
-// EXPLÍCITOS de conexión (de/a de tramos, nudoEntrada/con de ramales), sin el pipeline
-// completo del piso. Contrato: solo toca de/a/iniDibujo/finDibujo/sinConexion de las sueltas.
-
+/** Fila de tubería solo con los campos que el caso ejercita (el resto queda ausente). */
 const fila = (o: Partial<TuberiaRow>): TuberiaRow => ({ ...o }) as TuberiaRow;
 
 describe('promoverSeccionesSueltas', () => {

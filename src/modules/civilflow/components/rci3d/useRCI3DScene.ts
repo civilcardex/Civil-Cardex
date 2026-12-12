@@ -45,10 +45,8 @@ export interface Rci3DApi {
 
 export type Rci3DApiRef = React.MutableRefObject<Rci3DApi | null>;
 
-/** Monta la escena RCI (base común threeStage: look del HTML original 0x0d1117 + fog, sombras
- * PCFSoft 2048², sRGB + LinearToneMapping, rig 4 luces ×π, anti shadow-acne) con RENDER BAJO
- * DEMANDA: el loop solo pinta si hubo movimiento, hay animación de vista o quedan frames
- * pendientes (carga, selección, sombras). */
+/** Monta la escena rci (Red Contra Incendio) sobre threeStage (fondo 0x0d1117 + fog, sombras PCFSoft, rig de 4 luces) con RENDER BAJO DEMANDA: el loop solo pinta si hubo movimiento, animación de vista o quedan frames pendientes.
+ * Ej: escena quieta -> 0 cuadros por segundo; al girar la cámara pinta solo mientras dura el gesto. */
 export function useRci3DScene(
   wrapRef: React.RefObject<HTMLDivElement | null>,
   canvasRef: React.RefObject<HTMLCanvasElement | null>,

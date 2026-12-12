@@ -1,7 +1,6 @@
-/** Esquema típico del cuarto de bombas del módulo RCI (extraído de RCISvgSchemas por el guard
- *  de líneas): distribución NFPA 20 de succión/descarga con etiquetas y cotas.
- *  Geometría portada LITERAL del HTML de referencia (mismo viewBox, mismos px).
- *  Ej: <PumpSvg modo="suc" /> dibuja solo el lado de succión. */
+/** Esquema típico del cuarto de bombas del módulo RCI (Red Contra Incendio): distribución
+ *  NFPA 20 de succión/descarga con etiquetas y cotas. Ej: <PumpSvg modo="suc" /> dibuja solo
+ *  el lado de succión. */
 import type { ReactNode } from 'react';
 import { NOTA_CSS, SVG_CSS } from './RCISvgTheme.tsx';
 /* ---------------- Esquema típico del cuarto de bombas (NFPA 20) ---------------- */
@@ -117,9 +116,8 @@ const Par = ({ cx, y }: { cx: number; y: number }) => (
 );
 
 /** Esquema típico del cuarto de bombas con succión positiva: tanque (fondo ≥ eje de la bomba,
- *  NFPA 20), succión, bomba horizontal y descarga hasta la base del montante.
- *  modo resalta la sección: 'suc' pinta la zona de succión, 'desc' la de descarga (los datos
- *  de esa tabla van al lado). Ej: <PumpSvg modo="desc" /> sobre la tabla del cuarto. */
+ *  NFPA 20), succión, bomba horizontal y descarga al montante; `modo` resalta la sección. Ej:
+ *  <PumpSvg modo="desc" /> sobre la tabla del cuarto. */
 export function PumpSvg({ modo }: { modo?: 'suc' | 'desc' }) {
   const y = 175;
   const hs = modo === 'suc';
