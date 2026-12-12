@@ -57,6 +57,9 @@ export function calcUCparcial(tramo: Tramo, baseArr: UCBase[], field: string): n
   return baseArr.reduce((s, d) => s + (tramo.fixtures[d.id] || 0) * (Number(d[field]) || 0), 0);
 }
 
+/** Suma el valor parcial de cada tramo con el acumulado de sus dependencias `recibeDe` (tramos de los
+ *  que recibe carga), en pasadas hasta resolverlas todas. Ej: sin dependencias vale su parcial; una
+ *  dependencia nunca resuelta (ciclo) deja el tramo en su parcial. */
 function calcAcumulado(tramos: Tramo[], calcParcial: (t: Tramo) => number): Record<string, number> {
   const resueltos: Record<string, number> = {};
   const maxIter = tramos.length * 2;

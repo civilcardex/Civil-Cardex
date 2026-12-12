@@ -50,6 +50,8 @@ interface LocalDrawingData {
 // (accesorioInicio / accesorioFin). Los marcadores accMed* de mitad de ramal no llevan su propio
 // diámetro, así que no pueden restringir el ramal. Devuelve 0 si no hay accesorio con diámetro
 // adjunto.
+/** Mayor diámetro de accesorio extremo (inicio o fin) de un ramal, en pulgadas; 0 si ninguno lleva
+ *  diámetro adjunto. Ej: inicio 1-1/2" y fin 2" → 2. */
 function maxAccessoryDiam(ramal: {
   accesorioInicio?: string;
   accesorioFin?: string;

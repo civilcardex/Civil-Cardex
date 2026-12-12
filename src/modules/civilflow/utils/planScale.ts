@@ -35,12 +35,8 @@ function escalaValida(scale: number | undefined): number | null {
   return typeof scale === 'number' && Number.isFinite(scale) && scale > 0 ? scale : null;
 }
 
-/**
- * Escala con la que se dibujó un plano: la del DOC guardado (metros por px de plano).
- * Se usa para medir el dibujo; no es el tamaño de la lámina.
- * @param planId - id del plano.
- * @returns escala del doc (ej. 0.669), o null si el plano no tiene doc en la caché local.
- */
+/** Escala con la que se dibujó un plano: la del DOC guardado (metros por px de plano); se usa para medir el dibujo, no es el tamaño de la lámina.
+ * @param planId - id del plano. @returns escala del doc (ej. 0.669), o null sin doc en caché local. */
 export function escalaDeDoc(planId: string | number | null | undefined): number | null {
   if (planId == null || planId === '') return null;
   return escalaValida(leerDocEscala(planId)?.scaleM);
@@ -49,14 +45,8 @@ export function escalaDeDoc(planId: string | number | null | undefined): number 
 /** Clave del tamaño de la lámina por plano (px CSS de la página, a escala 1). */
 const PAGINA_KEY = 'pagina_';
 
-/**
- * Tamaño de la LÁMINA de un plano (px CSS del PDF a escala 1): con él el lienzo de dibujo y
- * el contenedor se dimensionan ANTES de que llegue el PDF — sin esto el dibujo nacía en un
- * lienzo 300×150, el visor saltaba al re-centrar y el trazo quedaba recortado (orig. usuario).
- * @param planId - id del plano.
- * @param escala - escala del doc (metros por px): el tamaño se devuelve YA aplicado.
- * @returns tamaño {w,h} en px CSS, o null si el plano aún no se ha rasterizado.
- */
+/** Tamaño de la LÁMINA (px CSS del PDF a escala 1) para dimensionar lienzo/contenedor ANTES de que llegue el PDF — sin esto el dibujo nacía en 300×150, el visor saltaba al re-centrar y el trazo quedaba recortado.
+ * @param planId - id del plano. @param escala - escala del doc (m/px): el tamaño vuelve YA aplicado. @returns {w,h} en px CSS, o null si aún no se rasterizó. */
 export function paginaDeDoc(
   planId: string | number | null | undefined,
   escala?: number,
@@ -92,11 +82,7 @@ export interface FilaRenderRes {
   pendiente: RenderReq | null;
 }
 
-/**
- * Decide si una petición de render arranca o se encola (F2): si hay un render en vuelo no
- * se descarta — queda como pendiente (la última gana) y se ejecuta al cerrar el actual.
- * Antes el guard la tiraba y la lámina se quedaba en la escala vieja toda la sesión.
- */
+/** Decide si un render arranca o se encola: con uno en vuelo la petición no se descarta, queda pendiente (la última gana) y corre al cerrar el actual — antes la lámina quedaba en la escala vieja toda la sesión. */
 export function filaRender(
   enVuelo: boolean,
   pendiente: RenderReq | null,

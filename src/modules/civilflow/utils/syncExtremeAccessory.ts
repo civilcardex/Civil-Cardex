@@ -33,6 +33,8 @@ function isSyncableAcc(acc: string): boolean {
   return !!acc;
 }
 
+/** Busca un ramal en el dibujo de un plano confirmado y devuelve su diámetro y su red (san (Sanitaria)
+ *  si el ramal no declara red). Ej: plano sin confirmar o ramal ausente → null, sin leer el dibujo. */
 function findRamalInPlan(
   plan: SyncPlanInput,
   ramalId: string,
@@ -49,6 +51,8 @@ function findRamalInPlan(
   return { planId: plan.id, diam, net, data };
 }
 
+/** Suma o resta un accesorio gas (Gas) en su mapa de conteos y borra la clave si el conteo queda
+ *  ≤ 0. Ej: delta −1 sobre un conteo de 1 elimina ese accesorio del ramal. */
 function bumpGasAccesorio(ramalId: string, acc: string, delta: number): void {
   const rawGas =
     loadFromStorage<Record<string, Record<string, number>> | null>(GAS_ACC_KEY, null) || {};

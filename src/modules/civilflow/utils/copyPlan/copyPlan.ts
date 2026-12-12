@@ -29,6 +29,9 @@ import type {
   ExtendedEngine,
 } from './types.ts';
 
+/** Copia los ramales y bajantes seleccionados de un plano origen a otro destino, recalibrando la
+ *  geometría con scaleM (escala en metros por píxel) del origen. Ej: origen sin datos de dibujo →
+ *  `{copied: 0, skippedNets: [...]}` sin copiar nada. */
 export function copyDrawingFromPlan(
   engine: ExtendedEngine,
   targetPlanId: string,

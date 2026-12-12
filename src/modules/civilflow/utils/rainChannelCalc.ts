@@ -44,7 +44,8 @@ export interface ResultadoFilaCanal {
 }
 
 /**
- * Calcula la fila de un canal de lluvias.
+ * Calcula la fila de un canal de lluvias: caudal y chequeo del canal con sus bajantes asociados.
+ * Ej: sin material de canal conocido (`matCanal` vacío o sin `n`) no calcula: caudal y chequeo en 0.
  * @param c - la fila del canal (del contexto de lluvias).
  * @param diamPulgPorChip - di\u00e1metro en pulgadas de cada bajante asociado (por chip).
  * @param canalBajantes - chips de bajantes asociados por id de canal dibujado.

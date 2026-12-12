@@ -20,9 +20,8 @@ export function fsGas(nTotal: number): number {
   return 0.5;
 }
 
-/** Caudal probable del tramo de gas (m³/h): suma de consumos por aparato × factor fs de la
- *  tabla NTC 3728 5.3 según el número TOTAL de aparatos. El consumo por aparato sale del
- *  catálogo según el tipoGas del proyecto: GN (qgas) o GLP (qglp del CAT_GAS).
+/** Caudal probable de gas (Gas) en m³/h: suma consumos por aparato × factor fs de simultaneidad.
+ *  El consumo sale del catálogo por tipoGas del proyecto: GN (qgas) o GLP (qglp de CAT_GAS).
  *  Ej: {est4: 2} GN → fs(2)=1.0 × 2×1.35 = 2.7 m³/h; {cal11:1} GLP → fs(1)=1.0 × 0.75.
  *  @param counts cuántos aparatos hay de cada id ('estufa': 4).
  *  @param tipoGas tipo de gas del proyecto ('gn' por defecto).

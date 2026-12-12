@@ -1,9 +1,6 @@
 /**
- * Fantasmas al copiar (definición usuario): el MISMO bajante clonado en su posición DESPLAZADA
- * por el anillo de asociación (x+dx, y+dy, escalado por el factor de calibración) con dirección
- * 'sube' — la versión dashed de la imagen. En modo 'fantasmas' las copias reales se retiran y
- * queda solo el clon; además se retiran los XFG (fantasmas entrepisos) residuales que quedaron
- * redundantes tras materializar la copia.
+ * Fantasmas al copiar: clon del bajante en su posición desplazada por el anillo de
+ * asociación (x+dx, y+dy escalados por calibración), con dirección 'sube'.
  * Ej: modo 'ambos' → el Piso 2 muestra el bajante real y su gemelo desplazado a la derecha.
  */
 import type { PlanoBajante } from '../../lib/PlanoEngine/PlanoState.ts';

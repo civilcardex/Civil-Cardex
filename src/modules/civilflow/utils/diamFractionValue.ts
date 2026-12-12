@@ -1,10 +1,9 @@
 import { diamPulgFromLabel } from './diamInchesFromLabel.ts';
 
 /**
- * Valor decimal de una etiqueta de diámetro ("1/2\"" -> 0.5, "2 3/4\"" -> 2.75, "20 mm" -> 20).
- * ÚNICA fuente: panel de acometida y tabla de acometida la compartían copiada (dos verdades).
- * Las fracciones de pulgada (ASCII, mixtas o Unicode) las resuelve `diamPulgFromLabel`; los
- * valores con unidad propia (mm) o crudos se devuelven tal cual, sin convertir.
+ * Valor decimal de una etiqueta de diámetro ("1/2\"" → 0.5, "20 mm" → 20): única fuente
+ * compartida por panel y tabla de acometida; lo que no es pulgada vuelve tal cual, sin convertir.
+ * Ej: diamFractionValue('2 3/4"') → 2.75.
  * @param valStr etiqueta del diámetro.
  * @returns el valor decimal; 0 si no hay número legible.
  */

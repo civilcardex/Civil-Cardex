@@ -106,12 +106,9 @@ export function updateCrossFloorDesplazamientoAnchor(
 }
 
 /**
- * Propaga un cambio de código/id de bajante (`oldId` → `newId`) a todas las referencias entre pisos
- * en storage: actualiza `LD_` (ramal desvio entrepisos), `ini`/`fin`, `desplazamientos` y
- * `targetBajanteId` en el piso propio (`thisPlanId`), y en los demás pisos reescribe
- * `XFG_` (fantasma entrepisos) con `sourcePlanId === thisPlanId` y los punteros `${planId}|${id}`
- * (`descargaEnId`/`origenId`). No hace nada si `oldId === newId`.
- * Ej: al renumerar `BAN2` → `BAN1` en plan `'10'`, `XFG_BAN2_10` pasa a `XFG_BAN1_10`.
+ * Renombra un bajante entre pisos (`oldId` → `newId`): reescribe todas sus referencias
+ * en storage — piso propio y demás pisos, punteros `plan|id` incluidos. Sin cambio si igual.
+ * Ej: renumerar `BAN2` → `BAN1` en plan `'10'` → el puntero `'10|BAN2'` pasa a `'10|BAN1'`.
  */
 export function renameBajanteAcrossFloorReferences(
   thisPlanId: string,
@@ -119,6 +116,8 @@ export function renameBajanteAcrossFloorReferences(
   newId: string,
 ): void {
   if (oldId === newId) return;
+  // Alcance: piso propio (LD_ (ramal desvio entrepisos), ini/fin, desplazamientos, targetBajanteId) y,
+  // en otros pisos, XFG_ (fantasma entrepisos) con sourcePlanId propio + punteros descargaEnId/origenId.
   const oldLd = ldesvioIdFor(oldId);
   const newLd = ldesvioIdFor(newId);
   const oldPointer = `${thisPlanId}|${oldId}`;

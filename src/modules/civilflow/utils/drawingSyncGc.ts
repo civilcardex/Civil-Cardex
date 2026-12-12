@@ -199,6 +199,8 @@ function isLoadedLiveKey(key: string): boolean {
 /** Huérfano con fecha del primer avistamiento: solo se borra si lleva ≥1500 ms apareciendo (así no se pelean dos rondas entre sí). */
 const GC_ORPHAN_MIN_MS = 1500;
 const orphanSuspects = new Map<string, number>();
+/** Decide si una clave huérfana ya puede borrarse: solo tras seguir siéndolo durante ≥1500 ms; si
+ *  dejó de ser huérfana, olvida el aviso. Ej: primer avistamiento → false; a los 1500 ms → true. */
 function shouldDeleteOrphan(key: string, stillOrphan: boolean): boolean {
   if (!stillOrphan) {
     orphanSuspects.delete(key);

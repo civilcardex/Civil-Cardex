@@ -49,10 +49,8 @@ interface HydraulicParams {
 }
 
 /**
- * Chequeo hidráulico completo de un tramo san (Sanitaria): calcula Qo (L/s), Vo (m/s), Yc/Yn (mm),
- * Froude (numero adimensional de regimen) y fuerza tractiva (kg/m²). Evalúa todos los límites sobre
- * valores sin redondear (salida a 2 decimales); si `sinPerfil` es true o falta `lim`, todos los
- * chequeos quedan en `'PENDIENTE'`.
+ * Chequeo hidráulico de un tramo san (Sanitaria): Qo en L/s, Vo/Vreal en m/s, Yc/Yn en mm,
+ * Froude (numero adimensional de regimen) y fuerza tractiva en kg/m² sin redondear; sinPerfil/sin lim → `'PENDIENTE'`.
  * Ej: Q = 1.5 L/s, S = 0.01 m/m, n = 0.009, DintMm = 101.6 → Qo = 7.78 L/s, Vreal = 0.62 m/s, Yn = 35.1 mm.
  * @param params.Q - Q (Caudal) de diseño en L/s.
  * @param params.S - Pendiente en m/m (1 % = 0.01).

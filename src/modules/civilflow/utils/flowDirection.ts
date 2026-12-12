@@ -160,9 +160,8 @@ export function junctionHasIncomingFlow(
 }
 
 /**
- * Valida la dirección de flujo en una unión de af (Agua Fria)/ac (Agua Caliente)/gas (Gas) con
- * posible tributario: si hay tributario, pasa con exactamente 1 entrada o cuando existe al menos
- * una salida real (`junctionHasOutgoingFlow`); con `< 2` ramales tocando `pt` devuelve `true`.
+ * ¿La unión de af (Agua Fria)/ac (Agua Caliente)/gas (Gas) con tributario respeta el flujo?
+ * Pasa con exactamente 1 entrada, o con salida real; tocando `pt` menos de 2 ramales → `true`.
  * Ej: 2 entradas + 0 salidas con tributario → `false`; 2 entradas + 1 salida → `true`.
  * @param ramales - Ramales de la misma red.
  * @param net - Código de red.

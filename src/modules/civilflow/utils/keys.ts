@@ -1,9 +1,8 @@
 /** Claves compuestas del módulo: se construyen con las funciones de aquí y se parten con los parseadores (siempre cortando por el ÚLTIMO separador, porque los ids pueden traer guiones). */
 
 /**
- * Número de un bajante/montante a partir de su id o code, sin importar el sufijo de piso.
- * Unifica los DOS criterios que había (replace del prefijo vs regex del final): con
- * 'BAN9-P1' el regex del final leía el 1 del piso y creaba 'BAN2' duplicando 'BAN2-P1'.
+ * Número de bajante/montante desde su id o code, sin importar el sufijo de piso:
+ * lee los dígitos tras el prefijo de familia, no el número final (que puede ser el piso).
  * Ej: numDeBajante('BAN9-P1', 'BAN') → 9.
  * @param idOrCode - id o code del bajante ('BAN9-P1', 'BAN9', 'M1_af').
  * @param pfx - prefijo de la familia ('BAN', 'MAC', 'M1'…).
@@ -12,6 +11,7 @@
 export function numDeBajante(idOrCode: string | undefined | null, pfx: string): number {
   const s = idOrCode ?? '';
   if (!s) return 0;
+  // Anclar al inicio: leer el número final tomaba el «1» del sufijo-P1 y duplicaba BAN2.
   const esc = pfx.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const m = new RegExp('^' + esc + '(\\d+)').exec(s);
   if (m) return parseInt(m[1], 10);

@@ -13,10 +13,11 @@ import {
   type BajanteP,
 } from './counting.ts';
 
-/** Pisos que tienen dibujo guardado (ids leídos de las claves civilflow_trazos_*).
- *  EXCLUYE respaldos: los `_bak` (era del sanador de herencia) son documentos completos bajo
- *  el mismo prefijo — tratarlos como piso inyectaba sus piezas DOS veces en la propagación
- *  y doblaba los aparatos de los elementos enlazados (dump 2026-10-22). */
+/** Pisos que tienen dibujo guardado (ids de las claves civilflow_trazos_*). Ej: la clave
+ *  civilflow_trazos_7_bak NO cuenta como piso. */
+/* EXCLUYE los `_bak` (respaldos del sanador de herencia): son documentos completos bajo el mismo
+ * prefijo — tratarlos como piso inyectaba sus piezas DOS veces en la propagación y doblaba los
+ * aparatos de los elementos enlazados (dump 2026-10-22). */
 function idsDePlanos(): string[] {
   const out: string[] = [];
   try {

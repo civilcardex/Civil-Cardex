@@ -5,6 +5,7 @@
 
 /**
  * Índice id→pieza: el PRIMERO gana (como haría un `.find`).
+ * Ej: dos piezas con el mismo id → el mapa conserva la primera.
  * @param piezas piezas a indexar.
  * @param clave cómo sacar el id de cada pieza.
  * @returns mapa id→pieza.

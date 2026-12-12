@@ -97,13 +97,9 @@ export interface EntradaCalculoGas {
 }
 
 /**
- * Calcula la red de gas: consumo acumulado por tramo, caudal de diseño, pérdida de carga,
- * presión a lo largo del recorrido y el chequeo contra la norma del país.
- *
- * El recorrido se ordena por PROFUNDIDAD en el árbol (el padre antes que el hijo) para que la
- * presión se herede de arriba hacia abajo; a igual profundidad, por piso descendente.
- * Ej (Renouard): 2 estufas de 2 quemadores (qgas 0.68 m³/h c/u) → qConsumo (0.68·2)/2 = 0.68
- * m³/h; con factores 1.0 el qDiseno cae al piso 2.7 m³/h y su dP entra al acumulado del árbol.
+ * Calcula la red de gas (Gas): consumo acumulado, caudal de diseño, pérdida de carga y
+ * presión heredada por el árbol, con chequeo contra la norma del país.
+ * Ej (Renouard (formula de perdida en gas)): con factores 1.0, qDiseno cae al piso 2.7 m³/h.
  */
 export function calculaFilasGas(entrada: EntradaCalculoGas): FilaGasCalc[] {
   const { tramos, dIntDe, accDe, propios, pMin, factores, pais, tipoGas } = entrada;

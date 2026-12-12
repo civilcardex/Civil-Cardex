@@ -13,12 +13,14 @@ import {
   writeCrossFloorGhost,
   createCrossFloorLdesvioRamal,
   buildLdesvioRamal,
-  ldesvioIdFor,
   nextRamalLabel,
   loadData,
   saveData,
-  type CrossFloorGhost,
 } from './associateBajanteAcrossFloors';
+import {
+  decideBajanteAssociation,
+  buildBajanteAssociationRepresentation,
+} from './bajanteAssociationDecision.ts';
 import { aFrameDe } from './crossFloorStorage.ts';
 import { markAssocLayout } from './assocLayoutMigration.ts';
 import { direccionSegura } from '../lib/PlanoEngine/directionRules.ts';
@@ -30,7 +32,7 @@ import {
   APARATOS_PROPIO_KEY,
   HYDRO_DATA_STORAGE_KEY,
 } from '../constants/storage-keys.ts';
-import { pisoCorto, pisoLbl } from '../constants';
+import { pisoLbl } from '../constants';
 import {
   isAligned,
   readBajanteLink,
@@ -88,19 +90,11 @@ export function applyBajanteAssociation(
   plans: SyncPlanInput[],
 ): { aligned: boolean } {
   const loadedPlanId = String(eng._loadedPlanId ?? '');
-  const linkValue = `${target.planId}|${target.id}`;
-  const reverseValue = `${source.planId}|${source.id}`;
-  const targetIsBelow = target.npt < source.npt;
-  // Dirección del flujo: la MISMA lógica para bajantes y montantes (orig. usuario): el
-  // extremo de ARRIBA marca 'baja' (el agua baja por la tubería) y el fantasma marca 'sube'
-  // (la flecha del enlace señala lo que entra por arriba). Antes los montantes quedaban
-  // forzados a 'sube' y su glifo no cuadraba con el del bajante equivalente.
-  /* Montante RCI: la asociación NUNCA le cambia la dirección — siempre 'sube' en ambos
-   * extremos (ped. usuario). */
-  const esRci = source.net === 'rci' || target.net === 'rci';
-  const sourceDireccion: 'sube' | 'baja' = esRci ? 'sube' : targetIsBelow ? 'baja' : 'sube';
-  const ghostDireccion: 'sube' | 'baja' = esRci ? 'sube' : targetIsBelow ? 'sube' : 'baja';
-  const aligned = isAligned(source, target);
+  // Decisión pura (sentido/alineación/piso superior) en bajanteAssociationDecision: aquí
+  // solo se captura la alineación, igual que antes (isAligned lee los orígenes de
+  // calibración guardados), y todas las escrituras quedan en este propietario.
+  const decision = decideBajanteAssociation(source, target, isAligned(source, target));
+  const { linkValue, reverseValue, sourceDireccion, aligned } = decision;
 
   // Enlaces en conflicto: si el destino ya colgaba de OTRO origen, o el origen descargaba
   // en OTRO destino, limpiar esos enlaces PRIMERO (cambiar de asociado sin esto dejaba al
@@ -182,51 +176,30 @@ export function applyBajanteAssociation(
   // punteado + línea punteada de renderCrossFloorGhosts) referenciando el Ldesvio y el bajante
   // inferior. `upper`/`lower` por NPT — en ambos flujos de la UI el source es el superior, pero
   // se deriva de npt para no depender de eso.
-  const upper = targetIsBelow ? source : target;
-  const lower = targetIsBelow ? target : source;
-  const ldId = ldesvioIdFor(upper.id);
-  // El upper traducido al frame del piso inferior (delta de orígenes de calibración): anillo y
-  // Ldesvio viven en el piso inferior y deben apuntar a dónde cae la columna superior FÍSICAMENTE
-  // en esa hoja, no a sus px crudos de otra lámina.
-  const upperEnLower = aFrameDe({ x: upper.x, y: upper.y }, upper.planId, lower.planId);
-
-  // Marcadores en el piso SUPERIOR: ghost posicionado donde cae el bajante inferior en ESA hoja
-  // (coords del inferior traducidas al frame del superior), con targetBajanteId = bajante
-  // superior — renderCrossFloorGhosts dibuja el círculo punteado en ese punto y la línea
-  // punteada hasta el superior.
-  const ghostPos = aFrameDe({ x: lower.x, y: lower.y }, lower.planId, upper.planId);
-  const ghost: CrossFloorGhost = {
-    id: `XFG_${lower.id}_${lower.planId}`,
-    net: lower.net,
-    code: lower.code || lower.id,
-    x: ghostPos.x,
-    y: ghostPos.y,
-    dNominal: upper.dNominal || lower.dNominal || '',
-    direccion: ghostDireccion,
-    parentDireccion: sourceDireccion,
-    piso: pisoCorto(lower.nivelN),
-    sourcePlanId: lower.planId,
-    sourceBajanteId: lower.id,
-    targetBajanteId: upper.id,
-    layout: 2,
-  };
+  // Representación entre pisos construida sin escribir (bajanteAssociationDecision): la
+  // traducción entre hojas se captura aquí con aFrameDe, en este mismo punto de antes —
+  // upperEnLower apunta a dónde cae la columna superior FÍSICAMENTE en la hoja inferior y
+  // ghostPos/ghost al punto del inferior en la hoja superior (targetBajanteId = superior).
+  const representation = buildBajanteAssociationRepresentation(decision, aFrameDe);
+  const { upper, lower, ldId, upperEnLower, ghost, desplazamiento, dNominalHeredado } =
+    representation;
   writeCrossFloorGhost(upper.planId, ghost);
   markAssocLayout(upper.planId);
   // Diámetro (orig. usuario): el bajante inferior asociado toma el dNominal del SUPERIOR
   // (escritura directa al storage + campo vivo; bypass del guard de reducción de ramales —
   // el usuario quiere que tome el diámetro del superior incondicionalmente). El fantasma ya
   // nace con ese dNominal y los cambios posteriores del superior lo sincronizan solos.
-  if (upper.dNominal && upper.dNominal !== lower.dNominal) {
+  if (dNominalHeredado) {
     writeBajantePropToDrawing(
       `${lower.id}-${lower.planId}`,
       lower.net,
       'dNominal',
-      upper.dNominal,
+      dNominalHeredado,
       plans,
     );
     if (loadedPlanId === lower.planId) {
       const liveLower = bajanteLocalDe(eng, lower.id);
-      if (liveLower) liveLower.dNominal = upper.dNominal;
+      if (liveLower) liveLower.dNominal = dNominalHeredado;
     }
   }
   if (loadedPlanId === upper.planId) {
@@ -250,8 +223,8 @@ export function applyBajanteAssociation(
         if (lowBaj) {
           const desp = { ...(lowBaj.desplazamientos || {}) };
           desp[lvl] = {
-            dx: upperEnLower.x - lower.x,
-            dy: upperEnLower.y - lower.y,
+            dx: desplazamiento.dx,
+            dy: desplazamiento.dy,
             Ldesvio: ldId,
           };
           // El anillo (en la posición del bajante superior) muestra siempre el flujo SUBIENDO
@@ -269,8 +242,8 @@ export function applyBajanteAssociation(
         lower.id,
         pisoLbl(lower.nivelN),
         {
-          dx: upperEnLower.x - lower.x,
-          dy: upperEnLower.y - lower.y,
+          dx: desplazamiento.dx,
+          dy: desplazamiento.dy,
           Ldesvio: ldId,
         },
         'sube',

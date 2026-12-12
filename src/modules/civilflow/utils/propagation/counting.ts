@@ -167,13 +167,9 @@ export const distAPadre = (p: number[], padre: { pts?: number[][] }): number => 
 };
 
 /**
- * Regla 3b (la ENTREGA): ¿el bajante/montante le entrega su carga a este ramal? ÚNICA fuente —
- * la usan la fase 3b de la propagación, el cierre de la herencia entre pisos y el panel.
- *  - Si el ramal ENTRA por la cabeza (o `fin` = su código) → NUNCA: es aguas arriba, y
- *    devolverle la carga cerraría un ciclo (el montante se alimentaría de sí mismo) y sus
- *    conteos se multiplicaban en cada corrida (orig. usuario: "se triplican").
- *  - Si SALE por la cola (o `ini` = su código, o el bajante lo lista en `alimentaIds`) → sí.
- *  - O está asociado a mano (`asocManual`) sin dirección de entrada → sí.
+ * Regla 3b (la ENTREGA): ¿el bajante/montante le entrega su carga a este ramal? Única
+ * fuente — propagación, herencia entre pisos y panel la consultan; `alimentaIds` cuenta.
+ * Ej: `ini` = su código (sale por la cola) → true; entra por la cabeza → false.
  */
 export function bajanteEntregaSuCargaAlRamal(args: {
   ramalId: string;
