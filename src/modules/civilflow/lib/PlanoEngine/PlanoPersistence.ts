@@ -1,16 +1,15 @@
 import { NETS, initNetCounts } from './PlanoState.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import { invalidarIndiceGeometria } from './renderers/frameIndex.ts';
-import { enrichCrossFloorGhosts } from '../../utils/crossFloorGhosts.ts';
 import { claveBajante, dedupPorClave } from '../../utils/bajanteLocal.ts';
 import { propagarSanDiametroAguasAbajo } from './drawingFlow.ts';
 import { direccionBajaPermitida } from './directionRules.ts';
-import { sanearCanalLegacy, sanearEsCanalIdFaltante } from './channelAssociation';
-import { cmToPlanePx } from './planoCoords.ts';
-import type { CrossFloorGhost } from '../shared/crossFloorGhostTypes.ts';
-import { normalizarTipoNodo } from './nodeTypes.ts';
+import { dedupPorId, mergeBajanteDedup, prepararDatosPlano } from './normalizePlanData.ts';
 
-/** Formato de guardado del dibujo completo de un piso (lo que viaja al storage y a la BD): escala, red activa y todas las colecciones de piezas. v=1 fija el esquema. */
+export { dedupPorId, mergeBajanteDedup } from './normalizePlanData.ts';
+
+/** Formato de guardado de un piso para localStorage y BD (Base de Datos): scaleM (escala metros por pixel), red activa y colecciones; v fija esquema (hoy 6 si serializeWork no trae workVersion).
+ * Ej: {v:6, scaleM:0.5, activeNet:'af', ramales:[...]}. */
 
 export interface PlanoWorkData {
   v: number;
@@ -18,14 +17,13 @@ export interface PlanoWorkData {
   scaleM: number;
   definedScaleM: number;
   activeNet: string;
-  /** Cámara: opcional y SIN consumidor (applyWorkData no la restaura — la doctrina de entrada
-   *  es siempre bbox-fit). serializeWork deja de escribirla; quedan opcionales por filas BD viejas. */
+  /** Cámara guardada (zoom/offX/offY) sin consumidor: applyWorkData no la restaura (entrada siempre bbox-fit) y serializeWork ya no la escribe; queda por filas viejas en BD (Base de Datos).
+   * Ej: doc viejo con zoom:2 → al cargar se ignora y se reencuadra el contenido. */
   zoom?: number;
   offX?: number;
   offY?: number;
-  /** Tamaño de la lámina (px de plano) con el que se calibró la cámara: si al reabrir la
-   *  lámina tiene otro tamaño (p. ej. tras un re-base de escala), la cámara guardada ya no
-   *  encaja y hay que reencuadrar. */
+  /** Tamaño de la lámina en píxeles de plano con el que se calibró la cámara, para detectar al reabrir que ya no encaja y reencuadrar.
+   * Ej: guardado pageW=2000 y lámina actual de 1000 → cámara vieja no sirve tal cual. */
   pageW?: number;
   pageH?: number;
   lineWidth?: number;
@@ -128,71 +126,8 @@ export function rebasarEscalaTrazos(
   data.scaleM = toScale;
 }
 
-/** Deja UNO por id (si el mismo elemento quedó duplicado, gana la última copia; tener dos rompe
- *  el guardado con un error 500 del RPC). `merge` combina los campos que la última copia perdió.
- *  @param lista elementos; @param merge combina colisión; @returns lista limpia. */
-export function dedupPorId<T>(lista: T[], merge?: (base: T, previa: T) => T): T[] {
-  const pos = new Map<string, number>();
-  const out: T[] = [];
-  for (const el of lista) {
-    const id = ((el as { id?: string } | null)?.id || '') + '';
-    const i = id ? pos.get(id) : undefined;
-    if (i !== undefined) out[i] = merge ? merge(el, out[i]) : el;
-    else {
-      if (id) pos.set(id, out.length);
-      out.push(el);
-    }
-  }
-  return out;
-}
-
-// Campos de asociación entre pisos que SOBREVIVEN al dedup: updateElementById muta la PRIMERA
-// copia del array; con el dedup keep-last, el libro (ucAplicado) escrito en la copia 1 se
-// descartaba al serializar y el autosave pisaba la caché buena (orig. usuario: herencia a 0
-// al reentrar con datos legacy duplicados). desplazamientos/ghostData = el ANILLO del fantasma
-// (mismo destino si la copia que sobrevive no lo trae — incidente 2026-09-25).
-const CAMPOS_ASOC = [
-  'ucAplicado',
-  'ucAplicadoHidro',
-  'origenId',
-  'descargaEnId',
-  'bombaEnId',
-  'recibeDeIds',
-  'alimentaIds',
-  'asocManual',
-  'desplazamientos',
-  'ghostData',
-  // El tipo (ej: 'gabinete' RCI) sobrevive aunque la copia que gane el dedup no lo trajera —
-  // perderlo desmantelaba el gabinete (salía del extractor de RCI que filtra por tipo).
-  'tipo',
-] as const;
-
-/** Solo el anillo de desplazamientos vacío cuenta como "no puesto" (recibeDeIds (ramales que
- *  llegan) vacío SÍ es un borrado real del usuario). */
-const CAMPOS_OBJETO_VACIO = new Set(['desplazamientos', 'ghostData']);
-
-/** Junta dos copias del mismo bajante: manda la más nueva, pero se recuperan de la anterior los
- *  campos de asociación entre pisos que la nueva perdió (así un enlace no se borra "solo"). */
-export function mergeBajanteDedup<T>(base: T, previa: T): T {
-  const b = base as Record<string, unknown>;
-  const p = previa as Record<string, unknown> | null;
-  if (!p || typeof p !== 'object') return base;
-  let merged: Record<string, unknown> | null = null;
-  for (const k of CAMPOS_ASOC) {
-    const vacio =
-      CAMPOS_OBJETO_VACIO.has(k) &&
-      b[k] != null &&
-      typeof b[k] === 'object' &&
-      Object.keys(b[k] as object).length === 0;
-    if ((b[k] == null || vacio) && p[k] != null) {
-      if (!merged) merged = { ...b };
-      merged[k] = p[k];
-    }
-  }
-  return (merged as T) || base;
-}
-
-/** Serializa el motor a PlanoWorkData para el autosave/BD: sin cachés de render (_labelBox, _circ) y con bajantes deduplicados por id|pisoBase (el id solo es único dentro de un piso). */
+/** Serializa el motor a PlanoWorkData para autosave/BD (Base de Datos): quita cachés de render y deduplica bajantes por id|pisoBase, porque el id solo es único dentro de un piso.
+ * Ej: motor con _labelBox en un ramal y dos bajantes id 'B1' en pisoBase distinto → sale sin _labelBox y conserva ambos bajantes. */
 export function serializeWork(engine: {
   scaleM: number;
   definedScaleM: number;
@@ -262,7 +197,8 @@ export function serializeWork(engine: {
   };
 }
 
-/** Carga un PlanoWorkData en el motor: reemplaza colecciones, escala, red activa y niveles npt (nivel de piso topografico), y re-vincula fantasmas entrepisos. */
+/** Carga un PlanoWorkData en el motor al abrir piso: reemplaza colecciones, scaleM (escala metros por pixel), red activa y niveles npt (nivel de piso topografico), y deja fantasmas entrepisos ya enriquecidos.
+ * Ej: applyWorkData(engine,{v:6,scaleM:0.5,activeNet:'af',ramales:[...]}) → motor con esas colecciones, selId=null y render() llamado. */
 export function applyWorkData(
   engine: {
     scaleM: number;
@@ -297,65 +233,15 @@ export function applyWorkData(
   // orig. usuario). El guardado de cámara sigue en el doc (save) por si se quiere volver a
   // restaurarla; aquí no manda.
   engine.lineWidthScale = d.lineWidth && d.lineWidth > 0 ? d.lineWidth : 1;
-  engine.ramales = dedupPorId(d.ramales || []);
-  engine.dims = dedupPorId(d.dims || []);
-  engine.textAnnots = dedupPorId(d.textAnnots || []);
-  // Migración: los canales recolectores usaban el prefijo de código CALL{n}-P{n}, reservado
-  // ahora para las cajas de aguas lluvias (tipo caja_ll). Canales → CNL{n}-P{n}.
-  // Sanado legacy (ítems 4-5 usuario): sin `angulo`, base=Y/longitud=X eje-alineado →
-  // base-corta + angulo (0/±90/180) con el mismo rectángulo mundo. Idempotente.
-  const pxPerCm = cmToPlanePx(d.scaleM || 0.5, 1);
-  /* H-13: el dedup va PRIMERO sobre los bajantes CRUDOS (mergeBajanteDedup rescata `tipo`
-   * de la copia anterior cuando la que gana no lo trae); normalizar antes asignaba
-   * 'bajante' a la copia ganadora y el merge ya nunca rescataba un 'gabinete' previo. */
-  engine.bajantes = dedupPorClave(
-    (d.bajantes || []) as { id?: string; pisoBase?: string }[],
-    claveBajante,
-    mergeBajanteDedup,
-  ).map((b) => {
-    const bb = b as { tipo?: string; code?: string; id?: string };
-    bb.tipo = normalizarTipoNodo(bb.tipo);
-    if (bb.tipo === 'canal' && typeof bb.code === 'string' && bb.code.startsWith('CALL')) {
-      bb.code = 'CNL' + bb.code.slice(4);
-    }
-    if (bb.tipo === 'canal') {
-      try {
-        sanearCanalLegacy(
-          pxPerCm,
-          bb as { x: number; y: number; longitud?: number; base?: number; angulo?: number },
-        );
-      } catch {
-        // Un canal corrupto no tumba la carga del piso — queda como venga.
-      }
-    }
-    return b;
-  });
-  // Ramales DE canal sin marca (docs pre-migración es_canal_id): re-derivar por geometría
-  // con los canales ya sanados (ítem 2 usuario) — nunca pisa marcas existentes.
-  try {
-    sanearEsCanalIdFaltante(
-      pxPerCm,
-      engine.ramales as Array<{
-        id?: string;
-        net?: string;
-        tipo?: string;
-        pts?: number[][];
-        esCanalId?: string | null;
-      }>,
-      engine.bajantes as Array<{
-        id?: string;
-        x?: number;
-        y?: number;
-        longitud?: number;
-        base?: number;
-        angulo?: number;
-      }>,
-    );
-  } catch {
-    // Mejor sin marca que sin piso.
-  }
-  engine.areas = dedupPorId(d.areas || []);
-  engine.nptLevels = d.nptLevels || [];
+  // Preparación previa al montaje (normalizePlanData.ts): deduplicación primero — sobre los
+  // bajantes CRUDOS, antes de normalizar tipo (H-13) — y sanado legado de canal.
+  const prep = prepararDatosPlano(d);
+  engine.ramales = prep.ramales;
+  engine.dims = prep.dims;
+  engine.textAnnots = prep.textAnnots;
+  engine.bajantes = prep.bajantes;
+  engine.areas = prep.areas;
+  engine.nptLevels = prep.nptLevels;
   // PUNTO 9: barrido de carga — ningún bajante del ÚLTIMO nivel inferior persiste con
   // direccion 'baja' (coerce a 'continua' + una sola alerta).
   {
@@ -397,10 +283,8 @@ export function applyWorkData(
   }
   // Fantasmas entre pisos se cargan tal cual: son el AVISO del enlace de asociación. Los
   // residuales de bajantes copiados se limpian al copiar (copyDrawingFromPlan), no aquí.
-  engine.crossFloorGhosts = d.crossFloorGhosts?.length
-    ? enrichCrossFloorGhosts(d.crossFloorGhosts as unknown as CrossFloorGhost[])
-    : [];
-  engine.guideLines = dedupPorId(d.guideLines || []);
+  engine.crossFloorGhosts = prep.crossFloorGhosts;
+  engine.guideLines = prep.guideLines;
   // Retro-propagación de diámetros al cargar (orig. usuario): dibujos guardados ANTES de que
   // existiera la propagación quedaron con receptores vacíos/menores aunque sus llegadores ya
   // tenían diámetro (RS1 4" + RS2 2" → RS3 vacío). Cada trazo con diámetro propaga su mayor;

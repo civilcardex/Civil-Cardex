@@ -1,14 +1,19 @@
-/** E/S de trazos entrepisos por piso (XFG (fantasma entrepisos)/LD_ (ramal desvio entrepisos) sin ciclos de import). */
+/** E/S (entrada/salida) de trazos entrepisos por piso (XFG (fantasma entrepisos)/LD_ (ramal desvio entrepisos)) sin ciclos de import.
+ *  Ej: writeCrossFloorGhost(2, ghost) escribe el marcador en el piso 2 sin que ese piso esté abierto; loadData(2) lo lee de vuelta. */
 import { loadFromStorage, saveToStorage, saveTrazosToDB } from '../services/storageService.ts';
 import { devError } from '../../../utils/devError.ts';
 import { PLANS_META_KEY, TRAZOS_PREFIX, TRAZOS_PLAN_PREFIX } from '../constants/storage-keys.ts';
 import { NETS } from '../lib/PlanoEngine/PlanoState.ts';
 import type { CrossFloorGhost } from '../lib/shared/crossFloorGhostTypes.ts';
 import { listRawKeys } from '../services/storage/localStorage.ts';
+import { isLdesvioRamalId, restaurarAsociacionesDesdeLocal } from './restoreAssociations.ts';
+
+export { isLdesvioRamalId, restaurarAsociacionesDesdeLocal };
 
 export type { CrossFloorGhost };
 
-/** ¿Hay copia guardada de este piso en el navegador? Si NO la hay no se escribe nada: el guardado es destructivo y borraría el piso entero. */
+/** ¿Hay copia guardada de este piso en el navegador? Si NO la hay no se escribe nada: el guardado es destructivo y borraría el piso entero.
+ *  Ej: piso 2 con 'civilflow_trazos_2' en localStorage → true (se puede escribir); sin esa clave → false y el caller no debe escribir. */
 export function hasCachedPlan(planId: string | number): boolean {
   try {
     return localStorage.getItem(TRAZOS_PLAN_PREFIX + String(planId)) != null;
@@ -17,7 +22,8 @@ export function hasCachedPlan(planId: string | number): boolean {
   }
 }
 
-/** Origen de calibración guardado DENTRO del dibujo del piso (vía vieja; hoy se prefiere origenDePlan, que mira primero los metadatos). */
+/** Origen de calibración guardado DENTRO del dibujo del piso (vía vieja; hoy se prefiere origenDePlan, que mira primero los metadatos) — respaldo cuando la metadata no trae origen.
+ *  Ej: doc del piso con origen {x_px:120, y_px:80} → devuelve ese punto; sin origen numérico → null. */
 function origenDeTrazos(planId: string): { x_px: number; y_px: number } | null {
   try {
     const raw = loadFromStorage<{ origen?: { x_px?: number; y_px?: number } | null } | null>(
@@ -33,7 +39,8 @@ function origenDeTrazos(planId: string): { x_px: number; y_px: number } | null {
   }
 }
 
-/** Punto físico que se marcó como origen al calibrar la lámina de este piso: gracias a él se compara el mismo punto del edificio entre pisos aunque las láminas estén corridas. */
+/** Punto físico que se marcó como origen al calibrar la lámina de este piso: gracias a él se compara el mismo punto del edificio entre pisos aunque las láminas estén corridas.
+ *  Ej: con origen {x_px:120, y_px:80} en metadatos devuelve ese punto; sin metadatos, cae al origen guardado dentro del doc del piso. */
 export function origenDePlan(planId: string): { x_px: number; y_px: number } | null {
   try {
     const meta = loadFromStorage<
@@ -48,7 +55,8 @@ export function origenDePlan(planId: string): { x_px: number; y_px: number } | n
   return origenDeTrazos(planId);
 }
 
-/** Convierte un punto del "mundo" de un piso al de otro (restando el origen de cada uno); si algún piso no tiene origen marcado, lo devuelve igual. */
+/** Convierte un punto del "mundo" de un piso al de otro (restando el origen de cada uno) para que el mismo punto físico coincida entre láminas corridas; si algún piso no tiene origen marcado, lo devuelve igual.
+ *  Ej: (200,150) px en P1 (origen 50,50) → P2 (origen 20,30) da (170,130) px. */
 export function aFrameDe(
   pt: { x: number; y: number },
   fromPlanId: string,
@@ -103,10 +111,8 @@ export interface StoredBajante {
   ghostData?: Record<string, { direccion?: string; labelX?: number; labelY?: number }>;
 }
 
-/** Doc de dibujo COMPLETO de un piso (la clave `civilflow_trazos_<id>`): timestamp del último
- *  guardado, layout de asociación, scaleM (escala metros por pixel) y las colecciones —
- *  fantasmas XFG (fantasma entrepisos), ramales (incluidos los LD_) y bajantes. Se lee y se
- *  guarda entero. */
+/** Doc de dibujo COMPLETO de un piso (la clave `civilflow_trazos_<id>`): ts (marca de tiempo en ms) del último guardado, layout de asociación, scaleM (escala metros por pixel) y las colecciones — fantasmas XFG (fantasma entrepisos), ramales (incluidos los LD_ (ramal desvio entrepisos)) y bajantes.
+ *  Se lee y se guarda entero. Ej: el piso 2 con scaleM 0.5 y un fantasma de BAN1 → ese objeto completo, tal cual viaja entre navegador y base de datos. */
 export interface LocalGhostDrawingData {
   ts?: number;
   // Marca de versión del layout de asociación (2 = layout nuevo: fantasma+Ldesvio en el
@@ -118,97 +124,25 @@ export interface LocalGhostDrawingData {
   bajantes?: StoredBajante[];
 }
 
-/** Lee el dibujo guardado de un piso (lo que se ve en el canvas: ramales, bajantes, fantasmas…). Devuelve vacío si el piso no tiene nada guardado. */
+/** Lee el dibujo guardado de un piso (lo que se ve en el canvas: ramales, bajantes, fantasmas…). Devuelve un objeto vacío si el piso no tiene nada guardado.
+ *  Ej: loadData(2) sin doc previo → {}; con doc → el objeto guardado en 'civilflow_trazos_2'. */
 export function loadData(planId: string | number): LocalGhostDrawingData {
   const raw = loadFromStorage<LocalGhostDrawingData | null>(TRAZOS_PREFIX + planId, null);
   return raw || {};
 }
-/** Guarda el dibujo de un piso en el navegador Y en la base de datos. */
+/** Guarda el dibujo de un piso en el navegador Y en la base de datos — ambas copias quedan con el mismo contenido.
+ *  Ej: saveData(2, data) escribe 'civilflow_trazos_2' en el navegador y sube el mismo objeto a la base de datos. */
 export function saveData(planId: string | number, data: LocalGhostDrawingData): void {
   data.ts = Date.now();
   saveToStorage(TRAZOS_PREFIX + planId, data);
   saveTrazosToDB(String(planId), data);
 }
 
-/** Si la copia de la nube llegó sin las piezas de asociación, las recupera de la copia local (los XFG (fantasma entrepisos), LD_ (ramal desvio entrepisos) y anillos que sí están guardados). */
-export function restaurarAsociacionesDesdeLocal<T extends object>(local: unknown, db: T): boolean {
-  if (typeof local === 'string') {
-    try {
-      local = JSON.parse(local);
-    } catch {
-      return false;
-    }
-  }
-  if (!local || typeof local !== 'object') return false;
-  const l = local as LocalGhostDrawingData & { ts?: number };
-  const d = db as {
-    /** Fecha en que se desasoció (corta la recuperación desde copias viejas). */
-    asocsClearedTs?: number;
-    crossFloorGhosts?: Array<{ id: string }>;
-    ramales?: Array<{ id: string }>;
-    bajantes?: Array<{
-      id?: string;
-      desplazamientos?: Record<string, unknown>;
-      ghostData?: Record<string, unknown>;
-    }>;
-  };
-  // GATE por marca: si la BD registra una desasociación POSTERIOR a la caché local
-  // (local.ts < asocsClearedTs), esas piezas fueron borradas legítimamente DESPUÉS de que
-  // la caché se copiara — no resucitar. Sin marca, o caché más nueva que la marca
-  // (edición posterior a la desasociación), restaurar: blind-spot layout-2 sigue cubierto.
-  if (typeof d.asocsClearedTs === 'number') {
-    const lts = typeof l.ts === 'number' ? l.ts : 0;
-    if (lts < d.asocsClearedTs) return false;
-  }
-  let changed = false;
-  // Fantasmas XFG que faltan en BD.
-  const lGhosts = l.crossFloorGhosts || [];
-  if (lGhosts.length) {
-    const dbIds = new Set((d.crossFloorGhosts || []).map((g) => g.id));
-    const faltan = lGhosts.filter((g) => !dbIds.has(g.id));
-    if (faltan.length) {
-      d.crossFloorGhosts = [...(d.crossFloorGhosts || []), ...faltan];
-      changed = true;
-    }
-  }
-  // Ramales Ldesvio que faltan en BD.
-  const lLds = (l.ramales || []).filter((r) => isLdesvioRamalId(r.id));
-  if (lLds.length) {
-    const dbRamIds = new Set((d.ramales || []).map((r) => r.id));
-    const faltan = lLds.filter((r) => !dbRamIds.has(r.id));
-    if (faltan.length) {
-      d.ramales = [...(d.ramales || []), ...faltan];
-      changed = true;
-    }
-  }
-  // Anillo (desplazamientos) + ghostData por bajante.
-  for (const lb of l.bajantes || []) {
-    if (!lb.desplazamientos || Object.keys(lb.desplazamientos).length === 0) continue;
-    const dbB = (d.bajantes || []).find((x) => x.id === lb.id);
-    if (!dbB) {
-      // Chain 2: la BD ni siquiera tiene el bajante (renumerado/escrito desde otro
-      // dispositivo) — copiarlo COMPLETO desde la caché local, anillo incluido; sin esto
-      // el anillo se perdía y el sweep borraba el LD_ huérfano.
-      d.bajantes = [...(d.bajantes || []), { ...lb }];
-      changed = true;
-      continue;
-    }
-    const dbKeys = Object.keys(dbB.desplazamientos || {});
-    const lKeys = Object.keys(lb.desplazamientos);
-    if (lKeys.some((k) => !dbKeys.includes(k))) {
-      dbB.desplazamientos = { ...lb.desplazamientos, ...(dbB.desplazamientos || {}) };
-      if (lb.ghostData) dbB.ghostData = { ...lb.ghostData, ...(dbB.ghostData || {}) };
-      changed = true;
-    }
-  }
-  return changed;
-}
-
 // Escribe (o reemplaza, si ya existe uno del mismo origen) un fantasma entre pisos en el
 // almacenamiento crudo del piso DESTINO — el piso destino no necesita estar cargado/activo.
 /** Deja el marcador XFG (fantasma entrepisos) del bajante origen en el piso DESTINO, escribiendo
  *  directo a su storage (ese piso no necesita estar abierto). Reemplaza uno previo del mismo
- *  origen. Ej: asociar BAN1-P1 → P2 deja en el piso 2 el marcador que muestra 'BAN1 · 4 UC'. */
+ *  origen. Ej: asociar BAN1-P1 → P2 deja en el piso 2 el marcador de BAN1 (4 UC (Unidades de Consumo) heredados). */
 export function writeCrossFloorGhost(targetPlanId: string | number, ghost: CrossFloorGhost): void {
   if (!hasCachedPlan(targetPlanId)) {
     devError(
@@ -229,7 +163,8 @@ export function writeCrossFloorGhost(targetPlanId: string | number, ghost: Cross
 // usa al re-asociar a otro piso (o limpiar la asociación) para que un fantasma viejo no se quede
 // en el piso que ya no es el destino.
 /** Quita del piso destino el XFG (fantasma entrepisos) puesto por ese bajante origen — al
- *  re-asociar o desasociar, el marcador no debe quedarse en un piso que ya no es el destino. */
+ *  re-asociar o desasociar, el marcador no debe quedarse en un piso que ya no es el destino.
+ *  Ej: removeCrossFloorGhost(2, '1', 'BAN1') borra solo el fantasma de BAN1 del piso 1 que viva en el 2; si no había, no guarda nada. */
 export function removeCrossFloorGhost(
   targetPlanId: string | number,
   sourcePlanId: string | number,
@@ -247,7 +182,7 @@ export function removeCrossFloorGhost(
 // Claves REALES ('civilflow_trazos_<id>') de los pisos con doc guardado, fotografiadas al
 // entrar a un barrido batch: los escrituras del barrido van sobre claves que YA existen
 // (saveData no crea pisos), así que la foto no se queda vieja a mitad de operación.
-/** Lista las claves de localStorage de todos los pisos con doc de dibujo guardado.
+/** Lista las claves de localStorage de todos los pisos con doc de dibujo guardado — para barrer solo pisos que ya existen, sin fabricar pisos nuevos.
  *  Ej: con pisos 1 y 2 guardados → ['civilflow_trazos_1', 'civilflow_trazos_2']. */
 function clavesPisosTrazos(): string[] {
   const claves: string[] = [];
@@ -259,7 +194,8 @@ function clavesPisosTrazos(): string[] {
 // referencie al bajante origen dado. Se llama cuando se borra un bajante — los fantasmas viejos
 // en otros pisos deben limpiarse.
 /** Barrido por TODOS los pisos guardados que quita los XFG (fantasma entrepisos) de un bajante
- *  borrado — sin esto, el marcador huérfano quedaba dibujado en cada piso que lo espejaba. */
+ *  borrado — sin esto, el marcador huérfano quedaba dibujado en cada piso que lo espejaba.
+ *  Ej: al borrar BAN1 en su piso 1, esta llamada limpia su marcador espejo del piso 2 (y de cualquier otro piso). */
 export function removeCrossFloorGhostsBySource(
   sourcePlanId: string | number | null,
   sourceBajanteId: string,
@@ -271,11 +207,8 @@ export function removeCrossFloorGhostsBySource(
 // aunque la operación borre N bajantes (el borrado en conjunto llamaba a la individual N veces
 // = N barridos completos del localStorage). Mismo resultado final: cada piso queda sin los
 // fantasmas de los orígenes dados.
-/** Quita de TODOS los pisos los XFG (fantasma entrepisos) puestos por CUALQUIERA de los bajantes
- *  origen dados, con un solo barrido del localStorage (1 lectura y máx. 1 guardado por piso).
- *  Ej: borrar BAN1..BAN20 en conjunto → 1 barrido limpia sus marcadores en los pisos 2..10,
- *  en vez de 20 barridos.
- *  @returns cuántos fantasmas se eliminaron en total (0 si ninguno coincidía). */
+/** Quita de TODOS los pisos los XFG (fantasma entrepisos) puestos por CUALQUIERA de los bajantes origen dados, con un solo barrido del localStorage (1 lectura y máx. 1 guardado por piso tocado) — borrar N bajantes de una vez no costaría N barridos.
+ *  Devuelve cuántos fantasmas eliminó (0 si ninguno coincidía). Ej: borrar BAN1..BAN20 → 1 barrido limpia sus marcadores en los pisos 2..10 y devuelve el total quitado. */
 export function removeCrossFloorGhostsBySourceBatch(
   sourcePlanId: string | number | null,
   sourceBajanteIds: readonly string[],
@@ -320,17 +253,6 @@ export function ldesvioIdFor(sourceBajanteId: string): string {
   return `LD_${sourceBajanteId}`;
 }
 
-// Predicado compartido — un ramal conector Ldesvio es una ayuda de dibujo propiedad de su
-// bajante origen (id `LD_<bajanteId>`), no una tubería hidráulica. Todo constructor de tablas,
-// escáner de conectividad y pase de renumeración debe excluirlo, o se filtra a las tablas de
-// diseño como un tramo falso (y el pase de renumeración incluso lo renombra a un `RS\d+` con
-// apariencia real).
-/** ¿Es un conector LD_ (ramal desvio entrepisos) y no una tubería real? Tablas, conteo de
- *  aparatos y renumeración lo excluyen. Ej: 'LD_BAN1' → true, 'RS12' → false. */
-export function isLdesvioRamalId(id: string | null | undefined): boolean {
-  return !!id && id.startsWith('LD_');
-}
-
 // El `id` del Ldesvio es una clave estable y determinista (para buscar/limpiar) — su `label` (lo
 // que realmente se imprime en el dibujo) debe leerse como el de cualquier otro ramal, p. ej.
 // "R12", o imprime el id interno crudo ("LD_BAN1...") en el plano. Espeja el mismo escaneo que
@@ -340,11 +262,9 @@ export function isLdesvioRamalId(id: string | null | undefined): boolean {
 // IMPORTANTE: se escanean id Y label — el id del LD (`LD_BAN1`) nunca coincide con el patrón,
 // así que mirar solo el id dejaba sus labels fuera del conteo y cada LD nuevo repetía el
 // número (varios LD con "RS1"). Los allocators de ramales reales ya miran ambos.
-/** Siguiente etiqueta libre para un ramal de la red (máximo existente + 1, mirando id Y label)
- *  — el LD_ (ramal desvio entrepisos) imprime esta etiqueta, no su id interno.
- *  @param net - id de la red (su definición trae el prefijo: af → 'RAF', san → 'RS'…).
- *  @param existingRamales - ramales ya existentes en el piso.
- *  @returns la etiqueta; p. ej. en af existiendo RAF1 y RAF3 → 'RAF4'. */
+/** Siguiente etiqueta libre para un ramal de una red (máximo existente + 1, mirando id Y label) — el LD_ (ramal desvio entrepisos) imprime esta etiqueta, no su id interno crudo.
+ *  @param net - id de la red; @param existingRamales - ramales ya existentes en el piso (af (Agua Fría) → 'RAF', san (Sanitaria) → 'RS').
+ *  @returns la etiqueta; ej. con RAF1 y RAF3 en af → 'RAF4'. */
 export function nextRamalLabel(
   net: string,
   existingRamales: Array<{ id?: string; label?: string }>,
@@ -362,9 +282,8 @@ export function nextRamalLabel(
   return `${prefix}${maxN + 1}`;
 }
 
-/** Construye el objeto del ramal LD_ (ramal desvio entrepisos) listo para guardar: 2 puntos,
- *  largo real calculado con scaleM (escala metros por pixel), etiqueta perpendicular al tramo y
- *  pendiente estándar 2%. Puro — no toca storage ni engine; el caller decide dónde guardarlo. */
+/** Construye el objeto del ramal LD_ (ramal desvio entrepisos) listo para guardar: 2 puntos, largo real calculado con scaleM (escala metros por pixel), etiqueta perpendicular al tramo y pendiente estándar 2%. Puro — no toca storage ni engine; el caller decide dónde guardarlo.
+ *  Ej: de (0,0) a (96,0) px con scaleM 0.5 m/px → pts [[0,0],[96,0]] y totalL 1.27 m. */
 export function buildLdesvioRamal(
   id: string,
   label: string,
@@ -421,7 +340,7 @@ export function buildLdesvioRamal(
 // esto).
 /** Crea (o reemplaza) el ramal LD_ (ramal desvio entrepisos) del bajante origen en su propio
  *  piso: el desvío —a veces diagonal— que la tubería recorre antes de llegar al fantasma del
- *  otro piso. Ej: BAN1 baja en diagonal hacia el XFG del piso 2 → queda 'LD_BAN1' con su label. */
+ *  otro piso. Ej: BAN1 baja en diagonal hacia el XFG (fantasma entrepisos) del piso 2 → queda 'LD_BAN1' con su label. */
 export function createCrossFloorLdesvioRamal(
   planId: string | number,
   sourceBajanteId: string,
@@ -464,7 +383,8 @@ export function createCrossFloorLdesvioRamal(
 // `planId` — se usa al limpiar/re-apuntar una asociación para que el ramal de desvío viejo no
 // quede rondando.
 /** Borra el ramal LD_ (ramal desvio entrepisos) de ese bajante origen del piso dado — al limpiar
- *  o re-apuntar una asociación, el desvío viejo no debe quedar rondando el dibujo. */
+ *  o re-apuntar una asociación, el desvío viejo no debe quedar rondando el dibujo.
+ *  Ej: removeCrossFloorLdesvioRamal(1, 'BAN1') borra 'LD_BAN1' del piso 1; si no estaba, no guarda nada. */
 export function removeCrossFloorLdesvioRamal(
   planId: string | number,
   sourceBajanteId: string,
@@ -498,10 +418,8 @@ export function updateCrossFloorGhostFieldBySource(
 // Versión batch: N cambios de campo de una misma operación aplican con UN barrido (cada piso
 // se lee una vez y —si algo cambió— se guarda una vez). Los items se aplican EN ORDEN, así que
 // repetir (bajanteId, field) equivale a las llamadas individuales consecutivas (gana la última).
-/** Propaga VARIOS cambios de campo (dNominal (diámetro nominal)/parentDireccion) de bajantes
- *  origen a sus XFG (fantasma entrepisos) espejos en otros pisos, con un solo barrido del
- *  localStorage. Ej: 5 bajantes cambian de diámetro → 1 barrido actualiza sus 5 espejos en los
- *  demás pisos, en vez de 5 barridos. */
+/** Propaga VARIOS cambios de campo (dNominal (diámetro nominal)/parentDireccion) de bajantes origen a sus XFG (fantasma entrepisos) espejos en otros pisos, con un solo barrido del localStorage (1 lectura y máx. 1 guardado por piso tocado).
+ *  Ej: 5 bajantes cambian de diámetro → 1 barrido actualiza sus 5 espejos en los demás pisos, en vez de 5 barridos. */
 export function updateCrossFloorGhostFieldBySourceBatch(
   sourcePlanId: string | number,
   items: ReadonlyArray<{ bajanteId: string; field: 'dNominal' | 'parentDireccion'; value: string }>,
@@ -549,9 +467,8 @@ export function updateCrossFloorGhostFieldBySourceBatch(
 // termina de arrastrarse en su propio piso, para que un fantasma que lo espeja en otro piso
 // (creado vía el selector "Destino" u "Origen" — ambos dependen de descargaEnId/sourceBajanteId
 // igual) no se quede pegado en su posición de creación.
-/** Tras arrastrar el bajante origen, mueve sus XFG (fantasma entrepisos) espejos en los demás
- *  pisos. Los (x, y) llegan en el frame del piso origen y se traducen al de cada destino
- *  (aFrameDe) — sin traducirlos, el marcador quedaba corrido entre hojas desalineadas. */
+/** Tras arrastrar el bajante origen, mueve sus XFG (fantasma entrepisos) espejos en los demás pisos, traduciendo (x, y) del frame origen al de cada destino (aFrameDe) — sin traducirlos, el marcador quedaba corrido entre hojas desalineadas.
+ *  Ej: BAN1 arrastrado a (300,200) px en P1 → su espejo en P2 se reposiciona ya traducido, no queda pegado en su posición de creación. */
 export function updateCrossFloorGhostPositionBySource(
   sourcePlanId: string | number,
   sourceBajanteId: string,
