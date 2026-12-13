@@ -1,6 +1,6 @@
 /** Lo que comparten los pasos de la Guía de diseño RCI (Red Contra Incendio): estilos, prefijos
  *  de verificación y el paquete de props con que la fachada alimenta a cada paso. Ej:
- *  <PasoRiesgo ctx={ctx} /> usa TXT/UL/GST para pintar «Clasifique el riesgo». */
+ *  <PasoRiesgo ctx={ctx} /> usa TXT/UL para pintar «Clasifique el riesgo». */
 import type { CSSProperties } from 'react';
 import type { RciCtx } from '../RCIUI.tsx';
 import { criterios } from '../../../lib/rci/criteria.ts';
@@ -49,18 +49,6 @@ const UL: CSSProperties = {
   lineHeight: 1.5,
   color: 'var(--txt2)',
 };
-/** Franja .gstate del HTML: fondo del color de cálculo (COL_TEMA.calc = var(--bg3)). */
-const GST: CSSProperties = {
-  padding: '8px 10px',
-  background: 'var(--bg3)',
-  borderRadius: 5,
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: '6px 10px',
-  alignItems: 'center',
-  fontSize: 12,
-  margin: '10px 0 0',
-};
 const GCAP: CSSProperties = {
   fontSize: 10.5,
   color: 'var(--txt3)',
@@ -85,18 +73,6 @@ const GPAIR: CSSProperties = {
   gap: 14,
   alignItems: 'stretch',
 };
-const BTN_CHICO: CSSProperties = {
-  border: '1px solid var(--line)',
-  background: 'var(--bg3)',
-  color: 'var(--txt)',
-  borderRadius: 'var(--r)',
-  padding: '3px 10px',
-  fontSize: 11.5,
-  cursor: 'pointer',
-  fontFamily: 'var(--body)',
-  whiteSpace: 'nowrap',
-};
-
 /** Criterios del EJEMPLO FIJO (calculados una vez): lo que consumen PlanSvg/CorteSvg. */
 export const ROC_GUIA = criterios(
   {
@@ -111,4 +87,4 @@ export const ROC_GUIA = criterios(
   ROC_GUIA_BASE,
 );
 
-export { TXT, UL, GST, GCAP, BLOQUE, BLOQUE_COMPACTO, GPAIR, BTN_CHICO };
+export { TXT, UL, GCAP, BLOQUE, BLOQUE_COMPACTO, GPAIR };

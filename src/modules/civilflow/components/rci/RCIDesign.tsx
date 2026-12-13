@@ -6,7 +6,6 @@ import { useDebouncedEffect } from '../../../../hooks/useDebouncedEffect.ts';
 import { focusRciInput } from './RCIInputTableScroll.tsx';
 import { usePlans } from '../../context/PlansContext.tsx';
 import { useProject } from '../../context/ProjectContext.tsx';
-import { perfilRciDe } from '../../constants/rciCountryStandards.ts';
 import { saveToStorage, getActiveProyectoId } from '../../services/storageService.ts';
 import { leerDocDePlan } from '../../utils/readPlanDrawing.ts';
 import { loadRciDatos, saveRciDatos } from '../../services/projectDataService.ts';
@@ -41,6 +40,7 @@ import type { DrawingData } from '../../utils/drawingSyncTypes.ts';
 import { NavRciProvider, TABS_RCI, type RciCtx, type TabRci } from './RCIUI.tsx';
 import { RciActiveFloorRow, RciDesignTopBar } from './RCIDesignHeader.tsx';
 import { RciDesignPanels } from './RCIDesignPanels.tsx';
+import { aplicarPerfilPais } from './countryDesignProfile.ts';
 import RciGuiaModal from './RCIGuideModal.tsx';
 
 /** Índice por plano (ronda 4B): la fuente ya leída se reutiliza mientras su firma no cambie,
@@ -60,52 +60,9 @@ const TIPO_HUERFANO: Record<string, string> = {
   montante: 'El montante',
 };
 
-/** Primera sub-pestaña visible de una pestaña (default al entrar sin destino). */
 function primeraSub(tab: TabRci): string | null {
   const subs = SUBS_POR_TAB[tab];
   return subs && subs.length ? subs[0].id : null;
-}
-
-/* PAÍS → NORMATIVA (ped. usuario): corre en la CARGA del estado, no en un efecto aparte — al
- * montar estadoRef es null y el efecto no volvería a correr (país nunca aplicado); también
- * corre al cambiar el país con el módulo abierto (proy.pais es dep del efecto de carga). */
-/** Aplica la normativa del país del proyecto si meta.pais difiere; si coincide no toca nada
- *  (lo digitado propio se conserva). Ej: proyecto 'Perú' con estado CO → codLocal/refRoc/
- *  exigeSP/sismo del perfil PE y meta.pais = 'Perú'; segunda pasada → no-op. */
-function aplicarPerfilPais(e: RciState, pais: string | undefined): RciState {
-  const nuevo = (pais || 'Colombia').trim();
-  const p = perfilRciDe(nuevo);
-  if ((e.meta.pais || '').trim() === nuevo) {
-    const { exigeSP, exigeRoc, reqSismo } = e.local;
-    /* Sin «Por determinar»: vacío o valor heredado viejo se resuelve con el perfil del país. */
-    const exige = (v: string | undefined, def: 'Sí' | 'No') =>
-      v === '' || v == null || v === 'Por determinar' ? def : v;
-    return {
-      ...e,
-      local: {
-        ...e.local,
-        exigeSP: exige(exigeSP, p.exigeSP),
-        exigeRoc: exige(exigeRoc, p.exigeRoc),
-        reqSismo: reqSismo === '' || reqSismo == null ? (p.reqSismo ? 'Sí' : 'No') : reqSismo,
-      },
-    };
-  }
-  const L = { ...e.local };
-  L.codLocal = p.codLocal;
-  L.exigeRoc = p.exigeRoc;
-  L.refRoc = p.refRoc;
-  L.exigeSP = p.exigeSP;
-  L.refSP = p.refSP;
-  L.adopNac = p.adopNac;
-  L.normElec = p.normElec;
-  /* Sísmico: el perfil manda en las dos direcciones — país con regla sísmica la enciende con
-   * su norma/parámetro; país sin regla la apaga (antes quedaba encendido del país anterior). */
-  L.reqSismo = p.reqSismo ? 'Sí' : 'No';
-  if (p.reqSismo) {
-    L.normSis = p.normSis || L.normSis;
-    L.parSismo = p.parLabel || L.parSismo;
-  }
-  return { ...e, meta: { ...e.meta, pais: nuevo }, local: L };
 }
 
 /** Componente raíz (el export default): monta el shell de pestañas y corre en vivo el ciclo
@@ -114,7 +71,7 @@ function aplicarPerfilPais(e: RciState, pais: string | undefined): RciState {
 function RciDesign() {
   const { plans } = usePlans();
   const { pisos, proy } = useProject();
-  /** Estado RCI vivo (gris + amarillo); null hasta la primera carga+mezcla. */
+  /** Estado RCI (Red Contra Incendio) vivo (gris + amarillo); null hasta la primera carga+mezcla. */
   const [estado, setEstado] = useState<RciState | null>(null);
   /** Piso activo (planId): gobierna las secciones de rociadores e hidráulica. */
   const [planActivo, setPlanActivo] = useState<string | null>(null);
@@ -259,7 +216,7 @@ function RciDesign() {
     return () => window.removeEventListener(EV_PLAN_LOADED, sync);
   }, []);
   /** Geometría del piso activo para las verificaciones de dibujo (muros vs ramales, ped.
-   *  usuario): guías marcadas esMuro + ramales rci del doc de trazos, convertidos px→m con la
+   *  usuario): guías marcadas esMuro + ramales rci (Red Contra Incendio) del doc de trazos, convertidos px→m con la
    *  escala del doc. Sin piso activo no hay verificación de muros. */
   const dibujo = useMemo<DibujoPiso | null>(() => {
     if (!planIdActivo) return null;

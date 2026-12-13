@@ -35,6 +35,7 @@ import {
 import { stripDerivacion } from '../../utils/rci/RCIRowsModelExtras.ts';
 import { fmt } from '../../utils/rci/RCIRowsModel2.ts';
 import { PanelNudosRci, PanelDetalleRci, VACIO } from './RCIHydraulicNodes.tsx';
+import { nodoSeleccionadoDeRed, nudosDeRed } from './hydraulicNodeSelection.ts';
 import { VrpSvg } from './RCISvgFloorplan.tsx';
 import { HidSummary } from './RCIHidSummary.tsx';
 import { TipologyHeader } from './RCITypologyHeader.tsx';
@@ -59,6 +60,9 @@ import {
 import type { DrawingData } from '../../utils/drawingSyncTypes.ts';
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
 
+/** Guarda el dibujo editado de la red y avisa al resto: memoria, storage, BD y el evento que
+ *  recalcula la RCI (Red Contra Incendio). Ej: tras cambiar el diámetro de un ramal, el panel
+ *  vuelve a leer el trazo fresco. */
 function guardarDibujoRci(planId: string, doc: DrawingData): void {
   registrarDocEnMemoria(planId, doc);
   saveToStorage(TRAZOS_PREFIX + planId, doc, { sinDiario: true });
@@ -141,28 +145,6 @@ function fijosPorId(
   return m;
 }
 
-/** Nudos disponibles de la red para el select de derivación: conexiones de ramales + extremos
- *  de tramos + la raíz (al final, como el nodeList del HTML). Ej: ['A','B','C (derivación)']. */
-function nudosDeRed(red: Red | undefined, raiz: string): string[] {
-  const s = new Set<string>();
-  for (const r of red?.ramales || []) {
-    const c = String(r.con || '').trim();
-    if (c) s.add(c);
-  }
-  for (const t of red?.tramos || []) {
-    const de = String(t.de || '').trim();
-    const a = String(t.a || '').trim();
-    if (de) s.add(de);
-    if (a) s.add(a);
-  }
-  return [...s]
-    .filter(Boolean)
-    .sort(
-      (x, y) =>
-        (x === raiz ? 1 : 0) - (y === raiz ? 1 : 0) || x.localeCompare(y, 'es', { numeric: true }),
-    );
-}
-
 /** Sub-pestañas de Hidráulica (ped. usuario): las 4 con contenido — Ramales, Tramos, Nudos,
  *  Detalle nudo a nudo — en el orden del HTML. */
 const SUBS_HID: SubItemRci[] = [
@@ -204,7 +186,7 @@ export function RciHidraulica({
   const techo = tip ? tip.roc.HtFt / 3.28084 : 5.3;
   const altDeriv = Number(estado.mont.hD) || 2.5;
   const redKey = planId || '';
-  const raiz = String(red?.raiz || '').trim() || 'D';
+  const raiz = nodoSeleccionadoDeRed(red);
   const sistemaRamales = tip?.g.sistema || estado.clas.sistema;
   /* Respaldo de cálculo: si la tipología no trajo rd (pendiente) pero SÍ hay red del piso,
    * se calcula aquí mismo desde el dibujo para que Nudos/Detalle/Tramos muestren la info

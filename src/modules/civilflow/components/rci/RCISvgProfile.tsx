@@ -5,12 +5,12 @@
  * Las franjas de tooltip (.pfhit) quedan fuera: son interacción, no geometría. */
 import type { BombaResult, Edificio, PisoOut, Tips, Tipologia } from '../../lib/rci/types';
 import type { CSSProperties } from 'react';
-import { num } from '../../lib/rci/hydraulics';
-import { colorTip, fmtNum, niceStep, temaRci, type TemaRci } from './RCISvgSchemas';
+import { colorTip, fmtNum, temaRci, type TemaRci } from './RCISvgSchemas';
+import { calcularLayoutPerfilPresion, posicionesLeyenda } from './pressureProfileLayout';
 
 /** Perfil de presiones: montante, curvas y estado por piso (ver cabecera). `sp` dibuja la línea
  *  de 100 psi de la válvula reguladora 1½"; `rep` usa la paleta de la memoria impresa. Ej: con
- *  exigeSP y clase distinta de I se pasa sp = true. */
+ *  exigeSP y clase distinta de I se pasa `sp = true`. */
 export function PerfilSvg({
   edif,
   bomba,
@@ -36,26 +36,9 @@ export function PerfilSvg({
         Ingrese los NPT de los pisos.
       </div>
     );
-  const zb = E.zB;
-  const Pc = E.Pc || 175;
   const gov = E.gov;
-  const W = 1000,
-    mx = 82,
-    dx0 = 205,
-    x0 = 470,
-    x1 = 860,
-    sx = 868;
-  const zmax = Math.max(...pf.map((o) => Math.max(o.zT, o.zS ?? -1e9))) + 2;
-  const zmin = Math.min(0, E.zBase ?? 0) - 2.5;
-  const H = Math.max(320, Math.min(580, 96 + (zmax - zmin) * 16));
-  const y1 = 64,
-    y0 = H - 40;
-  const Y = (z: number) => y0 - ((y0 - y1) * (z - zmin)) / (zmax - zmin);
-  const vals = pf
-    .flatMap((o) => [o.Pst, o.disp, o.Preq])
-    .filter((v): v is number => v !== undefined && v !== null && isFinite(v));
-  const pmax = Math.max(Pc * 1.12, ...vals) * 1.04;
-  const X = (p: number) => x0 + ((x1 - x0) * p) / pmax;
+  const layout = calcularLayoutPerfilPresion(pf, E);
+  const { Pc, W, mx, dx0, x0, x1, sx, H, y1, y0, Y, X, ticks } = layout;
   const n1 = (v: number | null | undefined) => fmtNum(v, 1);
   const PSIM = 0.433 * 3.28084;
   const js = bomba?.JkStart,
@@ -73,12 +56,8 @@ export function PerfilSvg({
   // Sin ninguna red calculada (todo «Sin red») la presión nominal es 0: la estática sale
   // negativa y las curvas se aplastan en el eje — no se dibuja nada de curvas.
   const hayRed = pf.some((o) => o.res && o.res.valid);
-  const hi = pf.filter((o) => (o.Pst ?? 0) > Pc);
-  const zh = hi.length ? Math.max(...hi.map((o) => o.zT)) : null;
-  const paso = niceStep(pmax / 5);
-  const ticks: number[] = [];
-  for (let p = 0; p <= pmax; p += paso) ticks.push(p);
-  const leyenda = (
+  const zh = layout.zh;
+  const leyendaDatos = (
     [
       ['Requerida', c.fire],
       ['Holgura', c.ok],
@@ -87,42 +66,43 @@ export function PerfilSvg({
       ['Reposo (jockey)', c.muted],
       [`> ${Pc} psi`, c.fire],
     ] as [string, string][]
-  )
-    .filter(([t]) => hasJ || t !== 'Reposo (jockey)')
-    .map(([t, col], i, todos) => {
-      const w = t.length * 6.1 + 18;
-      const lxPrev = todos.slice(0, i).reduce((a, [t2]) => a + t2.length * 6.1 + 18 + 5, 0);
-      const lx = x0 + lxPrev;
-      return (
-        <g key={`lg${t}`}>
-          <rect
-            x={lx}
-            y={36}
-            width={w}
-            height={18}
-            rx={9}
-            fill={
-              t === 'Holgura'
-                ? c.okS
-                : t.startsWith('>')
-                  ? c.fireS
-                  : t.startsWith('Reposo')
-                    ? c.line
-                    : c.surf
-            }
-            style={{ stroke: col }}
-          />
-          <text
-            x={lx + w / 2}
-            y={49}
-            textAnchor="middle"
-            style={{ fontSize: 10, fontWeight: 600, fill: col }}
-          >
-            {t}
-          </text>
-        </g>
-      );
-    });
+  ).filter(([t]) => hasJ || t !== 'Reposo (jockey)');
+  const posLeyenda = posicionesLeyenda(
+    leyendaDatos.map(([t]) => t),
+    x0,
+  );
+  const leyenda = leyendaDatos.map(([t, col], i) => {
+    const { x: lx, w } = posLeyenda[i];
+    return (
+      <g key={`lg${t}`}>
+        <rect
+          x={lx}
+          y={36}
+          width={w}
+          height={18}
+          rx={9}
+          fill={
+            t === 'Holgura'
+              ? c.okS
+              : t.startsWith('>')
+                ? c.fireS
+                : t.startsWith('Reposo')
+                  ? c.line
+                  : c.surf
+          }
+          style={{ stroke: col }}
+        />
+        <text
+          x={lx + w / 2}
+          y={49}
+          textAnchor="middle"
+          style={{ fontSize: 10, fontWeight: 600, fill: col }}
+        >
+          {t}
+        </text>
+      </g>
+    );
+  });
   const T = (x: number, y: number, t: string, st: CSSProperties = {}) => (
     <text x={x} y={y} style={{ fontSize: 11, fill: c.muted, ...st }}>
       {t}
@@ -188,71 +168,100 @@ export function PerfilSvg({
     >
       <g style={{ fill: c.ink, font: `11px ${c.font}` }}>
         {/* títulos de bloques */}
-        {box(4, 190, 'Montante y derivaciones', c.ink)}
-        {box(dx0, 252, 'Datos por piso (en la derivación)', c.ink)}
-        {box(x0, x1 - x0, 'Presión en la derivación de cada piso (psi)', c.ink)}
-        {box(sx, 124, 'Estado', c.ink)}
+        {box(
+          layout.cajasZona.montante.x,
+          layout.cajasZona.montante.w,
+          'Montante y derivaciones',
+          c.ink,
+        )}
+        {box(
+          layout.cajasZona.datos.x,
+          layout.cajasZona.datos.w,
+          'Datos por piso (en la derivación)',
+          c.ink,
+        )}
+        {box(
+          layout.cajasZona.presion.x,
+          layout.cajasZona.presion.w,
+          'Presión en la derivación de cada piso (psi)',
+          c.ink,
+        )}
+        {box(layout.cajasZona.estado.x, layout.cajasZona.estado.w, 'Estado', c.ink)}
         {leyenda}
         {/* zonas y ejes */}
-        <rect x={X(Pc)} y={y1} width={x1 - X(Pc)} height={y0 - y1} fill={c.fireS} />
-        {ticks.map((p, i) => (
+        <rect
+          x={layout.zonaExceso.x}
+          y={layout.zonaExceso.y}
+          width={layout.zonaExceso.width}
+          height={layout.zonaExceso.height}
+          fill={c.fireS}
+        />
+        {layout.ticksX.map((x, i) => (
           <g key={`tk${i}`}>
-            <line x1={X(p)} y1={y1} x2={X(p)} y2={y0} style={{ stroke: c.line }} />
-            {T(X(p), y0 + 14, String(Math.round(p)), { textAnchor: 'middle' })}
+            <line x1={x} y1={y1} x2={x} y2={y0} style={{ stroke: c.line }} />
+            {T(x, y0 + 14, String(Math.round(ticks[i])), { textAnchor: 'middle' })}
           </g>
         ))}
-        <line x1={X(Pc)} y1={y1} x2={X(Pc)} y2={y0} style={{ stroke: c.fire, strokeWidth: 1.5 }} />
-        {T(X(Pc) + 4, y0 - 6, `${Pc} psi componentes`, { fill: c.fire, fontWeight: 600 })}
+        <line
+          x1={layout.xPc}
+          y1={y1}
+          x2={layout.xPc}
+          y2={y0}
+          style={{ stroke: c.fire, strokeWidth: 1.5 }}
+        />
+        {T(layout.xPc + 4, y0 - 6, `${Pc} psi componentes`, { fill: c.fire, fontWeight: 600 })}
         {sp ? (
           <>
             <line
-              x1={X(100)}
+              x1={layout.x100}
               y1={y1}
-              x2={X(100)}
+              x2={layout.x100}
               y2={y0}
               style={{ stroke: c.warn, strokeDasharray: '5 4' }}
             />
-            {T(X(100) - 4, y0 - 6, '100 psi: válvula reguladora 1½"', {
+            {T(layout.x100 - 4, y0 - 6, '100 psi: válvula reguladora 1½"', {
               textAnchor: 'end',
               fill: c.warn,
             })}
           </>
         ) : null}
         {/* montante (esquema vertical) */}
-        {(() => {
-          const zTop = Math.max(...pf.map((o) => Math.max(o.zT, o.zS ?? -1e9)));
-          return (
-            <line
-              x1={mx}
-              y1={Y(zTop)}
-              x2={mx}
-              y2={Y(0)}
-              style={{ stroke: c.steel, strokeWidth: 4 }}
-            />
-          );
-        })()}
+        <line
+          x1={mx}
+          y1={layout.yZTop}
+          x2={mx}
+          y2={layout.yCero}
+          style={{ stroke: c.steel, strokeWidth: 4 }}
+        />
         {zh !== null ? (
           <line
             x1={mx}
             y1={Y(zh)}
             x2={mx}
-            y2={Y(0)}
+            y2={layout.yCero}
             style={{ stroke: c.fire, strokeWidth: 6, strokeOpacity: 0.55 }}
           />
         ) : null}
         <circle
           cx={mx}
-          cy={Y(0)}
+          cy={layout.yCero}
           r={10}
           fill={c.surf}
           style={{ stroke: c.ink, strokeWidth: 1.5 }}
         />
-        <path d={`M${mx - 4} ${Y(0) - 5}L${mx + 5} ${Y(0)}L${mx - 4} ${Y(0) + 5}Z`} fill={c.ink} />
-        {T(mx, Y(0) + 24, 'Bomba (eje)', { textAnchor: 'middle', fontWeight: 600, fill: c.ink })}
+        <path
+          d={`M${mx - 4} ${layout.yCero - 5}L${mx + 5} ${layout.yCero}L${mx - 4} ${layout.yCero + 5}Z`}
+          fill={c.ink}
+        />
+        {T(mx, layout.yCero + 24, 'Bomba (eje)', {
+          textAnchor: 'middle',
+          fontWeight: 600,
+          fill: c.ink,
+        })}
         {/* un piso: línea de NPT, chip de tipología, derivación con VCP, VRP y gabinete */}
-        {pf.map((o) => {
-          const yN = Y((num(o.f.npt) ?? 0) - zb);
-          const y = Y(o.zT);
+        {pf.map((o, i) => {
+          const yN = layout.niveles[i].yNpt;
+          const y = layout.niveles[i].yT;
           const tg = o.tId ? tipMap.get(o.tId) : undefined;
           const tc = tg ? colorTip(tg.id) : rep ? '#5A6875' : c.muted;
           const zS = o.zS;
@@ -349,20 +358,13 @@ export function PerfilSvg({
         })}
         {/* datos por piso (Q, requerida, disponible, holgura, estática) */}
         {(() => {
-          const cols = [
-            ['Q', 'gpm', 'Q'],
-            ['Req.', 'psi', 'Preq'],
-            ['Disp.', 'psi', 'disp'],
-            ['Holg.', 'psi', 'holg'],
-            ['Est.', 'psi', 'Pst'],
-          ] as [string, string, 'Q' | 'Preq' | 'disp' | 'holg' | 'Pst'][];
-          const cw = 50;
+          const cols = layout.columnasDatos;
           return (
             <>
               {cols.map(([h], i) => (
                 <text
                   key={`ch${h}`}
-                  x={dx0 + 4 + i * cw + cw / 2}
+                  x={layout.centrosColumnasDatos[i]}
                   y={y1 - 2}
                   textAnchor="middle"
                   style={{ fontSize: 11, fontWeight: 600, fill: c.ink }}
@@ -377,7 +379,7 @@ export function PerfilSvg({
                     <rect
                       x={dx0}
                       y={y - 9}
-                      width={cw * 5 + 8}
+                      width={layout.anchoTablaDatos}
                       height={18}
                       rx={3}
                       fill={o === gov ? c.okS : c.surf}
@@ -396,7 +398,7 @@ export function PerfilSvg({
                       return (
                         <text
                           key={k2}
-                          x={dx0 + 4 + i * cw + cw / 2}
+                          x={layout.centrosColumnasDatos[i]}
                           y={y + 4}
                           textAnchor="middle"
                           style={{ fontSize: 11, fill: col }}

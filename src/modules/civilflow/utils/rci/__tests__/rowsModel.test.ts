@@ -17,7 +17,6 @@ import {
   filasTramos,
   filasVerificaciones,
   grupoDeCheck,
-  kvBombaTanque,
   kvRociadorCobertura,
   kvRociadorDiseno,
   kvSiamesa,
@@ -123,18 +122,6 @@ describe('rowsModel · tablas del piso activo contra el ejemplo de verificación
   it('montante y siamesa: ruta 500 gpm @ 127.36 psi y siamesa 125.1 psi', () => {
     const sia = kvSiamesa(R.sia);
     expect(sia[0].v).toBe('125,1');
-  });
-
-  it('bomba y tanque: 500 gpm @ 141 psi, motor 75 HP, churn 169.2 y tanque 56.78 m³', () => {
-    const kv = kvBombaTanque(R.bomba, R.tanque, 'P3');
-    const porL = new Map(kv.map((k) => [k.l, k]));
-    expect(porL.get('Bomba seleccionada')!.v).toBe('500');
-    expect(porL.get('Bomba seleccionada')!.nota).toContain('141');
-    expect(porL.get('Motor comercial')!.v).toBe('75');
-    expect(porL.get('Presión a caudal cero (churn)')!.v).toBe('169,2');
-    expect(porL.get('Tanque contra incendio')!.v).toBe('56,8');
-    expect(porL.get('Tanque contra incendio')!.nota).toContain('30 min');
-    expect(porL.get('Tanque contra incendio')!.nota).toContain('T1');
   });
 });
 
@@ -383,6 +370,7 @@ describe('rowsModelRci2 · cards de bomba y tanque (renderBomba)', () => {
     expect(m.get('Presión neta nominal')!.v).toBe('141');
     expect(m.get('Presión neta nominal')!.nota).toContain('10 %');
     expect(m.get('Motor comercial mínimo')!.v).toBe('75,0');
+    expect(m.get('Presión a caudal cero (churn)')!.v).toBe('169,2');
     expect(m.get('Piso que gobierna')!.v).toBe('P3 (T1)');
     expect(m.get('Succión / descarga mínimas')!.v).toBe('5" / 5"');
   });
@@ -408,8 +396,6 @@ describe('rowsModelRci2 · cards de bomba y tanque (renderBomba)', () => {
     expect(tq[2].v).toBe('56,8');
     expect(tq[2].nota).toContain('T1');
     expect(tq[1].nota).toBe('30 min');
-    /* kvBombaTanque sigue viva como composición (no rompe consumidores). */
-    expect(kvBombaTanque(R.bomba, R.tanque, 'P3').length).toBeGreaterThan(0);
   });
 });
 

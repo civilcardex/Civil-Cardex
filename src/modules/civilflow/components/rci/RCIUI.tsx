@@ -478,7 +478,7 @@ export function ChipEstado({
   );
 }
 
-/** Tabla de resultados etiqueta/valor/nota (kv). Ej: <KvTabla filas={kvBombaTanque(...)} />.
+/** Tabla de resultados etiqueta/valor/nota (kv). Ej: <KvTabla filas={kvSeleccion(...)} />.
  *  Con `unidad` la unidad sale en SU columna (Parámetro · Valor · Unidad · Referencia) y «—»
  *  cuando la fila no tiene unidad; sin ella queda inline tras el valor. */
 export function KvTabla({
