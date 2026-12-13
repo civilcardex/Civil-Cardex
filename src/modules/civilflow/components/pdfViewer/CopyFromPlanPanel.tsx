@@ -5,31 +5,25 @@ import { devError } from '../../../../utils/devError.ts';
 import { origenDePlan } from '../../utils/crossFloorStorage.ts';
 import { pisoLbl } from '../../constants';
 import { loadFromStorage, saveTrazosToDB } from '../../services/storageService.ts';
+import { copyDrawingFromPlan, type CopyOpciones } from '../../utils/copyPlan/index.ts';
 import {
-  copyDrawingFromPlan,
-  type CopyOpciones,
-  type CopySourceSelection,
-} from '../../utils/copyPlan/index.ts';
+  alternarTipo,
+  estadoSeleccionRed,
+  fijarSeleccionRed,
+  nivelDePlano,
+  origenTieneFantasmas,
+  otrosPlanes,
+  parseSrcPlanData,
+  redesDisponibles,
+  seleccionesDeCopia,
+  seleccionPideModalFantasmas,
+  tiposParaRed,
+  type SrcPlanData,
+} from '../../utils/copyPlan/copyPlanSelection.ts';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoNet } from '../../lib/PlanoEngine/PlanoState.ts';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
-
-interface SrcPlanElement {
-  id: string;
-  net: string;
-  tipo: string;
-  direccion?: string;
-  isFantasma?: boolean;
-  ghostData?: Record<string, unknown> | null;
-  desplazamientos?: Record<string, unknown> | null;
-  pisoBase?: string;
-}
-interface SrcPlanData {
-  ramales?: SrcPlanElement[];
-  bajantes?: SrcPlanElement[];
-  crossFloorGhosts?: unknown[];
-}
 const CopyFromPlanPanel_S1: React.CSSProperties = {
   width: '100%',
   padding: '4px 6px',
@@ -137,21 +131,13 @@ function CopyFromPlanPanel_({
   const [fantModal, setFantModal] = useState(false);
   const [fantPick, setFantPick] = useState<'fantasmas' | 'originales' | 'ambos'>('ambos');
 
-  const currentNivel = useMemo(() => {
-    const targetId = currentId || currentIdRef.current;
-    if (!targetId) return undefined;
-    const p = planosCtx.plans.find((pl) => String(pl.id) === String(targetId));
-    return p ? p.nivel : undefined;
-  }, [planosCtx.plans, currentId, currentIdRef]);
+  const currentNivel = useMemo(
+    () => nivelDePlano(planosCtx.plans, currentId || currentIdRef.current),
+    [planosCtx.plans, currentId, currentIdRef],
+  );
 
   const otherPlans = useMemo(
-    () =>
-      planosCtx.plans.filter((p) => {
-        if (p.nivel == null) return false;
-        const isSame = String(p.id) === String(currentId || currentIdRef.current);
-        const sameFloor = currentNivel !== undefined && p.nivel === currentNivel;
-        return !isSame && !sameFloor;
-      }),
+    () => otrosPlanes(planosCtx.plans, currentId || currentIdRef.current, currentNivel),
     [planosCtx.plans, currentId, currentIdRef, currentNivel],
   );
 
@@ -164,74 +150,33 @@ function CopyFromPlanPanel_({
     if (!srcPlanId) return null;
     const raw = loadFromStorage(`trazos_${srcPlanId}`, null);
     if (!raw) return null;
-    const d = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    return d as SrcPlanData;
+    return parseSrcPlanData(raw);
   }, [srcPlanId]);
 
   // ¿El piso origen tiene bajantes FANTASMA entre pisos? Marcador real = `isFantasma`
   // (el mismo de render/selección/borrado). Antes se detectaba con direccion 'sube' — los
   // montantes SIEMPRE fluyen 'sube' (la asociación entre pisos lo fuerza) y cualquier
   // bajante puede fluir hacia arriba → el modal salía sin haber fantasmas (orig. usuario).
-  const origenConFantasmas = useMemo(() => {
-    const d = srcPlanData;
-    if (!d) return false;
-    return (d.bajantes || []).some((b) => b.isFantasma === true);
-  }, [srcPlanData]);
+  const origenConFantasmas = useMemo(() => origenTieneFantasmas(srcPlanData), [srcPlanData]);
 
-  const availableNets = useMemo(() => {
-    if (!srcPlanData) return [];
-    const srcRams: SrcPlanElement[] = srcPlanData.ramales || [];
-    const srcBajs: SrcPlanElement[] = srcPlanData.bajantes || [];
-    const allNets = new Set<string>();
-    for (const r of srcRams) allNets.add(r.net);
-    for (const b of srcBajs) allNets.add(b.net);
-    return visibleNets.filter((n) => allNets.has(n.id));
-  }, [srcPlanData, visibleNets]);
+  const availableNets = useMemo(
+    () => redesDisponibles(srcPlanData, visibleNets),
+    [srcPlanData, visibleNets],
+  );
 
   const getTiposForNet = useCallback(
-    (netId: string) => {
-      if (!srcPlanData) return new Set<string>();
-      const srcRams: SrcPlanElement[] = srcPlanData.ramales || [];
-      const srcBajs: SrcPlanElement[] = srcPlanData.bajantes || [];
-      const tipos = new Set<string>();
-      for (const r of srcRams) {
-        if (r.net === netId) tipos.add(r.tipo);
-      }
-      for (const b of srcBajs) {
-        if (b.net === netId) tipos.add(b.tipo);
-      }
-      if (srcBajs.some((b) => b.tipo === 'red_publica')) tipos.add('red_publica');
-      if (srcBajs.some((b) => b.tipo === 'contador')) tipos.add('contador');
-      if (srcBajs.some((b) => b.tipo === 'calentador')) tipos.add('calentador');
-      return tipos;
-    },
+    (netId: string) => tiposParaRed(srcPlanData, netId),
     [srcPlanData],
   );
 
   const handleNetToggle = useCallback((netId: string, tipoId: string) => {
-    setNetSelections((prev) => {
-      const next = { ...prev };
-      const s = new Set(prev[netId] || []);
-      if (s.has(tipoId)) s.delete(tipoId);
-      else s.add(tipoId);
-      if (s.size === 0) delete next[netId];
-      else next[netId] = s;
-      return next;
-    });
+    setNetSelections((prev) => alternarTipo(prev, netId, tipoId));
   }, []);
 
   const handleToggleAllForNet = useCallback(
     (netId: string, checked: boolean) => {
-      setNetSelections((prev) => {
-        const next = { ...prev };
-        if (checked) {
-          const tipos = getTiposForNet(netId);
-          next[netId] = new Set(tipos);
-        } else {
-          delete next[netId];
-        }
-        return next;
-      });
+      const tipos = checked ? getTiposForNet(netId) : new Set<string>();
+      setNetSelections((prev) => fijarSeleccionRed(prev, netId, checked, tipos));
     },
     [getTiposForNet],
   );
@@ -245,12 +190,7 @@ function CopyFromPlanPanel_({
       setFeedback(null);
       setBusy(true);
       try {
-        const selections: CopySourceSelection[] = Object.entries(netSelections).map(
-          ([netId, tipos]) => ({
-            netId,
-            tipos: new Set(tipos),
-          }),
-        );
+        const selections = seleccionesDeCopia(netSelections);
 
         const result = copyDrawingFromPlan(
           eng,
@@ -311,9 +251,7 @@ function CopyFromPlanPanel_({
     );
     // Modal SIEMPRE que la selección incluya bajantes (orig. usuario): pregunta si copia
     // originales, fantasmas o ambos. Sin bajantes en la selección, copia directo.
-    const hayBajantes = Object.values(netSelections).some(
-      (tipos) => tipos.has('bajante') || tipos.has('montante'),
-    );
+    const hayBajantes = seleccionPideModalFantasmas(netSelections);
     if (hayBajantes) {
       setFantPick('ambos');
       setFantModal(true);
@@ -407,8 +345,7 @@ function CopyFromPlanPanel_({
               {availableNets.map((net) => {
                 const tipos = getTiposForNet(net.id);
                 const selTipos = netSelections[net.id] || new Set();
-                const allSelected = tipos.size > 0 && [...tipos].every((t) => selTipos.has(t));
-                const someSelected = selTipos.size > 0 && !allSelected;
+                const { allSelected, someSelected } = estadoSeleccionRed(tipos, selTipos);
 
                 return (
                   <div
