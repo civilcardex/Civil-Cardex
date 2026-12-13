@@ -1,138 +1,123 @@
 import { describe, it, expect } from 'vitest';
-import { arbitrarCarga, arbitrarCargaDetalle, trazosDocHasContent } from './strokesArbitration.ts';
+import { arbitrarCarga, trazosDocHasContent, type DecisionCarga } from './strokesArbitration.ts';
 
-// Caracterización del arbitraje extraído de strokesDb (A-STROKES): la decisión detallada debe
-// coincidir siempre con `arbitrarCarga` y traducirla a efectos (qué prevalece, si la caché local
-// queda pisada por el doc BD, qué se re-sube a la BD) sin cambiar la regla. `pisaCacheLocal` no
-// significa descartar la copia local leída (el loader puede fusionar asociaciones desde ella).
+// Caracterización del arbitraje extraído de strokesDb (A-STROKES): qué copia prevalece
+// al abrir un piso (local vs BD), primero anti-vacío y después por ts (marca de
+// tiempo en ms). El loader traduce la etiqueta a efectos de escritura/caché.
 
 const conDatos = (id: string, ts: number) => ({ ramales: [{ id }], bajantes: [], ts });
 const vacio = (ts: number) => ({ ramales: [], bajantes: [], ts });
 
-describe('arbitrarCargaDetalle: qué copia prevalece y qué se escribe', () => {
-  it('copia local atrasada NO resucita sobre la nube más nueva: gana la BD y la caché local queda pisada', () => {
-    const local = conDatos('LOCAL-VIEJA', 1000);
-    const bd = conDatos('BD-NUEVA', 2000);
-    const d = arbitrarCargaDetalle(local, bd, 1000, 2000);
-    expect(d.decision).toBe('bd');
-    expect(d.gana).toBe('bd');
-    expect(d.documentoGanador).toBe(bd);
-    expect(d.escribirCacheLocal).toBe('bd');
-    expect(d.subirCacheLocalABd).toBe(false);
-    expect(d.pisaCacheLocal).toBe(true);
-  });
-
-  it('local vacía con ts fresco vs BD con datos: gana la BD con datos (espejo anti-vacío)', () => {
-    const local = vacio(9999);
-    const bd = conDatos('BD1', 1);
-    const d = arbitrarCargaDetalle(local, bd, 9999, 1);
-    expect(d.decision).toBe('bd');
-    expect(d.gana).toBe('bd');
-    expect(d.documentoGanador).toBe(bd);
-    expect(d.escribirCacheLocal).toBe('bd');
-    expect(d.pisaCacheLocal).toBe(true);
-  });
-
-  it('local con datos vs BD vacía con ts fresco: gana la local y se re-sube a la BD', () => {
-    const local = conDatos('R1', 100);
-    const bd = vacio(9999);
-    const d = arbitrarCargaDetalle(local, bd, 100, 9999);
-    expect(d.decision).toBe('local-contenido');
-    expect(d.gana).toBe('local');
-    expect(d.documentoGanador).toBe(local);
-    expect(d.escribirCacheLocal).toBeNull();
-    expect(d.subirCacheLocalABd).toBe(true);
-    expect(d.pisaCacheLocal).toBe(false);
-  });
-
-  it('ambos con datos y local con ts mayor: gana la local por ts y se re-sube', () => {
-    const local = conDatos('LOCAL', 2000);
-    const bd = conDatos('BD', 500);
-    const d = arbitrarCargaDetalle(local, bd, 2000, 500);
-    expect(d.decision).toBe('local-ts');
-    expect(d.gana).toBe('local');
-    expect(d.documentoGanador).toBe(local);
-    expect(d.subirCacheLocalABd).toBe(true);
-    expect(d.escribirCacheLocal).toBeNull();
-    expect(d.pisaCacheLocal).toBe(false);
-  });
-
-  it('empate de ts con datos en ambos lados: nada prevalece ni se escribe', () => {
-    const d = arbitrarCargaDetalle(conDatos('L', 1000), conDatos('B', 1000), 1000, 1000);
-    expect(d.decision).toBe('nada');
-    expect(d.gana).toBeNull();
-    expect(d.documentoGanador).toBeNull();
-    expect(d.escribirCacheLocal).toBeNull();
-    expect(d.subirCacheLocalABd).toBe(false);
-    expect(d.pisaCacheLocal).toBe(false);
-  });
-
-  it('sin copia local: gana la BD, se escribe la caché y no hay nada local que pisar', () => {
-    const bd = conDatos('BD1', 2000);
-    const d = arbitrarCargaDetalle(null, bd, null, 2000);
-    expect(d.decision).toBe('bd');
-    expect(d.documentoGanador).toBe(bd);
-    expect(d.escribirCacheLocal).toBe('bd');
-    expect(d.pisaCacheLocal).toBe(false);
-  });
-
-  it('ambos vacíos con empate: nada (sin escrituras)', () => {
-    const d = arbitrarCargaDetalle(vacio(0), vacio(0), 0, 0);
-    expect(d.decision).toBe('nada');
-    expect(d.gana).toBeNull();
-    expect(d.documentoGanador).toBeNull();
-  });
-
-  it('caracterización: ambos vacíos pero local con ts mayor sigue siendo local-ts (la tumba anti-vacío del guardado decide después)', () => {
-    const local = vacio(2000);
-    const d = arbitrarCargaDetalle(local, vacio(1000), 2000, 1000);
-    expect(d.decision).toBe('local-ts');
-    expect(d.documentoGanador).toBe(local);
-    expect(d.subirCacheLocalABd).toBe(true);
-  });
-});
-
-describe('arbitrarCargaDetalle: paridad total con arbitrarCarga (una sola regla)', () => {
-  const casos: Array<[unknown, unknown, number | null | undefined, number | null | undefined]> = [
-    [conDatos('L', 1000), conDatos('B', 2000), 1000, 2000],
-    [conDatos('L', 2000), conDatos('B', 500), 2000, 500],
-    [conDatos('L', 100), vacio(9999), 100, 9999],
-    [vacio(9999), conDatos('B', 1), 9999, 1],
-    [null, conDatos('B', 2000), null, 2000],
-    [conDatos('L', 1000), null, 1000, null],
-    [vacio(0), vacio(0), 0, 0],
-    [vacio(2000), vacio(1000), 2000, 1000],
-    [conDatos('L', 1000), conDatos('B', 1000), 1000, 1000],
-    [null, null, null, null],
-    [undefined, vacio(5), undefined, 5],
-    ['doc legacy', conDatos('B', 10), null, 10],
+describe('arbitrarCarga: qué copia prevalece', () => {
+  const casos: Array<{
+    nombre: string;
+    local: unknown;
+    bd: unknown;
+    localTs: number | undefined;
+    dbTs: number | undefined;
+    esperado: DecisionCarga;
+  }> = [
+    {
+      nombre: 'local atrasada vs nube nueva',
+      local: conDatos('LOCAL-VIEJA', 1000),
+      bd: conDatos('BD-NUEVA', 2000),
+      localTs: 1000,
+      dbTs: 2000,
+      esperado: 'bd',
+    },
+    {
+      nombre: 'local vacía con ts fresco vs BD con datos (espejo anti-vacío)',
+      local: vacio(9999),
+      bd: conDatos('BD1', 1),
+      localTs: 9999,
+      dbTs: 1,
+      esperado: 'bd',
+    },
+    {
+      nombre: 'local con datos vs BD vacía con ts fresco (anti-vacío)',
+      local: conDatos('R1', 100),
+      bd: vacio(9999),
+      localTs: 100,
+      dbTs: 9999,
+      esperado: 'local-contenido',
+    },
+    {
+      nombre: 'ambos con datos y local con ts mayor',
+      local: conDatos('LOCAL', 2000),
+      bd: conDatos('BD', 500),
+      localTs: 2000,
+      dbTs: 500,
+      esperado: 'local-ts',
+    },
+    {
+      nombre: 'empate de ts con datos en ambos lados',
+      local: conDatos('L', 1000),
+      bd: conDatos('B', 1000),
+      localTs: 1000,
+      dbTs: 1000,
+      esperado: 'nada',
+    },
+    {
+      nombre: 'sin copia local',
+      local: null,
+      bd: conDatos('BD1', 2000),
+      localTs: undefined,
+      dbTs: 2000,
+      esperado: 'bd',
+    },
+    {
+      nombre: 'ambos vacíos con empate',
+      local: vacio(0),
+      bd: vacio(0),
+      localTs: 0,
+      dbTs: 0,
+      esperado: 'nada',
+    },
+    // Caracterización: la tumba anti-vacío del guardado decide después; aquí manda el ts.
+    {
+      nombre: 'ambos vacíos pero local con ts mayor',
+      local: vacio(2000),
+      bd: vacio(1000),
+      localTs: 2000,
+      dbTs: 1000,
+      esperado: 'local-ts',
+    },
+    {
+      nombre: 'local con datos y sin copia en la BD',
+      local: conDatos('L', 1000),
+      bd: null,
+      localTs: 1000,
+      dbTs: undefined,
+      esperado: 'local-contenido',
+    },
+    {
+      nombre: 'sin copias en ningún lado',
+      local: null,
+      bd: null,
+      localTs: undefined,
+      dbTs: undefined,
+      esperado: 'bd',
+    },
+    {
+      nombre: 'sin local y BD vacía con ts',
+      local: undefined,
+      bd: vacio(5),
+      localTs: undefined,
+      dbTs: 5,
+      esperado: 'bd',
+    },
+    {
+      nombre: 'local legacy sin estructura de documento',
+      local: 'doc legacy',
+      bd: conDatos('B', 10),
+      localTs: undefined,
+      dbTs: 10,
+      esperado: 'bd',
+    },
   ];
 
-  it('la etiqueta detallada es siempre la de arbitrarCarga y los efectos derivan de ella', () => {
-    for (const [local, bd, localTs, dbTs] of casos) {
-      const expected = arbitrarCarga(local, bd, localTs, dbTs);
-      const d = arbitrarCargaDetalle(local, bd, localTs, dbTs);
-      expect(d.decision).toBe(expected);
-      if (expected === 'bd') {
-        expect(d.gana).toBe('bd');
-        expect(d.documentoGanador).toBe(bd);
-        expect(d.escribirCacheLocal).toBe('bd');
-        expect(d.subirCacheLocalABd).toBe(false);
-        expect(d.pisaCacheLocal).toBe(local != null);
-      } else if (expected === 'nada') {
-        expect(d.gana).toBeNull();
-        expect(d.documentoGanador).toBeNull();
-        expect(d.escribirCacheLocal).toBeNull();
-        expect(d.subirCacheLocalABd).toBe(false);
-        expect(d.pisaCacheLocal).toBe(false);
-      } else {
-        expect(d.gana).toBe('local');
-        expect(d.documentoGanador).toBe(local);
-        expect(d.escribirCacheLocal).toBeNull();
-        expect(d.subirCacheLocalABd).toBe(true);
-        expect(d.pisaCacheLocal).toBe(false);
-      }
-    }
+  it.each(casos)('$nombre → $esperado', ({ local, bd, localTs, dbTs, esperado }) => {
+    expect(arbitrarCarga(local, bd, localTs, dbTs)).toBe(esperado);
   });
 });
 

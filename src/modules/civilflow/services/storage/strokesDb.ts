@@ -34,7 +34,6 @@ import {
   trazosLocalGanaABdVacia,
   trazosBdGanaALocalVacia,
   arbitrarCarga,
-  type DecisionArbitrajeCarga,
   type DecisionCarga,
 } from './strokesArbitration.ts';
 import { crearColaGuardadoTrazos } from './strokesSaveQueue.ts';
@@ -51,7 +50,7 @@ import {
 } from './planRowMappers.ts';
 
 export { trazosDocHasContent, trazosLocalGanaABdVacia, trazosBdGanaALocalVacia, arbitrarCarga };
-export type { DecisionArbitrajeCarga, DecisionCarga };
+export type { DecisionCarga };
 
 /** Avisa que el guardado a BD (Base de Datos) salió bien para apagar la alerta roja del visor.
  * Ej: tras subir el plano 501 dispara el evento 'civilflow_bd_save_ok'. */
