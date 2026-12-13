@@ -4,6 +4,7 @@ import { showToast } from './shared/Toast.tsx';
 import { loadXlsx } from '../../utils/exportLoaders.ts';
 import { FILAS_TOPE_XLSX, hojaTruncada } from './excelRowLimit.ts';
 import { filaSegura } from './excelSafe.ts';
+import { prepararFilasImport } from './excelImportRows.ts';
 
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const MONTHS_MAP: Record<string, number> = {
@@ -101,14 +102,16 @@ export function parseCantidad(raw: unknown): number {
   return parseNum(s);
 }
 
-/** Datos que pinta el modal de vista previa antes de exportar o confirmar un import. Ej: type 'import' muestra las filas leídas del .xlsx del cliente. */
+/** Datos que pinta el modal de vista previa antes de exportar o confirmar un import. Ej: type 'import' muestra las
+ * filas leídas del .xlsx del cliente. */
 export interface ExcelPreview {
   type: 'export' | 'import';
   headers: string[];
   rows: (string | number)[][];
 }
 
-/** Configuración del import/export de un catálogo: cabeceras de la hoja, cómo leer/escribir cada fila y cómo crear el item nuevo. */
+/** Configuración del import/export de un catálogo: cabeceras de la hoja, cómo leer/escribir cada fila y cómo crear
+ * el item nuevo. */
 export interface UseExcelImportExportOptions<T extends { codigo?: string }> {
   items: T[];
   onImport: (items: T[]) => void;
@@ -179,7 +182,8 @@ export function useExcelImportExport<T extends { codigo?: string }>(
     showToast('Excel exportado correctamente', { type: 'ok' });
   };
 
-  /** Valida el archivo elegido (extensión, ≤20 MB, hoja no truncada, encabezado ≥60 % coincidente) y deja las filas válidas en la vista previa; recién ahí el usuario confirma. Nada se aplica en este paso. */
+  /** Valida el archivo elegido (extensión, ≤20 MB, hoja no truncada, encabezado ≥60 % coincidente) y deja las filas
+   * válidas en la vista previa; recién ahí el usuario confirma. Nada se aplica en este paso. */
   const doImportSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -228,46 +232,26 @@ export function useExcelImportExport<T extends { codigo?: string }>(
           e.target.value = '';
           return;
         }
-        let headerRow = -1;
-        const threshold = Math.ceil(headers.length * 0.6);
-        for (let i = 0; i < Math.min(json.length, 5); i++) {
-          const row = json[i];
-          let matches = 0;
-          for (let h = 0; h < headers.length; h++) {
-            if (
-              String(row[h] ?? '')
-                .trim()
-                .toLowerCase() === headers[h].toLowerCase()
-            )
-              matches++;
-          }
-          if (matches >= threshold) {
-            headerRow = i;
-            break;
-          }
-        }
-        if (headerRow < 0) {
-          showToast('No se encontraron encabezados en el archivo', { type: 'err' });
+        const preparacion = prepararFilasImport(json, headers, parseRow);
+        if (!preparacion.ok) {
+          showToast(
+            preparacion.motivo === 'sin-encabezado'
+              ? 'No se encontraron encabezados en el archivo'
+              : 'No se encontraron filas con datos válidos',
+            { type: 'err' },
+          );
           setPreviewModal(null);
           e.target.value = '';
           return;
         }
-        const rows = json.slice(headerRow + 1).map(parseRow);
-        const validRows = rows.filter((r) => r?.[0] && String(r[0]).trim());
-        if (validRows.length === 0) {
-          showToast('No se encontraron filas con datos válidos', { type: 'err' });
-          setPreviewModal(null);
-          e.target.value = '';
-          return;
-        }
-        if (validRows.length < rows.length) {
-          showToast(`${rows.length - validRows.length} filas vacías omitidas`, {
+        if (preparacion.omitidas > 0) {
+          showToast(`${preparacion.omitidas} filas vacías omitidas`, {
             type: 'ok',
             dur: 2500,
           });
         }
-        setImportData(validRows);
-        setPreviewModal({ type: 'import', headers, rows: validRows });
+        setImportData(preparacion.validRows);
+        setPreviewModal({ type: 'import', headers, rows: preparacion.validRows });
       } catch (err) {
         showToast(
           'Error leyendo archivo Excel: ' + (err instanceof Error ? err.message : String(err)),
@@ -279,7 +263,9 @@ export function useExcelImportExport<T extends { codigo?: string }>(
     })();
   };
 
-  /** Aplica la vista previa como upsert por `matchKey` (default: código, sin distinguir mayúsculas): la fila existente se actualiza y la nueva se crea vía `buildItem` (que decide el código: el de la fila o el correlativo del prefijo). Ej: importar `IN-001` actualiza ese insumo; un código ausente crea una fila nueva. */
+  /** Aplica la vista previa como upsert por `matchKey` (default: código, sin distinguir mayúsculas): la fila
+   * existente se actualiza y la nueva se crea vía `buildItem` (que decide el código: el de la fila o el
+   * correlativo del prefijo). Ej: importar `IN-001` actualiza ese insumo; un código ausente crea una fila nueva. */
   const doImport = () => {
     if (!importData || !previewModal || previewModal.type !== 'import') return;
     const re = new RegExp(prefix + '-(\\d+)');
