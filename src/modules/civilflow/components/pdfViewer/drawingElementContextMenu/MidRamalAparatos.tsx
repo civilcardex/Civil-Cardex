@@ -1,14 +1,11 @@
-/** Sección "Seleccionar Aparato" del clic sobre el cuerpo de un ramal: desplegable + tarjetas de asignados con Quitar, leyendo el motor vivo (nunca el snapshot rancio del menú). Ej: clic en RAF1 → lavamanos → glifo +1 UC (Unidad de Consumo). */
+/** Sección "Seleccionar Aparato" del clic sobre el cuerpo de un ramal: desplegable + tarjetas de asignados con Quitar, leyendo el motor vivo (nunca el snapshot rancio del menú).
+ * Ej: clic en RAF1 → lavamanos → glifo +1 UC (Unidades de Consumo). */
 import { APARATOS_DEF } from '../../../constants/engineeringDataFixtures.ts';
-import { DIAM_BY_MAT } from '../../../constants';
 import { loadAll } from '../../fixturesStorage.ts';
-import { matchDiamOption } from '../../../utils/diamOptionMatch.ts';
-import { sanDiamAllowedForApparatus } from '../../../utils/sanitaryDiamCompat.ts';
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoElement, PlanoRamal } from '../../../lib/PlanoEngine/PlanoState.ts';
-import { extremumOccupied, flowTailEnd } from './ramalMenuHelpers.ts';
+import { extremumOccupied } from './ramalMenuHelpers.ts';
 import { flowEndsAt } from '../../../lib/PlanoEngine/PlanoEngineDrawing.ts';
-import { diamPulgFromLabel } from '../../../utils/diamInchesFromLabel.ts';
 import {
   bumpHidroAccesorio,
   bumpAparatoCount,
@@ -26,9 +23,17 @@ import {
   asignadosDeCampos,
   preferirExtremo,
 } from './midRamalAparatos.ts';
+import {
+  decidirExtremoFixture,
+  prepararVaciadoSan,
+  prepararVaciadoPresion,
+  prepararAsignacionSan,
+  ajustarExtremoTrasDiametroEfectivo,
+} from './ramalFixturePlacement.ts';
 import type { ContextMenuState } from './context.ts';
 
-/** La escritura (applyAparato) respeta extremo libre, reglas de diámetro (inodoro 4", resto 2") y coexistencia de aparatos (sifón + inodoro). */
+/** La escritura (applyAparato) respeta extremo libre, reglas de diámetro (inodoro 4", resto 2") y coexistencia de aparatos (sifón + inodoro).
+ * Ej: inodoro en ramal de 2" sube el diámetro del ramal a 4". */
 export function MidRamalAparatos({
   element,
   midRamalHit,
@@ -113,7 +118,26 @@ export function MidRamalAparatos({
     // SIN alerta. Aplica a todas las redes.
     const blocked0 = val ? extremumOccupied(eng, fresh, fresh.pts[0]) : false;
     const blocked1 = val ? extremumOccupied(eng, fresh, fresh.pts[fresh.pts.length - 1]) : false;
-    if (val && blocked0 && blocked1) {
+    // Decisión de extremo (pura, con bloqueos y flujo ya calculados): el libre manda.
+    // ponytail: fixture goes to the FREE end (flow ends there, not occupied by bajante/union).
+    // nearStart (click proximity) put it at the wrong end when a bajante is at the other side.
+    // Trazo aislado san/ll (orig. usuario): el codo sube va del lado de la COLA de la flecha
+    // de flujo (el sube entrega) — no de la cabeza ni por proximidad del clic.
+    const fStart = Math.hypot(fresh.pts[0][0] - midRamalHit.x, fresh.pts[0][1] - midRamalHit.y);
+    const fEnd = Math.hypot(
+      fresh.pts[fresh.pts.length - 1][0] - midRamalHit.x,
+      fresh.pts[fresh.pts.length - 1][1] - midRamalHit.y,
+    );
+    const decision = decidirExtremoFixture({
+      blocked0,
+      blocked1,
+      fStart,
+      fEnd,
+      endsAtStart: flowEndsAt(fresh, fresh.pts[0], 0.5),
+      endsAtEnd: flowEndsAt(fresh, fresh.pts[fresh.pts.length - 1], 0.5),
+      usarColaFlujo: fresh.net === 'san' || fresh.net === 'll',
+    });
+    if (decision.kind === 'blocked') {
       setContextMenuState((prev) => (prev ? { ...prev, visible: false } : prev));
       eng.triggerAlert(
         'Extremos ocupados',
@@ -121,35 +145,9 @@ export function MidRamalAparatos({
       );
       return;
     }
+    const nearStartDecision = decision.nearStart;
     if (fresh.net === 'san' || fresh.net === 'll') {
-      const fStart = Math.hypot(fresh.pts[0][0] - midRamalHit.x, fresh.pts[0][1] - midRamalHit.y);
-      const fEnd = Math.hypot(
-        fresh.pts[fresh.pts.length - 1][0] - midRamalHit.x,
-        fresh.pts[fresh.pts.length - 1][1] - midRamalHit.y,
-      );
-      // ponytail: fixture goes to the FREE end (flow ends there, not occupied by bajante/union).
-      // nearStart (click proximity) put it at the wrong end when a bajante is at the other side.
-      const p0 = fresh.pts[0];
-      const p1 = fresh.pts[fresh.pts.length - 1];
-      const occ0 = blocked0;
-      const occ1 = blocked1;
-      let nearStart: boolean;
-      if (occ0 !== occ1) {
-        nearStart = occ1;
-      } else if (!occ0 && !occ1) {
-        // Trazo aislado (orig. usuario): el codo sube va del lado de la COLA de
-        // la flecha de flujo (el sube entrega) — no de la cabeza ni por
-        // proximidad del clic. Cola en p0 → true; cola en p1 → false.
-        const end0 = flowEndsAt(fresh, p0, 0.5);
-        const end1 = flowEndsAt(fresh, p1, 0.5);
-        const tail = flowTailEnd(end0, end1);
-        nearStart = tail === -1 ? fStart <= fEnd : tail === 0;
-      } else {
-        const end0 = flowEndsAt(fresh, p0, 0.5);
-        const end1 = flowEndsAt(fresh, p1, 0.5);
-        nearStart = end0 && !end1 ? true : end1 && !end0 ? false : fStart <= fEnd;
-      }
-      const fieldAcc: 'accesorioInicio' | 'accesorioFin' = nearStart
+      const fieldAcc: 'accesorioInicio' | 'accesorioFin' = nearStartDecision
         ? 'accesorioInicio'
         : 'accesorioFin';
       if (val) {
@@ -164,8 +162,6 @@ export function MidRamalAparatos({
           );
           return;
         }
-        // Ítem 6/7/8: regla central (inodoro → 4" mínimo; otros → relleno 2" si vacío) + switch
-        const isInodoro = val === 'san';
         // Ítem 1: una asignación de aparato = un snapshot (pausa durante los pasos).
         eng.pauseHistory();
         // Detect previous aparato for this ramal to handle switch quantity & diam
@@ -180,56 +176,36 @@ export function MidRamalAparatos({
         } catch (e) {
           devError('[midRamal] conteo previo ilegible (cambio de aparato):', e);
         }
-        if (isInodoro) {
-          // ponytail: inodoro must be >=4" even when ramal has NO diameter (0 returns "allowed")
-          const curDiamPulg = fresh.diametro ? diamPulgFromLabel(fresh.diametro) : 0;
-          if (curDiamPulg < 4 || !sanDiamAllowedForApparatus(curDiamPulg, 'san')) {
-            eng.updateElementById(element.id, { diametro: '4"' });
-            if (selElement?.id === element.id)
-              setSelElement({ ...selElement, diametro: '4"' } as PlanoRamal);
-            setContextMenuState((prev) =>
-              prev ? { ...prev, element: { ...prev.element, diametro: '4"' } } : null,
-            );
-          }
-        } else {
-          // Otros aparatos: si venimos de inodoro (prev 4") o sin diam, ajustar a 2"
-          const shouldSet2 = !fresh.diametro || prevAparato === 'san';
-          if (shouldSet2) {
-            eng.updateElementById(element.id, { diametro: '2"' });
-            if (selElement?.id === element.id)
-              setSelElement({ ...selElement, diametro: '2"' } as PlanoRamal);
-            setContextMenuState((prev) =>
-              prev ? { ...prev, element: { ...prev.element, diametro: '2"' } } : null,
-            );
-          }
+        // Ítem 6/7/8: regla central (inodoro → 4" mínimo; otros → relleno 2" si vacío) + switch.
+        // La preparación pura decide el diámetro de ramal y las actualizaciones del extremo;
+        // aquí se escriben (diámetro del ramal antes que el glifo) y el parche se reajusta
+        // al diámetro efectivo si el motor rechazó el cambio (H-01, como HEAD).
+        const prepSan = prepararAsignacionSan({
+          val,
+          fresh,
+          prevAparato,
+          nearStart: nearStartDecision,
+        });
+        let diamRamalEfectivo: string | null = prepSan.diamRamal;
+        if (prepSan.diamRamal !== null) {
+          eng.updateElementById(element.id, { diametro: prepSan.diamRamal });
+          // fresh es la referencia viva del motor: tras la escritura muestra el diámetro
+          // EFECTIVO (si un alimentador rechazó la reducción, conserva el anterior).
+          diamRamalEfectivo = fresh.diametro ?? prepSan.diamRamal;
         }
-        // Sifón (aparato 'sif') dibuja el glifo sifón, no codo 90°; conteo sigue sumando codo90.
-        const isSif = val === 'sif';
-        const accType = isSif ? 'sifon' : 'codo90rmSube';
-        // UN SOLO aparato por ramal (orig. usuario): el nuevo REEMPLAZA al anterior —
-        // el glifo viejo del extremo opuesto se libera junto con la escritura.
-        const otherAcc: 'accesorioInicio' | 'accesorioFin' =
-          fieldAcc === 'accesorioInicio' ? 'accesorioFin' : 'accesorioInicio';
-        const otherDiamF = otherAcc === 'accesorioInicio' ? 'diametroInicio' : 'diametroFin';
-        const otherVal = String((fresh as unknown as Record<string, unknown>)[otherAcc] || '');
-        const updates: Record<string, unknown> = { [fieldAcc]: accType };
-        if (otherVal === 'sifon' || otherVal === 'codo90rmSube') {
-          updates[otherAcc] = '';
-          updates[otherDiamF] = '';
+        const { updates, diamRamalEfectivo: diamLocal } = ajustarExtremoTrasDiametroEfectivo({
+          prep: prepSan,
+          val,
+          nearStart: nearStartDecision,
+          diamEfectivo: diamRamalEfectivo,
+        });
+        if (diamLocal !== null) {
+          if (selElement?.id === element.id)
+            setSelElement({ ...selElement, diametro: diamLocal } as PlanoRamal);
+          setContextMenuState((prev) =>
+            prev ? { ...prev, element: { ...prev.element, diametro: diamLocal } } : null,
+          );
         }
-        const diamListSan = DIAM_BY_MAT['PVC-S'] || [];
-        // sifón: siempre 2" (fix bug 3" arbitrario)
-        const diamValRaw = isInodoro
-          ? '4"'
-          : isSif
-            ? '2"'
-            : fresh.diametro
-              ? matchDiamOption(diamListSan, fresh.diametro)
-              : '2"';
-        const diamVal = matchDiamOption(diamListSan, diamValRaw);
-        if (diamVal)
-          (updates as Record<string, unknown>)[nearStart ? 'diametroInicio' : 'diametroFin'] =
-            diamVal;
         eng.updateElementById(element.id, updates);
         if (selElement?.id === element.id)
           setSelElement({ ...selElement, ...updates } as PlanoRamal);
@@ -260,21 +236,7 @@ export function MidRamalAparatos({
         // tras un switch sifón→inodoro, el botón debe dejar el ramal SIN NINGÚN
         // aparato — glifos, campos y conteo —, no reasignar el anterior).
         eng.pauseHistory();
-        const updates: Record<string, unknown> = {};
-        let codosBorrados = 0;
-        for (const [f, dF] of [
-          ['accesorioInicio', 'diametroInicio'],
-          ['accesorioFin', 'diametroFin'],
-        ] as const) {
-          const v = (fresh as unknown as Record<string, unknown>)[f];
-          if (v === 'sifon' || v === 'codo90rmSube') {
-            updates[f] = '';
-            updates[dF] = '';
-            if (v === 'codo90rmSube') codosBorrados++;
-          }
-        }
-        if (fresh.aparatoInicio) updates.aparatoInicio = '';
-        if (fresh.aparatoFin) updates.aparatoFin = '';
+        const { updates, codosBorrados } = prepararVaciadoSan(fresh);
         if (Object.keys(updates).length) eng.updateElementById(element.id, updates);
         // La copia `fixtures` del ramal se escribió al CARGAR y nada la actualiza al
         // quitar: invalidarla aquí (el re-ancla del sync leería la copia del trazo y
@@ -313,15 +275,11 @@ export function MidRamalAparatos({
         return;
       }
     }
-    const fStart = Math.hypot(fresh.pts[0][0] - midRamalHit.x, fresh.pts[0][1] - midRamalHit.y);
-    const fEnd = Math.hypot(
-      fresh.pts[fresh.pts.length - 1][0] - midRamalHit.x,
-      fresh.pts[fresh.pts.length - 1][1] - midRamalHit.y,
-    );
     // Item 6/2: con un extremo ocupado y otro libre, usar SIEMPRE el libre
     // (la proximidad del clic no debe mandar el aparato a un extremo con
     // accesorio/conexión); si ambos libres, decidir por proximidad.
-    const nearStart = blocked0 !== blocked1 ? !blocked0 : fStart <= fEnd;
+    // (nearStartDecision ya lo resolvió arriba con usarColaFlujo=false para presión.)
+    const nearStart = nearStartDecision;
     const field: 'aparatoInicio' | 'aparatoFin' = nearStart ? 'aparatoInicio' : 'aparatoFin';
     const fieldAcc: 'accesorioInicio' | 'accesorioFin' = nearStart
       ? 'accesorioInicio'
@@ -361,9 +319,7 @@ export function MidRamalAparatos({
       // QUITAR = VACIAR toda la asignación del ramal (ambos campos aparato) — el menú
       // debe quedar "sin asignar" siempre (orig. usuario).
       eng.pauseHistory();
-      const actualUpdates: Record<string, unknown> = {};
-      if (fresh.aparatoInicio) actualUpdates.aparatoInicio = null;
-      if (fresh.aparatoFin) actualUpdates.aparatoFin = null;
+      const actualUpdates = prepararVaciadoPresion(fresh);
       if (Object.keys(actualUpdates).length) {
         eng.updateElementById(element.id, actualUpdates);
       }

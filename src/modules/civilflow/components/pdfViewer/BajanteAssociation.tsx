@@ -1,4 +1,5 @@
-/** Panel de asociación entre pisos del bajante/montante seleccionado: hacia dónde descarga (piso inferior) y de quién recibe (piso superior), con aviso de desalineación; para una bomba muestra su sección de bajantes asociadas. Ej: BAN2-P1 → "Destino: BAN1-P0". */
+/** Panel de asociación entre pisos del bajante/montante seleccionado: hacia dónde descarga (piso inferior) y de quién recibe (piso superior), con aviso de desalineación;
+ * para una bomba muestra su sección de bajantes asociadas. Ej: BAN2-P1 → "Destino: BAN1-P0". */
 import React from 'react';
 import { splitPtr } from '../../utils/keys.ts';
 import { writeBajantePropToDrawing } from '../../utils/writeDiameterToDrawing.ts';
@@ -8,7 +9,13 @@ import {
   isAligned,
   type AssocEndpoint,
 } from '../../utils/bajanteAssociation';
-import { pisoCorto, buildBajanteVisualLabel, compararPorCodigo } from '../../constants';
+import {
+  confirmacionDesalineado,
+  endpointActual,
+  endpointFromPtr,
+  gruposDestino,
+  gruposOrigen,
+} from './pumpOriginChoices.ts';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoBajante, PlanoElement } from '../../lib/PlanoEngine/PlanoState.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
@@ -79,18 +86,13 @@ export default function BajanteAsociacion({
   const selElement = rawSelElement as PlanoBajante;
 
   const currentPlanId = String(engineRef.current?._loadedPlanId ?? '');
-  const currentEndpoint = (): AssocEndpoint => ({
-    planId: currentPlanId,
-    id: selElement.id,
-    x: selElement.x,
-    y: selElement.y,
-    net: selElement.net || 'san',
-    dNominal: selElement.dNominal || '',
-    code: selElement.code || selElement.id,
-    nivelN: selectedNivel ?? 0,
-    npt: Number(engineRef.current?.nivelActual?.npt ?? 0),
-    tipo: selElement.tipo,
-  });
+  const currentEndpoint = (): AssocEndpoint =>
+    endpointActual(
+      selElement,
+      currentPlanId,
+      selectedNivel,
+      Number(engineRef.current?.nivelActual?.npt ?? 0),
+    );
 
   const associate = (v: string | null) => {
     if (!engineRef.current) return;
@@ -120,24 +122,12 @@ export default function BajanteAsociacion({
       return;
     }
 
-    const [targetPlanId, targetBajanteId] = splitPtr(v, '');
+    const [targetPlanId] = splitPtr(v, '');
     const targetGroup = lowerFloorsRamales.find((g) => String(g.planId) === targetPlanId);
-    const targetBaj = targetGroup?.bajantes.find((b) => b.id === targetBajanteId);
-    if (!targetBaj || targetBaj.x == null || targetBaj.y == null) return;
     const targetPlan = planosCtx.plans.find((pl) => String(pl.id) === targetPlanId);
     const source = currentEndpoint();
-    const target: AssocEndpoint = {
-      planId: targetPlanId,
-      id: targetBajanteId,
-      x: targetBaj.x,
-      y: targetBaj.y,
-      net: source.net,
-      dNominal: targetBaj.dNominal || '',
-      code: targetBaj.code || targetBajanteId,
-      nivelN: targetPlan?.nivel ?? 0,
-      npt: Number(targetGroup?.npt ?? 0),
-      tipo: (targetBaj as { tipo?: string }).tipo,
-    };
+    const target = endpointFromPtr(v, targetGroup ?? null, planosCtx.plans, source.net);
+    if (!target) return;
 
     const commit = () => {
       if (prevV)
@@ -161,20 +151,14 @@ export default function BajanteAsociacion({
       commit();
       return;
     }
-    const srcLabel = buildBajanteVisualLabel(
-      { code: source.code },
-      selectedNivel !== null ? pisoCorto(selectedNivel) : undefined,
-    );
-    const tgtLabel = buildBajanteVisualLabel(
-      { code: target.code },
-      targetPlan?.nivel != null ? pisoCorto(targetPlan.nivel) : undefined,
-    );
-    triggerConfirm(
-      'Crear fantasma de asociación',
-      `${srcLabel} y ${tgtLabel} no están alineados. Se creará un bajante fantasma y un ramal de desvío en el piso de origen, en la posición de ${srcLabel}. ¿Continuar?`,
-      commit,
-      'Aceptar',
-    );
+    const confirmacion = confirmacionDesalineado({
+      variante: 'destino',
+      source,
+      target,
+      nivelSource: selectedNivel,
+      nivelTarget: targetPlan?.nivel,
+    });
+    triggerConfirm(confirmacion.title, confirmacion.message, commit, 'Aceptar');
   };
 
   // Espejo de associate() de arriba, pero para el selector "Origen" del piso inmediato superior:
@@ -215,8 +199,9 @@ export default function BajanteAsociacion({
     }
 
     const [originPlanId, originBajanteId] = splitPtr(v, '');
-    const originBaj = upperFloorGroup?.bajantes.find((b) => b.id === originBajanteId);
-    if (!originBaj || originBaj.x == null || originBaj.y == null) {
+    const originPlan = planosCtx.plans.find((pl) => String(pl.id) === originPlanId);
+    const source = endpointFromPtr(v, upperFloorGroup, planosCtx.plans, target.net);
+    if (!source) {
       // Antes se retornaba en silencio: el desplegable parecía aceptar la selección (origenId se
       // escribía igualmente arriba) pero nunca aparecía el fantasma/Ldesvio, sin ningún indicio
       // de que algo fallara. Ahora se muestra el error en lugar de fallar de forma invisible.
@@ -226,19 +211,6 @@ export default function BajanteAsociacion({
       );
       return;
     }
-    const originPlan = planosCtx.plans.find((pl) => String(pl.id) === originPlanId);
-    const source: AssocEndpoint = {
-      planId: originPlanId,
-      id: originBajanteId,
-      x: originBaj.x,
-      y: originBaj.y,
-      net: target.net,
-      dNominal: originBaj.dNominal || '',
-      code: originBaj.code || originBajanteId,
-      nivelN: originPlan?.nivel ?? 0,
-      npt: Number(upperFloorGroup?.npt ?? 0),
-      tipo: (originBaj as { tipo?: string }).tipo,
-    };
 
     const commit = () => {
       if (prevOrigen) {
@@ -261,20 +233,14 @@ export default function BajanteAsociacion({
       commit();
       return;
     }
-    const srcLabel = buildBajanteVisualLabel(
-      { code: source.code },
-      originPlan?.nivel != null ? pisoCorto(originPlan.nivel) : undefined,
-    );
-    const tgtLabel = buildBajanteVisualLabel(
-      { code: target.code },
-      selectedNivel !== null ? pisoCorto(selectedNivel) : undefined,
-    );
-    triggerConfirm(
-      'Crear fantasma de asociación',
-      `${srcLabel} y ${tgtLabel} no están alineados. Se creará un bajante fantasma y un ramal de desvío en este piso, en la posición de ${srcLabel}. ¿Continuar?`,
-      commit,
-      'Aceptar',
-    );
+    const confirmacion = confirmacionDesalineado({
+      variante: 'origen',
+      source,
+      target,
+      nivelSource: originPlan?.nivel,
+      nivelTarget: selectedNivel,
+    });
+    triggerConfirm(confirmacion.title, confirmacion.message, commit, 'Aceptar');
   };
 
   return (
@@ -350,34 +316,17 @@ export default function BajanteAsociacion({
               }}
             >
               <option value="">Sin destino</option>
-              {lowerFloorsRamales.map((group) => {
-                const plano = planosCtx.plans.find(
-                  (pl) => (pl.id as unknown as string) === group.planId,
-                );
-                const pLabel = plano?.nivel != null ? pisoLbl(plano.nivel) : group.planName;
-                // Ascendente por código (orig. usuario).
-                const bajantesToShow = (
-                  group.isCurrent
-                    ? (group.bajantes || []).filter((b) => b.id !== selElement.id)
-                    : group.bajantes || []
-                ).toSorted((a, b) => compararPorCodigo(a, b));
-                const hasBajantes = bajantesToShow.length > 0;
-                return (
-                  <optgroup key={group.planId} label={pLabel}>
-                    {hasBajantes &&
-                      bajantesToShow.map((b) => (
-                        <option key={`${group.planId}|${b.id}`} value={`${group.planId}|${b.id}`}>
-                          Bajante: {b.code || b.id}
-                        </option>
-                      ))}
-                    {!hasBajantes && (
-                      <option value="" disabled>
-                        — Sin elementos disponibles —
+              {gruposDestino(lowerFloorsRamales, planosCtx.plans, pisoLbl, selElement.id).map(
+                (group) => (
+                  <optgroup key={group.planId} label={group.label}>
+                    {group.options.map((o) => (
+                      <option key={o.value} value={o.value} disabled={o.disabled}>
+                        {o.label}
                       </option>
-                    )}
+                    ))}
                   </optgroup>
-                );
-              })}
+                ),
+              )}
             </select>
             {selElement.descargaEnId && (
               <button
@@ -429,36 +378,15 @@ export default function BajanteAsociacion({
                 }}
               >
                 <option value="">Sin origen</option>
-                {(() => {
-                  const plano = planosCtx.plans.find(
-                    (pl) => (pl.id as unknown as string) === upperFloorGroup.planId,
-                  );
-                  const pLabel =
-                    plano?.nivel != null ? pisoLbl(plano.nivel) : upperFloorGroup.planName;
-                  // Ascendente por código (orig. usuario).
-                  const bajantesToShow = (upperFloorGroup.bajantes || []).toSorted((a, b) =>
-                    compararPorCodigo(a, b),
-                  );
-                  const hasBajantes = bajantesToShow.length > 0;
-                  return (
-                    <optgroup label={pLabel}>
-                      {hasBajantes &&
-                        bajantesToShow.map((b) => (
-                          <option
-                            key={`${upperFloorGroup.planId}|${b.id}`}
-                            value={`${upperFloorGroup.planId}|${b.id}`}
-                          >
-                            {b.code || b.id}
-                          </option>
-                        ))}
-                      {!hasBajantes && (
-                        <option value="" disabled>
-                          — Sin elementos disponibles —
-                        </option>
-                      )}
-                    </optgroup>
-                  );
-                })()}
+                {gruposOrigen(upperFloorGroup, planosCtx.plans, pisoLbl).map((group) => (
+                  <optgroup key={group.planId} label={group.label}>
+                    {group.options.map((o) => (
+                      <option key={o.value} value={o.value} disabled={o.disabled}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
               {selElement.origenId && (
                 <button

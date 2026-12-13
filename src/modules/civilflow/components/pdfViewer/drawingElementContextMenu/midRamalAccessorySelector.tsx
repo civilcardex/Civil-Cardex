@@ -18,8 +18,13 @@ import {
 } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
 import { emitAparatosClear, EV_APARATOS_CLEAR, EV_STORAGE } from '../../../utils/fixtureEvents.ts';
 import { MidRamalAparatos } from './MidRamalAparatos.tsx';
+import {
+  resolverObjetivoMidAcc,
+  resolverPolaridadCuerpoMidAcc,
+  prepararCambioMidAcc,
+} from './midAccessoryChange.ts';
 
-/** La sección de APARATOS (af/ac/gas/san) vive en MidRamalAparatos. */
+/** La sección de aparatos (af (Agua Fria)/ac (Agua Caliente)/gas (Gas)/san (Sanitaria)) vive en MidRamalAparatos; aquí van solo accesorios del cuerpo. */
 export function MidRamalAccessorySelector({
   element,
   midRamalHit,
@@ -83,53 +88,14 @@ export function MidRamalAccessorySelector({
   // (y su vértice accMed) es de clics a mitad del trazo. Los VÉRTICES INTERIORES no cuentan:
   // un rociador borrado deja el vértice huérfano y sin esto el desplegable no volvía a salir
   // (ped. usuario 2026-11-19).
-  const clicEnExtremo =
-    element.pts && element.pts.length >= 2
-      ? [element.pts[0], element.pts[element.pts.length - 1]].some(
-          (pt) => Math.hypot(pt[0] - midRamalHit.x, pt[1] - midRamalHit.y) < 0.5,
-        )
-      : false;
-
   // Si ya existe un vértice accMed (casi) exactamente en el punto clicado, se edita ese
   // en lugar de insertar un vértice nuevo. Umbral 12 px = radio del glifo del rociador
   // (ped. usuario 2026-11-13: clic sobre el símbolo debe EDITARLO y mostrar «Rociador
-  // colgante», no "Ninguno" + duplicado).
-  const accMed = element.accMed || {};
-  let existingKey: string | null = null;
-  for (const k of Object.keys(accMed)) {
-    const m = k.match(/^accMed(\d+)$/);
-    if (!m) continue;
-    const pt = element.pts?.[parseInt(m[1], 10)];
-    if (pt && Math.hypot(pt[0] - midRamalHit.x, pt[1] - midRamalHit.y) < 12) {
-      existingKey = k;
-      break;
-    }
-  }
-  // Rociador en EXTREMO (ped. usuario 2026-11-19: «a veces falla y a pesar que haya un
-  // rociador dibujado no sale el desplegable»): vive en accesorioInicio/Fin, no en accMed —
-  // el clic sobre la punta detecta cuál y el menú edita/elimina ESE campo.
-  const pts = element.pts || [];
-  const enInicio =
-    !existingKey &&
-    pts.length >= 2 &&
-    Math.hypot(pts[0][0] - midRamalHit.x, pts[0][1] - midRamalHit.y) < 12;
-  const enFin =
-    !existingKey && !enInicio && pts.length >= 2
-      ? Math.hypot(pts[pts.length - 1][0] - midRamalHit.x, pts[pts.length - 1][1] - midRamalHit.y) <
-        12
-      : false;
-  const campoExtremo: 'accesorioInicio' | 'accesorioFin' | null = enInicio
-    ? 'accesorioInicio'
-    : enFin
-      ? 'accesorioFin'
-      : null;
-  const valExtremo = campoExtremo ? element[campoExtremo] || '' : '';
-  // El valor «existente» para el desplegable: el del extremo si hay rociador allí.
-  const valExistente = existingKey ? (accMed[existingKey] ?? '') : valExtremo;
-  // El valor guardado lleva el consecutivo ('rociador#3') y el flag NF ('rociadorMontanteNF#5')
-  // que NO están en las opciones — el desplegable muestra el TIPO base sin NF (ped. usuario
-  // 2026-11-13: desmarcar «Fluye en el cálculo» NO borra la opción elegida del desplegable).
-  const currentVal = valExistente ? (valExistente.split('#')[0].replace(/NF$/, '') ?? '') : '';
+  // colgante», no "Ninguno" + duplicado). Rociador en EXTREMO (ped. usuario 2026-11-19):
+  // vive en accesorioInicio/Fin, no en accMed — el clic sobre la punta detecta cuál.
+  // La resolución va desde el snapshot `element` del menú; las escrituras usan `fresh`.
+  const { clicEnExtremo, existingKey, campoExtremo, valExistente, currentVal } =
+    resolverObjetivoMidAcc({ element, hit: midRamalHit });
 
   return (
     <div style={{ padding: '4px 8px', borderTop: '1px solid #3a494a', marginTop: 4 }}>
@@ -177,7 +143,8 @@ export function MidRamalAccessorySelector({
 
               // Ítems 12/13: polaridad del codo de 90° sube/baja en el CUERPO — en el cuerpo el
               // flujo pasa de largo (ni llega ni sale), así que ni sube ni baja son válidos ahí.
-              // ponytail: vent T — skip polarity when point already forms T
+              // ponytail: vent T — skip polarity when point already forms T. Rama defensiva:
+              // este selector excluye sube/baja de las opciones, así que no debería llegar.
               if (
                 accId === 'codoSube' ||
                 accId === 'codoBaja' ||
@@ -187,47 +154,45 @@ export function MidRamalAccessorySelector({
                 const isVentTee =
                   fresh.net === 'vent' &&
                   hasTeeAtPoint(eng, [midRamalHit.x, midRamalHit.y], fresh.net);
-                if (
-                  !isVentTee &&
-                  !codoPolarityOk(fresh, [midRamalHit.x, midRamalHit.y], accId, 0.5)
-                ) {
-                  const isSube = accId === 'codoSube' || accId === 'codo90rmSube';
-                  eng.triggerAlert(
-                    'Polaridad de codo incorrecta',
-                    isSube
-                      ? 'El codo 90° sube solo puede entregar flujo: colócalo en un extremo hacia donde fluye el ramal, no en el cuerpo.'
-                      : 'El codo 90° baja solo puede recibir flujo: colócalo en un extremo desde donde fluye el ramal, no en el cuerpo.',
-                  );
+                const polarityOk = isVentTee
+                  ? true
+                  : codoPolarityOk(fresh, [midRamalHit.x, midRamalHit.y], accId, 0.5);
+                const decision = resolverPolaridadCuerpoMidAcc({ accId, isVentTee, polarityOk });
+                if (!decision.ok) {
+                  eng.triggerAlert(decision.titulo, decision.mensaje);
                   return;
                 }
               }
+
+              const prep = prepararCambioMidAcc({
+                fresh,
+                hit: midRamalHit,
+                accId,
+                accEscrito,
+                existingKey,
+                campoExtremo,
+                currentVal,
+              });
 
               // Una elección de accesorio = UN snapshot: updateElementById ya marca dirty
               // internamente, y el bump de conteos en medio dejaba DOS snapshots — el
               // primer Ctrl+Z restauraba el intermedio (con el accesorio ya puesto) y
               // parecía no hacer nada.
               eng.pauseHistory();
-              if (campoExtremo) {
+              if (prep.kind === 'extremo') {
                 /* Rociador en EXTREMO (ped. usuario 2026-11-19): vive en accesorioInicio/Fin —
                  *  elegir escribe ese campo, «Ninguno» lo quita. El vértice NO se toca. Entra al
                  *  consecutivo ROC-N; la separación S se verifica al «Cerrar dibujo». */
-                eng.updateElementById(element.id, { [campoExtremo]: accEscrito });
+                eng.updateElementById(element.id, prep.updates);
                 if (element.net === 'rci' && accId && /rociador/i.test(accId)) {
                   renumeraRociadores(eng);
                 }
                 setSelElement(null);
                 setContextMenuState((prev) =>
-                  prev
-                    ? { ...prev, element: { ...prev.element, [campoExtremo]: accEscrito } }
-                    : null,
+                  prev ? { ...prev, element: { ...prev.element, ...prep.updates } } : null,
                 );
-              } else if (existingKey) {
-                const newAccMed = { ...(fresh.accMed || {}) };
-                if (accId) {
-                  newAccMed[existingKey] = accEscrito;
-                } else {
-                  delete newAccMed[existingKey];
-                }
+              } else if (prep.kind === 'existente') {
+                const newAccMed = prep.accMed;
                 eng.updateElementById(element.id, { accMed: newAccMed });
                 // rci: el rociador MANUAL entra al consecutivo ROC-N.
                 if (element.net === 'rci' && accId && /rociador/i.test(accId)) {
@@ -244,22 +209,11 @@ export function MidRamalAccessorySelector({
                 setContextMenuState((prev) =>
                   prev ? { ...prev, element: { ...prev.element, accMed: newAccMed } } : null,
                 );
-              } else if (accId) {
+              } else if (prep.kind === 'insertar') {
                 // Se inserta un vértice nuevo en el punto clicado (dividiendo el segmento, no el
                 // ramal) y se ancla allí el accesorio.
-                const newIdx = midRamalHit.segmentIdx + 1;
-                const newPts = fresh.pts.map((p: number[]) => [...p]);
-                newPts.splice(newIdx, 0, [midRamalHit.x, midRamalHit.y]);
-                // Las claves accMed existentes en/después del punto de inserción se desplazan un
-                // índice hacia arriba.
-                const shiftedAccMed: Record<string, string> = {};
-                for (const [k, v] of Object.entries(fresh.accMed || {})) {
-                  const m = k.match(/^accMed(\d+)$/);
-                  if (!m) continue;
-                  const idx = parseInt(m[1], 10);
-                  shiftedAccMed[`accMed${idx >= newIdx ? idx + 1 : idx}`] = v as string;
-                }
-                shiftedAccMed[`accMed${newIdx}`] = accEscrito;
+                const newPts = prep.pts;
+                const shiftedAccMed = prep.accMed;
                 eng.updateElementById(element.id, { pts: newPts, accMed: shiftedAccMed });
                 /* Sin reversión por separación S (ped. usuario 2026-12-03): el rociador queda
                    colocado; la separación y la distancia a muro se verifican al «Cerrar dibujo». */
@@ -288,17 +242,16 @@ export function MidRamalAccessorySelector({
               // siguen contando como tee de paso a efectos de pérdida de carga, igual que un "Tee
               // paso lado" contabilizado manualmente. Se incrementa/decrementa ese conteo
               // automáticamente para que cambiar de uno de estos dos no deje un conteo huérfano.
-              const TEE_LADO_LINKED = new Set(['teeTapon', 'teeLlaveTerminal']);
-              if (currentVal !== accId) {
+              if (prep.teeDelta.cambio) {
                 // _loadedPlanId, NO eng.planId — este último está declarado en el engine pero nunca
                 // se asigna, así que siempre es undefined; usarlo escribía el conteo bajo la clave
                 // `${net}_${id}_` (planId vacío) mientras el panel lateral lee
                 // `${net}_${id}_${realPlanId}`, con lo que el conteo caía en una clave que nada
                 // mostraba jamás.
                 const planId = eng._loadedPlanId ?? '';
-                if (TEE_LADO_LINKED.has(currentVal))
+                if (prep.teeDelta.restaTeeLado)
                   bumpHidroAccesorio(element.net || 'af', 'teeLado', -1, element.id, planId);
-                if (TEE_LADO_LINKED.has(accId))
+                if (prep.teeDelta.sumaTeeLado)
                   bumpHidroAccesorio(element.net || 'af', 'teeLado', 1, element.id, planId);
                 // bumpHidroAccesorio escribe directo en localStorage — el contador de accesorios
                 // del panel lateral de FixturesPanel solo vuelve a leer localStorage en respuesta

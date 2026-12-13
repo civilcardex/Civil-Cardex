@@ -18,6 +18,7 @@ import type { DrawingElementContextMenuContextValue } from './context.ts';
 import { convertirARamal, convertirATributario, tribCandidatesDe } from './ramalMenuConvert.ts';
 import { ramalHasInterconnections } from './ramalMenuHelpers.ts';
 import { MidRamalAccessorySelector } from './midRamalAccessorySelector.tsx';
+import { invertNeedsUcMoveConfirmation } from './invertFlowDecision.ts';
 import {
   circulosVisiblesDe,
   ramalConRociadores,
@@ -162,17 +163,19 @@ export function RamalDirectionSection({ ctx, ramal }: { ctx: RamalMenuCtx; ramal
               // vecinos → toggle directo, sin modal. El modal vive en el raíz (openUcMove)
               // y cierra el menú contextual — el plano queda visible y el modal movible.
               const ucInfo = ctx.readUcInfo(ramal);
-              if (ucInfo.total > 0) {
-                const neighbors = directNeighborRamales(eng.ramales, ramal);
-                if (neighbors.length > 0) {
-                  ctx.openUcMove({
-                    isOpen: true,
-                    sourceLabel: ramalLabel(ramal),
-                    ramalId: ramal.id,
-                    options: neighbors.map((n) => ({ id: n.id, label: ramalLabel(n) })),
-                  });
-                  return;
-                }
+              if (ucInfo.total <= 0) {
+                ctx.doInvert(ramal, null);
+                return;
+              }
+              const neighbors = directNeighborRamales(eng.ramales, ramal);
+              if (invertNeedsUcMoveConfirmation(ucInfo.total, neighbors.length)) {
+                ctx.openUcMove({
+                  isOpen: true,
+                  sourceLabel: ramalLabel(ramal),
+                  ramalId: ramal.id,
+                  options: neighbors.map((n) => ({ id: n.id, label: ramalLabel(n) })),
+                });
+                return;
               }
               ctx.doInvert(ramal, null);
             }}

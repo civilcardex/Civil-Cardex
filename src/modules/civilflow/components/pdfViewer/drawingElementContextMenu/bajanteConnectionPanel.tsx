@@ -1,10 +1,8 @@
 /** Panel de conexión del menú contextual (bajante y extremo de ramal): ramales asociados, crear bajante/montante en el extremo y accesorio de extremo con sus validaciones. Ej: clic derecho en la punta de RAF1 → "Crear bajante aquí". */
 import { direccionSegura } from '../../../lib/PlanoEngine/directionRules.ts';
 import { normalizeDnLabel } from '../../../utils/formatUtils.ts';
-import { DIAM_BY_MAT } from '../../../constants';
 import { getAccessoryOptions } from '../../../utils/accessoryOptions.ts';
-import { BAJANTE_NETS, MONTANTE_NETS } from '../../../lib/PlanoEngine/drawingCreations.ts';
-import { codoPolarityOk, flowEndsAt } from '../../../lib/PlanoEngine/PlanoEngineDrawing.ts';
+import { flowEndsAt } from '../../../lib/PlanoEngine/PlanoEngineDrawing.ts';
 import { hasTeeAtPoint } from '../../../lib/PlanoEngine/ventElbowTeeFix';
 import {
   syncExtremeAccessoryToHidroData,
@@ -15,18 +13,23 @@ import { diamPulgFromLabel } from '../../../utils/diamInchesFromLabel.ts';
 import { inchPartOfDiametro } from '../../../lib/PlanoEngine/drawingUtils.ts';
 import { matchDiamOption } from '../../../utils/diamOptionMatch.ts';
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
-import {
-  NETS,
-  type PlanoBajante,
-  type PlanoElement,
-  type PlanoRamal,
+import type {
+  PlanoBajante,
+  PlanoElement,
+  PlanoRamal,
 } from '../../../lib/PlanoEngine/PlanoState.ts';
 import type { PlanItem } from '../../../context/PlansContext.tsx';
 import { type ContextMenuState } from './context.ts';
 import { RamalesAsociadosGrid } from './bajanteConnectionSections.tsx';
 import { ramalVivoDelPlanoCargado } from './ramalMenuHelpers.ts';
+import {
+  creationChoicesAtEndpoint,
+  decideAccessoryChange,
+  diamListForRamal,
+} from './bajanteConnectionChoices.ts';
 
-/** Creación de bajante/montante solo en redes soportadas (BAJANTE_NETS/MONTANTE_NETS) y accesorio de extremo con validaciones de polaridad. */
+/** Creación de bajante/montante solo en redes soportadas (BAJANTE_NETS/MONTANTE_NETS) y accesorio de extremo con validaciones de polaridad.
+ * Ej: extremo ya ocupado por un aparato no ofrece crear el vertical ahí. */
 export function BajanteConnectionPanel({
   element,
   isGhostClick = false,
@@ -68,11 +71,14 @@ export function BajanteConnectionPanel({
       {hasPts &&
         ramalEndpoint &&
         (() => {
-          const supNets = ['san', 'll', 'vent', 'af', 'ac', 'gas', 'rci', 'rec'];
-          if (!supNets.includes(ramalEl.net)) return null;
           const ep = ramalEndpoint;
-
-          const netDef = NETS.find((n) => n.id === ramalEl.net);
+          const creationChoices = creationChoicesAtEndpoint({
+            net: ramalEl.net,
+            ep,
+            bajantes: engineRef.current?.bajantes || [],
+            ramal: ramalEl,
+          });
+          if (!creationChoices) return null;
 
           return (
             <>
@@ -85,111 +91,92 @@ export function BajanteConnectionPanel({
                   flexWrap: 'wrap',
                 }}
               >
-                {(['bajante', 'montante'] as const)
-                  .filter((bmLabel) =>
-                    bmLabel === 'montante'
-                      ? MONTANTE_NETS.includes(ramalEl.net)
-                      : BAJANTE_NETS.includes(ramalEl.net),
-                  )
-                  .map((bmLabel) => {
-                    const isMon = bmLabel === 'montante';
-                    const pfx = isMon
-                      ? netDef?.bmType === 'montante'
-                        ? netDef?.bmPfx || 'MON'
-                        : 'M' + (netDef?.lbl || 'MON')
-                      : netDef?.bmPfx || 'B';
-                    const existingExtreme = (engineRef.current?.bajantes || []).find(
-                      (b) =>
-                        Math.abs(b.x - ep.x) < 0.5 &&
-                        Math.abs(b.y - ep.y) < 0.5 &&
-                        b.net === ramalEl.net,
-                    );
-                    if (existingExtreme) return null;
-                    const fieldAcc = ep.idx === 0 ? 'accesorioInicio' : 'accesorioFin';
-                    const fieldApp = ep.idx === 0 ? 'aparatoInicio' : 'aparatoFin';
-                    if (ramalEl[fieldAcc] || ramalEl[fieldApp]) return null;
-                    return (
-                      <button
-                        type="button"
-                        key={bmLabel}
-                        onClick={() => {
-                          const eng = engineRef.current;
-                          if (!eng) return;
-                          const cnt =
-                            eng.bajantes.filter(
-                              (b) => b.tipo === bmLabel && (!isMon || b.net === ramalEl.net),
-                            ).length + 1;
-                          const id = isMon ? pfx + cnt + '_' + ramalEl.net : pfx + cnt;
-                          const code = isMon ? pfx + cnt : id;
-                          const nl = eng.nivelActual;
-                          // Ítem 3: dirección automática según flujo del ramal en el extremo
-                          const flowToEp = flowEndsAt(ramalEl, [ep.x, ep.y], 0.5);
-                          // PUNTO 9: 'baja' sin piso debajo → 'continua' (creación).
-                          const autoDir = (direccionSegura(
-                            eng,
-                            { nptBase: nl?.npt ?? 0 },
-                            flowToEp ? 'baja' : 'sube',
-                          ) ?? 'sube') as 'baja' | 'sube' | 'continua';
-                          eng.bajantes.push({
-                            id,
-                            net: ramalEl.net,
-                            tipo: bmLabel,
-                            code: code,
-                            direccion: autoDir,
-                            x: ep.x,
-                            y: ep.y,
-                            pisoBase: nl?.label ?? '',
-                            pisoCima: nl?.label ?? '',
-                            nptBase: nl?.npt ?? 0,
-                            nptCima: nl?.npt ?? 0,
-                            hVert: 0,
-                            dNominal: ramalEl.diametro || '',
-                            recibeDeIds: [ramalEl.id],
-                            alimentaIds: [],
-                            descargaEnId: null,
-                            ucAcum: 0,
-                            ucExtra: 0,
-                            area_m2: 0,
-                            desplazamientos: {},
-                            lblOffX: 0,
-                            lblOffY: 0,
-                            labelAngle: 0,
-                            labelX: ep.x,
-                            labelY: ep.y + 20,
-                            bajR: 7 / 24,
-                          });
-                          // Relleno automático del ini/fin del ramal
-                          if (ep.idx === 0) {
-                            eng.updateElementById(ramalEl.id, { ini: code });
-                          } else {
-                            eng.updateElementById(ramalEl.id, { fin: code });
-                          }
-                          // Se bloquea el ramal para que el bajante recién anclado no pueda
-                          // arrastrarse de forma independiente
-                          eng.updateElementById(ramalEl.id, { bloqueado: true });
-                          if (bmLabel === 'montante') {
-                            eng._renumberMontantes();
-                          } else {
-                            eng._renumberBajantes(ramalEl.net);
-                          }
-                          const newlyCreated = eng.bajantes.find(
-                            (b) => b.tipo === bmLabel && b.x === ep.x && b.y === ep.y,
-                          );
-                          if (newlyCreated) {
-                            eng.selId = newlyCreated.id;
-                            eng._emitSelect(newlyCreated);
-                          }
-                          eng._isGhostSel = false;
-                          eng.render();
-                          eng._markDirty();
-                          setContextMenuState(null);
-                        }}
-                        className="dcm-action-btn"
-                      >
-                        + Crear {bmLabel}
-                      </button>
-                    );
-                  })}
+                {creationChoices.map((choice) => {
+                  const bmLabel = choice.bmLabel;
+                  const isMon = choice.isMon;
+                  const pfx = choice.pfx;
+                  return (
+                    <button
+                      type="button"
+                      key={bmLabel}
+                      onClick={() => {
+                        const eng = engineRef.current;
+                        if (!eng) return;
+                        const cnt =
+                          eng.bajantes.filter(
+                            (b) => b.tipo === bmLabel && (!isMon || b.net === ramalEl.net),
+                          ).length + 1;
+                        const id = isMon ? pfx + cnt + '_' + ramalEl.net : pfx + cnt;
+                        const code = isMon ? pfx + cnt : id;
+                        const nl = eng.nivelActual;
+                        // Ítem 3: dirección automática según flujo del ramal en el extremo
+                        const flowToEp = flowEndsAt(ramalEl, [ep.x, ep.y], 0.5);
+                        // PUNTO 9: 'baja' sin piso debajo → 'continua' (creación).
+                        const autoDir = (direccionSegura(
+                          eng,
+                          { nptBase: nl?.npt ?? 0 },
+                          flowToEp ? 'baja' : 'sube',
+                        ) ?? 'sube') as 'baja' | 'sube' | 'continua';
+                        eng.bajantes.push({
+                          id,
+                          net: ramalEl.net,
+                          tipo: bmLabel,
+                          code: code,
+                          direccion: autoDir,
+                          x: ep.x,
+                          y: ep.y,
+                          pisoBase: nl?.label ?? '',
+                          pisoCima: nl?.label ?? '',
+                          nptBase: nl?.npt ?? 0,
+                          nptCima: nl?.npt ?? 0,
+                          hVert: 0,
+                          dNominal: ramalEl.diametro || '',
+                          recibeDeIds: [ramalEl.id],
+                          alimentaIds: [],
+                          descargaEnId: null,
+                          ucAcum: 0,
+                          ucExtra: 0,
+                          area_m2: 0,
+                          desplazamientos: {},
+                          lblOffX: 0,
+                          lblOffY: 0,
+                          labelAngle: 0,
+                          labelX: ep.x,
+                          labelY: ep.y + 20,
+                          bajR: 7 / 24,
+                        });
+                        // Relleno automático del ini/fin del ramal
+                        if (ep.idx === 0) {
+                          eng.updateElementById(ramalEl.id, { ini: code });
+                        } else {
+                          eng.updateElementById(ramalEl.id, { fin: code });
+                        }
+                        // Se bloquea el ramal para que el bajante recién anclado no pueda
+                        // arrastrarse de forma independiente
+                        eng.updateElementById(ramalEl.id, { bloqueado: true });
+                        if (bmLabel === 'montante') {
+                          eng._renumberMontantes();
+                        } else {
+                          eng._renumberBajantes(ramalEl.net);
+                        }
+                        const newlyCreated = eng.bajantes.find(
+                          (b) => b.tipo === bmLabel && b.x === ep.x && b.y === ep.y,
+                        );
+                        if (newlyCreated) {
+                          eng.selId = newlyCreated.id;
+                          eng._emitSelect(newlyCreated);
+                        }
+                        eng._isGhostSel = false;
+                        eng.render();
+                        eng._markDirty();
+                        setContextMenuState(null);
+                      }}
+                      className="dcm-action-btn"
+                    >
+                      + Crear {bmLabel}
+                    </button>
+                  );
+                })}
               </div>
 
               {(ramalEl.tipo === 'tributario' || ramalEl.tipo === 'ramal') &&
@@ -202,9 +189,6 @@ export function BajanteConnectionPanel({
                   const fieldDiam: 'diametroInicio' | 'diametroFin' = isStart
                     ? 'diametroInicio'
                     : 'diametroFin';
-                  const fieldApp: 'aparatoInicio' | 'aparatoFin' = isStart
-                    ? 'aparatoInicio'
-                    : 'aparatoFin';
 
                   // Vivo (orig. usuario): el snapshot puede llegar rancio tras asignar
                   // desde el panel derecho con el menú abierto.
@@ -252,146 +236,29 @@ export function BajanteConnectionPanel({
                           aria-label="Seleccionar Accesorio"
                           onChange={(e) => {
                             const val = e.target.value;
-                            if (val) {
-                              if (ramalEl[fieldApp]) {
-                                engineRef.current?.triggerAlert(
-                                  'Aparato existente',
-                                  'Este extremo ya tiene un aparato. Elimínalo antes de asignar un accesorio.',
-                                );
-                                return;
-                              }
-                              const existingBm = (engineRef.current?.bajantes || []).find(
-                                (b) =>
-                                  Math.abs(b.x - ep.x) < 0.5 &&
-                                  Math.abs(b.y - ep.y) < 0.5 &&
-                                  b.net === ramalEl.net,
-                              );
-                              if (existingBm) {
-                                engineRef.current?.triggerAlert(
-                                  'Elemento existente',
-                                  `Ya existe un ${existingBm.tipo} (${existingBm.code || existingBm.id}) en este extremo. Elimínalo antes de asignar un accesorio.`,
-                                );
-                                return;
-                              }
-                              if (
-                                val === 'codoReventilado' &&
-                                (diamPulgFromLabel(ramalEl.diametro || '') < 3 ||
-                                  diamPulgFromLabel(ramalEl.diametro || '') > 4)
-                              ) {
-                                engineRef.current?.triggerAlert(
-                                  'Diámetro no permitido',
-                                  'La tubería principal sanitaria con codo reventilado solo admite diámetro de 3" o 4".',
-                                );
-                                return;
-                              }
-                              // Ítem 2 (reventilado): el codo reventilado NO puede recibir
-                              // flujo — si el flujo del ramal sanitario termina en el extremo
-                              // (lo recibe), bloquear. Solo es válido en el extremo DESDE donde
-                              // fluye el ramal (junto al sifón del aparato).
-                              if (val === 'codoReventilado' && ramalEl.net === 'san') {
-                                const epPt: number[] = [ep.x, ep.y];
-                                if (flowEndsAt(ramalEl, epPt, 0.5)) {
-                                  engineRef.current?.triggerAlert(
-                                    'Codo reventilado no puede recibir flujo',
-                                    'El codo reventilado debe colocarse en el extremo DESDE donde fluye el ramal sanitario. Invierte la dirección del ramal.',
-                                  );
-                                  return;
-                                }
-                              }
-                              // Ítems 4/5 (polaridad sube/baja) en extremo: sube solo ENTREGA
-                              // (cola de la flecha al extremo — flujo SALE de ahí); baja solo
-                              // RECIBE (cabeza de la flecha al extremo — flujo LLEGA ahí). Se
-                              // valida contra el ramal VIVO del engine (el snapshot `ramalEl`
-                              // puede estar stale si el flujo cambió tras abrir el menú).
-                              if (
-                                (val === 'codoSube' ||
-                                  val === 'codoBaja' ||
-                                  val === 'codo90rmSube' ||
-                                  val === 'codo90rmBaja') &&
-                                engineRef.current
-                              ) {
-                                const live = ramalVivoDelPlanoCargado(
-                                  engineRef.current,
-                                  ramalEl.id,
-                                );
-                                const target = live || ramalEl;
-                                const isVentTee2 =
-                                  target.net === 'vent' &&
-                                  hasTeeAtPoint(engineRef.current, [ep.x, ep.y], target.net);
-                                if (
-                                  !isVentTee2 &&
-                                  !codoPolarityOk(target, [ep.x, ep.y], val, 0.5)
-                                ) {
-                                  const isSube = val === 'codoSube' || val === 'codo90rmSube';
-                                  engineRef.current.triggerAlert(
-                                    'Polaridad de codo incorrecta',
-                                    isSube
-                                      ? 'El codo 90° sube solo puede entregar flujo: la cola de la flecha debe apuntar al extremo (el flujo sale de ahí hacia el codo).'
-                                      : 'El codo 90° baja solo puede recibir flujo: la cabeza de la flecha debe apuntar al extremo (el flujo llega ahí desde el codo).',
-                                  );
-                                  return;
-                                }
-                              }
-                              // Si este extremo ya tiene un accesorio distinto, se reemplaza
-                              // directamente por la nueva selección en lugar de bloquear con alerta.
+                            const engNow = engineRef.current;
+                            const livePolarity = engNow
+                              ? ramalVivoDelPlanoCargado(engNow, ramalEl.id)
+                              : undefined;
+                            const polarityTarget = livePolarity || ramalEl;
+                            const decision = decideAccessoryChange({
+                              val,
+                              ramal: ramalEl,
+                              liveRamal: livePolarity ?? null,
+                              ep,
+                              bajantes: engNow?.bajantes || [],
+                              hasVentTeeAtPoint:
+                                !!engNow &&
+                                polarityTarget.net === 'vent' &&
+                                hasTeeAtPoint(engNow, [ep.x, ep.y], polarityTarget.net),
+                              polarityEnabled: !!engNow,
+                            });
+                            if (!decision.ok) {
+                              engNow?.triggerAlert(decision.alert.title, decision.alert.message);
+                              return;
                             }
                             if (engineRef.current) {
-                              const accessoryVal = val as string;
-                              // Sifón redirect: si el usuario lo pone en el extremo que RECIBE
-                              // flujo (!isStart), redirigir automáticamente al extremo libre.
-                              let useFieldAcc = fieldAcc;
-                              let useFieldDiam = fieldDiam;
-                              let useIsStart = isStart;
-                              if (accessoryVal === 'sifon' && ramalEl.net === 'san' && !isStart) {
-                                const otherAcc = ramalEl['accesorioInicio'] || '';
-                                const otherApp = ramalEl['aparatoInicio'] || '';
-                                if (!otherAcc && !otherApp) {
-                                  useFieldAcc = 'accesorioInicio';
-                                  useFieldDiam = 'diametroInicio';
-                                  useIsStart = true;
-                                } else {
-                                  engineRef.current.triggerAlert(
-                                    'Revisar ubicación del sifón',
-                                    'El sifón no puede recibir flujo y el extremo opuesto ya está ocupado.',
-                                  );
-                                  return;
-                                }
-                              }
-                              if (
-                                (accessoryVal === 'llaveTerminal' ||
-                                  accessoryVal === 'teeLlaveTerminal') &&
-                                useIsStart
-                              ) {
-                                engineRef.current.triggerAlert(
-                                  'Revisar ubicación llave terminal',
-                                  'La llave terminal debe recibir el flujo.',
-                                );
-                                return;
-                              }
-                              const oldVal = ramalEl[useFieldAcc] || '';
-                              const updates: Record<string, unknown> = { [useFieldAcc]: val };
-                              // El accesorio hereda el diámetro del ramal como valor por defecto:
-                              // si el ramal ya tiene diámetro asignado, el accesorio nuevo nace
-                              // con ese mismo diámetro (resuelto al valor canónico del selector);
-                              // si no, queda "Ninguno".
-                              if (val && !oldVal) {
-                                const aMatShort =
-                                  ramalEl.material || (ramalEl.net === 'san' ? 'PVC-S' : '');
-                                const aDiamList =
-                                  (ramalEl.net === 'san' && DIAM_BY_MAT['PVC-S']) ||
-                                  DIAM_BY_MAT[aMatShort] ||
-                                  [];
-                                updates[useFieldDiam] = matchDiamOption(
-                                  aDiamList,
-                                  ramalEl.diametro,
-                                );
-                              }
-                              // Sifón desde el EXTREMO = mismo comportamiento que desde el
-                              // cuerpo (orig. usuario): suma el aparato 'sif' y auto-asigna el
-                              // diámetro del ramal si está vacío.
-                              if (val === 'sifon' && ramalEl.net === 'san' && !ramalEl.diametro) {
-                                updates.diametro = '2"';
-                              }
+                              const { updates, useFieldAcc, oldVal } = decision;
                               engineRef.current.updateElementById(ramalEl.id, updates);
                               setContextMenuState((prev) =>
                                 prev ? { ...prev, element: { ...prev.element, ...updates } } : null,
@@ -453,12 +320,7 @@ export function BajanteConnectionPanel({
                           the chosen value is not smaller than the ramal's. */}
                       {ramalEl[fieldAcc] &&
                         (() => {
-                          const matShort =
-                            ramalEl.material || (ramalEl.net === 'san' ? 'PVC-S' : '');
-                          const diamList =
-                            (ramalEl.net === 'san' && DIAM_BY_MAT['PVC-S']) ||
-                            DIAM_BY_MAT[matShort] ||
-                            [];
+                          const diamList = diamListForRamal(ramalEl);
                           if (diamList.length === 0) return null;
                           const ramalVivoDiam = ramalVivoDelPlanoCargado(
                             engineRef.current,

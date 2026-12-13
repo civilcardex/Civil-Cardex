@@ -5,15 +5,16 @@ import {
 // BajanteDirectionSelector: dirección sube/baja/continua con reglas por red y nivel.
 // Extraído verbatim de bajanteMenu (des-monolitización 2026-10-06).
 import { pisoLbl } from '../../../constants';
-import { direccionBajaPermitida } from '../../../lib/PlanoEngine/directionRules.ts';
+import { direccionBajaPermitida, esMontanteRci } from '../../../lib/PlanoEngine/directionRules.ts';
 import { hasTeeAtPoint } from '../../../lib/PlanoEngine/ventElbowTeeFix';
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoBajante, PlanoElement } from '../../../lib/PlanoEngine/PlanoState.ts';
 import type { Piso } from '../../../lib/shared/projectTypes.ts';
 import { type ContextMenuState } from './context.ts';
+import { decideDirectionChange, directionOptionStates } from './bajanteDirectionChoices.ts';
 
 /** Selector de dirección de flujo del bajante/montante (Sube/Baja/Continua) con validaciones de coherencia contra los ramales conectados,
- * y botón para activar o quitar el desplazamiento fantasma. */
+ * y botón para activar o quitar el desplazamiento fantasma. Ej: en el último piso, pedir "Baja" se bloquea con alerta. */
 export function BajanteDirectionSelector({
   element,
   isGhostClick = false,
@@ -47,7 +48,7 @@ export function BajanteDirectionSelector({
       : oppositeParentDir
     : element.direccion;
   /* Montante RCI: dirección FIJA 'sube' — solo Sube activa, el resto deshabilitado. */
-  const esMontanteRci = element.tipo === 'montante' && element.net === 'rci';
+  const montanteRci = esMontanteRci(element);
 
   const updateGhostField = (field: string, val: string) => {
     if (!engineRef.current) return;
@@ -69,101 +70,46 @@ export function BajanteDirectionSelector({
     <>
       <div className="dcm-section-label">Dirección de flujo</div>
       <div className="dcm-dir-grid">
-        {['Sube', 'Baja', 'Continua'].map((opt) => {
-          const isActive = esMontanteRci ? opt === 'Sube' : ghostDir === opt.toLowerCase();
+        {directionOptionStates(element, ghostDir).map((state) => {
+          const opt = state.opt;
+          const isActive = state.isActive;
           return (
             <button
               type="button"
               key={opt}
-              disabled={esMontanteRci && opt !== 'Sube'}
+              disabled={state.disabled}
               onClick={() => {
                 if (!engineRef.current) return;
-                if (esMontanteRci) return;
+                if (montanteRci) return;
                 if (isGhostClick) {
                   updateGhostField('direccion', opt.toLowerCase());
                   engineRef.current?.render();
                   return;
                 }
-                const currentNpt = pisos.find((p) => p.n === selectedNivel)?.npt || 0;
-                // Índice id→ramal del plano: el .find por cada id recibido era O(n) por id.
-                const ramalPorId = new Map(
-                  (engineRef.current?.ramales || []).map((r) => [r.id, r] as const),
-                );
-                const allNpts = pisos.map((p) => p.npt).sort((a, b) => Number(a) - Number(b));
-                const maxNpt = allNpts[allNpts.length - 1] || 0;
-                const minNpt = allNpts[0] || 0;
-                let updates: Record<string, unknown> = {};
-
-                if (opt === 'Sube') {
-                  // PUNTO 8: el bajante ORIGINAL del piso inferior de una asociación (origenId)
-                  // solo admite baja/continua — el flujo le llega desde arriba, nunca sube.
-                  if (element.origenId) {
-                    engineRef.current?.triggerAlert(
-                      'Dirección no permitida',
-                      'Este bajante es el original de una asociación entre pisos: solo admite "Baja" o "Continua".',
-                    );
-                    return;
-                  }
-                  // Ventilación: sin validación de dirección de flujo (usuario pide desactivarla).
-                  // Bajantes asociados entre pisos: tampoco — el Ldesvio llega al padre original,
-                  // la dirección la manda la asociación.
-                  const isAsociado = !!(element.origenId || element.descargaEnId);
-                  if (element.net !== 'vent' && !isAsociado) {
-                    const bajCode = element.code || element.id;
-                    const arrivingRamal = (element.recibeDeIds || [])
-                      .map((rid) => ramalPorId.get(rid))
-                      .find((ram) => ram && ram.net === element.net && ram.fin === bajCode);
-                    if (arrivingRamal) {
-                      engineRef.current?.triggerAlert(
-                        'Dirección de flujo inconsistente',
-                        `El ramal ${arrivingRamal.label || arrivingRamal.id} llega a este bajante (está conectado por su extremo final). Un bajante con dirección "sube" solo puede entregar flujo — desconecta o invierte ese ramal antes de cambiar la dirección.`,
-                      );
-                      return;
-                    }
-                  }
-                  updates = {
-                    direccion: 'sube',
-                    nptBase: currentNpt,
-                    nptCima: maxNpt,
-                    desplazamientos: { ...(element.desplazamientos || {}) },
-                  };
-                } else if (opt === 'Baja') {
-                  // PUNTO 9: 'baja' exige un piso debajo — bloqueada en el último nivel inferior.
-                  if (!direccionBajaPermitida(engineRef.current, element)) {
-                    engineRef.current?.triggerAlert(
-                      'Dirección no permitida',
-                      'Este es el último nivel del proyecto: no hay un piso inferior hacia el cual continuar el flujo. Pon otra dirección de flujo al elemento',
-                    );
-                    return;
-                  }
-                  // Asociados entre pisos sin validación: el Ldesvio llega al padre original y
-                  // la dirección la manda la asociación (orig. usuario).
-                  const isAsociadoBaja = !!(element.origenId || element.descargaEnId);
-                  if (element.net !== 'vent' && !isAsociadoBaja) {
-                    const bajCode = element.code || element.id;
-                    const emittingRamal = (element.recibeDeIds || [])
-                      .map((rid) => ramalPorId.get(rid))
-                      .find((ram) => ram && ram.net === element.net && ram.ini === bajCode);
-                    if (emittingRamal) {
-                      engineRef.current?.triggerAlert(
-                        'Dirección de flujo inconsistente',
-                        `El ramal ${emittingRamal.label || emittingRamal.id} sale de este bajante (está conectado por su extremo inicial). Un bajante con dirección "baja" solo puede recibir flujo — desconecta o invierte ese ramal antes de cambiar la dirección.`,
-                      );
-                      return;
-                    }
-                  }
-                  updates = {
-                    direccion: 'baja',
-                    nptBase: minNpt,
-                    nptCima: currentNpt,
-                    desplazamientos: { ...(element.desplazamientos || {}) },
-                  };
-                } else if (opt === 'Continua') {
-                  updates = {
-                    direccion: 'continua',
-                    desplazamientos: { ...(element.desplazamientos || {}) },
-                  };
+                // Índice id→ramal del plano, perezoso y único por clic: la decisión y la
+                // resincronización del codo del montante de abajo comparten este caché.
+                // Ante ids repetidos gana el último (new Map sobrescribe), como antes.
+                // "Continua", las salidas tempranas de arriba (fantasma, montante rci fijo)
+                // y las ramas de la decisión que no consultan ramales ni lo crean.
+                const ramalesDelPlano = engineRef.current?.ramales || [];
+                let ramalPorIdCache: Map<string, (typeof ramalesDelPlano)[number]> | undefined;
+                const obtenerRamalPorId = () => {
+                  ramalPorIdCache ??= new Map(ramalesDelPlano.map((r) => [r.id, r] as const));
+                  return ramalPorIdCache;
+                };
+                const decision = decideDirectionChange({
+                  element,
+                  opt: state.value,
+                  obtenerRamalPorId,
+                  pisos,
+                  selectedNivel,
+                  bajaPermitida: direccionBajaPermitida(engineRef.current, element),
+                });
+                if (!decision.ok) {
+                  engineRef.current?.triggerAlert(decision.alert.title, decision.alert.message);
+                  return;
                 }
+                const updates = decision.updates;
                 if (Object.keys(updates).length > 0) {
                   engineRef.current?.updateElementById(element.id, updates);
                   // El accesorio de un montante (codo90rmSube/Baja en extremo de ramal, o
@@ -185,7 +131,7 @@ export function BajanteDirectionSelector({
                     // SALGA. Sin esto, cambiar la dirección del montante podía escribir un codo
                     // contradictorio con la flecha del ramal.
                     for (const rid of element.recibeDeIds || []) {
-                      const ram = ramalPorId.get(rid);
+                      const ram = obtenerRamalPorId().get(rid);
                       if (!ram || !ram.pts?.length) continue;
                       const idx = ram.pts.findIndex(
                         ([px, py]) => Math.hypot(px - element.x, py - element.y) < TOL,
@@ -219,7 +165,7 @@ export function BajanteDirectionSelector({
                       }
                     }
                     for (const rid of element.recibeDeIds || []) {
-                      const ram = ramalPorId.get(rid);
+                      const ram = obtenerRamalPorId().get(rid);
                       if (!ram || !ram.pts?.length) continue;
                       const idx = ram.pts.findIndex(
                         ([px, py]) => Math.hypot(px - element.x, py - element.y) < TOL,
@@ -261,7 +207,7 @@ export function BajanteDirectionSelector({
           );
         })}
       </div>
-      {esMontanteRci ? (
+      {montanteRci ? (
         <div style={{ fontSize: 11, color: '#9BA8AA', padding: '2px 0 6px' }}>
           Dirección fija: el montante RCI siempre sube.
         </div>

@@ -15,10 +15,10 @@ import {
   BotonCirculosGuia,
   BotonRamalFinalDerivacion,
   RamalAlturaDescargas,
-  RamalDiametroField,
   RamalMaterialField,
   RamalPendienteField,
 } from './ramalFields.tsx';
+import { RamalDiametroField } from './RamalDiameterField.tsx';
 
 /** Editor del ramal seleccionado: material, diámetro, pendiente, desnivel vertical y número
  *  de descargas en simultáneo. */

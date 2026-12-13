@@ -14,9 +14,9 @@ import { codoPolarityOk, codoNivelPermitidoEn } from '../../lib/PlanoEngine/Plan
 import {
   rociadorFluye,
   fijarFluyeRociador,
-  valorRociadorNuevo,
   renumeraRociadores,
 } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
+import { prepararCambioExtremo } from './endAccessoryChange.ts';
 import { hasTeeAtPoint } from '../../lib/PlanoEngine/ventElbowTeeFix';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoRamal } from '../../lib/PlanoEngine/PlanoState.ts';
@@ -73,79 +73,47 @@ export default function ExtremeAccessoryEditor({
       const val = e.target.value;
       if (engineRef.current) {
         const eng = engineRef.current;
-        if (val === 'sifon' && selElement.net === 'san') {
-          if (field === 'accesorioFin') {
-            eng.triggerAlert('Revisar ubicación del sifón', 'El sifón no puede recibir flujo.');
-            return;
-          }
-        }
-        if (
-          (val === 'llaveTerminal' || val === 'teeLlaveTerminal') &&
-          field === 'accesorioInicio'
-        ) {
-          eng.triggerAlert(
-            'Revisar ubicación llave terminal',
-            'La llave terminal debe recibir el flujo.',
-          );
-          return;
-        }
         // Ítems 12/13: la polaridad del codo de montante (sube/baja) debe ser coherente con la
         // dirección de flujo del ramal en el extremo — sube solo ENTREGA (cola de la flecha al
         // extremo: el flujo SALE de P hacia el codo), baja solo RECIBE (cabeza de la flecha al
-        // extremo: el flujo LLEGA a P desde el codo).
-        if (
+        // extremo: el flujo LLEGA a P desde el codo). Los chequeos del motor se precalculan
+        // aquí en el orden original (nivel -> vent-tee salta polaridad -> polaridad) y la
+        // decisión pura vive en prepararCambioExtremo.
+        const esCodo =
           val === 'codoSube' ||
           val === 'codoBaja' ||
           val === 'codo90rmSube' ||
-          val === 'codo90rmBaja'
-        ) {
-          const idx = field === 'accesorioInicio' ? 0 : selElement.pts.length - 1;
-          const pt = selElement.pts[idx];
-          // Ítem 5: codos de nivel prohibidos en intersecciones entre ramales (tee)
-          if (pt && eng && !codoNivelPermitidoEn(eng, selElement.id, pt)) {
-            eng.triggerAlert(
-              'Codo de nivel no permitido aquí',
-              'Los codos sube/baja solo pueden ubicarse entre el cuerpo del ramal y sus extremos, no en intersecciones entre ramales.',
-            );
-            return;
-          }
-          // ponytail: vent codo that became T has no flow polarity — skip
-          if (pt && selElement.net === 'vent' && hasTeeAtPoint(eng, pt, selElement.net)) {
-            // skip polarity check for vent T
-          } else if (pt && !codoPolarityOk(selElement, pt, val, 0.5)) {
-            const isSube = val === 'codoSube' || val === 'codo90rmSube';
-            eng.triggerAlert(
-              'Polaridad de codo incorrecta',
-              isSube
-                ? 'El codo 90° sube exige que la cola de la flecha apunte a este extremo (el flujo debe salir de aquí hacia el codo). Invierte la dirección del ramal o usa "baja".'
-                : 'El codo 90° baja exige que la cabeza de la flecha apunte a este extremo (el flujo debe llegar aquí desde el codo). Invierte la dirección del ramal o usa "sube".',
-            );
-            return;
-          }
+          val === 'codo90rmBaja';
+        const pt = esCodo
+          ? selElement.pts[field === 'accesorioInicio' ? 0 : selElement.pts.length - 1]
+          : undefined;
+        // Ítem 5: codos de nivel prohibidos en intersecciones entre ramales (tee)
+        const esCodoNivelPermitido =
+          !pt || !esCodo ? true : codoNivelPermitidoEn(eng, selElement.id, pt);
+        // ponytail: vent codo that became T has no flow polarity — skip
+        const esVentTee = !!(
+          pt &&
+          esCodo &&
+          selElement.net === 'vent' &&
+          hasTeeAtPoint(eng, pt, selElement.net)
+        );
+        const polaridadOk =
+          !pt || !esCodo || esVentTee ? true : codoPolarityOk(selElement, pt, val, 0.5);
+        const prep = prepararCambioExtremo({
+          net: selElement.net,
+          field,
+          val,
+          selElement,
+          diamList,
+          esCodoNivelPermitido,
+          esVentTee,
+          polaridadOk,
+        });
+        if (!prep.ok) {
+          eng.triggerAlert(prep.titulo, prep.mensaje);
+          return;
         }
-        const oldVal = selElement[field] || '';
-        /* RCI: rociador nuevo = «No fluye» — también cuando reemplaza OTRO accesorio (codo →
-           rociador). Al cambiar de tipo un rociador existente se conserva su estado. */
-        const valor =
-          selElement.net === 'rci' && !/rociador/i.test(oldVal) ? valorRociadorNuevo(val) : val;
-        /* Sin gate por «falta S» (ped. usuario 2026-12-03): el rociador se coloca; la distancia
-           a muro y la separación se verifican al «Cerrar dibujo». */
-        const updates: Record<string, unknown> = { [field]: valor };
-        const fieldDiam: 'diametroInicio' | 'diametroFin' =
-          field === 'accesorioInicio' ? 'diametroInicio' : 'diametroFin';
-        // Al asignar accesorio: sifón siempre 2", resto hereda o 2"
-        if (valor && !oldVal) {
-          if (valor === 'sifon') updates[fieldDiam] = '2"';
-          else {
-            const resolvedFromRamal = matchDiamOption(diamList, selElement.diametro);
-            updates[fieldDiam] = resolvedFromRamal || '2" — 50 mm';
-          }
-        }
-        // Ítem 3: propagar el diámetro del accesorio al ramal si este estaba vacío.
-        if (valor && !selElement.diametro) {
-          const accDiam = updates[fieldDiam] as string | undefined;
-          if (accDiam) updates.diametro = accDiam;
-        }
+        const { updates, valor, oldVal } = prep;
         // Codo → codo ventilación no debe borrar aparato (bug #6)
         const removedApp = '';
         engineRef.current.updateSelected(updates);
@@ -208,7 +176,7 @@ export default function ExtremeAccessoryEditor({
       engineRef.current._markDirty();
     };
 
-  /** Opciones «Fluye» del panel de tablet: el consecutivo ROC-N no cambia al marcar/desmarcar. */
+  /** Opciones «Fluye» del panel de tablet: el consecutivo ROC-N no cambia al marcar/desmarcar. Ej: marcar Fluye en ROC-2 conserva el 2. */
   const onFluyeChange =
     (field: 'accesorioInicio' | 'accesorioFin') => (e: React.ChangeEvent<HTMLInputElement>) => {
       const eng = engineRef.current;

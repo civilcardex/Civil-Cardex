@@ -1,5 +1,5 @@
-/** Editor en panel derecho del bajante/montante real seleccionado: diámetro, altura H de montante, llenado/área en ll (Lluvias), dirección y ramales asociados; delega en el editor fantasma si la selección es XFG. */
-import { bajRDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
+/** Editor en panel derecho del bajante/montante real seleccionado: diámetro, altura H de montante, llenado/área en ll (Lluvias), dirección y ramales asociados;
+ *  delega en el editor fantasma si la selección es XFG (fantasma entrepisos). Ej: bajante ll con área 12 m² muestra su Q (Caudal) de diseño. */
 import { DIAM_VENT } from '../../../constants';
 import { opcionesDiametroElemento } from '../drawingElementContextMenu/diameterSelector.tsx';
 import { MATERIALES_CUBIERTA_LL } from '../../../constants/engineeringDataMaterials.ts';
@@ -12,19 +12,15 @@ import { diamPulgFromLabel } from '../../../utils/diamInchesFromLabel.ts';
 import { entradaPor } from '../../../utils/diamLookup';
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoElement, PlanoBajante } from '../../../lib/PlanoEngine/PlanoState.ts';
-import {
-  SELECT_STYLE,
-  INPUT_CENTER_STYLE,
-  READONLY_CENTER_STYLE,
-  INPUT_50_STYLE,
-} from './context.ts';
+import { SELECT_STYLE, INPUT_CENTER_STYLE, READONLY_CENTER_STYLE } from './context.ts';
 import { useCaudalLl } from './useFlowLl';
 import { BajanteGhostEditor } from './bajanteGhostEditor.tsx';
 import { RamalesAsociadosGrid } from './AssociatedRamalesGrid.tsx';
 import { DireccionFlowButtons } from './DirectionFlowButtons.tsx';
+import { CodigoField, SelectorArea, SelectorLlenado } from './BajanteIdentityFields.tsx';
 
 /** Editor del bajante/montante seleccionado: diámetro, altura vertical, llenado (R) y área
- *  servida. */
+ *  servida. Ej: bajante ll (Lluvias) con área 12 m² muestra su Q (Caudal) de diseño. */
 export function BajanteEditor({
   selElement,
   activeNet,
@@ -72,67 +68,13 @@ export function BajanteEditor({
     );
   }
 
-  const selectorLlenado = () => (
-    <div style={{ flex: 1 }}>
-      <div className="tramo-label">Llenado (R)</div>
-      <select
-        value={Math.abs((bajRDe(selElement) ?? 7 / 24) - 7 / 24) < 0.001 ? '7/24' : '1/4'}
-        aria-label="Llenado (R)"
-        onChange={(e) => {
-          const val = e.target.value;
-          handleUpdateSel('bajR', val === '7/24' ? 7 / 24 : 0.25);
-        }}
-        style={SELECT_STYLE}
-      >
-        <option value="7/24">7/24</option>
-        <option value="1/4">1/4</option>
-      </select>
-    </div>
-  );
-  const selectorArea = () => (
-    <div style={{ flex: 1 }}>
-      <div className="tramo-label">Área</div>
-      <select
-        value={selElement.area_m2 ? String(selElement.area_m2) : ''}
-        aria-label="Área"
-        onChange={(e) => {
-          handleUpdateSel('area_m2', parseFloat(e.target.value) || 0);
-        }}
-        style={SELECT_STYLE}
-      >
-        <option value="">— Sin área —</option>
-        {(engineRef.current?.areas || [])
-          .filter((a) => a.net === selElement.net)
-          .map((a) => (
-            <option key={a.id} value={a.areaM2}>
-              {a.label} · {a.areaM2} m²
-            </option>
-          ))}
-      </select>
-    </div>
-  );
   return (
     <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid #3a494a' }}>
       <div className="tramo-heading">Datos específicos</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {/* Código DE PRIMERAS (ped. usuario): la sección "Datos del tramo" ya no existe para
          *  montantes/bajantes — el código vive aquí. */}
-        <div>
-          <div className="tramo-detail">Código</div>
-          <input
-            value={selElement.code || ''}
-            placeholder="Código bajante"
-            aria-label="Código"
-            onChange={(e) => {
-              if (engineRef.current) {
-                const v = e.target.value;
-                engineRef.current.updateSelected({ code: v });
-                setSelElement({ ...selElement, code: v });
-              }
-            }}
-            style={INPUT_50_STYLE}
-          />
-        </div>
+        <CodigoField selElement={selElement} engineRef={engineRef} setSelElement={setSelElement} />
         {/* Fila 1: H | Diámetro en montantes; Diámetro | Llenado en el resto (sin H). */}
         <div style={{ display: 'flex', gap: 6 }}>
           {mostrarH && (
@@ -246,7 +188,9 @@ export function BajanteEditor({
               </select>
             </div>
           )}
-          {!mostrarH && selectorLlenado()}
+          {!mostrarH && (
+            <SelectorLlenado selElement={selElement} handleUpdateSel={handleUpdateSel} />
+          )}
         </div>
         {/* Material de cubierta (ll): arriba de Área/Caudal, misma fuente que la tabla. */}
         {selElement.net === 'll' && chipLl && (
@@ -266,13 +210,25 @@ export function BajanteEditor({
         {/* Fila 2: Llenado | Área en montantes; Área sola en san/vent (ll va abajo con Caudal). */}
         {mostrarArea && selElement.net !== 'll' && (
           <div style={{ display: 'flex', gap: 8 }}>
-            {mostrarH && selectorLlenado()}
-            {selectorArea()}
+            {mostrarH && (
+              <SelectorLlenado selElement={selElement} handleUpdateSel={handleUpdateSel} />
+            )}
+            <SelectorArea
+              selElement={selElement}
+              engineRef={engineRef}
+              handleUpdateSel={handleUpdateSel}
+            />
           </div>
         )}
         {selElement.net === 'll' && !mostrarH && (
           <div style={{ display: 'flex', gap: 8 }}>
-            {mostrarArea && selectorArea()}
+            {mostrarArea && (
+              <SelectorArea
+                selElement={selElement}
+                engineRef={engineRef}
+                handleUpdateSel={handleUpdateSel}
+              />
+            )}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div
                 style={{

@@ -48,8 +48,13 @@ import type {
 import type { PlanItem } from '../../../context/PlansContext.tsx';
 import type { MaterialItem } from '../../../context/ProjectContext.tsx';
 import { type ContextMenuState, type ProbedElement } from './context.ts';
+import {
+  materialUpdateFields,
+  resolveRciFloorMaterialPropagation,
+  rciEstadoMatApplies,
+} from './floorMaterialUpdate.ts';
 
-/** Cada tipo muestra solo SUS campos; escribe vía engine.updateElementById y refresca menú/panel. */
+/** Cada tipo muestra solo SUS campos; escribe vía engine.updateElementById y refresca menú/panel. Ej: contador muestra solo su diámetro, sin campos de ramal. */
 export function ElementCodeEditor({
   element,
   engineRef,
@@ -154,9 +159,14 @@ export function ElementCodeEditor({
                    * piso (motor + doc de trazos + BD por autosave) y al espejo del estado RCI
                    * (red.mat) para que el desplegable de la pestaña muestre lo mismo. */
                   if (ramalEl.net === 'rci') {
-                    for (const rm of eng.ramales) {
-                      if (rm.net === 'rci' && rm.tipo === 'ramal' && rm.id !== ramalEl.id)
-                        rm.material = val;
+                    const { engineIndices } = resolveRciFloorMaterialPropagation(
+                      eng.ramales,
+                      ramalEl.id,
+                      val,
+                    );
+                    for (const indice of engineIndices) {
+                      const rm = eng.ramales[indice];
+                      if (rm) rm.material = val;
                     }
                     const planId =
                       (eng as unknown as { _loadedPlanId?: string })?._loadedPlanId ?? '';
@@ -174,13 +184,18 @@ export function ElementCodeEditor({
                         }>;
                       } | null;
                       if (doc) {
+                        const filasDoc = doc.ramales || [];
+                        const { docIndices } = resolveRciFloorMaterialPropagation(
+                          filasDoc,
+                          ramalEl.id,
+                          val,
+                        );
                         let cambio = false;
-                        for (const tr of doc.ramales || []) {
-                          if (tr.net !== 'rci' || tr.tipo !== 'ramal') continue;
-                          if ((tr.material || '') !== val) {
-                            tr.material = val;
-                            cambio = true;
-                          }
+                        for (const indice of docIndices) {
+                          const tr = filasDoc[indice];
+                          if (!tr) continue;
+                          tr.material = val;
+                          cambio = true;
                         }
                         if (cambio) {
                           doc.ts = Date.now();
@@ -196,7 +211,7 @@ export function ElementCodeEditor({
                       const est = loadFromStorage<{
                         redes?: Record<string, { mat?: string }>;
                       } | null>(RCI_ESTADO_VIVO_KEY, null);
-                      if (est?.redes?.[String(planId)]) {
+                      if (est?.redes && rciEstadoMatApplies(est.redes, String(planId))) {
                         est.redes[String(planId)].mat = val;
                         saveToStorage(RCI_ESTADO_VIVO_KEY, est);
                         emitRciVivoSaved();
@@ -215,16 +230,10 @@ export function ElementCodeEditor({
                   // actual ya no existe para el material nuevo, se resetea (junto con los
                   // diámetros de accesorio espejados) para que el ramal nunca conserve un
                   // diametro obsoleto.
-                  const updates: Record<string, string> = { material: val };
-                  if (!isVen && !isGas) {
-                    const nd = DIAM_BY_MAT[val] || [];
-                    const cur = ramalEl.diametro || '';
-                    if (cur && !nd.some((d) => d.n === cur)) {
-                      updates.diametro = '';
-                      updates.diametroInicio = '';
-                      updates.diametroFin = '';
-                    }
-                  }
+                  const updates: Record<string, string> = {
+                    material: val,
+                    ...materialUpdateFields(ramalEl, val, isVen || isGas),
+                  };
                   if (Object.keys(updates).length > 1 || updates.material !== ramalEl.material) {
                     eng.updateElementById(ramalEl.id, updates);
                   }

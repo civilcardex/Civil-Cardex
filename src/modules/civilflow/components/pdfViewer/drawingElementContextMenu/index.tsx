@@ -1,12 +1,10 @@
-﻿/** Raíz del menú contextual del visor (clic derecho sobre cualquier elemento): enruta al menú del tipo (ramal, bajante, guía, área, canal...) dentro de un panel posicionado, y hospeda el modal de mover UC (Unidades de Consumo). */
+﻿/** Raíz del menú contextual del visor (clic derecho sobre cualquier elemento): enruta al menú del tipo (ramal, bajante, guía, área, canal...)
+ *  dentro de un panel posicionado, y hospeda el modal de mover UC (Unidades de Consumo).
+ *  Ej: invertir un ramal con carga abre el modal para reubicarla antes de confirmar. */
 import { memo, useEffect, useRef, useState } from 'react';
 import { loadFromStorage } from '../../../services/storageService.ts';
 import { APARATOS_BY_TRAMO_KEY } from '../../../constants/storage-keys.ts';
-import {
-  junctionHasIncomingFlow,
-  junctionRespectsTributarioDirection,
-} from '../../../utils/flowDirection.ts';
-import { aparatoEnExtremoInvalido } from '../../../lib/PlanoEngine/PlanoEngineDrawing.ts';
+import { evaluateInvertPostFlip, ucInfoFromRecords } from './invertFlowDecision.ts';
 import { moveAllAparatoCounts } from '../../../utils/syncExtremeAccessory.ts';
 import { writeHydroDrawingSync } from '../../../utils/drawingSync.ts';
 import UcMoveModal, { type UcMoveModalState } from '../UcMoveModal.tsx';
@@ -68,11 +66,7 @@ export default memo(function DrawingElementContextMenu(props: DrawingElementCont
     // OTRO plano hacía saltar el modal "Cambio de dirección de flujo" sin UC asignada en el
     // trazo actual (orig. usuario: si y solo si EL trazo tiene UC).
     const planId = String(props.engineRef.current?._loadedPlanId ?? '');
-    if (!planId) return { planId: null, total: 0 };
-    const rec = all[`${ramal.net}_${ramal.id}_${planId}`];
-    if (!rec) return { planId: null, total: 0 };
-    const total = Object.values(rec).reduce((s, n) => s + (n || 0), 0);
-    return total > 0 ? { planId, total } : { planId: null, total: 0 };
+    return ucInfoFromRecords(all, ramal.net, ramal.id, planId);
   };
 
   const doInvert = (ramal: PlanoRamal, targetId: string | null) => {
@@ -85,25 +79,18 @@ export default memo(function DrawingElementContextMenu(props: DrawingElementCont
       eng.pauseHistory();
       const val = !ramal._tribReversed;
       eng.updateElementById(ramal.id, { _tribReversed: val });
-      const fresh = eng.ramales.find((x) => x.id === ramal.id);
-      // Cuando un tributario participa en la unión de cualquiera de los dos extremos,
-      // la regla se endurece a "exactamente 1 entrada" (ver
-      // junctionRespectsTributarioDirection) — "al menos 1 salida" no basta ahí, porque
-      // el tributario ya aporta su propia salida fija sin importar qué pase con el
-      // resto del grupo (existing/downstream podrían quedar los dos como salida o los
-      // dos como entrada, y "al menos 1 salida" no lo detectaría).
-      const okAtBothEnds = fresh
-        ? [fresh.pts[0], fresh.pts[fresh.pts.length - 1]].every((ep) =>
-            junctionRespectsTributarioDirection(eng.ramales, ramal.net, ep),
-          )
-        : true;
-      // Ítem 2 (rev 5): con aparato asignado, el toggle deja el aparato en contra del flujo o
-      // en un extremo conectado — se deshace y alerta. Se evalúa PRIMERO que la validación de
-      // conexión sin salida.
-      if (
-        fresh &&
-        aparatoEnExtremoInvalido(eng.ramales, eng.bajantes, fresh, eng.nivelActual?.label)
-      ) {
+      // Validación sobre el estado ya invertido: con tributario en la unión la regla se
+      // endurece (ver junctionRespectsTributarioDirection). Ítem 2 (rev 5): aparato inválido
+      // PRIMERO que conexión sin salida; sin entrante es solo aviso, el flip SE APLICA.
+      const ev = evaluateInvertPostFlip(
+        eng.ramales,
+        eng.bajantes,
+        ramal.id,
+        null,
+        ramal.net,
+        eng.nivelActual?.label,
+      );
+      if (ev.apparatusInvalid) {
         eng.updateElementById(ramal.id, { _tribReversed: !val });
         props.setContextMenuState(null);
         eng.triggerAlert(
@@ -114,7 +101,7 @@ export default memo(function DrawingElementContextMenu(props: DrawingElementCont
         eng.resumeHistory();
         return;
       }
-      if (!okAtBothEnds) {
+      if (ev.noOutlet) {
         eng.updateElementById(ramal.id, { _tribReversed: !val });
         props.setContextMenuState(null);
         eng.triggerAlert(
@@ -125,15 +112,10 @@ export default memo(function DrawingElementContextMenu(props: DrawingElementCont
         eng.resumeHistory();
         return;
       }
-      const okIncoming = fresh
-        ? [fresh.pts[0], fresh.pts[fresh.pts.length - 1]].every((ep) =>
-            junctionHasIncomingFlow(eng.ramales, ramal.net, ep),
-          )
-        : true;
       // Coherencia hidráulica SEPARADA de la decisión (orig. usuario: las flechas de los
       // aparatos apuntan a sus extremos y el flip no debe bloquearse por eso) — aviso de
       // estado, el flip SE APLICA.
-      if (!okIncoming && ['af', 'ac', 'gas'].includes(ramal.net)) {
+      if (ev.warnNoIncoming) {
         eng._emitStatus('T sin ramal entrante — revisa las direcciones de flujo.');
       }
       if (props.selElement?.id === ramal.id) {
@@ -152,16 +134,6 @@ export default memo(function DrawingElementContextMenu(props: DrawingElementCont
     const aFresh = eng.ramales.find((x) => x.id === ramal.id) || ramal;
     const target = eng.ramales.find((x) => x.id === targetId);
     if (!target) return;
-    const isTributaryBlocked = (r: PlanoRamal) =>
-      r.tipo === 'tributario' && !['af', 'ac', 'gas'].includes(r.net);
-    if (isTributaryBlocked(target) || isTributaryBlocked(aFresh)) {
-      props.setContextMenuState(null);
-      eng.triggerAlert(
-        'Dirección de flujo inconsistente',
-        'Un ramal tributario tiene dirección de flujo fija (cola siempre hacia la unión) y no se puede invertir. Elige otro ramal de la conexión.',
-      );
-      return;
-    }
     // Para af/ac/gas la dirección EFECTIVA (flecha renderRamales.ts:993/1243 Y validaciones
     // junctionHasOutgoingFlow/junctionRespectsTributarioDirection) es
     // `_tribReversed ? pts[last] : pts[0]` — un XOR. Combinar flipRamalFlow (pts.reverse) con
@@ -172,19 +144,27 @@ export default memo(function DrawingElementContextMenu(props: DrawingElementCont
     // Validar el estado REAL tras el doble cambio, en los extremos de AMBOS ramales — si solo
     // se volteara B, la unión compartida quedaría con dos entradas (A entraba + B ahora entra)
     // y 0 salidas y la alerta saldría siempre; con el pivote ambas quedan 1-entrada/1-salida.
-    const okAtBothEnds = [
-      aFresh.pts[0],
-      aFresh.pts[aFresh.pts.length - 1],
-      target.pts[0],
-      target.pts[target.pts.length - 1],
-    ].every((ep) => junctionRespectsTributarioDirection(eng.ramales, target.net, ep));
-    // Ítem 2 (rev 5): si tras el doble cambio alguno de los dos ramales queda con su aparato
-    // en contra del flujo o en un extremo conectado, se deshacen AMBOS toggles y alerta.
-    // Se evalúa PRIMERO que la validación de conexión sin salida.
-    if (
-      aparatoEnExtremoInvalido(eng.ramales, eng.bajantes, aFresh, eng.nivelActual?.label) ||
-      aparatoEnExtremoInvalido(eng.ramales, eng.bajantes, target, eng.nivelActual?.label)
-    ) {
+    // Tributario bloqueado y aparato inválido (ítem 2 rev 5) deshacen AMBOS toggles; el
+    // aparato se evalúa PRIMERO que la conexión sin salida. Sin entrante es solo aviso.
+    const ev = evaluateInvertPostFlip(
+      eng.ramales,
+      eng.bajantes,
+      aFresh.id,
+      target.id,
+      target.net,
+      eng.nivelActual?.label,
+    );
+    if (ev.tributaryBlocked) {
+      aFresh._tribReversed = !aFresh._tribReversed;
+      target._tribReversed = !target._tribReversed;
+      props.setContextMenuState(null);
+      eng.triggerAlert(
+        'Dirección de flujo inconsistente',
+        'Un ramal tributario tiene dirección de flujo fija (cola siempre hacia la unión) y no se puede invertir. Elige otro ramal de la conexión.',
+      );
+      return;
+    }
+    if (ev.apparatusInvalid) {
       aFresh._tribReversed = !aFresh._tribReversed;
       target._tribReversed = !target._tribReversed;
       props.setContextMenuState(null);
@@ -195,7 +175,7 @@ export default memo(function DrawingElementContextMenu(props: DrawingElementCont
       eng.render();
       return;
     }
-    if (!okAtBothEnds) {
+    if (ev.noOutlet) {
       aFresh._tribReversed = !aFresh._tribReversed;
       target._tribReversed = !target._tribReversed;
       props.setContextMenuState(null);
@@ -206,14 +186,8 @@ export default memo(function DrawingElementContextMenu(props: DrawingElementCont
       eng.render();
       return;
     }
-    const okIncomingBoth = [
-      aFresh.pts[0],
-      aFresh.pts[aFresh.pts.length - 1],
-      target.pts[0],
-      target.pts[target.pts.length - 1],
-    ].every((ep) => junctionHasIncomingFlow(eng.ramales, target.net, ep));
     // Mismo criterio: coherencia hidráulica como aviso — la conversión SE APLICA.
-    if (!okIncomingBoth && ['af', 'ac', 'gas'].includes(target.net)) {
+    if (ev.warnNoIncoming) {
       eng._emitStatus('T sin ramal entrante — revisa las direcciones de flujo.');
     }
     if (props.selElement?.id === aFresh.id) {
