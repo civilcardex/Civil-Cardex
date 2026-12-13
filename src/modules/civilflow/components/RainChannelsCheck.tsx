@@ -2,19 +2,16 @@
  *  diámetro Manning (fórmula de flujo en tubería). Ej: 80 m² de techo -> canal con su Q pluvial. */
 import React from 'react';
 import TableScroll from './shared/TableScroll.tsx';
-import { leerDocDePlan } from '../utils/readPlanDrawing';
 import { FilaCanalRow } from './rainChannels/ChannelRow.tsx';
 import EditButton from './shared/EditButton.tsx';
 import { useStickyThead2Offset } from './shared/useStickyThead2Offset';
-import { pisoCorto, DIAM_BAN } from '../constants';
 import { useRainwater } from '../context/RainwaterContext.tsx';
+import { diamPulgPorChipDesdePlanes } from '../context/rainwaterDerived.ts';
 import { usePlans } from '../context/PlansContext.tsx';
 import { writeCanalDimsToDrawing } from '../utils/writeDiameterToDrawing.ts';
 import { avisarDiametroInvalido } from '../utils/diameterValidation.ts';
 import { sectorDe } from '../utils/formatUtils.ts';
-import { entradaPor } from '../utils/diamLookup';
 import { repartirOtrasCanal } from '../utils/rainwaterRows.ts';
-import type { DrawingData } from '../utils/drawingSync.ts';
 import { EV_SAN_SYNC, EV_HIDRO_SYNC, EV_STORAGE } from '../utils/fixtureEvents.ts';
 import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 
@@ -109,27 +106,12 @@ export default function ChequeoCanalesLluvias() {
       window.removeEventListener(EV_HIDRO_SYNC, bump as EventListener);
     };
   }, []);
-  const diamPulgPorChip = React.useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const plan of plans || []) {
-      if (plan.nivel == null) continue;
-      const data = leerDocDePlan<DrawingData>(plan.id);
-      if (!data) continue;
-      const suf = pisoCorto(plan.nivel);
-      for (const b of data.bajantes || []) {
-        if (b.net !== 'll' || b.tipo !== 'bajante') continue;
-        const chip = `${String(b.code || b.id).split('-')[0]}-${suf}`;
-        // El dibujo guarda el diámetro como etiqueta nominal ('4"'); tramos guardan pulg.
-        const rawPulg = (b as { diamDisPulg?: number }).diamDisPulg;
-        const pulg =
-          rawPulg && rawPulg > 0 ? rawPulg : (entradaPor(DIAM_BAN, 'nom', b.dNominal)?.pulg ?? 0);
-        if (pulg > 0) map[chip] = pulg;
-      }
-    }
-    return map;
-    // 'diamTick' en deps es intencional: fuerza el re-escaneo del storage (no se lee directo).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plans, diamTick]);
+  // 'diamTick' en deps es intencional: fuerza el re-escaneo del storage (no se lee directo).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const diamPulgPorChip = React.useMemo(
+    () => diamPulgPorChipDesdePlanes(plans || []),
+    [plans, diamTick],
+  );
 
   return (
     <section className="card">

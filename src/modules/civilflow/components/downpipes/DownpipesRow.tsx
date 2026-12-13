@@ -4,6 +4,7 @@ import { useId } from 'react';
 import type { CSSProperties } from 'react';
 import type { Tramo } from '../../context/tramosReducer';
 import type { FilaBajante } from '../../utils/bajanteRowModel.ts';
+import { DownpipeRamalLinks } from './DownpipeRamalLinks.tsx';
 import type { DrawingData } from '../../utils/drawingSync.ts';
 import type { SyncPlanInput } from '../../utils/drawingSyncTypes.ts';
 import { avisarDiametroInvalido } from '../../utils/diameterValidation.ts';
@@ -86,7 +87,6 @@ export function DownpipesRow({
     chequeoVent,
   } = fila;
   const planIdStr = t.planId || planIdDeKey(t._key);
-  const ramalesAsocVal = fila.ramalesAsoc.length > 0 ? fila.ramalesAsoc.join(', ') : '—';
   return (
     <tr key={tramoKeyPisoOf(t)}>
       <td className="c">
@@ -116,48 +116,7 @@ export function DownpipesRow({
       >
         {destinoVal}
       </td>
-      <td
-        className="c"
-        style={{
-          fontSize: 11,
-          color: 'var(--txt2)',
-          fontFamily: 'var(--mono)',
-          padding: '1px 1px',
-        }}
-      >
-        {/* Mismo estilo de chips que "Ramales asociados" de diseño de redes:
-              borde y texto con el color de la red san. */}
-        {ramalesAsocVal === '—' ? (
-          <span style={{ fontSize: 11, color: 'var(--txt3)' }}>—</span>
-        ) : (
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 2,
-              justifyContent: 'center',
-              alignItems: 'center',
-            }}
-          >
-            {Array.from(new Set(ramalesAsocVal.split(', '))).map((rid) => (
-              <span
-                key={rid}
-                style={{
-                  fontSize: 10,
-                  padding: '3px 6px',
-                  border: '1px solid var(--san)',
-                  borderRadius: 3,
-                  color: 'var(--san)',
-                  fontFamily: 'var(--mono)',
-                  lineHeight: 1.3,
-                }}
-              >
-                {rid}
-              </span>
-            ))}
-          </div>
-        )}
-      </td>
+      <DownpipeRamalLinks ramales={fila.ramalesAsoc} />
       <td
         className="c"
         style={{

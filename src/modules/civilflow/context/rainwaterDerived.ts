@@ -15,8 +15,12 @@ import { areaParcialBajanteLl, materialComun, sumaOtrasAsociados } from '../util
 import { sectorDe } from '../utils/formatUtils.ts';
 import type { AreaRaw, BajanteLL, CanalLL } from './rainwaterTypes.ts';
 import type { PlanItem } from './PlansContext.tsx';
+import { leerDocDePlan } from '../utils/readPlanDrawing.ts';
+import { entradaPor } from '../utils/diamLookup.ts';
+import { DIAM_BAN } from '../constants/engineeringDataMaterials.ts';
 
-/** Salida de la asociación canal↔bajante: lo que la tabla de canales y el chequeo leen del dibujo crudo (áreas por piso, glifos de canal y alimentadores por canal). */
+/** Salida de la asociación canal↔bajante: lo que la tabla de canales y el chequeo leen del dibujo crudo (áreas por
+ * piso, glifos de canal y alimentadores por canal). */
 export interface AsociacionCanalesLl {
   /** Área total dibujada por piso (m²): nivel → Σ areas del doc. Ej: { '1': 480 }. */
   areaAcumMap: Record<string, number>;
@@ -28,12 +32,15 @@ export interface AsociacionCanalesLl {
   canalBajantes: Record<string, string[]>;
   /** Alimentadores por canal con planId para cruzar entre pisos: id de glifo → "planId|idBajante". */
   canalAlimIds: Record<string, string[]>;
-  /** Insumo por bajante alimentador (código base SIN piso = clave del override + área dibujada): id de glifo → [{ code, areaDib }]. */
+  /** Insumo por bajante alimentador (código base SIN piso = clave del override + área dibujada): id de glifo → [{
+   * code, areaDib }]. */
   canalAlimInfo: Record<string, Array<{ code: string; areaDib: number }>>;
 }
 
-/** Asocia cada canal de lluvias (ll (Lluvias)) dibujado con los bajantes que le descargan, leyendo el dibujo crudo de storage por plano (los glifos de canal no pasan por buildTramos).
- *  Ej: un ramal ll con un extremo dentro del OBB (bounding box orientado: el canal torcido también cuenta) y el otro a ≤2 px del glifo del bajante lo marca alimentador y le pasa su área al canal. */
+/** Asocia cada canal de lluvias (ll (Lluvias)) dibujado con los bajantes que le descargan, leyendo el dibujo crudo
+ * de storage por plano (los glifos de canal no pasan por buildTramos). Ej: un ramal ll con un extremo dentro del
+ * OBB (bounding box orientado: el canal torcido también cuenta) y el otro a ≤2 px del glifo del bajante lo marca
+ * alimentador y le pasa su área al canal. */
 export function asociarCanalesPorOBB(plans: Pick<PlanItem, 'id' | 'nivel'>[]): AsociacionCanalesLl {
   const canalAreaMap: Record<string, number> = {};
   // Bajantes asociados por canal (ítem 8 usuario): id de canal → chips "BAN1-P1".
@@ -172,8 +179,38 @@ export function asociarCanalesPorOBB(plans: Pick<PlanItem, 'id' | 'nivel'>[]): A
   };
 }
 
-/** Arma las filas AUTO de canal de lluvias (ll (Lluvias)): una por glifo dibujado (`cg_<glifo>`) + las manuales al final; con asociados, Parcial/Otras/Material se DERIVAN de los overrides de los bajantes (fuente única) y sin asociados caen a fallbacks propios del canal.
- *  Ej: canal CNL1 con BALL1 (120 m²) y BALL2 (80 m²) → areaParcial 200 y material común; editar área en canales escribe en los BAJANTES (fan-out). */
+/** Diámetro propuesto por chip de bajante de lluvias (ll (Lluvias)): "BALL1-P1" → pulgadas. El chequeo de
+ * embocadura del canal usa el menor D entre asociados, así que el mapa solo lleva bajantes ll con diámetro legible
+ * (> 0); el diámetro guardado en el dibujo (diamDisPulg) gana al nominal del catálogo. Ej: bajante BALL1 de piso 1
+ * con diámetro 4" → { 'BALL1-P1': 4 }. */
+export function diamPulgPorChipDesdePlanes(
+  plans: ReadonlyArray<Pick<PlanItem, 'id' | 'nivel'>>,
+  leerDoc: (planId: PlanItem['id']) => DrawingData | null = (planId) =>
+    leerDocDePlan<DrawingData>(planId),
+): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const plan of plans) {
+    if (plan.nivel == null) continue;
+    const data = leerDoc(plan.id);
+    if (!data) continue;
+    const suf = pisoCorto(plan.nivel);
+    for (const b of data.bajantes || []) {
+      if (b.net !== 'll' || b.tipo !== 'bajante') continue;
+      const chip = `${sectorDe(String(b.code || b.id))}-${suf}`;
+      // El dibujo guarda el diámetro como etiqueta nominal ('4"'); tramos guardan pulg.
+      const rawPulg = (b as { diamDisPulg?: number }).diamDisPulg;
+      const pulg =
+        rawPulg && rawPulg > 0 ? rawPulg : (entradaPor(DIAM_BAN, 'nom', b.dNominal)?.pulg ?? 0);
+      if (pulg > 0) map[chip] = pulg;
+    }
+  }
+  return map;
+}
+
+/** Arma las filas AUTO de canal de lluvias (ll (Lluvias)): una por glifo dibujado (`cg_<glifo>`) + las manuales al
+ * final; con asociados, Parcial/Otras/Material se DERIVAN de los overrides de los bajantes (fuente única) y sin
+ * asociados caen a fallbacks propios del canal. Ej: canal CNL1 con BALL1 (120 m²) y BALL2 (80 m²) → areaParcial
+ * 200 y material común; editar área en canales escribe en los BAJANTES (fan-out). */
 export function derivarCanalesLlAuto(
   drawnCanalGlyphs: (RawElement & { piso: string; planId: string | number })[],
   canalesLl: CanalLL[],

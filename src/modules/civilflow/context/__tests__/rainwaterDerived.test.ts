@@ -1,8 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { asociarCanalesPorOBB, derivarCanalesLlAuto } from '../rainwaterDerived.ts';
+import {
+  asociarCanalesPorOBB,
+  derivarCanalesLlAuto,
+  diamPulgPorChipDesdePlanes,
+} from '../rainwaterDerived.ts';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
 import type { BajanteLL, CanalLL } from '../rainwaterTypes.ts';
-import type { RawElement } from '../../utils/drawingSync.ts';
+import type { DrawingData, RawElement } from '../../utils/drawingSync.ts';
 
 /**
  * Caracterización de la derivación pesada de lluvias (ll (Lluvias)) extraída de
@@ -222,5 +226,72 @@ describe('derivarCanalesLlAuto', () => {
       drawId: 'C2',
       drawPlanId: 1,
     });
+  });
+});
+
+// Caracterización de la proyección diámetro-por-chip que vivía inline en RainChannelsCheck:
+// el chequeo de embocadura del canal lee este mapa con las MISMAS claves chip que produce
+// asociarCanalesPorOBB ("BALL1-P1") — si divergen, la embocadura degrada en silencio.
+describe('diamPulgPorChipDesdePlanes', () => {
+  const docCon = (bajantes: unknown[]): DrawingData => ({ bajantes }) as unknown as DrawingData;
+  const leerDesde = (docs: Record<string, DrawingData>) => (planId: string | number) =>
+    docs[String(planId)] ?? null;
+
+  const bajLl = (extras: Record<string, unknown>) => ({
+    id: 'x1',
+    tipo: 'bajante',
+    net: 'll',
+    ...extras,
+  });
+
+  it('diamDisPulg guardado gana al nominal del catálogo', () => {
+    const map = diamPulgPorChipDesdePlanes(
+      [{ id: 1, nivel: 1 }],
+      leerDesde({ '1': docCon([bajLl({ code: 'BALL1', diamDisPulg: 3, dNominal: '4"' })]) }),
+    );
+    expect(map).toEqual({ 'BALL1-P1': 3 });
+  });
+
+  it('sin diámetro guardado cae al nominal DIAM_BAN (4" → 4)', () => {
+    const map = diamPulgPorChipDesdePlanes(
+      [{ id: 1, nivel: 1 }],
+      leerDesde({ '1': docCon([bajLl({ code: 'BALL1', dNominal: '4"' })]) }),
+    );
+    expect(map).toEqual({ 'BALL1-P1': 4 });
+  });
+
+  it('excluye: diámetro ilegible, otra red, no-bajante y plano sin nivel', () => {
+    const map = diamPulgPorChipDesdePlanes(
+      [
+        { id: 1, nivel: 1 },
+        { id: 2, nivel: null },
+      ],
+      leerDesde({
+        '1': docCon([
+          bajLl({ code: 'SIN0', dNominal: '9"' }),
+          bajLl({ code: 'OTRA', net: 'af', diamDisPulg: 4 }),
+          bajLl({ code: 'GLIFO', tipo: 'canal', diamDisPulg: 4 }),
+        ]),
+        '2': docCon([bajLl({ code: 'NIVEL', diamDisPulg: 4 })]),
+      }),
+    );
+    expect(map).toEqual({});
+  });
+
+  it('la clave es sector del código + piso corto, igual que los chips de asociación', () => {
+    const map = diamPulgPorChipDesdePlanes(
+      [{ id: 7, nivel: 2 }],
+      leerDesde({
+        '7': docCon([
+          bajLl({ code: 'BALL2-X', diamDisPulg: 2 }),
+          bajLl({ id: 'BALL7', diamDisPulg: 6 }),
+        ]),
+      }),
+    );
+    expect(map).toEqual({ 'BALL2-P2': 2, 'BALL7-P2': 6 });
+  });
+
+  it('plan sin documento no aporta entradas', () => {
+    expect(diamPulgPorChipDesdePlanes([{ id: 99, nivel: 1 }], () => null)).toEqual({});
   });
 });
