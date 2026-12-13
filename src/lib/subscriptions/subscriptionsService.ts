@@ -126,50 +126,11 @@ export async function verificarAccesoModulo(modulo: ModuloId): Promise<boolean |
   return (await leerDetalleAcceso({ modulo }))?.modulos[modulo]?.acceso ?? null;
 }
 
-/** Lista rápida de módulos con suscripción al día (sin repetidos). */
-export function modulosActivos(rows: SuscripcionRow[], ahora: Date = new Date()): Set<ModuloId> {
-  const activos = new Set<ModuloId>();
-  for (const r of rows) {
-    if (estaActiva(r, ahora)) activos.add(r.modulo);
-  }
-  return activos;
-}
-
 /** Detecta que la pasarela de pagos no está desplegada (error 404): la app lo usa para avisar "pagos aún no disponibles" en vez de mostrar un error crudo. */
 export function edgePagoNoDesplegada(err: unknown): boolean {
   const e = err as { message?: string; status?: number; context?: { status?: number } } | null;
   const status = e?.status ?? e?.context?.status;
   return /not found|404/i.test(e?.message ?? '') || status === 404;
-}
-
-// Caché del flag con TTL: un valor cacheado PARA SIEMPRE escondía un cambio del
-// interruptor (encender/apagar suscripciones_activas) hasta recargar la página.
-let promiseHabilitadas: Promise<boolean> | null = null;
-let habilitadasDesde = 0;
-const HABILITADAS_TTL_MS = 5 * 60 * 1000;
-
-/** Interruptor maestro guardado en la BD (función suscripciones_habilitadas): mientras esté en off, la app funciona como siempre y nadie se bloquea. Si la lectura falla devuelve false SIN guardarlo (se reintenta). */
-export function suscripcionesHabilitadas(): Promise<boolean> {
-  // El TTL es del RESULTADO, no de la promesa: un error no se cachea (lo maneja el body).
-  if (promiseHabilitadas && Date.now() - habilitadasDesde < HABILITADAS_TTL_MS)
-    return promiseHabilitadas;
-  habilitadasDesde = Date.now();
-  promiseHabilitadas = (async () => {
-    try {
-      const { data, error } = await supabase.rpc('suscripciones_habilitadas');
-      if (error) {
-        devError('suscripciones_habilitadas:', error.message);
-        promiseHabilitadas = null; // fallo transitorio: reintentable en el próximo fetch
-        return false;
-      }
-      return data === true;
-    } catch (e) {
-      devError('suscripciones_habilitadas:', e);
-      promiseHabilitadas = null; // fallo transitorio: reintentable en el próximo fetch
-      return false;
-    }
-  })();
-  return promiseHabilitadas;
 }
 
 // ─── Empresa: puestos de una suscripción (miembros del equipo) ───

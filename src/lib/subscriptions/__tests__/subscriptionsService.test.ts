@@ -10,7 +10,6 @@ import {
   diasParaVencer,
   estaActiva,
   fechaVencimiento,
-  modulosActivos,
   vigenciaDe,
   type SuscripcionRow,
 } from '../subscriptionsService.ts';
@@ -43,22 +42,6 @@ describe('estaActiva', () => {
 
   it('cancelada nunca está activa aunque no haya vencido', () => {
     expect(estaActiva(fila({ estado: 'cancelada' }))).toBe(false);
-  });
-});
-
-describe('modulosActivos', () => {
-  it('devuelve solo los módulos con suscripción vigente', () => {
-    const rows = [
-      fila({ id: 1, modulo: 'flow' }),
-      fila({ id: 2, modulo: 'manage', fecha_fin: new Date(Date.now() - 1000).toISOString() }),
-    ];
-    const activos = modulosActivos(rows);
-    expect(activos.has('flow')).toBe(true);
-    expect(activos.has('manage')).toBe(false);
-  });
-
-  it('conjunto vacío sin filas', () => {
-    expect(modulosActivos([]).size).toBe(0);
   });
 });
 
@@ -125,55 +108,5 @@ describe('diasParaVencer', () => {
     const ahora = new Date('2026-11-24T12:00:00Z');
     const enDias = (dias: number) => new Date(ahora.getTime() + dias * 86_400_000).toISOString();
     expect(diasParaVencer([enDias(20), enDias(3), enDias(300)], ahora)).toBe(3);
-  });
-});
-
-describe('suscripcionesHabilitadas', () => {
-  // El flag vive en cache a nivel de módulo (single-flight): cada test importa
-  // una instancia fresca vía resetModules para aislar la caché.
-  it('lee el flag de la BD y cachea un solo RPC', async () => {
-    vi.resetModules();
-    const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
-    vi.doMock('../../supabase', () => ({ supabase: { rpc, from: () => ({}) } }));
-    const svc = await import('../subscriptionsService.ts');
-    const [a, b] = await Promise.all([
-      svc.suscripcionesHabilitadas(),
-      svc.suscripcionesHabilitadas(),
-    ]);
-    expect(a).toBe(true);
-    expect(b).toBe(true);
-    expect(rpc).toHaveBeenCalledTimes(1);
-  });
-
-  it('error de RPC → false: sin confirmación de la BD el cliente nunca bloquea', async () => {
-    vi.resetModules();
-    vi.doMock('../../supabase', () => ({
-      supabase: { rpc: async () => ({ data: null, error: { message: 'boom' } }), from: () => ({}) },
-    }));
-    const svc = await import('../subscriptionsService.ts');
-    expect(await svc.suscripcionesHabilitadas()).toBe(false);
-  });
-
-  it('fallo transitorio de RPC NO se cachea: el próximo fetch reintenta', async () => {
-    vi.resetModules();
-    const rpc = vi
-      .fn()
-      .mockResolvedValueOnce({ data: null, error: { message: 'boom' } })
-      .mockResolvedValueOnce({ data: true, error: null });
-    vi.doMock('../../supabase', () => ({ supabase: { rpc, from: () => ({}) } }));
-    const svc = await import('../subscriptionsService.ts');
-    await expect(svc.suscripcionesHabilitadas()).resolves.toBe(false);
-    await expect(svc.suscripcionesHabilitadas()).resolves.toBe(true);
-    expect(rpc).toHaveBeenCalledTimes(2);
-  });
-
-  it('false legítimo (flag apagado) SÍ se cachea: no re-consulta', async () => {
-    vi.resetModules();
-    const rpc = vi.fn().mockResolvedValue({ data: false, error: null });
-    vi.doMock('../../supabase', () => ({ supabase: { rpc, from: () => ({}) } }));
-    const svc = await import('../subscriptionsService.ts');
-    await expect(svc.suscripcionesHabilitadas()).resolves.toBe(false);
-    await expect(svc.suscripcionesHabilitadas()).resolves.toBe(false);
-    expect(rpc).toHaveBeenCalledTimes(1);
   });
 });
