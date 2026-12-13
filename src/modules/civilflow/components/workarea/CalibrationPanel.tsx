@@ -9,9 +9,6 @@ import {
   PlanoConfigurator_S6,
   PlanoConfigurator_S7,
   PlanoConfigurator_S8,
-  PlanoConfigurator_S9,
-  PlanoConfigurator_S10,
-  PlanoConfigurator_S11,
   PlanoConfigurator_bannerBase,
   PlanoConfigurator_stepHeader,
   PlanoConfigurator_origenBtn,
@@ -63,6 +60,84 @@ export interface PanelCalibracionProps {
   onGuardar: () => void;
   /** Marca el formulario como modificado: al cambiar algo, la calibración deja de estar completada. */
   onMarcarModificado: () => void;
+}
+
+/** Control de un eje de calibración (pasos 3 y 4): longitud, Trazar/Cancelar y factor resuelto.
+ *  Nivel de módulo para que el input no se remonte al cambiar el tipo en cada render. S6/S7/S8 cubren
+ *  ambos ejes (S9/S10/S11 valían lo mismo). El eje fija el acento: X azul, Y verde. */
+function ControlCalEje({
+  paso,
+  eje,
+  len,
+  onLen,
+  modo,
+  onActivar,
+  factor,
+  onQuitarFactor,
+}: {
+  paso: number;
+  eje: 'X' | 'Y';
+  len: string;
+  onLen: (v: string) => void;
+  modo: boolean;
+  onActivar: () => void;
+  factor: number | null;
+  onQuitarFactor: () => void;
+}) {
+  const color = eje === 'X' ? '#4D8FF7' : '#0ECC7A';
+  const fondo = eje === 'X' ? 'rgba(77,143,247,0.15)' : 'rgba(14,204,122,0.15)';
+  return (
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <div
+        style={{
+          ...PlanoConfigurator_stepHeader,
+          color: factor !== null ? 'var(--ok)' : 'var(--txt3)',
+        }}
+      >
+        <span>
+          {paso}. Cal {eje}
+        </span>
+        {factor !== null && <span style={{ color: 'var(--ok)' }}>✓</span>}
+      </div>
+      <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+        <input
+          type="text"
+          inputMode="decimal"
+          placeholder="(m)"
+          value={len}
+          onChange={(e) => onLen(e.target.value.replace(/,/g, '.'))}
+          aria-label={`Longitud del eje ${eje} (m)`}
+          disabled={modo}
+          style={PlanoConfigurator_S6}
+        />
+        <button
+          type="button"
+          onClick={onActivar}
+          style={{
+            ...PlanoConfigurator_trazarBtn,
+            background: modo ? fondo : 'var(--bg3)',
+            border: `1.5px solid ${modo ? color : 'var(--line)'}`,
+            color: modo ? color : 'var(--txt2)',
+          }}
+        >
+          {modo ? 'Cancelar' : 'Trazar'}
+        </button>
+      </div>
+      {factor && (
+        <div style={PlanoConfigurator_S7}>
+          ✓ {factor.toFixed(4)}
+          <button
+            type="button"
+            aria-label={`Quitar factor ${eje}`}
+            onClick={onQuitarFactor}
+            style={PlanoConfigurator_S8}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** Panel de calibración en 4 pasos más guardar. Ej: plano sin origen -> paso 2 activo. */
@@ -307,103 +382,26 @@ export function PanelCalibracion(props: PanelCalibracionProps) {
           gap: 8,
         }}
       >
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              ...PlanoConfigurator_stepHeader,
-              color: factorX !== null ? 'var(--ok)' : 'var(--txt3)',
-            }}
-          >
-            <span>3. Cal X</span>
-            {factorX !== null && <span style={{ color: 'var(--ok)' }}>✓</span>}
-          </div>
-          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="(m)"
-              value={lenX}
-              onChange={(e) => onSetLenX(e.target.value.replace(/,/g, '.'))}
-              aria-label="Longitud del eje X (m)"
-              disabled={modoCalX}
-              style={PlanoConfigurator_S6}
-            />
-            <button
-              type="button"
-              onClick={onActivarCalX}
-              style={{
-                ...PlanoConfigurator_trazarBtn,
-                background: modoCalX ? 'rgba(77,143,247,0.15)' : 'var(--bg3)',
-                border: `1.5px solid ${modoCalX ? '#4D8FF7' : 'var(--line)'}`,
-                color: modoCalX ? '#4D8FF7' : 'var(--txt2)',
-              }}
-            >
-              {modoCalX ? 'Cancelar' : 'Trazar'}
-            </button>
-          </div>
-          {factorX && (
-            <div style={PlanoConfigurator_S7}>
-              ✓ {factorX.toFixed(4)}
-              <button
-                type="button"
-                aria-label="Quitar factor X"
-                onClick={onQuitarFactorX}
-                style={PlanoConfigurator_S8}
-              >
-                ✕
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              ...PlanoConfigurator_stepHeader,
-              color: factorY !== null ? 'var(--ok)' : 'var(--txt3)',
-            }}
-          >
-            <span>4. Cal Y</span>
-            {factorY !== null && <span style={{ color: 'var(--ok)' }}>✓</span>}
-          </div>
-          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="(m)"
-              value={lenY}
-              onChange={(e) => onSetLenY(e.target.value.replace(/,/g, '.'))}
-              aria-label="Longitud del eje Y (m)"
-              disabled={modoCalY}
-              style={PlanoConfigurator_S9}
-            />
-            <button
-              type="button"
-              onClick={onActivarCalY}
-              style={{
-                ...PlanoConfigurator_trazarBtn,
-                background: modoCalY ? 'rgba(14,204,122,0.15)' : 'var(--bg3)',
-                border: `1.5px solid ${modoCalY ? '#0ECC7A' : 'var(--line)'}`,
-                color: modoCalY ? '#0ECC7A' : 'var(--txt2)',
-              }}
-            >
-              {modoCalY ? 'Cancelar' : 'Trazar'}
-            </button>
-          </div>
-          {factorY && (
-            <div style={PlanoConfigurator_S10}>
-              ✓ {factorY.toFixed(4)}
-              <button
-                type="button"
-                aria-label="Quitar factor Y"
-                onClick={onQuitarFactorY}
-                style={PlanoConfigurator_S11}
-              >
-                ✕
-              </button>
-            </div>
-          )}
-        </div>
+        <ControlCalEje
+          paso={3}
+          eje="X"
+          len={lenX}
+          onLen={onSetLenX}
+          modo={modoCalX}
+          onActivar={onActivarCalX}
+          factor={factorX}
+          onQuitarFactor={onQuitarFactorX}
+        />
+        <ControlCalEje
+          paso={4}
+          eje="Y"
+          len={lenY}
+          onLen={onSetLenY}
+          modo={modoCalY}
+          onActivar={onActivarCalY}
+          factor={factorY}
+          onQuitarFactor={onQuitarFactorY}
+        />
       </div>
 
       {/* Acciones */}

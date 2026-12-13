@@ -1,6 +1,6 @@
 /** Pestaña "Redes" del área de trabajo: elige la red (san (Sanitaria), ll (Lluvias), af (Agua Fría), ac (Agua Caliente), gas (Gas), ep (Equipo de Presión), bom (Bomba)) y monta su pantalla de diseño con carga diferida + prefetch al hover.
  * Ej: clic en "Sanitario" monta CalculoUD; el hover ya descargó el chunk. */
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, type ReactNode } from 'react';
 import PageNav from '../PageNav.tsx';
 import { DIAMETROS_AF, DIAMETROS_AC } from '../../constants/hydraulicsData.ts';
 import { lookupInterno, lookupInternoAC } from '../../utils/fittingsUtils.ts';
@@ -29,6 +29,47 @@ const FALLBACK = (
     Cargando diseño…
   </div>
 );
+
+/** Envuelve una hoja de diseño en el mismo Suspense de siempre (un solo fallback). Ej: <HojaCargable><CalculoUD /></HojaCargable>. */
+function HojaCargable({ children }: { children: ReactNode }) {
+  return <Suspense fallback={FALLBACK}>{children}</Suspense>;
+}
+
+/** Bloque de una red con PageNav: mismo contenedor, paginador y hoja enmarcada, con la hoja ya elegida por página. */
+function BloqueRed({
+  page,
+  setPage,
+  total,
+  color,
+  labels,
+  onPageHover,
+  hoja,
+}: {
+  page: number;
+  setPage: (page: number) => void;
+  total: number;
+  color: string;
+  labels: string[];
+  onPageHover: (page: number) => void;
+  hoja: ReactNode;
+}) {
+  return (
+    <div className="fu cf-network-pages" data-tour="redes-contenido">
+      <PageNav
+        data-tour="redes-paginas"
+        page={page}
+        setPage={setPage}
+        total={total}
+        color={color}
+        labels={labels}
+        onPageHover={onPageHover}
+      />
+      <div className="cf-network-sheet">
+        <HojaCargable>{hoja}</HojaCargable>
+      </div>
+    </div>
+  );
+}
 
 /** Precalienta los chunks de la primera página de cada red (el primer ingreso por sesión
  *  descargaba el chunk en frío y el fallback vacío parecía una recarga). */
@@ -124,6 +165,56 @@ export function RedesTab({ state }: { state: WorkAreaState }) {
     tramosAc,
   } = state;
 
+  // Una hoja por página y por red (índice 0 = página 1): se indexa por el estado de página
+  // en vez de un condicional con Suspense por hoja. Crear el elemento no monta la hoja
+  // inactiva, así el chunk solo se pide cuando la hoja elegida entra al árbol.
+  const tieneRejillas = redes.has('rejillas');
+  const hojasSan = [
+    <CalculoUD />,
+    <DisenosSanitarios />,
+    <BajantesTable />,
+    <AccesoriosDiamPage net="san" />,
+  ];
+  const hojasLl = [
+    <DisenoLluvias />,
+    <ChequeoBajantesLluvias />,
+    <ChequeoCanalesLluvias />,
+    <AccesoriosDiamPage net="ll" />,
+  ];
+  const hojasAf = [
+    <CalculoUC tipo="af" />,
+    <WaterNetworkDesign
+      networkType="af"
+      diamTable={DIAMETROS_AF}
+      lookupFn={lookupInterno as (pulg: number) => number}
+      hideAcometida
+    />,
+    <AcometidaPage />,
+    <AccesoriosTable tramos={tramosAf} red="af" />,
+    <AccesoriosDiamPage net="af" />,
+  ];
+  const hojasAc = [
+    <CalculoUC tipo="ac" />,
+    <WaterNetworkDesign
+      networkType="ac"
+      diamTable={DIAMETROS_AC}
+      lookupFn={lookupInternoAC as (pulg: number) => number}
+    />,
+    <HeaterSelection />,
+    <AccesoriosTable tramos={tramosAc} red="ac" />,
+    <AccesoriosDiamPage net="ac" />,
+  ];
+  const hojasGas = [
+    <GasDesign pagina={1} />,
+    <GasDesign pagina={2} />,
+    <GasDesign pagina={3} />,
+    ...(tieneRejillas ? [<RejillasVentilacion />] : []),
+    <AccesoriosDiamPage net="gas" />,
+  ];
+  // Sin rejillas toda página >= 4 es el resumen (mismo mapeo que los condicionales de antes);
+  // el efecto de useWorkAreaNavigation además re-ajusta gasPage a 4 al apagar la subred.
+  const hojaGas = hojasGas[gasPage <= 3 || tieneRejillas ? gasPage - 1 : 3];
+
   return (
     <div
       className="fu cf-network-design"
@@ -179,240 +270,106 @@ export function RedesTab({ state }: { state: WorkAreaState }) {
         ))}
       </fieldset>
       {redActiva === 'san' && redes.has('san') && (
-        <div className="fu cf-network-pages" data-tour="redes-contenido">
-          <PageNav
-            data-tour="redes-paginas"
-            page={sanPage}
-            setPage={setSanPage}
-            total={4}
-            color="var(--san)"
-            labels={[
-              'Cálculo de unidades de descarga',
-              'Diseño sanitario',
-              'Bajantes y ventilación',
-              'Resumen accesorios por diámetro',
-            ]}
-            onPageHover={prefetchSan}
-          />
-          <div className="cf-network-sheet">
-            {sanPage === 1 && (
-              <Suspense fallback={FALLBACK}>
-                <CalculoUD />
-              </Suspense>
-            )}
-            {sanPage === 2 && (
-              <Suspense fallback={FALLBACK}>
-                <DisenosSanitarios />
-              </Suspense>
-            )}
-            {sanPage === 3 && (
-              <Suspense fallback={FALLBACK}>
-                <BajantesTable />
-              </Suspense>
-            )}
-            {sanPage === 4 && (
-              <Suspense fallback={FALLBACK}>
-                <AccesoriosDiamPage net="san" />
-              </Suspense>
-            )}
-          </div>
-        </div>
+        <BloqueRed
+          page={sanPage}
+          setPage={setSanPage}
+          total={4}
+          color="var(--san)"
+          labels={[
+            'Cálculo de unidades de descarga',
+            'Diseño sanitario',
+            'Bajantes y ventilación',
+            'Resumen accesorios por diámetro',
+          ]}
+          onPageHover={prefetchSan}
+          hoja={hojasSan[sanPage - 1]}
+        />
       )}
       {redActiva === 'll' && redes.has('ll') && (
-        <div className="fu cf-network-pages" data-tour="redes-contenido">
-          <PageNav
-            data-tour="redes-paginas"
-            page={llPage}
-            setPage={setLlPage}
-            total={4}
-            color="var(--ll)"
-            labels={[
-              'Diseño lluvias',
-              'Chequeo bajantes',
-              'Chequeo canales',
-              'Resumen accesorios por diámetro',
-            ]}
-            onPageHover={prefetchLl}
-          />
-          <div className="cf-network-sheet">
-            {llPage === 1 && (
-              <Suspense fallback={FALLBACK}>
-                <DisenoLluvias />
-              </Suspense>
-            )}
-            {llPage === 2 && (
-              <Suspense fallback={FALLBACK}>
-                <ChequeoBajantesLluvias />
-              </Suspense>
-            )}
-            {llPage === 3 && (
-              <Suspense fallback={FALLBACK}>
-                <ChequeoCanalesLluvias />
-              </Suspense>
-            )}
-            {llPage === 4 && (
-              <Suspense fallback={FALLBACK}>
-                <AccesoriosDiamPage net="ll" />
-              </Suspense>
-            )}
-          </div>
-        </div>
+        <BloqueRed
+          page={llPage}
+          setPage={setLlPage}
+          total={4}
+          color="var(--ll)"
+          labels={[
+            'Diseño lluvias',
+            'Chequeo bajantes',
+            'Chequeo canales',
+            'Resumen accesorios por diámetro',
+          ]}
+          onPageHover={prefetchLl}
+          hoja={hojasLl[llPage - 1]}
+        />
       )}
       {redActiva === 'af' && redes.has('af') && (
-        <div className="fu cf-network-pages" data-tour="redes-contenido">
-          <PageNav
-            data-tour="redes-paginas"
-            page={afPage}
-            setPage={setAfPage}
-            total={5}
-            color="var(--af)"
-            labels={[
-              'Cálculo de unidades de consumo',
-              'Diseño de red agua fría',
-              'Acometida',
-              'Accesorios',
-              'Resumen accesorios por diámetro',
-            ]}
-            onPageHover={prefetchAfAc}
-          />
-          <div className="cf-network-sheet">
-            {afPage === 1 && (
-              <Suspense fallback={FALLBACK}>
-                <CalculoUC tipo="af" />
-              </Suspense>
-            )}
-            {afPage === 2 && (
-              <Suspense fallback={FALLBACK}>
-                <WaterNetworkDesign
-                  networkType="af"
-                  diamTable={DIAMETROS_AF}
-                  lookupFn={lookupInterno as (pulg: number) => number}
-                  hideAcometida
-                />
-              </Suspense>
-            )}
-            {afPage === 3 && (
-              <Suspense fallback={FALLBACK}>
-                <AcometidaPage />
-              </Suspense>
-            )}
-            {afPage === 4 && (
-              <Suspense fallback={FALLBACK}>
-                <AccesoriosTable tramos={tramosAf} red="af" />
-              </Suspense>
-            )}
-            {afPage === 5 && (
-              <Suspense fallback={FALLBACK}>
-                <AccesoriosDiamPage net="af" />
-              </Suspense>
-            )}
-          </div>
-        </div>
+        <BloqueRed
+          page={afPage}
+          setPage={setAfPage}
+          total={5}
+          color="var(--af)"
+          labels={[
+            'Cálculo de unidades de consumo',
+            'Diseño de red agua fría',
+            'Acometida',
+            'Accesorios',
+            'Resumen accesorios por diámetro',
+          ]}
+          onPageHover={prefetchAfAc}
+          hoja={hojasAf[afPage - 1]}
+        />
       )}
       {redActiva === 'ac' && redes.has('ac') && (
-        <div className="fu cf-network-pages" data-tour="redes-contenido">
-          <PageNav
-            data-tour="redes-paginas"
-            page={acPage}
-            setPage={setAcPage}
-            total={5}
-            color="var(--ac)"
-            labels={[
-              'Cálculo de unidades de consumo',
-              'Diseño de red agua caliente',
-              'Selección calentador',
-              'Accesorios',
-              'Resumen accesorios por diámetro',
-            ]}
-            onPageHover={prefetchAfAc}
-          />
-          <div className="cf-network-sheet">
-            {acPage === 1 && (
-              <Suspense fallback={FALLBACK}>
-                <CalculoUC tipo="ac" />
-              </Suspense>
-            )}
-            {acPage === 2 && (
-              <Suspense fallback={FALLBACK}>
-                <WaterNetworkDesign
-                  networkType="ac"
-                  diamTable={DIAMETROS_AC}
-                  lookupFn={lookupInternoAC as (pulg: number) => number}
-                />
-              </Suspense>
-            )}
-            {acPage === 3 && (
-              <Suspense fallback={FALLBACK}>
-                <HeaterSelection />
-              </Suspense>
-            )}
-            {acPage === 4 && (
-              <Suspense fallback={FALLBACK}>
-                <AccesoriosTable tramos={tramosAc} red="ac" />
-              </Suspense>
-            )}
-            {acPage === 5 && (
-              <Suspense fallback={FALLBACK}>
-                <AccesoriosDiamPage net="ac" />
-              </Suspense>
-            )}
-          </div>
-        </div>
+        <BloqueRed
+          page={acPage}
+          setPage={setAcPage}
+          total={5}
+          color="var(--ac)"
+          labels={[
+            'Cálculo de unidades de consumo',
+            'Diseño de red agua caliente',
+            'Selección calentador',
+            'Accesorios',
+            'Resumen accesorios por diámetro',
+          ]}
+          onPageHover={prefetchAfAc}
+          hoja={hojasAc[acPage - 1]}
+        />
       )}
       {redActiva === 'bom' && redes.has('bom') && (
-        <Suspense fallback={FALLBACK}>
+        <HojaCargable>
           <BombaARDesign />
-        </Suspense>
+        </HojaCargable>
       )}
       {redActiva === 'rci' && redes.has('rci') && (
         <div className="fu cf-network-pages" data-tour="redes-contenido">
           {/* Una sola página (secciones apiladas con anclas): sin PageNav. */}
-          <Suspense fallback={FALLBACK}>
+          <HojaCargable>
             <RciDesign />
-          </Suspense>
+          </HojaCargable>
         </div>
       )}
       {redActiva === 'ep' && redes.has('ep') && (
-        <Suspense fallback={FALLBACK}>
+        <HojaCargable>
           <PressureEquipmentDesign />
-        </Suspense>
+        </HojaCargable>
       )}
       {redActiva === 'gas' && redes.has('gas') && (
-        <div className="fu cf-network-pages" data-tour="redes-contenido">
-          <PageNav
-            data-tour="redes-paginas"
-            page={gasPage}
-            setPage={setGasPage}
-            total={redes.has('rejillas') ? 5 : 4}
-            color="var(--gas)"
-            labels={[
-              'Datos generales',
-              'Cálculo de unidades de consumo',
-              'Diseño de red',
-              ...(redes.has('rejillas')
-                ? ['Rejillas de ventilación', 'Resumen accesorios por diámetro']
-                : ['Resumen accesorios por diámetro']),
-            ]}
-            onPageHover={prefetchHeavy}
-          />
-          <div className="cf-network-sheet">
-            {gasPage <= 3 && (
-              <Suspense fallback={FALLBACK}>
-                <GasDesign pagina={gasPage} />
-              </Suspense>
-            )}
-            {gasPage === 4 && redes.has('rejillas') && (
-              <Suspense fallback={FALLBACK}>
-                <RejillasVentilacion />
-              </Suspense>
-            )}
-            {(gasPage === 5 || (gasPage >= 4 && !redes.has('rejillas'))) && (
-              <Suspense fallback={FALLBACK}>
-                <AccesoriosDiamPage net="gas" />
-              </Suspense>
-            )}
-          </div>
-        </div>
+        <BloqueRed
+          page={gasPage}
+          setPage={setGasPage}
+          total={tieneRejillas ? 5 : 4}
+          color="var(--gas)"
+          labels={[
+            'Datos generales',
+            'Cálculo de unidades de consumo',
+            'Diseño de red',
+            ...(tieneRejillas
+              ? ['Rejillas de ventilación', 'Resumen accesorios por diámetro']
+              : ['Resumen accesorios por diámetro']),
+          ]}
+          onPageHover={prefetchHeavy}
+          hoja={hojaGas}
+        />
       )}
     </div>
   );

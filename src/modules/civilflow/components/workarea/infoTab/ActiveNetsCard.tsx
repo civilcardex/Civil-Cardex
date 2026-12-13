@@ -12,9 +12,18 @@ import {
   saveToStorage,
   getActiveProyectoId,
 } from '../../../services/storageService.ts';
+import {
+  alimentacionAfEfectiva,
+  alternarRedActiva,
+  colorEfectivoRed,
+  contarRedesPrincipales,
+  filasRedesActivas,
+  ordenarRedesActivas,
+  redesTrasAlimentacionAf,
+  type AfAlim,
+} from './activeNetworkChoices.ts';
 
 const AF_ALIMENTACION_KEY = 'civilflow_af_alimentacion';
-type AfAlim = 'ep' | 'tanque' | 'red';
 const AF_ALIM_ICONS: Record<AfAlim, string> = {
   ep: '/iconos_civilflow/diseno_redes/equipos/red_equipo_presion.webp',
   tanque: '/tanque_alto_de_alimentacion.webp',
@@ -86,7 +95,7 @@ const ActiveNetsCard = React.memo(function ActiveNetsCard({
     })();
   }, []);
   const afOn = redes.has('af');
-  const afAlimEff: AfAlim = afOn && afAlim === 'ep' && !redes.has('ep') ? 'red' : afAlim;
+  const afAlimEff: AfAlim = alimentacionAfEfectiva(redes, afAlim);
   const setAfAlimAndSync = (v: AfAlim) => {
     setAfAlim(v);
     saveToStorage(AF_ALIMENTACION_KEY, v);
@@ -95,11 +104,12 @@ const ActiveNetsCard = React.memo(function ActiveNetsCard({
       void import('../../../services/projectDataService.ts').then(
         ({ saveCampoProyectoGeneral }) => void saveCampoProyectoGeneral(pid, 'af_alimentacion', v),
       );
-    const n = new Set(redes);
-    if (v === 'ep') n.add('ep');
-    else n.delete('ep');
-    setRedes(n);
+    setRedes(redesTrasAlimentacionAf(redes, v));
   };
+  const { activas: redesPrincipalesActivas, total: redesPrincipalesTotal } = contarRedesPrincipales(
+    REDES,
+    redes,
+  );
   return (
     <section className="card" style={{ flex: '0 1 auto', minWidth: 190 }}>
       <div className="card-h" style={{ padding: '4px 8px' }}>
@@ -117,78 +127,17 @@ const ActiveNetsCard = React.memo(function ActiveNetsCard({
             <EditButton edit={isEditing} setEdit={setIsEditing} />
           </h3>
           <span className="card-s" style={{ fontSize: 11 }}>
-            {
-              [...redes].filter(
-                (id) =>
-                  id !== 'ep' &&
-                  id !== 'bom' &&
-                  id !== 'vent' &&
-                  id !== 'recolectora' &&
-                  id !== 'rejillas',
-              ).length
-            }{' '}
-            de{' '}
-            {
-              REDES.filter(
-                (r) =>
-                  r.id !== 'ep' &&
-                  r.id !== 'bom' &&
-                  r.id !== 'vent' &&
-                  r.id !== 'recolectora' &&
-                  r.id !== 'rejillas',
-              ).length
-            }
+            {redesPrincipalesActivas} de {redesPrincipalesTotal}
           </span>
         </div>
       </div>
       <div style={{ padding: '4px 6px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 2 }}>
-          {(() => {
-            const mainNets = REDES.filter(
-              (r) =>
-                r.id !== 'ep' &&
-                r.id !== 'bom' &&
-                r.id !== 'san' &&
-                r.id !== 'vent' &&
-                r.id !== 'recolectora' &&
-                r.id !== 'rejillas',
-            );
-            const sanRede = REDES.find((x) => x.id === 'san');
-            const ventRede = REDES.find((x) => x.id === 'vent');
-            const llRede = REDES.find((x) => x.id === 'll');
-            const recolectoraRede = REDES.find((x) => x.id === 'recolectora');
-            const gasRede = REDES.find((x) => x.id === 'gas');
-            const rejillasRede = REDES.find((x) => x.id === 'rejillas');
-            const ordered = [...mainNets];
-            if (sanRede) ordered.push(sanRede);
-            if (ventRede) ordered.push(ventRede);
-            if (llRede && recolectoraRede) {
-              const llIdx = ordered.indexOf(llRede);
-              if (llIdx >= 0) ordered.splice(llIdx + 1, 0, recolectoraRede);
-            }
-            if (gasRede && rejillasRede) {
-              const gasIdx = ordered.indexOf(gasRede);
-              if (gasIdx >= 0) ordered.splice(gasIdx + 1, 0, rejillasRede);
-            }
-
-            return ordered.map((r) => {
-              const isVent = r.id === 'vent';
+          {filasRedesActivas(ordenarRedesActivas(REDES), redes).map(
+            ({ red: r, on, esSub: isSub, padreOn: parentOn }) => {
               const isRecolectora = r.id === 'recolectora';
               const isRejillas = r.id === 'rejillas';
-              const isSub = isVent || isRecolectora || isRejillas;
-              const on = redes.has(r.id);
-              const sanOn = redes.has('san');
-              const llOn = redes.has('ll');
-              const gasOn = redes.has('gas');
-              const parentOn = isVent ? sanOn : isRecolectora ? llOn : isRejillas ? gasOn : true;
-              if (isSub && !parentOn) return null;
-              const cssVar = `--${r.id === 'recolectora' ? 'll' : isRejillas ? 'gas' : r.id}`;
-              const currentColor =
-                r.id === 'recolectora'
-                  ? netColors['ll'] || '#8B5CF6'
-                  : isRejillas
-                    ? netColors['gas'] || '#A855F7'
-                    : netColors[r.id] || '#666';
+              const { cssVar, currentColor } = colorEfectivoRed(r.id, netColors);
               return (
                 <div key={r.id} style={{ display: 'contents' }}>
                   <button
@@ -197,26 +146,7 @@ const ActiveNetsCard = React.memo(function ActiveNetsCard({
                     disabled={!isEditing || (isSub && !parentOn)}
                     onClick={() => {
                       if (isSub && !parentOn) return;
-                      const n = new Set(redes);
-                      if (isRecolectora && !llOn && !on) {
-                        n.add('ll');
-                        n.add(r.id);
-                      } else if (isRejillas && !gasOn && !on) {
-                        n.add('gas');
-                        n.add(r.id);
-                      } else if (isVent && !sanOn && !on) {
-                        n.add(r.id);
-                      } else {
-                        if (on) n.delete(r.id);
-                        else n.add(r.id);
-                        // La ventilación siempre acompaña a la sanitaria: activar san activa
-                        // vent, desactivar san la apaga también.
-                        if (r.id === 'san') {
-                          if (on) n.delete('vent');
-                          else n.add('vent');
-                        }
-                      }
-                      setRedes(n);
+                      setRedes(alternarRedActiva(redes, r.id));
                     }}
                     style={{
                       ...ActiveNetsCard_netBtn,
@@ -485,8 +415,8 @@ const ActiveNetsCard = React.memo(function ActiveNetsCard({
                   )}
                 </div>
               );
-            });
-          })()}
+            },
+          )}
         </div>
       </div>
     </section>

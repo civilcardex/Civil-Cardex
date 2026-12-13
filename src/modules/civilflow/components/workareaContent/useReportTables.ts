@@ -21,6 +21,7 @@ import {
   etiq,
   fallosDeTabla,
 } from './reportTables/index.ts';
+import { entradasSanPendiente, filaResumenSan } from './sanReportTables.ts';
 import type { useWorkAreaState } from '../useWorkAreaState.ts';
 
 type WorkAreaState = ReturnType<typeof useWorkAreaState>;
@@ -163,15 +164,7 @@ export function useInfTablas(state: WorkAreaState) {
     'PE-AF-PAPARATO': tramosAfJ
       .filter((t) => t.tipo !== 'montante')
       .map((t) => ({ valor: t.pFin && t.pFin > 0 ? t.pFin : null, tramo: t._key || t.id })),
-    'PE-SAN-PEND': (sanRowsCalc ?? []).map((r) => ({
-      valor: r.sVal > 0 ? r.sVal : null,
-      dn: r.DdisPulg || null,
-      tramo: r.tKey || r.id,
-    })),
-    'BO-SAN-PEND': (sanRowsCalc ?? []).map((r) => ({
-      valor: r.sVal > 0 ? r.sVal : null,
-      tramo: r.tKey || r.id,
-    })),
+    ...entradasSanPendiente(sanRowsCalc),
     'BO-LL-PEND': [
       ...(llRowsCalc ?? []).map((r) => ({
         valor: r.sVal > 0 ? r.sVal : null,
@@ -248,12 +241,6 @@ export function useInfTablas(state: WorkAreaState) {
       ],
     ];
     const labs = (fs: { id: unknown; piso?: number }[]) => fs.map((t) => etiq(t.id, t.piso));
-    // SAN: chips memoizados (fallos de tramos + filas 'No cumple' de la tabla de bajantes).
-    const estadoSan = fallosSanLabs.length
-      ? '✗ Revisar'
-      : conDatosSan.length > 0
-        ? '✓ OK'
-        : '◌ Sin calcular';
     const fallosLlLabs2 = [
       ...fallosLl.map((t) => etiq(t.id, t.piso)),
       ...fallosBajLl.map((b) =>
@@ -270,7 +257,7 @@ export function useInfTablas(state: WorkAreaState) {
         ? '◌ Sin calcular'
         : '✓ OK';
     const fallosDe = (ok: boolean, labs2: string[]): string[] => (ok ? [] : labs2);
-    if (hasSan) rows.push(['SANITARIA', estadoSan, fallosSanLabs]);
+    if (hasSan) rows.push(filaResumenSan({ fallosSanLabs, hayConDatos: conDatosSan.length > 0 }));
     if (hasLl)
       rows.push(['AGUAS LLUVIAS', estadoLl, estadoLl === '✗ Revisar' ? fallosLlLabs2 : []]);
     const sinVerificarLabs = (ts: typeof tramosAfJ) =>

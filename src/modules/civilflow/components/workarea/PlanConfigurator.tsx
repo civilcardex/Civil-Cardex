@@ -7,6 +7,13 @@ import { usePlanFileLoader } from './usePlanFileLoader.ts';
 import { escalaDePapel } from '../../utils/planScale.ts';
 import { TOAST_BG, PlanoConfigurator_S1, PlanoConfigurator_S2 } from './PlanConfigurator.styles.ts';
 import { useCalibration } from './useCalibration';
+import {
+  cursorCss,
+  decidirMouseDown,
+  offsetTrasArrastrar,
+  previewPorEje,
+  zoomAnclado,
+} from './usePlanCalibrationGesture.ts';
 import { dibujaOverlayCalibracion } from './calibrationOverlay.ts';
 import { PanelCalibracion } from './CalibrationPanel';
 
@@ -37,6 +44,8 @@ interface PlanoConfiguratorProps {
   esPrimeraCalibracion: boolean;
 }
 
+/** Calibración ya guardada de un plano, si existe: origen, escala (scaleM (escala metros por pixel)) y factores por eje.
+ *  Ej: plano ya calibrado -> el modal reabre con esos valores en vez de empezar de cero. */
 export interface ExistingCal {
   origen: { x_px: number; y_px: number } | null;
   scaleM: number | null;
@@ -46,7 +55,8 @@ export interface ExistingCal {
   definedScale?: number | null;
 }
 
-/** Modal de configuración del plano: rasteriza el archivo y marca origen + escala (scaleM (escala metros por pixel)) midiendo dos puntos por eje en px de pantalla convertidos a plano; la rueda amplía anclada al cursor y todo guardado exige nivel, origen y escala.
+/** Modal de configuración del plano: rasteriza el archivo y marca origen + escala (scaleM (escala metros por pixel)) midiendo dos puntos por eje en px de pantalla convertidos a plano;
+ * la rueda amplía anclada al cursor y todo guardado exige nivel, origen y escala.
  * Ej: puerta de 0.9 m medida en 90 px -> factor 0.9/(90/96*2.54) m/px para ese eje. */
 function PlanoConfiguratorBase({
   planFile,
@@ -217,64 +227,66 @@ function PlanoConfiguratorBase({
     preScaleM,
   ]);
 
-  /** Precedencia al presionar (con la imagen ya cargada): botón central o Shift desplaza; modo origen fija el punto; en calibración X/Y el segundo clic cierra la medida (recorrido <5 px se cancela); sin modo, desplaza. */
+  /** Precedencia al presionar (con la imagen ya cargada): botón central o Shift desplaza; modo origen fija el punto; en calibración X/Y el segundo clic cierra la medida (recorrido <5 px se cancela); sin modo, desplaza.
+   * La decisión vive en usePlanCalibrationGesture; aquí solo se aplica. Ej: segundo clic a 3 px -> se cancela la medida y sigue el modo. */
   const onMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     if (loading || !imgLoaded) return;
-    if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
-      setPanning(true);
-      const p = getCursorPos(e);
-      panStartRef.current = { x: p.x, y: p.y, ox: offset.x, oy: offset.y };
-      return;
-    }
-    if (e.button !== 0) return;
-    const { x, y } = getCursorPos(e);
-    const pp = canvasToPlane(x, y);
-
-    if (modoOrigen) {
-      setOrigen({ x_px: pp.x, y_px: pp.y });
-      setModoOrigen(false);
-      setHasSaved(false);
-      return;
-    }
-
-    if (modoCalX || modoCalY) {
-      if (!calStart) {
-        setCalStart({ x_px: pp.x, y_px: pp.y });
-      } else {
-        const dx = modoCalX ? pp.x - calStart.x_px : 0;
-        const dy = modoCalY ? pp.y - calStart.y_px : 0;
-        const distPx = Math.hypot(dx, dy);
-        if (distPx < 5) {
-          setCalStart(null);
-          return;
-        }
-        const distCm = (distPx / 96) * 2.54;
-        if (modoCalX) {
-          const lr = parseFloat(lenX);
-          const fx = lr / distCm;
-          setFactorX(fx);
-          setModoCalX(false);
-          setCalStart(null);
-          setCalPreview(null);
-          calcularPromedio(fx, factorY);
-          setHasSaved(false);
-        } else {
-          const lr = parseFloat(lenY);
-          const fy = lr / distCm;
-          setFactorY(fy);
-          setModoCalY(false);
-          setCalStart(null);
-          setCalPreview(null);
-          calcularPromedio(factorX, fy);
-          setHasSaved(false);
-        }
+    const cursor = getCursorPos(e);
+    const decision = decidirMouseDown({
+      button: e.button,
+      shiftKey: e.shiftKey,
+      loading,
+      imgLoaded,
+      modoOrigen,
+      modoCalX,
+      modoCalY,
+      calStart,
+      lenX,
+      lenY,
+      cursor,
+      puntoPlano: canvasToPlane(cursor.x, cursor.y),
+      offset,
+    });
+    switch (decision.tipo) {
+      case 'ignorar':
+        return;
+      case 'pan':
+        setPanning(true);
+        panStartRef.current = decision.inicioArraste;
+        return;
+      case 'fijar-origen':
+        setOrigen(decision.origen);
+        setModoOrigen(false);
+        setHasSaved(false);
+        return;
+      case 'iniciar-medicion':
+        setCalStart(decision.inicio);
+        return;
+      case 'cancelar-medicion':
+        setCalStart(null);
+        return;
+      case 'factor-x': {
+        const fx = decision.factor;
+        setFactorX(fx);
+        setModoCalX(false);
+        setCalStart(null);
+        setCalPreview(null);
+        calcularPromedio(fx, factorY);
+        setHasSaved(false);
+        return;
       }
-      return;
+      case 'factor-y': {
+        const fy = decision.factor;
+        setFactorY(fy);
+        setModoCalY(false);
+        setCalStart(null);
+        setCalPreview(null);
+        calcularPromedio(factorX, fy);
+        setHasSaved(false);
+        return;
+      }
     }
-
-    setPanning(true);
-    panStartRef.current = { x, y, ox: offset.x, oy: offset.y };
   };
 
   /** Actualiza la posición en px de plano y, al arrastrar, desplaza la vista o prévisualiza la medida bloqueada al eje en curso (solo varía X o solo Y). */
@@ -283,15 +295,11 @@ function PlanoConfiguratorBase({
     const pp = canvasToPlane(x, y);
     setCursorPos(pp);
     if (panning && panStartRef.current) {
-      const panStart = panStartRef.current;
-      setOffset({ x: panStart.ox + (x - panStart.x), y: panStart.oy + (y - panStart.y) });
+      setOffset(offsetTrasArrastrar(panStartRef.current, { x, y }));
       return;
     }
-    if ((modoCalX || modoCalY) && calStart) {
-      const pp = canvasToPlane(x, y);
-      if (modoCalX) setCalPreview({ x: pp.x, y: calStart.y_px });
-      else setCalPreview({ x: calStart.x_px, y: pp.y });
-    }
+    const preview = previewPorEje(pp, calStart, modoCalX, modoCalY);
+    if (preview) setCalPreview(preview);
   };
 
   const onMouseUp = () => {
@@ -304,13 +312,10 @@ function PlanoConfiguratorBase({
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    const { x, y } = getCursorPos(e);
-    const d = e.deltaY > 0 ? -0.1 : 0.1;
-    const nz = Math.max(0.05, Math.min(8, zoom + d));
-    setOffset((o) => ({
-      x: x - (x - o.x) * (nz / zoom),
-      y: y - (y - o.y) * (nz / zoom),
-    }));
+    const cursor = getCursorPos(e);
+    const { zoom: nz } = zoomAnclado(zoom, offset, cursor, e.deltaY);
+    // El offset se ancla sobre el estado más reciente (updater), como antes.
+    setOffset((o) => zoomAnclado(zoom, o, cursor, e.deltaY).offset);
     setZoom(nz);
   };
 
@@ -324,13 +329,8 @@ function PlanoConfiguratorBase({
     return () => el.removeEventListener('wheel', handler);
   });
 
-  const cursor = () => {
-    if (modoOrigen || modoCalX || modoCalY) return 'crosshair';
-    if (panning) return 'grabbing';
-    return 'grab';
-  };
-
-  /** Puerta del guardado: exige nivel asignado, origen marcado y al menos un eje calibrado, y bloquea si |factorX−factorY|/scaleM supera 5 % (posible distorsión); si es la primera calibración del proyecto pide confirmación antes de ejecutarGuardado. */
+  /** Puerta del guardado: exige nivel asignado, origen marcado y al menos un eje calibrado, y bloquea si |factorX−factorY|/scaleM (escala metros por pixel) supera 5 % (posible distorsión);
+   * si es la primera calibración del proyecto pide confirmación antes de ejecutarGuardado. */
   const guardarConfig = () => {
     if (planNivel === null || planNivel === undefined) {
       showToast('Asigne un nivel antes de guardar (Paso 1)', 'err');
@@ -498,7 +498,7 @@ function PlanoConfiguratorBase({
             position: 'relative',
             background: '#0a0e14',
             overflow: 'hidden',
-            cursor: cursor(),
+            cursor: cursorCss({ modoOrigen, modoCalX, modoCalY, panning }),
           }}
           onMouseDown={onMouseDown}
           onMouseMove={onMouseMove}

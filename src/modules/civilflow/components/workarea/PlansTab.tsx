@@ -1,4 +1,5 @@
-/** Pestaña "Planos": pisos con su plano asignado (asignar PDF, calibrar escala, copiar dibujo de otro piso, abrir visor) y guardado de trazos a BD; delega a plansTab/PlansCalibracion, PlansRequirements y PlansUpload.
+/** Pestaña "Planos": pisos con su plano asignado (asignar PDF, calibrar escala, copiar dibujo de otro piso, abrir visor) y guardado de trazos a BD;
+ * delega a plansTab/PlansCalibracion, PlansRequirements y PlansUpload.
  * Ej: asignar "Piso 2.pdf" al nivel 2 calibra scaleM (escala metros por pixel) y habilita dibujar esa red ahí. */
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router';
@@ -37,6 +38,11 @@ import {
   computeOrigenesCompartidos,
   stampCalibracion,
 } from './plansTabCalibration.ts';
+import {
+  prepararAsignacionPiso,
+  prepararStamp,
+  prepararUpdatePlan,
+} from './planConfigurationUpdate.ts';
 
 interface PlanosTabProps {
   state: ReturnType<typeof useWorkAreaPlanSelection>;
@@ -118,7 +124,8 @@ function PlanosTab({ state }: PlanosTabProps) {
   // realmente alineadas. El badge en la fila de "Cargados" guía a re-marcar el origen.
   const origenesCompartidos = useMemo(() => computeOrigenesCompartidos(plans), [plans]);
 
-  /** Asigna el plano al nivel heredando la ESCALA global si existe, pero nunca clona el origen de otro piso (cada lámina cae en px distintos y el desfase quedaba 0): sin origen propio abre primero el modal que lo explica.
+  /** Asigna el plano al nivel heredando la ESCALA global si existe, pero nunca clona el origen de otro piso (cada lámina cae en px distintos y el desfase quedaba 0):
+   * sin origen propio abre primero el modal que lo explica.
    * Ej: cancelar ese modal y reintentar vuelve a abrirlo (origen sembrado null no cuenta como propio). */
   const handleAsignarPiso = (planId: number, nivel: number) => {
     // Con la calibración ya global (primera calibración confirmada con el modal), asignar piso
@@ -129,20 +136,15 @@ function PlanosTab({ state }: PlanosTabProps) {
     // configurador la muestra y el usuario decide.
     // Origen REAL (sembrado con origen:null por el primer clic NO cuenta): si el usuario
     // canceló el modal, el segundo clic debe volver a abrir el flujo guiado (idempotente).
-    const necesitaOrigen =
-      !!globalCal && !calData[planId]?.origen && !plans.find((p) => p.id === planId)?.origen;
-    if (necesitaOrigen) {
-      setCalData((prev) => ({
-        ...prev,
-        [planId]: {
-          origen: null,
-          scaleM: globalCal!.scaleM,
-          factorX: globalCal!.factorX,
-          factorY: globalCal!.factorY,
-          calGlobal: null,
-          definedScale: globalCal!.definedScale,
-        },
-      }));
+    const { necesitaOrigen, calDataSembrada } = prepararAsignacionPiso({
+      planId,
+      globalCal,
+      calData,
+      plans,
+    });
+    if (necesitaOrigen && calDataSembrada) {
+      const sembrada = calDataSembrada;
+      setCalData((prev) => ({ ...prev, [planId]: sembrada }));
     }
     updatePlan(planId, { nivel });
     setNivelPickerPlanId(null);
@@ -165,23 +167,12 @@ function PlanosTab({ state }: PlanosTabProps) {
   };
 
   /** Guarda la calibración en meta y la estampa sobre el doc: captura el frame anterior antes de pisarlo y, si la caché local falta, baja el doc de BD primero — fabricar un doc solo-config bloquearía el prefetch y el piso abriría vacío.
-   * Ej: doc en BD sin copia local -> se le montan origen/scaleM y recién ahí se persiste. */
+   * Ej: doc en BD sin copia local -> se le montan origen/scaleM (escala metros por pixel) y recién ahí se persiste. */
   const handleSaveConfig = (config: CalibrationData & { planId: number }) => {
     // Frame ANTERIOR del plan (meta/doc): el saneador lo necesita ANTES de estampar el nuevo.
     const prevOrigen = origenDePlan(String(config.planId));
     setCalData((prev) => ({ ...prev, [config.planId]: config }));
-    updatePlan(config.planId, {
-      // El meta conserva el factor exacto; se redondea solo el rótulo.
-      scale: config.scaleM ? config.scaleM * 100 : 100,
-      origen: config.origen,
-      factorX: config.factorX,
-      factorY: config.factorY,
-      // Alcance ya no se pregunta en PlanoConfigurator (step 5 eliminado) — toda calibración se
-      // guarda como "global" para que `globalCal` + "Usar calibración previa" (PlanosTab:289-298)
-      // sigan funcionando y la escala se propague a planes nuevos automáticamente.
-      calGlobal: true,
-      definedScale: config.definedScale,
-    });
+    updatePlan(config.planId, prepararUpdatePlan(config));
 
     try {
       const trazosKey = TRAZOS_PREFIX + config.planId;
@@ -192,16 +183,7 @@ function PlanosTab({ state }: PlanosTabProps) {
       // Se baja el doc de BD primero y se le montan los campos de calibración.
       const fill = (doc: Record<string, unknown>) => {
         if (!doc.ts && !trazosDocHasContent(doc)) return;
-        stampCalibracion(
-          {
-            ...config,
-            scaleM: config.scaleM ?? 0,
-            factorX: config.factorX ?? 0,
-            factorY: config.factorY ?? 0,
-            definedScale: config.definedScale ?? 0,
-          },
-          doc,
-        );
+        stampCalibracion(prepararStamp(config), doc);
         if (!saveToStorage(trazosKey, doc)) return;
         saveTrazosToDB(String(config.planId), doc).catch((e) => {
           devError('saveTrazosToDB error:', e);

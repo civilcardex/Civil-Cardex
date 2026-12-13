@@ -1,11 +1,12 @@
-/** Pestaña "Informe": resumen de cumplimiento del proyecto y descargas (memorias xlsx/docx/pdf, anexo de aparatos, planos de red), todo cancelable. Ej: "Memorias finales" en Excel arma un libro con las tablas de cada red activa y chequeada. */
+/** Pestaña "Informe": resumen de cumplimiento del proyecto y descargas (memorias xlsx/docx/pdf, anexo de aparatos,
+ * planos de red), todo cancelable. Ej: "Memorias finales" en Excel arma un libro con las tablas de cada red activa
+ * y chequeada. */
 import { useMemo, useState, useRef } from 'react';
 import {
   generateMemoriaExcel,
   generateMemoriaDocx,
   generateMemoriaPdf,
   ExportCancelada,
-  type MemoriaTable,
   type MemoriaData,
 } from '../../utils/exportReportFinal.ts';
 import { getPdfjs } from '../../utils/lazyPdfjs';
@@ -13,7 +14,13 @@ import { downloadPlanosPdf } from '../../utils/exportPlans.ts';
 import type { useWorkAreaState } from '../useWorkAreaState.ts';
 import { useInfTablas } from './useReportTables.ts';
 import { REDES } from '../../constants/uiConfig';
-import { NormativeInfo, etiquetaEstado, textoAyuda } from '../shared/NormativeInfo.tsx';
+import { NormativeInfo } from '../shared/NormativeInfo.tsx';
+import {
+  calcularRedesOcultasExport,
+  construirTablaNormativa,
+  opcionesRedesPdf,
+  seleccionarTablasMemoria,
+} from './reportSelection.ts';
 import { REGLAS_NORMATIVAS } from '../../lib/normative/rules.ts';
 import { NormativeEvidenceEditor } from './NormativeEvidenceEditor.tsx';
 import { getActiveProyectoId } from '../../services/storageService.ts';
@@ -29,8 +36,10 @@ const ANEXO_PDF_URL = '/docs/detalle-instalacion-aparatos-hsg.pdf';
 // en otras partes del dibujo).
 const ANEXO_ROTULO_HEIGHT_PT = 185;
 
-/** Descarga el anexo de aparatos: baja el PDF fijo (recurso externo, cancelable por AbortSignal), lo rasteriza con lado mayor ≤2200 px (escala ≤2.5) y recorta el rótulo inferior de la hoja (constante de 185 pt: la fuente embebida corrompe el texto extraído, no se puede buscar por palabra) antes de incrustarlo en un PDF a medida en px.
- * Ej: hoja 1701×2551 pt -> el PDF final sale sin la franja del rótulo y sin depender del texto del PDF. */
+/** Descarga el anexo de aparatos: baja el PDF fijo (recurso externo, cancelable por AbortSignal), lo rasteriza con
+ * lado mayor ≤2200 px (escala ≤2.5) y recorta el rótulo inferior de la hoja (constante de 185 pt: la fuente
+ * embebida corrompe el texto extraído, no se puede buscar por palabra) antes de incrustarlo en un PDF a medida en
+ * px. Ej: hoja 1701×2551 pt -> el PDF final sale sin la franja del rótulo y sin depender del texto del PDF. */
 async function downloadAnexoPdf(signal?: AbortSignal): Promise<void> {
   const r = await fetch(ANEXO_PDF_URL, { signal });
   if (!r.ok) throw new Error('No se encontró el anexo.');
@@ -70,11 +79,6 @@ async function downloadAnexoPdf(signal?: AbortSignal): Promise<void> {
 }
 
 type WorkAreaState = ReturnType<typeof useWorkAreaState>;
-
-// Opciones del PDF de planos (orig. usuario): equipos (bom/ep) NO son redes de tubería; una
-// SUBRED solo se ofrece si su red padre está activa (vent→san, recolectora→ll, rejillas→gas).
-const EQUIPOS_NETS = new Set(['bom', 'ep']);
-const SUBRED_DE: Record<string, string> = { vent: 'san', recolectora: 'll', rejillas: 'gas' };
 
 const SUMMARY_ROW_STYLE: React.CSSProperties = {
   display: 'flex',
@@ -132,21 +136,14 @@ export function InfTab({ state }: { state: WorkAreaState }) {
   // Redes EXCLUIDAS del PDF de planos (orig. usuario): la lista ofrecida son las redes ACTIVAS
   // del proyecto; set vacío = todas incluidas.
   const [netsExcluidasPdf, setNetsExcluidasPdf] = useState<Set<string>>(() => new Set());
-  const redesOpcionesPdf = useMemo(
-    () =>
-      [...state.redes].filter(
-        (n) => !EQUIPOS_NETS.has(n) && (!SUBRED_DE[n] || state.redes.has(SUBRED_DE[n])),
-      ),
-    [state.redes],
-  );
+  const redesOpcionesPdf = useMemo(() => opcionesRedesPdf(state.redes), [state.redes]);
   // Regla de exportación (orig. usuario): se imprime lo ACTIVO y CHEQUEADO. Las redes no
   // activas no tienen checkbox en el selector → sus trazos residuales se colaban al PDF.
   // La exclusión efectiva = desmarcadas + toda red del catálogo sin estar activa.
-  const ocultasExport = useMemo(() => {
-    const s = new Set(netsExcluidasPdf);
-    for (const r of REDES) if (!state.redes.has(r.id)) s.add(r.id);
-    return s;
-  }, [netsExcluidasPdf, state.redes]);
+  const ocultasExport = useMemo(
+    () => calcularRedesOcultasExport(netsExcluidasPdf, state.redes),
+    [netsExcluidasPdf, state.redes],
+  );
   const tables = useInfTablas(state);
   const proy = tables.proy;
   const plans = tables.plans;
@@ -184,46 +181,26 @@ export function InfTab({ state }: { state: WorkAreaState }) {
   const normChecks = tables.normChecks;
   const buildBombaTables = tables.buildBombaTables;
   const buildEpTables = tables.buildEpTables;
-  /** Genera la memoria final en el formato elegido con las tablas de las redes activas Y chequeadas: el mismo selector "Redes a descargar" gobierna memorias y planos (las no activas nunca entran); Cancelar aborta entre tablas vía ExportCancelada y se traga en silencio. */
+  /** Genera la memoria final en el formato elegido con las tablas de las redes activas Y chequeadas: el mismo
+   * selector "Redes a descargar" gobierna memorias y planos (las no activas nunca entran); Cancelar aborta entre
+   * tablas vía ExportCancelada y se traga en silencio. */
   const handleDescargarMemoria = async () => {
     setMemoriaBusy(true);
     cancelMemoriaRef.current = false;
     try {
-      const tag = (arr: (MemoriaTable | null)[], red: string): MemoriaTable[] =>
-        arr.filter((t): t is MemoriaTable => t !== null).map((t) => ({ ...t, red }));
-      const normativa: MemoriaTable = {
-        title: 'Normativa aplicable y resultados',
-        headers: ['Regla', 'Requisito', 'Estado', 'Valor', 'Límite', 'Unidad', 'Cita', 'Enlace'],
-        rows: normChecks.map((c) => [
-          c.reglaId,
-          REGLAS_NORMATIVAS.find((r) => r.id === c.reglaId.split(':')[0])?.titulo ?? c.reglaId,
-          etiquetaEstado(c),
-          c.valor ?? '—',
-          c.limite ?? '—',
-          c.unidad || '—',
-          `${c.cita}. ${textoAyuda(c)}`,
-          c.url || '—',
-        ]),
-      };
-      const tables = [
-        ...tag([ucSanTable, sanTable, bajVentSanTable, sanAccTable, tuberiasSanTable], 'san'),
-        ...tag([llTable, llBajTable, llCanalTable, tuberiasLlTable], 'll'),
-        ...tag([ucAfTable, afTable, accAfTable, accAfDiamTable, tuberiasAfTable], 'af'),
-        ...tag(buildAcometidaTables(), 'aco'),
-        ...tag(
-          [ucAcTable, acTable, ...heaterTables, accAcTable, accAcDiamTable, tuberiasAcTable],
-          'ac',
-        ),
-        ...tag([gasTable], 'gas'),
-        ...tag(buildBombaTables(), 'bom'),
-        ...tag(buildEpTables(), 'ep'),
-        ...tag([rciTable, rciZonasTable], 'rci'),
-        normativa,
-        // "Redes a descargar" filtra TAMBIÉN las memorias (orig. usuario): el mismo selector
-        // gobierna planos de red y memorias finales — y las redes NO activas tampoco entran
-        // (regla "activa y chequeada"; bom/ep SÍ se filtran — están en REDES. Solo aco,
-        // no presente en REDES, nunca sale del set).
-      ].filter((t) => !t.red || !ocultasExport.has(t.red));
+      const tables = seleccionarTablasMemoria({
+        san: [ucSanTable, sanTable, bajVentSanTable, sanAccTable, tuberiasSanTable],
+        ll: [llTable, llBajTable, llCanalTable, tuberiasLlTable],
+        af: [ucAfTable, afTable, accAfTable, accAfDiamTable, tuberiasAfTable],
+        aco: buildAcometidaTables(),
+        ac: [ucAcTable, acTable, ...heaterTables, accAcTable, accAcDiamTable, tuberiasAcTable],
+        gas: [gasTable],
+        bom: buildBombaTables(),
+        ep: buildEpTables(),
+        rci: [rciTable, rciZonasTable],
+        normativa: construirTablaNormativa(normChecks),
+        ocultas: ocultasExport,
+      });
       if (tables.length === 0) {
         throw new Error(
           'No hay tablas para generar. Asegúrate de que las redes tengan datos dibujados.',
