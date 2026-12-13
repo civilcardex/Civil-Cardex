@@ -107,11 +107,10 @@ export default function ChequeoCanalesLluvias() {
     };
   }, []);
   // 'diamTick' en deps es intencional: fuerza el re-escaneo del storage (no se lee directo).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const diamPulgPorChip = React.useMemo(
-    () => diamPulgPorChipDesdePlanes(plans || []),
-    [plans, diamTick],
-  );
+  const diamPulgPorChip = React.useMemo(() => {
+    void diamTick;
+    return diamPulgPorChipDesdePlanes(plans || []);
+  }, [plans, diamTick]);
 
   return (
     <section className="card">
