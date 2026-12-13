@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as THREE_NS from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { parseGLBRed } from './RCINetworkParser.ts';
+import { crearEscenaMiniRed } from './networkScene.ts';
 import { cargarGlbBuffer } from '../shared/glbCache';
 import { aspectDe, proyeccionEsquinas } from '../shared/controls3d';
 import type { VistaKey } from '../rci3d/viewsRCI.ts';
@@ -64,6 +65,7 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
     let vivos = true;
     let raf = 0;
     let ro: ResizeObserver | null = null;
+    let liberarEscena: (() => void) | null = null;
     const a = api.current;
 
     void (async () => {
@@ -72,23 +74,9 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
       if (!vivos) return;
       a.THREE = THREE;
 
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x161b22);
-      const camP = new THREE.PerspectiveCamera(50, 1, 0.01, 200);
-      const camO = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100);
-      // Luces del HTML 1394-1397 (r128 legacy → ×π, igual que el visor principal).
-      const LEG = Math.PI;
-      scene.add(new THREE.AmbientLight(0xffffff, 0.45 * LEG));
-      const d1 = new THREE.DirectionalLight(0xffffff, 1.5 * LEG);
-      d1.position.set(4, 8, 5);
-      const d2 = new THREE.DirectionalLight(0x88aaff, 0.4 * LEG);
-      d2.position.set(-5, 2, -4);
-      const d3 = new THREE.DirectionalLight(0xffffff, 0.3 * LEG);
-      d3.position.set(1, -3, -6);
-      scene.add(d1, d2, d3);
+      const escenaMini = crearEscenaMiniRed(THREE, canvas);
+      liberarEscena = escenaMini.liberar;
+      const { renderer, scene, camP, camO } = escenaMini;
 
       const controls = new OrbitControls(camP, canvas);
       controls.enableDamping = true;
@@ -213,21 +201,8 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
       cancelAnimationFrame(raf);
       ro?.disconnect();
       if (a.controls) a.controls.dispose();
-      if (a.scene) {
-        a.scene.traverse((obj) => {
-          const mesh = obj as import('three').Mesh;
-          if (mesh.geometry) mesh.geometry.dispose();
-          const mat = mesh.material as
-            import('three').Material | import('three').Material[] | undefined;
-          if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-          else mat?.dispose();
-        });
-        a.scene.clear();
-      }
-      if (a.renderer) {
-        a.renderer.dispose();
-        a.renderer.forceContextLoss();
-      }
+      liberarEscena?.();
+      liberarEscena = null;
       a.renderer = null;
       a.scene = null;
       a.controls = null;
@@ -236,8 +211,9 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Vistas del mini (1578-1595): ISO vuelve a la pose del auto-encuadre; PLANTA con up
-   *  dinámico (eje más largo del bbox horizontal en imagen); orto con encuadre 1551-1568. */
+  /** Vistas del mini: la isométrica vuelve a la pose del auto-encuadre; frente y lateral son
+   *  ortográficas, y planta usa el arriba dinámico según el eje más largo de la caja.
+   *  Ej: «Planta» pone la cámara sobre el modelo con el eje mayor horizontal en pantalla. */
   const handleVista = useCallback((k: VistaKey) => {
     const a = api.current;
     const THREE = a.THREE;
@@ -307,7 +283,8 @@ export default function MiniVisorRed({ titulo, detalle, onCerrar }: Props): Reac
     setVista(k);
   }, []);
 
-  /** miniZoom (1597-1609): frustum (orto) o dolly sobre el vector target (persp). */
+  /** Acerca o aleja la vista del mini según el factor: en ortográfica recorta el encuadre y
+   *  en perspectiva mueve la cámara hacia el centro. Ej: zoomMini(0.8) acerca un 20 %. */
   const zoomMini = useCallback((f: number) => {
     const a = api.current;
     if (!a.controls || !a.camP || !a.camO) return;
