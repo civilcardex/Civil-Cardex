@@ -12,6 +12,7 @@ import {
 import { recortarEnPrimerCruce } from '../intersectionTrim.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoGuideLine } from '../PlanoState.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 /**
  * Sentido del ramal creado desde línea guía en redes de presión.
@@ -25,32 +26,19 @@ import type PlanoEngine from '../PlanoEngine.ts';
  * antes del split.
  */
 
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'RAF1',
-    net: 'af',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 100],
-      [200, 100],
-    ],
-    totalL: 0,
-    label: 'RAF1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 100,
-    labelY: 100,
-    labelAngle: 0,
-    material: 'PVC-U',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  net: 'af',
+  id: 'RAF1',
+  label: 'RAF1',
+  pts: [
+    [0, 100],
+    [200, 100],
+  ],
+  labelX: 100,
+  labelY: 100,
+  material: 'PVC-U',
+  pendiente: 0,
+});
 
 function makeEngine(ramales: PlanoRamal[]): { eng: IPlanoEngineCore; alerts: string[] } {
   const alerts: string[] = [];

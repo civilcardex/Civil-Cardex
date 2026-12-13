@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { deleteSelected } from '../deleteSelected.ts';
 import { _renumberRamales } from '../networkRenumber.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Mock localStorage global (node no lo tiene)
 const store = new Map<string, string>();
@@ -73,32 +74,7 @@ function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   };
   return engine as IPlanoEngineCore;
 }
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'RS1',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [10, 0],
-    ],
-    totalL: 0,
-    label: 'RS1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({ id: 'RS1', label: 'RS1' });
 
 describe('persistencia aparatos al borrar + renumerar (orig. #8)', () => {
   beforeEach(() => store.clear());

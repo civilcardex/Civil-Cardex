@@ -3,6 +3,7 @@ import { bumpBajanteToMaxRamal, followBajanteToMaxRamal } from '../drawingUtils.
 import { updateSelected } from '../PlanoEngineSelection.ts';
 import { autoSplitJunctionAndSumFlow } from '../junctionAutoSplit.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // El bajante toma por defecto el mayor diámetro de sus ramales (solo sube, nunca baja).
 describe('bumpBajanteToMaxRamal', () => {
@@ -100,32 +101,17 @@ function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[]): IPlanoEngi
   return engine as IPlanoEngineCore;
 }
 
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'RS1',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [40, 0],
-    ],
-    totalL: 0,
-    label: 'RS1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 20,
-    labelY: 0,
-    labelAngle: 0,
-    material: 'PVC-S',
-    diametro: '2"',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  id: 'RS1',
+  label: 'RS1',
+  pts: [
+    [0, 0],
+    [40, 0],
+  ],
+  labelX: 20,
+  material: 'PVC-S',
+  diametro: '2"',
+});
 
 const B = (o: Partial<PlanoBajante>): PlanoBajante =>
   ({

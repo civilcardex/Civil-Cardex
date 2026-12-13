@@ -1,45 +1,10 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
-import PlanoEngineCtor from '../PlanoEngine.ts';
-
-import type PlanoEngine from '../PlanoEngine.ts';
+import { installCanvasGlobals } from './canvasFixture.ts';
 
 import { loadWorkCommand } from '../commands/loadWork.ts';
+import { makeRealEngine as makeEngine, rciRamal as ramal } from './engineTestKit.ts';
 
 beforeAll(installCanvasGlobals);
-
-/** Plantilla de carga en piso '2' (rci, Red Contra Incendio): pts y totalL los pone cada caso vía over. */
-function ramal(id: string, pts: number[][], over: Record<string, unknown> = {}) {
-  return {
-    id,
-    net: 'rci',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 22.75,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '2',
-    dz: '',
-    uc: 0,
-    material: 'Acero SCH 40',
-    diametro: '1/2"',
-    pendiente: 0,
-    bloqueado: false,
-    ...over,
-  };
-}
-
-/** Motor real con canvas fixture, zoom 1 y alertas silenciadas: la entrada ejercitada es loadWorkCommand (carga), no eventos de puntero. */
-function makeEngine(): PlanoEngine {
-  const canv = makeCanvas();
-  const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  const eng = new PlanoEngineCtor(cw as never, null, canv);
-  (eng as unknown as { _onAlertCb: ((t: string, m: string) => void) | null })._onAlertCb = () => {};
-  eng.zoom = 1;
-  return eng;
-}
 
 describe('reabsorción de muñones rci: conservación de datos por orientación', () => {
   /* Las cuatro orientaciones (entrante recibe por fin/inicio × muñón entrega por

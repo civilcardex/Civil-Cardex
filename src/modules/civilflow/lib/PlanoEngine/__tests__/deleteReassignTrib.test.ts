@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { deleteSelected } from '../deleteSelected.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Ítem 4: al borrar un segmento en Y simple, el tributario sobreviviente se reasigna contra la
 // estructura FINAL (debe tocar al nuevo padre) y se re-etiqueta T{nuevo}{padre} de inmediato —
@@ -38,31 +39,12 @@ function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   return engine as IPlanoEngineCore;
 }
 
-const R = (o: Partial<PlanoRamal> & { id: string }): PlanoRamal =>
-  ({
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [40, 0],
-    ],
-    totalL: 0,
-    label: o.id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  pts: [
+    [0, 0],
+    [40, 0],
+  ],
+});
 
 describe('borrado en conjunto — tributario colgante cae, troncos sobreviven', () => {
   it('borrar RS1 cae con su tributario Tx; el tronco RS2 sobrevive', () => {

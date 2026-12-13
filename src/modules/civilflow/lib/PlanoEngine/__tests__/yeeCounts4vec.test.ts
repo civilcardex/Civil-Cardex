@@ -2,34 +2,17 @@ import { junctionEngine as makeEngine } from './sanJunctionFixtures.ts';
 import { describe, it, expect } from 'vitest';
 import { calcSanitaryAccessories } from '../networkSanitary.ts';
 import { loadFromStorage } from '../../../services/storageService.ts';
-import type { PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'RS1',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [100, 0],
-    ],
-    totalL: 0,
-    label: 'RS1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '2"',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  id: 'RS1',
+  label: 'RS1',
+  pts: [
+    [0, 0],
+    [100, 0],
+  ],
+  diametro: '2"',
+});
 
 describe('conteo yee 4 vectores en un punto', () => {
   it('primer recálculo cuenta simple; con bandera persistida cuenta doble y elimina la simple', () => {

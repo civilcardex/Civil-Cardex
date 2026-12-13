@@ -1,82 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import { deleteSelected } from '../deleteSelected.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
+import { makeStubEngine as makeEngine } from './engineTestKit.ts';
 
 // Ítem 5: al borrar el ramal que PARTIÓ a otro, el original debe recuperar su continuidad; y al
 // borrar después el ramal original completo, deben eliminarse TODOS sus segmentos (no uno solo).
 
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
-    activeNet: 'san',
-    tipoTramo: 'ramal',
-    padreTributario: null,
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: {
-      san: { ramal: 1, tributario: 0 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 0, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-    },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px) => px,
-    cmToPlanePx: (c) => c,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    triggerAccesorioModal: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _loadedPlanId: null,
-  };
-  return engine as IPlanoEngineCore;
-}
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'RS1',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [40, 0],
-    ],
-    totalL: 0,
-    label: o.id || 'RS1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 5,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  id: 'RS1',
+  pts: [
+    [0, 0],
+    [40, 0],
+  ],
+  uc: 5,
+});
 
 describe('Ítem 5 — división y eliminación', () => {
   it('borrar el divisor re-úne el ramal original en uno solo', () => {

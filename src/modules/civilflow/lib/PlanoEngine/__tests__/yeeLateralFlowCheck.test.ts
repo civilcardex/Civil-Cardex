@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ramalFlowDirectionCheck } from '../drawingFlow.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   const engine: Partial<IPlanoEngineCore> = {
@@ -46,29 +47,7 @@ function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   };
   return engine as IPlanoEngineCore;
 }
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [],
-    totalL: 0,
-    label: 'RS1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({ id: 'R', label: 'RS1', pts: [] });
 
 describe('yee lateral — validación de flujo (orig. usuario #3)', () => {
   it('un brazo lateral RAMAL en contra del flujo del tronco SÍ se valida (error)', () => {

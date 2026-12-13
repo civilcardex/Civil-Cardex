@@ -3,61 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import { deleteSelected } from '../deleteSelected.ts';
 import { selectAt } from '../PlanoEngineSelection.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
-
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
-    activeNet: 'san',
-    tipoTramo: 'tributario',
-    padreTributario: 'T1',
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: {
-      san: { ramal: 1, tributario: 1 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 0, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-    },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px) => px,
-    cmToPlanePx: (c) => c,
-    cmToCanvasPx: (c) => c,
-    toCvs: (x, y) => ({ x, y }),
-    toPlane: (x, y) => ({ x, y }),
-    realMmToCanvasPx: (mm) => mm,
-    mm2cvs: (mm) => mm,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    triggerAccesorioModal: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _loadedPlanId: null,
-    zoom: 1,
-    offX: 0,
-    offY: 0,
-  };
-  return engine as IPlanoEngineCore;
-}
+import { makeStubEngine as makeEngine } from './engineTestKit.ts';
 
 describe('#1 borrar ramal usado para splitear', () => {
   it('tras borrar X, queda UN ramal y borrarlo una vez lo elimina todo', () => {
@@ -68,7 +14,12 @@ describe('#1 borrar ramal usado para splitear', () => {
         [40, 0],
       ],
     });
-    const engine = makeEngine([r]);
+    const engine = makeEngine([r], {
+      tipoTramo: 'tributario',
+      padreTributario: 'T1',
+      netCounts: { san: { ramal: 1, tributario: 1 } },
+      conversores: true,
+    });
     engine.tipoTramo = 'ramal';
     engine.padreTributario = null;
     engine.activeRamal = {
@@ -114,7 +65,12 @@ describe('#2 tributario parte tributario: el downstream debe ser seleccionable',
       ],
       { label: 'T1RS1' },
     );
-    const engine = makeEngine([padre, t1]);
+    const engine = makeEngine([padre, t1], {
+      tipoTramo: 'tributario',
+      padreTributario: 'T1',
+      netCounts: { san: { ramal: 1, tributario: 1 } },
+      conversores: true,
+    });
     engine.tipoTramo = 'tributario';
     engine.padreTributario = 'T1';
     // T2 horizontal desde (20,15) hasta (0,15) — cae en el cuerpo de T1

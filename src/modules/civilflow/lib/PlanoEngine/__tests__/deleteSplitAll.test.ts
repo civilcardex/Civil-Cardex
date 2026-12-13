@@ -2,53 +2,7 @@ import { splitRamal as R, splitTributario as T } from './ramalFixtures.ts';
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import { deleteSelected } from '../deleteSelected.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
-
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
-    activeNet: 'san',
-    tipoTramo: 'tributario',
-    padreTributario: 'T1',
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: {
-      san: { ramal: 1, tributario: 1 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 0, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-    },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px) => px,
-    cmToPlanePx: (c) => c,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    triggerAccesorioModal: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _loadedPlanId: null,
-  };
-  return engine as IPlanoEngineCore;
-}
+import { makeStubEngine as makeEngine } from './engineTestKit.ts';
 
 describe('#3 borrar división completa con tecla Delete (selId)', () => {
   it('seleccionar una mitad de división y borrar elimina TODA la división', () => {
@@ -67,7 +21,11 @@ describe('#3 borrar división completa con tecla Delete (selId)', () => {
       ],
       { label: 'T1RS1' },
     );
-    const engine = makeEngine([padre, t1]);
+    const engine = makeEngine([padre, t1], {
+      tipoTramo: 'tributario',
+      padreTributario: 'T1',
+      netCounts: { san: { ramal: 1, tributario: 1 } },
+    });
     engine.tipoTramo = 'tributario';
     engine.padreTributario = 'T1';
     engine.activeRamal = {

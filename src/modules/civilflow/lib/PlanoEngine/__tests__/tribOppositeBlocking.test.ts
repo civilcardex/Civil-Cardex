@@ -1,78 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import { ramalFlowDirectionCheck } from '../drawingFlow.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
+import { makeStubEngine as makeEngine } from './engineTestKit.ts';
 
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
-    activeNet: 'san',
-    tipoTramo: 'ramal',
-    padreTributario: null,
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: {
-      san: { ramal: 3, tributario: 0 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 0, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-      vent: { ramal: 0, tributario: 0 },
-    },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px) => px,
-    cmToPlanePx: (c) => c,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    triggerAccesorioModal: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _loadedPlanId: null,
-    snapToExisting: () => null,
-  };
-  return engine as IPlanoEngineCore;
-}
-const mk = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [],
-    totalL: 0,
-    label: 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: true,
-    ...o,
-  }) as PlanoRamal;
+const mk = ramalConDefaults({ label: 'R', bloqueado: true, pts: [] });
 
 // Orig. usuario: tributario en dirección contraria debe BLOQUEARSE con alerta — tanto si
 // llega a un ramal como a otro tributario.
@@ -85,7 +17,10 @@ describe('tributario en contraria — bloqueo de creación', () => {
         [40, 0],
       ],
     });
-    const eng = makeEngine([tronco]);
+    const eng = makeEngine([tronco], {
+      netCounts: { san: { ramal: 3, tributario: 0 }, vent: { ramal: 0, tributario: 0 } },
+      snapToExisting: true,
+    });
     // Dibujado DESDE la unión hacia el aparato: origen en la unión, destino fuera.
     const trib = mk({
       id: 'TX',
@@ -107,7 +42,10 @@ describe('tributario en contraria — bloqueo de creación', () => {
         [40, 0],
       ],
     });
-    const eng = makeEngine([tronco]);
+    const eng = makeEngine([tronco], {
+      netCounts: { san: { ramal: 3, tributario: 0 }, vent: { ramal: 0, tributario: 0 } },
+      snapToExisting: true,
+    });
     const trib = mk({
       id: 'TX',
       tipo: 'tributario',
@@ -128,7 +66,10 @@ describe('tributario en contraria — bloqueo de creación', () => {
         [40, 0],
       ],
     });
-    const eng = makeEngine([tronco]);
+    const eng = makeEngine([tronco], {
+      netCounts: { san: { ramal: 3, tributario: 0 }, vent: { ramal: 0, tributario: 0 } },
+      snapToExisting: true,
+    });
     eng.tipoTramo = 'tributario';
     eng.padreTributario = null;
     eng.activeRamal = {
@@ -157,7 +98,10 @@ describe('tributario en contraria — bloqueo de creación', () => {
         [80, 0],
       ],
     });
-    const eng = makeEngine([t1]);
+    const eng = makeEngine([t1], {
+      netCounts: { san: { ramal: 3, tributario: 0 }, vent: { ramal: 0, tributario: 0 } },
+      snapToExisting: true,
+    });
     eng.tipoTramo = 'tributario';
     eng.padreTributario = null;
     eng.activeRamal = {
@@ -189,7 +133,10 @@ describe('tributario en sentido contrario al anfitrión — bloqueo', () => {
         [40, 0],
       ],
     });
-    const eng = makeEngine([tronco]);
+    const eng = makeEngine([tronco], {
+      netCounts: { san: { ramal: 3, tributario: 0 }, vent: { ramal: 0, tributario: 0 } },
+      snapToExisting: true,
+    });
     const trib = mk({
       id: 'TX',
       tipo: 'tributario',
@@ -210,7 +157,10 @@ describe('tributario en sentido contrario al anfitrión — bloqueo', () => {
         [40, 0],
       ],
     });
-    const eng = makeEngine([tronco]);
+    const eng = makeEngine([tronco], {
+      netCounts: { san: { ramal: 3, tributario: 0 }, vent: { ramal: 0, tributario: 0 } },
+      snapToExisting: true,
+    });
     const trib = mk({
       id: 'TX',
       tipo: 'tributario',
@@ -231,7 +181,10 @@ describe('tributario en sentido contrario al anfitrión — bloqueo', () => {
         [40, 0],
       ],
     });
-    const eng = makeEngine([tronco]);
+    const eng = makeEngine([tronco], {
+      netCounts: { san: { ramal: 3, tributario: 0 }, vent: { ramal: 0, tributario: 0 } },
+      snapToExisting: true,
+    });
     const trib = mk({
       id: 'TX',
       tipo: 'tributario',
@@ -255,7 +208,10 @@ describe('tributario en sentido contrario al anfitrión — bloqueo', () => {
         [80, 0],
       ],
     });
-    const eng = makeEngine([t1]);
+    const eng = makeEngine([t1], {
+      netCounts: { san: { ramal: 3, tributario: 0 }, vent: { ramal: 0, tributario: 0 } },
+      snapToExisting: true,
+    });
     const trib = mk({
       id: 'TX',
       tipo: 'tributario',

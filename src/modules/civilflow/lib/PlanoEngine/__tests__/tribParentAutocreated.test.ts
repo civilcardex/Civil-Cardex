@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Ítem 3: al dividir un ramal creando un tributario, el tributario toma como padre el ramal
 // AUTOCREADO (aguas abajo), no el original — por dibujo manual (split a mitad de cuerpo y
@@ -46,32 +47,14 @@ function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   return engine as IPlanoEngineCore;
 }
 
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'RS1',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [40, 0],
-    ],
-    totalL: 0,
-    label: 'RS1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  id: 'RS1',
+  label: 'RS1',
+  pts: [
+    [0, 0],
+    [40, 0],
+  ],
+});
 
 describe('ítem 3 — tributario toma como padre el ramal autocreado', () => {
   it('split a mitad de cuerpo: RS1 → RS1+RS2, padre del tributario es RS2', () => {

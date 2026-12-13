@@ -1,86 +1,26 @@
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import { deleteSelected } from '../deleteSelected.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
+import { makeStubEngine as makeEngine } from './engineTestKit.ts';
 
 // Regresión (spec usuario): RS1 → RS1+RS2 (tributario A) → RS1+RS2+RS3 (tributario B sobre RS1).
 // Borrar el primer tributario (A) debe conservar la partición posterior (B) — NO colapsar todo a RS1.
 
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
-    activeNet: 'san',
-    tipoTramo: 'tributario',
-    padreTributario: 'RS1',
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: {
-      san: { ramal: 1, tributario: 0 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 0, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-    },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px) => px,
-    cmToPlanePx: (c) => c,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    triggerAccesorioModal: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _loadedPlanId: null,
-  };
-  return engine as IPlanoEngineCore;
-}
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'RS1',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [40, 0],
-    ],
-    totalL: 0,
-    label: o.id || 'RS1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  id: 'RS1',
+  pts: [
+    [0, 0],
+    [40, 0],
+  ],
+});
 
 describe('spec split múltiple con tributarios — borrar primer tributario conserva partición posterior', () => {
   it('RS1 + RS2 + RS3 → borrar tributario A deja 2 segmentos con partición B en x=10', () => {
-    const engine = makeEngine([R({ id: 'RS1' })]);
+    const engine = makeEngine([R({ id: 'RS1' })], {
+      tipoTramo: 'tributario',
+      padreTributario: 'RS1',
+    });
     // Tributario A en x=20 → divide RS1 en RS1[0,20] + RS2[20,40]
     engine.activeRamal = {
       net: 'san',
@@ -139,7 +79,10 @@ describe('spec split múltiple con tributarios — borrar primer tributario cons
   });
 
   it('borrar el SEGUNDO tributario (B) fusiona RS1+RS3 y conserva la partición A en x=20', () => {
-    const engine = makeEngine([R({ id: 'RS1' })]);
+    const engine = makeEngine([R({ id: 'RS1' })], {
+      tipoTramo: 'tributario',
+      padreTributario: 'RS1',
+    });
     engine.activeRamal = {
       net: 'san',
       tipo: 'tributario',

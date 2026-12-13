@@ -1,99 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import type { PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults, splitTributario } from './ramalFixtures.ts';
+import { makeStubEngine as makeEngine } from './engineTestKit.ts';
 
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
-    activeNet: 'af',
-    tipoTramo: 'tributario',
-    padreTributario: 'T1',
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: {
-      af: { ramal: 1, tributario: 1 },
-      ac: { ramal: 0, tributario: 0 },
-      san: { ramal: 0, tributario: 0 },
-      ll: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-    },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px) => px,
-    cmToPlanePx: (c) => c,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    triggerAccesorioModal: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _loadedPlanId: null,
-  };
-  return engine as IPlanoEngineCore;
-}
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'af',
-    tipo: 'ramal',
-    padre: null,
-    pts: [],
-    totalL: 0,
-    label: o.id || 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({ id: 'R', net: 'af', pts: [] });
 const T = (id: string, pts: number[][], o: Partial<PlanoRamal> = {}): PlanoRamal =>
-  ({
-    id,
-    net: 'af',
-    tipo: 'tributario',
-    padre: o.padre ?? 'P1',
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+  splitTributario(id, pts, { net: 'af', ...o });
 
+/** Stub af tributario: padre T1 en red af con conteos 1/1. */
 describe('tributario anidado: seleccionar tributario T1 como padre, dibujar T2 sobre su cuerpo', () => {
   it('T2 divide a T1 (crea downstream) con etiqueta de raíz sin anidar', () => {
     const padre = R({
@@ -112,7 +27,12 @@ describe('tributario anidado: seleccionar tributario T1 como padre, dibujar T2 s
       ],
       { label: 'T1RAF1' },
     );
-    const engine = makeEngine([padre, t1]);
+    const engine = makeEngine([padre, t1], {
+      activeNet: 'af',
+      tipoTramo: 'tributario',
+      padreTributario: 'T1',
+      netCounts: { af: { ramal: 1, tributario: 1 }, san: { ramal: 0, tributario: 0 } },
+    });
     engine.tipoTramo = 'tributario';
     engine.padreTributario = 'T1'; // seleccionó el TRIBUTARIO como padre
     engine.activeRamal = {

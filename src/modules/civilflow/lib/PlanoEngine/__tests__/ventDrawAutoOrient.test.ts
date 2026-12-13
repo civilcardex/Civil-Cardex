@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../finishRamal';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Vent recién dibujado que TERMINA en san (de afuera hacia adentro) se auto-orienta para
 // fluir alejándose de la unión — antes disparaba "Dirección de flujo incorrecta" aunque el
@@ -56,29 +57,7 @@ function makeEngine(ramales: PlanoRamal[], bajantes: IPlanoEngineCore['bajantes'
 const alertsOf = (eng: IPlanoEngineCore): string[] =>
   (eng as unknown as { alerts: string[] }).alerts;
 
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [],
-    totalL: 0,
-    label: 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({ id: 'R', label: 'R', pts: [] });
 
 function drawVent(eng: IPlanoEngineCore, pts: number[][]) {
   eng.activeRamal = { net: 'vent', tipo: 'ramal', pts } as never;

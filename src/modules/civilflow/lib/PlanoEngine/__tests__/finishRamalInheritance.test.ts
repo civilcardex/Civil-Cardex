@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Herencia de diámetro DIRECCIONAL (orig. usuario): el trazo nuevo SOLO adopta de sus
 // alimentadores (quien descarga sobre él) y nunca empuja de vuelta al que alimenta. Un
@@ -47,32 +48,14 @@ function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   return engine as IPlanoEngineCore;
 }
 
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'RS1',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [40, 0],
-    ],
-    totalL: 0,
-    label: 'RS1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  id: 'RS1',
+  label: 'RS1',
+  pts: [
+    [0, 0],
+    [40, 0],
+  ],
+});
 
 describe('finishRamal — herencia de diámetro', () => {
   it('tributario que ENTREGA a un ramal D=2" nace vacío (no adopta)', () => {

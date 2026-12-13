@@ -1,61 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import { autoSplitJunctionAndSumFlow } from '../PlanoEngineDrawing.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import type { PlanoRamal } from '../PlanoState.ts';
+import { mkRamal as mkRamalBase } from './ramalFixtures.ts';
+import { makeStubEngineConAlertas as makeEngine } from './engineTestKit.ts';
 
 // C1: el bloqueo "los ramales no se conectan a tributarios" viaja por el RETORNO de
 // autoSplitJunctionAndSumFlow, no por una bandera de instancia. Antes, las rutas de drag/guía
 // fijaban la bandera sin consumirla y el siguiente ramal válido terminaba borrado.
-function mkRamal(id: string, net: string, pts: number[][], tipo = 'ramal'): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo,
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    material: '',
-    diametro: '',
-    bloqueado: false,
+
+const mkRamal = (id: string, net: string, pts: number[][], tipo = 'ramal'): PlanoRamal =>
+  mkRamalBase(id, net, pts, {
+    tipo: tipo as PlanoRamal['tipo'],
     showLength: true,
     showName: true,
     showGuide: true,
-  } as PlanoRamal;
-}
-
-function makeEngine(ramales: PlanoRamal[]): { engine: IPlanoEngineCore; alerts: string[] } {
-  const alerts: string[] = [];
-  const engine = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    _hiddenNets: new Set(),
-    activeNet: 'san',
-    tipoTramo: 'ramal',
-    padreTributario: null,
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    nivelActual: { label: 'P1', n: 1, npt: 0 },
-    pxToM: (px: number) => px,
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: (t: string, m?: string) => alerts.push(m || t),
-    _renumberRamales: () => {},
-  } as unknown as IPlanoEngineCore;
-  return { engine, alerts };
-}
+  });
 
 describe('autoSplitJunctionAndSumFlow — retorno blocked (C1)', () => {
   it('devuelve true y alerta cuando un ramal aterriza en el vértice de un tributario', () => {

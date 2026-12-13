@@ -2,6 +2,7 @@ import { resetStorage } from '../../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renameRamalId } from '../networkRenumber.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Convertir tributario en ramal renombra T1788... → RS8 en motor y storage (orig. usuario:
 // las tablas mostraban el id viejo mientras el dibujo mostraba el label nuevo).
@@ -19,32 +20,14 @@ function getStore(key: string): Record<string, unknown> {
   return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
 }
 
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [40, 0],
-    ],
-    totalL: 0,
-    label: 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  id: 'R',
+  label: 'R',
+  pts: [
+    [0, 0],
+    [40, 0],
+  ],
+});
 
 function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[]): IPlanoEngineCore {
   const engine: Partial<IPlanoEngineCore> = {

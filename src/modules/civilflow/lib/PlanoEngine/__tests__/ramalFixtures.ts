@@ -78,3 +78,23 @@ export const splitTributario = (
   o: Partial<PlanoRamal> = {},
 ): PlanoRamal =>
   sanRamal(id, id, pts, { tipo: 'tributario', padre: o.padre ?? 'P1', ...o }) as PlanoRamal;
+
+/**
+ * Constructor `R(o)` por archivo: los defaults propios de cada suite (id/label/pts/diametro...)
+ * se pasan UNA vez y cada llamada solo pisa lo que cambia. La etiqueta sale de `o.label`,
+ * o del `label` fijo de los defaults, o del id. Ej: const R = ramalConDefaults({ id: 'RS1', pts: [[0,0],[40,0]], uc: 5 }); R({ id: 'RS2' })
+ */
+export const ramalConDefaults =
+  (def: Partial<PlanoRamal> = {}) =>
+  (o: Partial<PlanoRamal> = {}): PlanoRamal => {
+    const id = o.id ?? def.id ?? 'R';
+    const label = o.label ?? def.label ?? o.id ?? def.id ?? id;
+    const rawPts = o.pts ??
+      def.pts ?? [
+        [0, 0],
+        [10, 0],
+      ];
+    // Sin pts en la llamada, copiar: el array de defaults no debe compartirse entre ramales.
+    const pts = o.pts ? rawPts : rawPts.map((p) => [...p]);
+    return sanRamal(id, label, pts, { ...def, ...o, id, label, pts }) as PlanoRamal;
+  };

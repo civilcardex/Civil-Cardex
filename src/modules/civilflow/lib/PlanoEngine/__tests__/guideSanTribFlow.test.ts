@@ -5,6 +5,7 @@ import {
 } from '../../../components/pdfViewer/drawingElementContextMenu/guideOps.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoGuideLine } from '../PlanoState.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Guía san sobre ramal este-oeste: el tributario nace [freeEnd → cruce] y drena HACIA la
 // unión — su flecha debe apuntar al cruce (_tribReversed falsy) en todos los casos.
@@ -53,32 +54,16 @@ function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
 const alertsOf = (eng: IPlanoEngineCore): string[] =>
   (eng as unknown as { alerts: string[] }).alerts;
 
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'RS1',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [100, 0],
-    ],
-    totalL: 0,
-    label: 'RS1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 50,
-    labelY: 0,
-    labelAngle: 0,
-    material: 'PVC-S',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  id: 'RS1',
+  label: 'RS1',
+  pts: [
+    [0, 0],
+    [100, 0],
+  ],
+  labelX: 50,
+  material: 'PVC-S',
+});
 
 const asEngine = (eng: IPlanoEngineCore): PlanoEngine => eng as unknown as PlanoEngine;
 

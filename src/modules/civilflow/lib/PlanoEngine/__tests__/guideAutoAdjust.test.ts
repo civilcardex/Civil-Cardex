@@ -5,35 +5,17 @@ import {
 } from '../../../components/pdfViewer/drawingElementContextMenu/guideOps.ts';
 import type { PlanoRamal, PlanoGuideLine } from '../PlanoState.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Menú de guía rework: UNA opción "Ajustar a XX°" auto-orientada. El sistema agrega el
 // segmento de conexión desde el extremo de la guía a XX° respecto al ramal cruzado; el
 // segmento original queda intacto y el punto real de conexión lo calcula el sistema.
-const R = (o: Partial<PlanoRamal> & { id: string }): PlanoRamal =>
-  ({
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [40, 0],
-    ],
-    totalL: 0,
-    label: o.id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  pts: [
+    [0, 0],
+    [40, 0],
+  ],
+});
 
 function makeEngine(ramales: PlanoRamal[], guides: PlanoGuideLine[]) {
   const alerts: string[] = [];

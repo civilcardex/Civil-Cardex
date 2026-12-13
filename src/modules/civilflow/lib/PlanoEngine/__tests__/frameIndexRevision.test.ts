@@ -10,74 +10,12 @@ import {
 import { markDirty } from '../dirtyPipeline.ts';
 import { setNetHidden } from '../PlanoEngineNetwork.ts';
 
-import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
-
-/** Engine mínimo con la geometría que indexa frameIndex (mismo patrón que los tests del módulo). */
-function crearEnginePrueba(): IPlanoEngineCore {
-  const ramal: PlanoRamal = {
-    id: 'R1',
-    net: 'san',
-    pts: [
-      [0, 0],
-      [100, 0],
-    ],
-    diametro: '2"',
-    labelX: 10,
-    labelY: 20,
-    labelMoved: 0,
-  } as unknown as PlanoRamal;
-  const bajante: PlanoBajante = { id: 'B1', net: 'san', x: 50, y: 90 } as unknown as PlanoBajante;
-  return {
-    ramales: [ramal],
-    bajantes: [bajante],
-    areas: [],
-    dims: [],
-    nptLevels: [],
-    textAnnots: [],
-    guideLines: [],
-    crossFloorGhosts: [],
-    _netCounts: {},
-    _hiddenNets: new Set<string>(),
-    _dirty: false,
-    scaleM: 0.5,
-    definedScaleM: 0,
-    activeNet: 'af',
-    activeRamal: null,
-    activeArea: null,
-    selId: null,
-    render: () => {},
-    scheduleRender: () => {},
-    toPlane: (x: number, y: number) => ({ x, y }),
-    pxToM: (px: number) => px * 0.5,
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _onDirtyCb: null,
-    triggerAlert: () => {},
-  } as unknown as IPlanoEngineCore;
-}
+import { crearEnginePrueba, rev, exigirParidad } from './engineTestKit.ts';
 
 /* PARIDAD (ronda 6): el índice 2D se invalida por `_revFrame` (O(1)), no por la firma
    completa. Esta prueba recorre las rutas de mutación que conocemos y exige que, cuando la
    firma cambia, la revisión también haya cambiado (y al revés). Si aparece una ruta nueva que
    mueva geometría sin tocar ninguna de las dos, aquí se ve. */
-
-const rev = (e: IPlanoEngineCore) =>
-  (e as IPlanoEngineCore & { _revFrame?: number })._revFrame ?? -1;
-
-/** Mutación pura de geometría: cambia la firma y DEBE mover la revisión. */
-function exigirParidad(eng: IPlanoEngineCore, mutacion: () => void): void {
-  const firmaAntes = firmaGeometria(eng);
-  const revAntes = rev(eng);
-  terminarFrame();
-  const idxAntes = indiceFrame(eng);
-  mutacion();
-  terminarFrame();
-  const idxDespues = indiceFrame(eng);
-  expect(firmaGeometria(eng)).not.toBe(firmaAntes);
-  expect(rev(eng)).toBeGreaterThan(revAntes);
-  // Y lo que importa de verdad: el índice se reconstruyó (no sirvió el anterior).
-  expect(idxDespues).not.toBe(idxAntes);
-}
 
 describe('índice 2D por revisión — paridad con la firma', () => {
   it('mover un ramal mueve firma y revisión', () => {

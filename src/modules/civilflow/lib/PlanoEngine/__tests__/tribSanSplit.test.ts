@@ -1,56 +1,7 @@
 import { splitRamal as R, splitTributario as T } from './ramalFixtures.ts';
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
-
-/** Motor tributario san (Sanitaria) que captura alertas/modal en `calls`: la aserción «sin alerta de flujo» lee esa lista, no la pantalla. pxToM es identidad. */
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const calls: string[] = [];
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
-    activeNet: 'san',
-    tipoTramo: 'tributario',
-    padreTributario: 'T1',
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: {
-      san: { ramal: 1, tributario: 1 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 0, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-    },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px) => px,
-    cmToPlanePx: (c) => c,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _markDirty: () => {},
-    triggerAlert: (t: string) => calls.push('alert:' + t),
-    triggerAccesorioModal: () => calls.push('modal'),
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _loadedPlanId: null,
-  };
-  (engine as unknown as { calls: string[] }).calls = calls;
-  return engine as IPlanoEngineCore;
-}
+import { makeStubEngine as makeEngine } from './engineTestKit.ts';
 
 describe('san trib-trib split (ya no se bloquea por flujo)', () => {
   it('un tributario san que cae sobre otro tributario san lo parte sin alerta de flujo', () => {
@@ -69,7 +20,12 @@ describe('san trib-trib split (ya no se bloquea por flujo)', () => {
       ],
       { label: 'T1RS1' },
     );
-    const engine = makeEngine([padre, t1]);
+    const engine = makeEngine([padre, t1], {
+      tipoTramo: 'tributario',
+      padreTributario: 'T1',
+      netCounts: { san: { ramal: 1, tributario: 1 } },
+      captureCalls: true,
+    });
     const calls = (engine as unknown as { calls: string[] }).calls;
     engine.tipoTramo = 'tributario';
     engine.padreTributario = 'T1';

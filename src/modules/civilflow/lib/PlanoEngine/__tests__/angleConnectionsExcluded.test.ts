@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { checkRamalAnglesExcludingConnections, finishRamal } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[] = []): IPlanoEngineCore {
   const calls: string[] = [];
@@ -62,29 +63,7 @@ function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[] = []): IPlan
   (engine as unknown as { calls: string[] }).calls = calls;
   return engine as IPlanoEngineCore;
 }
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'P1',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [],
-    totalL: 0,
-    label: 'RS1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({ id: 'P1', label: 'RS1', pts: [] });
 
 describe('Bug #7 — ángulos: segmento de conexión no se valida', () => {
   it('ramal multipunto cuyo extremo toca otro ramal existente con ángulo libre pasa sin alerta', () => {

@@ -3,33 +3,9 @@ import { propagarSanDiametroAguasAbajo } from '../drawingFlow.ts';
 import { writeDiametroToDrawing } from '../../../utils/writeDiameterToDrawing.ts';
 import { diamPulgFromLabel } from '../../../utils/diamInchesFromLabel.ts';
 import type { PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [10, 0],
-    ],
-    totalL: 0,
-    label: 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({ id: 'R', label: 'R' });
 
 /* ── Diámetros: propagación al mayor (ítem 11) ── */
 const pulg = (r: PlanoRamal) => diamPulgFromLabel(r.diametro || '');

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { updateElementById, updateSelected } from '../PlanoEngineSelectionEdit.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Montante af/ac: el diámetro va ligado al ramal conectado — nunca queda por debajo
 // (misma verificación que bajantes/ramales sanitarios: alerta modal y no permite),
@@ -53,32 +54,18 @@ function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[]) {
   return { engine: engine as IPlanoEngineCore, alertas };
 }
 
-const R = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'RAF1',
-    net: 'af',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [40, 0],
-    ],
-    totalL: 0,
-    label: 'RAF1',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 20,
-    labelY: 0,
-    labelAngle: 0,
-    material: 'PVC-S',
-    diametro: '1/2"',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
+const R = ramalConDefaults({
+  net: 'af',
+  id: 'RAF1',
+  label: 'RAF1',
+  pts: [
+    [0, 0],
+    [40, 0],
+  ],
+  labelX: 20,
+  material: 'PVC-S',
+  diametro: '1/2"',
+});
 
 const M = (o: Partial<PlanoBajante>): PlanoBajante =>
   ({
