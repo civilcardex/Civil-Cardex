@@ -1,7 +1,5 @@
-/** Panel de aparatos (derecha del visor): conteo de UC (Unidades de Consumo)/UD (Unidades de
- *  Desague) de la pieza seleccionada del dibujo (ramal, bajante, montante, caja, LD_ (ramal
- *  desvío entrepisos)). Ej: clic en RAF1 -> +/− lavamanos; la carga se escribe al libro maestro
- *  y propaga al resto de la cadena. */
+/** Panel de aparatos (derecha del visor): conteo de UC (Unidades de Consumo)/UD (Unidades de Desague) de la pieza seleccionada (ramal, bajante, montante, caja, LD_ (ramal desvío entrepisos)).
+ * Ej: clic en RAF1 -> +/− lavamanos; la carga se escribe al libro maestro y propaga al resto de la cadena, conservando el vínculo del espejo con su origen. */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { itemsDelPanel } from './fixtures/panelItems.ts';
 import { calcularMergeKeys } from './fixtures/mergeKeys.ts';
@@ -19,7 +17,6 @@ import {
   loadHidroData,
   loadGasAcc,
   unitFor,
-  isCountableTarget,
   type CountsMap,
   type HidroDataMap,
   type GasAccMap,
@@ -46,24 +43,23 @@ import {
   agregadoBajanteDe,
   esEspejoDeBajante,
   esTramoPropagado,
-  etiquetaDelTarget,
   leerRamalesDePlan,
 } from './fixtures/useFixturePanelModel.ts';
+import {
+  filtrarTramosPorPlan,
+  resolverConectividadSanitaria,
+  resolverDestino,
+  resolverRedEfectiva,
+  resolverTargetContable,
+} from './fixtures/fixtureSourceTree.ts';
 
 import type PlanoEngine from '../lib/PlanoEngine/PlanoEngine.ts';
 import { useTramos } from '../context/TramosContext.tsx';
-import { buildSanConnectivity } from '../utils/sanitaryRows.ts';
 import type { ProbedElement } from './pdfViewer/drawingElementContextMenu/context.ts';
 
-const HIDROSAN_IDS = new Set(['af', 'ac', 'san']);
-const GAS_ID = 'gas';
-
-/**
- * Panel de cuantificación de aparatos (UC en agua fría/caliente/gas, UD en sanitaria/lluvias):
- * lista la red activa, suma +/- por aparato sobre el tramo seleccionado y refleja herencias
- * (espejos/propagación) en solo lectura.
- * Ej: selecciono el ramal RAF1 en el visor -> el panel muestra sus lavamanos con sus UC.
- */
+/** Panel de cuantificación de aparatos (UC (Unidades de Consumo) en af (Agua Fria)/ac (Agua Caliente)/gas (Gas), UD (Unidades de Desague) en san (Sanitaria)/ll (Lluvias)):
+ * lista la red activa, suma +/- por aparato sobre el tramo seleccionado y refleja herencias (espejos/propagación) en solo lectura.
+ * Ej: selecciono el ramal RAF1 en el visor -> el panel muestra sus lavamanos con sus UC. */
 const AparatosPanel = memo(function AparatosPanel_({
   activeNet,
   selElement,
@@ -128,15 +124,11 @@ const AparatosPanel = memo(function AparatosPanel_({
   // en la red AF — sus aparatos deben caer en `ac_<id>_<planId>` para que el ramal sintético
   // AC-01-{id} (buildTramos) los tome en la tabla de selección de calentador. Usar activeNet aquí
   // los escribiría bajo `af_<id>_<planId>` y la tabla del calentador no leería nada.
-  const netId = rejillasArea
-    ? 'gas' // el área de sector siempre cuanta gasodomésticos, sea cual sea la pestaña activa
-    : selElement?.tipo === 'calentador'
-      ? selElement.net || 'ac'
-      : activeNet;
-  const isGas = netId === GAS_ID;
-  const isHidro = HIDROSAN_IDS.has(netId);
-  const isAfAc = netId === 'af' || netId === 'ac';
-  const visible = isHidro || isGas;
+  const { netId, isGas, isAfAc, visible, isBajanteSan } = resolverRedEfectiva({
+    activeNet,
+    selElement,
+    rejillasArea,
+  });
 
   const { bajantesLl } = useRainwater();
   const unitKey = useMemo(() => unitFor(netId), [netId]);
@@ -147,58 +139,32 @@ const AparatosPanel = memo(function AparatosPanel_({
   // Bajantes y CAJAS (AN/LL) muestran el agregado de UDs de sus trazos de entrada.
   // Elemento "agregable" en el panel: bajantes/cajas/bomba en redes de bajante + MONTANTES
   // (orig. usuario: asociación entre pisos aplica igual) en cualquier red de suministro.
-  const esBajSanOLl =
-    selElement?.tipo === 'bajante' ||
-    selElement?.tipo === 'caja_san' ||
-    selElement?.tipo === 'caja_ll' ||
-    selElement?.tipo === 'bomba';
-  const isBajanteSan =
-    selElement?.tipo === 'montante' || (esBajSanOLl && (netId === 'san' || netId === 'll'));
+  // (isBajanteSan se resolvió arriba con resolverRedEfectiva.)
   // Discriminación por piso (orig. usuario): BAN1 existe en P1 y en P2 con el MISMO id —
   // todo lookup en tramosSan debe limitarse al piso actual o el panel agrega UDs del otro.
-  const samePlan = useCallback(
-    (t: { planId?: string | number }) =>
-      planId == null || t.planId == null || String(t.planId) === String(planId),
-    [planId],
-  );
-  const tramosPiso = useMemo(() => tramosSan.filter((t) => samePlan(t)), [tramosSan, samePlan]);
+  // El filtrado se memoriza SOLO con sus dependencias reales (tramos y plano): un pulso
+  // interno no lo repite, y la conectividad consume este mismo resultado ya filtrado.
+  const tramosPiso = useMemo(() => filtrarTramosPorPlan(tramosSan, planId), [tramosSan, planId]);
   // Conectividad del árbol sanitario SOLO del piso actual — la geométrica conectaba tramos de
   // pisos distintos (mismas coordenadas de plano) y mezclaba UDs entre BAN1-P1 y BAN1-P2.
-  const sanConnectivity = useMemo(() => {
-    if (netId !== 'san' && netId !== 'll') return null;
-    return buildSanConnectivity(
-      tramosPiso,
-      plans,
-      items as unknown as import('../utils/sanitaryRows.ts').MergedApBase[],
-    );
-  }, [netId, tramosPiso, plans, items]);
+  const sanConnectivity = useMemo(
+    () => resolverConectividadSanitaria({ netId, tramosPiso, plans, items }),
+    [netId, tramosPiso, plans, items],
+  );
 
+  // Referencia del destino estable mientras no cambie la selección (mismo criterio que HEAD):
+  // solo depende del elemento y del área de rejillas, no de la red ni del plano.
   const target = useMemo(
-    () =>
-      isCountableTarget(selElement) || (rejillasArea && selElement?.id?.startsWith('AR'))
-        ? selElement
-        : selElement?.tipo === 'contador'
-          ? { ...selElement, id: 'CNT1' }
-          : null,
+    () => resolverTargetContable(selElement, rejillasArea),
     [selElement, rejillasArea],
   );
-  const targetId = target?.id || null;
-  // Clave GAS_ACC compuesta por plano (los ids REPITEN entre pisos): sin esto, RS1 en P1 y P2
-  // sumaban accesorios en la MISMA entrada y ΔP inflada en ambas (auditoría F-3).
-  const gasTargetKey = target
-    ? `gas_${target.id}_${(target as { planId?: string | number }).planId ?? 'x'}`
-    : null;
-  // Etiqueta COMPLETA con sufijo de piso (p. ej. "RS1-P1"/"BAN2-P1") — la misma del canvas
-  // (orig. usuario pt. 2). Reactiva: selElement se re-deriva en cada dirty del engine.
-  const targetLbl = etiquetaDelTarget(target, {
+  const { targetId, gasTargetKey, targetLbl, storageKey } = resolverDestino({
+    selElement,
     rejillasArea,
+    netId,
+    planId,
     nivelLbl: engineRef.current?.nivelActual?.label || undefined,
   });
-  const storageKey = targetId
-    ? planId
-      ? `${netId}_${targetId}_${planId}`
-      : `${netId}_${targetId}`
-    : null;
 
   // Auto-limpieza (orig. usuario): la propagación es idempotente — re-correrla aplica el
   // delta y retira herencias que la dirección de flujo ya no justifica. Corre AL MONTAR y en
