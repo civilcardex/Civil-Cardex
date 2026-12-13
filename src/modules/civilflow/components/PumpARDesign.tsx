@@ -13,6 +13,7 @@ import PageNav from './PageNav.tsx';
 import { SI } from '../styles/sharedTableStyles.ts';
 import { APS_STORAGE_KEY } from '../constants/storage-keys.ts';
 import { calcsDe, INPUTS_DEFAULT, type BombaInputs } from './pumpARCalcs';
+import { resolverBombaSeleccionada } from './pumpSelection.ts';
 import {
   EV_APARATOS_CLEAR,
   EV_SAN_SYNC,
@@ -129,7 +130,7 @@ function BombaARDesign() {
   // FILTRO (orig. usuario): la bomba elegida en el desplegable; si se borró del diseño o
   // aún no hay selección, queda la primera. Todas las páginas muestran ESTA bomba.
   const [selBomba, setSelBomba] = useState('');
-  const selCode = equipos.some((e) => e.code === selBomba) ? selBomba : equipos[0]?.code || '';
+  const selCode = resolverBombaSeleccionada(equipos, selBomba);
   const sel = rowsView.find((r) => r.code === selCode);
 
   // Legado plano del caché → primera bomba real (una sola vez). Ajuste en render-phase

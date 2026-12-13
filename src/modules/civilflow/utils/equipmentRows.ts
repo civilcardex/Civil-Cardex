@@ -5,11 +5,11 @@ import { loadFromStorage } from '../services/storageService.ts';
 import { dec } from './parseDecimal.ts';
 import { fmt as f2 } from './formatUtils.ts';
 import type { EPData } from '../components/ep/EPShared';
-import { PVC_SCH40, NEMA_HP, selectDN } from '../components/ep/calcs.ts';
+import { NEMA_HP } from '../components/ep/calcs.ts';
 import { AGUA_DENSIDAD, GRAVEDAD } from './calcSanitaryCore.ts';
-import { entradaPor } from './diamLookup';
 import { perfilDe } from '../constants/countryStandards';
 import { fmtGuion } from './formatUtils.ts';
+import { construirTablasDiametrosEP, ramalCol } from './pressureEquipmentTables.ts';
 
 export { computeBombaTables, bombaAlertas } from './pumpReport.ts';
 
@@ -199,20 +199,9 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
     pminOk,
     predOk,
   } = epBase(ep);
-  const ramalCol = (qLps: number, vDiseno: number) => {
-    const Qm3s = qLps / 1000;
-    const diamCalcM = Math.sqrt((4 * Qm3s) / (Math.PI * vDiseno));
-    const diamCalcMm = diamCalcM * 1000;
-    const entry = selectDN(qLps, vDiseno);
-    return { diamCalcMm, dn: entry.dn, vReal: entry.Vreal };
-  };
   const rSucColector = ramalCol(Qd, vsuc);
   const rImpColector = ramalCol(Qd, vimp);
-  const rSucBomba = ramalCol(Qb, vsuc);
-  const rImpBomba = ramalCol(Qb, vimp);
 
-  const fmtMm = fmtGuion(true, 1);
-  const fmtMs = fmtGuion();
   const fmtHp = fmtGuion(true, 3);
   const fmtBar = fmtGuion(false);
   const fmtLps = fmtGuion(true, 3);
@@ -221,19 +210,6 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
   const fmtMca = fmtGuion(false);
   const fmtL = fmtGuion(true, 1);
   const fmtW = (v: number) => (v > 0 ? v.toFixed(0) : '—');
-
-  const resolveDiam = (userDN: number, v: number) => {
-    if (userDN > 0) {
-      const entry = entradaPor(PVC_SCH40, 'dn', userDN);
-      if (entry) {
-        const A = (Math.PI * Math.pow(entry.dInt / 1000, 2)) / 4;
-        return { dn: entry.dn, Vreal: Qd > 0 ? Qd / 1000 / A : 0 };
-      }
-    }
-    return selectDN(Qd, v);
-  };
-  const sucDiam = resolveDiam(dec(ep.dnsuc), vsuc);
-  const impDiam = resolveDiam(dec(ep.dnimp), vimp);
 
   const caudalesDiseno: MemoriaTable = {
     title: 'Equipo presión — caudales de diseño',
@@ -382,55 +358,11 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
     ],
   };
 
-  const diametrosUsuario: MemoriaTable = {
-    title: 'Equipo presión — diámetros seleccionados por el usuario',
-    headers: ['Parámetro', 'Valor', 'Unidad'],
-    rows: [
-      ['Tubería de succión', or(ep.dnsuc), 'mm DN'],
-      ['Velocidad real en succión', fmtMs(sucDiam.Vreal), 'm/s'],
-      ['Tubería de impulsión', or(ep.dnimp), 'mm DN'],
-      ['Velocidad real en impulsión', fmtMs(impDiam.Vreal), 'm/s'],
-    ],
-  };
-
-  const diametrosNominales: MemoriaTable = {
-    title: 'Equipo presión — diámetros nominales de tuberías del equipo',
-    headers: ['Ramal', 'Q (L/s)', 'V diseño (m/s)', 'D calc (mm)', 'DN (mm)', 'V real (m/s)'],
-    rows: [
-      [
-        'Succión colector (Qd)',
-        fmtLps(Qd),
-        String(vsuc),
-        fmtMm(rSucColector.diamCalcMm),
-        String(rSucColector.dn),
-        fmtMs(rSucColector.vReal),
-      ],
-      [
-        'Impulsión colector (Qd)',
-        fmtLps(Qd),
-        String(vimp),
-        fmtMm(rImpColector.diamCalcMm),
-        String(rImpColector.dn),
-        fmtMs(rImpColector.vReal),
-      ],
-      [
-        'Succión por bomba (Qb)',
-        fmtLps(Qb),
-        String(vsuc),
-        fmtMm(rSucBomba.diamCalcMm),
-        String(rSucBomba.dn),
-        fmtMs(rSucBomba.vReal),
-      ],
-      [
-        'Impulsión por bomba (Qb)',
-        fmtLps(Qb),
-        String(vimp),
-        fmtMm(rImpBomba.diamCalcMm),
-        String(rImpBomba.dn),
-        fmtMs(rImpBomba.vReal),
-      ],
-    ],
-  };
+  const [diametrosUsuario, diametrosNominales] = construirTablasDiametrosEP({
+    base: { Qd, Qb, vsuc, vimp },
+    dnsuc: ep.dnsuc,
+    dnimp: ep.dnimp,
+  });
 
   const especTecnica: MemoriaTable = {
     title: 'Equipo presión — especificación técnica del equipo',
