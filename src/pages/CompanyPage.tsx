@@ -330,16 +330,33 @@ function PanelSuscripcion({
                   )}
                 </td>
                 <td>
-                  <label className="company-check-label inline-flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={m.puede_editar}
-                      onChange={() => cambiarRol(m)}
-                      disabled={bloqueado}
-                      aria-label={`Puede editar — ${m.email}`}
-                    />
-                    {operacion === `rol:${m.user_id}` ? 'Actualizando…' : nombreRol(m.puede_editar)}
-                  </label>
+                  {operacion === `rol:${m.user_id}` ? (
+                    <span className="company-check-label">Actualizando…</span>
+                  ) : (
+                    <fieldset className="company-role-options" disabled={bloqueado}>
+                      <legend className="sr-only">Permiso de {m.email}</legend>
+                      <label>
+                        <input
+                          type="radio"
+                          name={`rol-${m.user_id}`}
+                          value="lectura"
+                          checked={!m.puede_editar}
+                          onChange={() => cambiarRol(m)}
+                        />
+                        Solo lectura
+                      </label>
+                      <label>
+                        <input
+                          type="radio"
+                          name={`rol-${m.user_id}`}
+                          value="edicion"
+                          checked={m.puede_editar}
+                          onChange={() => cambiarRol(m)}
+                        />
+                        Editor
+                      </label>
+                    </fieldset>
+                  )}
                 </td>
                 <td className="company-td-right">
                   <button
