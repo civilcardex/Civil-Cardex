@@ -3,8 +3,8 @@ import { Link } from 'react-router';
 /** Enlaces internos del pie del sitio. */
 const LINKS: [string, string][] = [
   ['/docs', 'Documentación'],
-  ['/aprende', 'Aprende'],
   ['/pricing', 'Precios'],
+  ['/cookies', 'Cookies'],
   ['/terminos', 'Términos'],
   ['/privacidad', 'Privacidad'],
   ['/reembolsos', 'Reembolsos'],

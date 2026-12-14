@@ -348,7 +348,7 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
     if (!aviso) return '';
     const nombre = CATALOGO.find((c) => c.id === aviso.modulo)?.nombre ?? aviso.modulo;
     if (aviso.tipo === 'cambio_plan') {
-      return `Cambio de plan para ${nombre}: el nuevo plan comienza al aprobarse el pago y reemplaza el período anterior.`;
+      return `Cambio de plan para ${nombre}: el nuevo plan comienza al aprobarse el pago por el período completo y reemplaza el anterior; los días restantes del plan actual no se suman.`;
     }
     return `Ampliación de ${nombre} de ${aviso.puestosActuales} a ${aviso.puestosPedidos} puestos. Pagas los puestos adicionales hasta el ${fechaVencimiento(aviso.fechaFinBase)}.`;
   }, [cotizacion]);
@@ -506,7 +506,7 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
             prorrateada): lo calcula la clasificación cliente con la lógica del server. */}
         {avisoTipo && (
           <p role="status" className="pricing-aviso max-w-4xl mx-auto mb-8 text-center">
-            {avisoTipo}
+            <strong>{avisoTipo}</strong>
           </p>
         )}
         {/* Encabezado */}

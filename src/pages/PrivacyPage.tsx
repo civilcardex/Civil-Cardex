@@ -11,7 +11,7 @@ function PrivacyPage() {
   return (
     <LegalShell
       titulo="Política de Privacidad"
-      subtitulo={<>Tratamiento de datos personales · Ley 1581 de 2012 · 27 de noviembre de 2026</>}
+      subtitulo={<>Tratamiento de datos personales · Ley 1581 de 2012 · 12 de diciembre de 2026</>}
     >
       <h2 className="legal-h2">1. Responsable del tratamiento</h2>
       <p className="legal-p">
@@ -72,9 +72,26 @@ function PrivacyPage() {
       <h2 className="legal-h2">7. Encargados del tratamiento</h2>
       <p className="legal-p">
         El Responsable utiliza proveedores tecnológicos que procesan datos en su nombre bajo
-        contratos de encargo: Supabase (alojamiento y base de datos) y Paddle Billing (pasarela de
-        pagos). La información se almacena y procesa con medidas de seguridad técnicas y
-        administrativas razonables.
+        contratos de encargo que les prohíben usar los datos para fines propios: Supabase (base de
+        datos, autenticación y almacenamiento), Paddle Billing (pagos), Vercel (publicación del
+        sitio; su analítica registra visitas agregadas —página, dispositivo/navegador aproximados—
+        sin identificar directamente a la persona) y Resend (correos transaccionales). La
+        información se almacena y procesa con medidas de seguridad técnicas y administrativas
+        razonables. Consulta el detalle de lo que se guarda en su navegador en la{' '}
+        <Link to="/cookies" className="legal-link hover:underline">
+          Política de Cookies
+        </Link>
+        .
+      </p>
+
+      <h2 className="legal-h2">8. Transferencias internacionales</h2>
+      <p className="legal-p">
+        Los encargados anteriores pueden procesar datos fuera de Colombia (Estados Unidos o la Unión
+        Europea), únicamente para prestar el servicio. Esto constituye una transmisión internacional
+        amparada en las excepciones del artículo 26 de la Ley 1581 de 2012 y el Decreto 1377 de 2013
+        —la ejecución de la relación contractual y los encargos con garantías equivalentes—, y no
+        una transferencia con fines comerciales propios. El titular conserva intactos los derechos
+        descritos en el numeral 4 de esta política.
       </p>
 
       <div className="legal-footer px-6 py-5 border-t mt-12 text-center">

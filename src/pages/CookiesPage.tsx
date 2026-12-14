@@ -3,15 +3,14 @@ import LegalShell from './LegalShell.tsx';
 import { usePageMeta } from '../hooks/usePageMeta.ts';
 import { metaDeRuta } from '../seo/routeMeta.ts';
 
-/** Página pública de Política de Cookies. Contenido inline con placeholders [ENTRE
- *  CORCHETES] editable por el titular (ponytail) — mismo estilo que PrivacyPage. */
+/** Página pública de Política de Cookies. Contenido legal inline (ponytail) — mismo estilo que PrivacyPage; describe el almacenamiento real (localStorage/sessionStorage), sin cookies de rastreo. */
 
 function CookiesPage() {
   usePageMeta(metaDeRuta('/cookies')?.title, metaDeRuta('/cookies')?.description);
   return (
     <LegalShell
       titulo="Política de Cookies"
-      subtitulo={<>Cookies y almacenamiento local · 27 de noviembre de 2026</>}
+      subtitulo={<>Cookies y almacenamiento local · 12 de diciembre de 2026</>}
     >
       <h2 className="legal-h2">1. Qué usamos</h2>
       <p className="legal-p">
@@ -28,9 +27,11 @@ function CookiesPage() {
         </li>
         <li className="legal-li">
           <strong>Preferencias y trabajo en curso:</strong> colores personalizados por red,
-          selecciones de planos, datos de dibujo en curso y demás claves <code>civilflow_*</code>.
-          Son estrictamente funcionales: mejoran tu experiencia y pueden eliminarse sin perder
-          acceso a la cuenta.
+          selecciones de planos, datos de dibujo en curso y demás claves <code>civilflow_*</code>,
+          guardadas en el <code>localStorage</code> y en el <code>sessionStorage</code> del
+          navegador (este último se borra al cerrar la pestaña). Son estrictamente funcionales: no
+          perderás el acceso a tu cuenta al eliminarlas, pero sí puedes perder el trabajo en curso
+          que aún no esté guardado en el servidor.
         </li>
         <li className="legal-li">
           <strong>Consentimiento:</strong> guardamos tu decisión del banner bajo la clave{' '}
@@ -48,7 +49,10 @@ function CookiesPage() {
       <p className="legal-p">
         La infraestructura de autenticación y base de datos es <strong>Supabase</strong> y el
         alojamiento es <strong>Vercel</strong>. Ninguno de los dos recibe cookies de rastreo
-        nuestras. Consulta su documentación para sus propias políticas.
+        nuestras. Durante el pago, además, el checkout lo sirve <strong>Paddle</strong> desde su
+        propio dominio (<code>cdn.paddle.com</code>): en ese momento puede utilizar su propio
+        almacenamiento estrictamente necesario para procesar la transacción, según su política.
+        Consulta la documentación de cada proveedor para sus propias políticas.
       </p>
 
       <h2 className="legal-h2">4. Cómo gestionar el almacenamiento</h2>

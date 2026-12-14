@@ -12,7 +12,7 @@ function RefundPage() {
   return (
     <LegalShell
       titulo="Política de Reembolsos"
-      subtitulo={<>Vigente desde 4 de diciembre de 2026 · CivilCardex</>}
+      subtitulo={<>Vigente desde 12 de diciembre de 2026 · CivilCardex</>}
     >
       <h2 className="legal-h2">1. Principio general</h2>
       <p className="legal-p">
@@ -26,7 +26,8 @@ function RefundPage() {
       <p className="legal-p">
         2.1. Si el servicio no estuvo disponible por un fallo atribuible a CivilCardex durante más
         de <strong>72 horas continuas</strong> dentro del período pagado, se prorratea un crédito o
-        reembolso por el tiempo afectado, contado desde el primer reporte confirmado por soporte.
+        reembolso por el tiempo afectado, contado desde el inicio de la incidencia registrado y
+        confirmado por soporte.
       </p>
       <p className="legal-p">
         2.2. Si el cobro se realizó en duplicado por un error de la pasarela o de CivilCardex, se

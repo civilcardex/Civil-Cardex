@@ -11,14 +11,14 @@ function TermsPage() {
   return (
     <LegalShell
       titulo="Términos y Condiciones"
-      subtitulo={<>Fecha de entrada en vigencia: 27 de noviembre de 2026</>}
+      subtitulo={<>Fecha de entrada en vigencia: 12 de diciembre de 2026</>}
     >
       <h2 className="legal-h2">1. Identificación del titular</h2>
       <p className="legal-p">
         CivilCardex (&laquo;la Plataforma&raquo;) es un servicio de software como servicio (SaaS)
         titularidad de <strong>CivilCardex</strong>, con presencia en <strong>Colombia</strong> y
-        correo electrónico de contacto{}
-        <strong>soporte@civilcardex.com</strong> (en adelante, &laquo;el Titular&raquo;).
+        correo electrónico de contacto <strong>soporte@civilcardex.com</strong> (en adelante,
+        &laquo;el Titular&raquo;).
       </p>
 
       <h2 className="legal-h2">2. Objeto y aceptación</h2>
@@ -81,7 +81,6 @@ function TermsPage() {
         4.4. La suscripción se activa una vez la pasarela confirma el pago. El comprobante es la
         referencia de pago emitida al momento de la transacción.
       </p>
-      {/* POLÍTICA PROPUESTA — aprobar antes de publicar */}
       <p className="legal-p">
         4.5. <strong>Reembolsos:</strong> al ser un prepago con activación inmediata, no hay
         reembolso por el período ya iniciado. Si el servicio no estuvo disponible por un fallo
@@ -94,6 +93,19 @@ function TermsPage() {
       <p className="legal-p">
         4.6. El Titular podrá modificar los precios publicados. La modificación no afecta
         suscripciones ya pagadas: rige para compras posteriores.
+      </p>
+      <p className="legal-p">
+        4.7. <strong>Puestos, equipo y cambio de plan.</strong> 4.7.1. Cada puesto corresponde a un
+        usuario; el titular de la suscripción empresarial ocupa el primero. 4.7.2. El titular puede
+        asignar puestos a cuentas ya registradas, con rol de editor o de solo lectura; el acceso del
+        miembro se limita a los módulos contratados y a los proyectos del titular. 4.7.3. La
+        renovación se acumula a la vigencia actual (numeral 4.2); la ampliación de puestos cobra
+        solo los puestos adicionales, prorrateados hasta el fin del tramo vigente. 4.7.4. En el
+        cambio de plan (individual a empresarial o viceversa), el nuevo plan comienza al aprobarse
+        el pago, por el período completo contratado, y reemplaza al anterior; los días restantes del
+        plan reemplazado no se suman. 4.7.5. Si se reduce el cupo, los miembros asignados más
+        recientemente pierden el acceso primero. 4.7.6. Para 25 o más puestos, la venta es manual y
+        negociada.
       </p>
 
       <h2 className="legal-h2">5. Uso de la Plataforma</h2>
