@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { handleDragUp } from '../handleDragUp.ts';
 import type { IPlanoEngineCore, PlanoBajante, PlanoRamal } from '../PlanoState.ts';
+import { ramalAsociacion as ramal } from './ramalFixtures.ts';
 
 // Soltar el extremo de un trazo SOBRE un bajante/caja asocia igual que dibujarlo ahí
 // (recibeDeIds + fin). Y entrar a una caja no dispara alerta de ángulo ni rollback.
@@ -40,28 +41,6 @@ function makeEngine(
     cmToPlanePx: (cm: number) => ((cm / 100) * 96) / (2.54 * 0.5),
   } as unknown as IPlanoEngineCore;
 }
-
-const ramal = (o: Partial<PlanoRamal> & { id: string; pts: number[][] }): PlanoRamal =>
-  ({
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    totalL: 10,
-    label: o.id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
 
 const bajante = (o: Partial<PlanoBajante> & { id: string; x: number; y: number }): PlanoBajante =>
   ({
