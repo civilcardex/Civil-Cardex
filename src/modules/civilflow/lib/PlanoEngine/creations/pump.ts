@@ -1,6 +1,7 @@
 // Creación de bomba sobre caja.
 import type { IPlanoEngineCore, PlanoBajante } from '../PlanoState.ts';
 import { pisoCorto } from '../../../constants';
+import { bajanteBase } from './bajanteBase.ts';
 
 // El bajante solo pertenece a san/vent/ll, el montante solo a gas/ac/af — misma regla que
 // aplican la barra de herramientas (isToolDisabledForNet en PdfViewerToolbar.tsx) y los atajos
@@ -45,25 +46,8 @@ export function handleCreateBomba(engine: IPlanoEngineCore, caja: PlanoBajante):
       x,
       y: caja.y,
       direccion: 'sube',
-      pisoBase: engine.nivelActual?.label ?? '',
-      pisoCima: engine.nivelActual?.label ?? '',
-      nptBase: engine.nivelActual?.npt ?? 0,
-      nptCima: engine.nivelActual?.npt ?? 0,
-      hVert: 0,
-      dNominal: '',
-      recibeDeIds: [],
-      alimentaIds: [],
-      descargaEnId: null,
+      ...bajanteBase(engine.nivelActual, x, caja.y + 20),
       cajaOrigenId: caja.id,
-      ucAcum: 0,
-      ucExtra: 0,
-      area_m2: 0,
-      desplazamientos: {},
-      lblOffX: 0,
-      lblOffY: 0,
-      labelAngle: 0,
-      labelX: x,
-      labelY: caja.y + 20,
     };
     engine.bajantes.push(bomba);
     engine.selId = code;

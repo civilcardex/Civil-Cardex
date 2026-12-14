@@ -4,6 +4,7 @@
 // la geometría; en paneo/zoom se reutiliza tal cual — el mismo dibujo, otra cámara.
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { proyectarEnSegmento } from '../../shared/geometry.ts';
+import { mezclar } from '../fnv.ts';
 
 /** Vértice concreto de un ramal (ramal + índice del punto). */
 interface RefVertice {
@@ -286,13 +287,6 @@ export function crearIndicePuntos(
       return false;
     },
   };
-}
-
-/** Mezcla barata de números/textos para detectar cambios de geometría (FNV-1a). */
-function mezclar(h: number, n: number): number {
-  let x = h ^ (n | 0);
-  x = Math.imul(x, 16777619);
-  return x >>> 0;
 }
 
 /** Firma de TODO lo que cambia la geometría visible (puntos, etiquetas, bajantes, áreas, textos

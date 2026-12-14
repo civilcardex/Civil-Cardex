@@ -1,5 +1,6 @@
 import { initNetCounts } from './PlanoState.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
+import { mezclar } from './fnv.ts';
 
 /** Historial de deshacer/rehacer del visor: fotos completas del dibujo (y sus cantidades de aparatos) antes de cada acción del usuario. */
 import type {
@@ -86,13 +87,6 @@ function writeCounts(counts: Record<string, string | null>): void {
   } catch {
     /* ignore */
   }
-}
-
-/** Mezcla FNV-1a de un entero (misma técnica que frameIndex.firmaGeometria). */
-function mezclar(h: number, n: number): number {
-  let x = h ^ (n | 0);
-  x = Math.imul(x, 16777619);
-  return x >>> 0;
 }
 
 // Los números se hashean por sus bits IEEE-754 exactos (no redondeados): el dedupe ya no

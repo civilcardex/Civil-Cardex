@@ -2,6 +2,7 @@ import { MONTANTE_NETS } from './cajaBajante';
 // Creación de montantes (gas/ac/af), calentadores y stubs de tee a mitad de cuerpo.
 import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
+import { bajanteBase } from './bajanteBase.ts';
 import { calculateRamalLength } from '../ramalMeasure.ts';
 import { maxDiametroLabel } from '../PlanoEngineDrawing.ts';
 import { flowEndsAt, flowStartsAt } from '../flowChecks.ts';
@@ -109,14 +110,9 @@ export function handleMontanteDown(engine: IPlanoEngineCore, px: number, py: num
     direccion: engine.activeNet === 'rci' ? 'sube' : (direccionDetectada ?? undefined),
     x: px,
     y: py,
-    pisoBase: engine.nivelActual?.label ?? '',
-    pisoCima: engine.nivelActual?.label ?? '',
-    nptBase: engine.nivelActual?.npt ?? 0,
-    nptCima: engine.nivelActual?.npt ?? 0,
-    hVert: 0,
+    ...bajanteBase(engine.nivelActual, px, py + 20),
     dNominal: defDNominal,
     recibeDeIds: assocRamales,
-    alimentaIds: [],
     // Auto-asociado estable: sin asocManual la poda/autodetección desmarcaba los
     // checkboxes al siguiente _markDirty (orig. usuario: crear montante en extremo).
     asocManual: [...assocRamales],
@@ -128,16 +124,6 @@ export function handleMontanteDown(engine: IPlanoEngineCore, px: number, py: num
           material: engine._ramalDefaults?.material || undefined,
         }
       : {}),
-    descargaEnId: null,
-    ucAcum: 0,
-    ucExtra: 0,
-    area_m2: 0,
-    desplazamientos: {},
-    lblOffX: 0,
-    lblOffY: 0,
-    labelAngle: 0,
-    labelX: px,
-    labelY: py + 20,
   });
   // Auto-rellenar ini/fin en los ramales asociados — y auto-contar el codo que un montante en
   // un extremo siempre implica, con la VARIANTE detectada por ramal (sube/baja según la
@@ -234,17 +220,12 @@ export function handleCreateMontanteMidBody(
     code,
     x,
     y,
-    pisoBase: engine.nivelActual?.label ?? '',
-    pisoCima: engine.nivelActual?.label ?? '',
-    nptBase: engine.nivelActual?.npt ?? 0,
-    nptCima: engine.nivelActual?.npt ?? 0,
-    hVert: 0,
+    ...bajanteBase(engine.nivelActual, x, y + 20),
     dNominal:
       r.net === 'rci'
         ? maxDiametroLabel(RCI_STANDPIPE_DEFAULT, r.diametro || '')
         : r.diametro || '',
     recibeDeIds: [r.id],
-    alimentaIds: [],
     asocManual: [r.id],
     // Solo rci (Red Contra Incendio): altura de derivación (m sobre npt (nivel de piso
     // topográfico)) — espejo de la creación por barra.
@@ -254,16 +235,6 @@ export function handleCreateMontanteMidBody(
           material: engine._ramalDefaults?.material || r.material || undefined,
         }
       : {}),
-    descargaEnId: null,
-    ucAcum: 0,
-    ucExtra: 0,
-    area_m2: 0,
-    desplazamientos: {},
-    lblOffX: 0,
-    lblOffY: 0,
-    labelAngle: 0,
-    labelX: x,
-    labelY: y + 20,
   });
   engine._renumberMontantes();
   const newlyCreated = engine.bajantes.find((b) => b.id === monId);
@@ -337,24 +308,7 @@ function pushCalentadorBajante(engine: IPlanoEngineCore, x: number, y: number): 
     code: 'CALENT' + calent,
     x,
     y,
-    pisoBase: engine.nivelActual?.label ?? '',
-    pisoCima: engine.nivelActual?.label ?? '',
-    nptBase: engine.nivelActual?.npt ?? 0,
-    nptCima: engine.nivelActual?.npt ?? 0,
-    hVert: 0,
-    dNominal: '',
-    recibeDeIds: [],
-    alimentaIds: [],
-    descargaEnId: null,
-    ucAcum: 0,
-    ucExtra: 0,
-    area_m2: 0,
-    desplazamientos: {},
-    lblOffX: 0,
-    lblOffY: 0,
-    labelAngle: 0,
-    labelX: x - 25,
-    labelY: y,
+    ...bajanteBase(engine.nivelActual, x - 25, y),
   });
   engine.selId = calentId;
   engine._emitSelect(engine.bajantes[engine.bajantes.length - 1]);
@@ -395,24 +349,7 @@ export function handleCalentadorDown(engine: IPlanoEngineCore, px: number, py: n
     code: 'CALENT' + calent,
     x: px,
     y: py,
-    pisoBase: engine.nivelActual?.label ?? '',
-    pisoCima: engine.nivelActual?.label ?? '',
-    nptBase: engine.nivelActual?.npt ?? 0,
-    nptCima: engine.nivelActual?.npt ?? 0,
-    hVert: 0,
-    dNominal: '',
-    recibeDeIds: [],
-    alimentaIds: [],
-    descargaEnId: null,
-    ucAcum: 0,
-    ucExtra: 0,
-    area_m2: 0,
-    desplazamientos: {},
-    lblOffX: 0,
-    lblOffY: 0,
-    labelAngle: 0,
-    labelX: px - 25,
-    labelY: py,
+    ...bajanteBase(engine.nivelActual, px - 25, py),
   });
   engine.selId = calentId;
   engine.render();

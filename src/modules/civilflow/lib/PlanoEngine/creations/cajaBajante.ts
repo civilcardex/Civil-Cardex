@@ -6,6 +6,7 @@ import { distToPolyline } from '../../shared/geometry';
 import { maxDiametroLabel } from '../PlanoEngineDrawing.ts';
 import { angleAtHalfLength } from '../drawingAngles.ts';
 import { numDeBajante } from '../../../utils/keys.ts';
+import { bajanteBase } from './bajanteBase.ts';
 
 // El bajante solo pertenece a san/vent/ll, el montante solo a gas/ac/af/rci — misma regla que
 // aplican la barra de herramientas (isToolDisabledForNet en PdfViewerToolbar.tsx) y los atajos
@@ -43,24 +44,7 @@ export function handleCajaDown(engine: IPlanoEngineCore, px: number, py: number)
     code: cajaId,
     x: px,
     y: py,
-    pisoBase: engine.nivelActual?.label ?? '',
-    pisoCima: engine.nivelActual?.label ?? '',
-    nptBase: engine.nivelActual?.npt ?? 0,
-    nptCima: engine.nivelActual?.npt ?? 0,
-    hVert: 0,
-    dNominal: '',
-    recibeDeIds: [],
-    alimentaIds: [],
-    descargaEnId: null,
-    ucAcum: 0,
-    ucExtra: 0,
-    area_m2: 0,
-    desplazamientos: {},
-    lblOffX: 0,
-    lblOffY: 0,
-    labelAngle: 0,
-    labelX: px,
-    labelY: py + 20,
+    ...bajanteBase(engine.nivelActual, px, py + 20),
   });
   engine.selId = cajaId;
   engine._isGhostSel = false;
@@ -182,24 +166,9 @@ export function handleBajanteDown(engine: IPlanoEngineCore, px: number, py: numb
     // la ASOCIACIÓN entre pisos (bajanteAssociationApply escribe la que corresponde).
     x: px,
     y: py,
-    pisoBase: engine.nivelActual?.label ?? '',
-    pisoCima: engine.nivelActual?.label ?? '',
-    nptBase: engine.nivelActual?.npt ?? 0,
-    nptCima: engine.nivelActual?.npt ?? 0,
-    hVert: 0,
+    ...bajanteBase(engine.nivelActual, px, py + 20),
     dNominal: defDNominal,
     recibeDeIds: assocRamales,
-    alimentaIds: [],
-    descargaEnId: null,
-    ucAcum: 0,
-    ucExtra: 0,
-    area_m2: 0,
-    desplazamientos: {},
-    lblOffX: 0,
-    lblOffY: 0,
-    labelAngle: 0,
-    labelX: px,
-    labelY: py + 20,
     bajR: 7 / 24,
     canalId,
   });

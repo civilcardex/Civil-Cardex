@@ -1,5 +1,6 @@
 // Creación/commit de canales (glifo, ancho, eje). canalEjeTs es privado del bloque.
 import type { IPlanoEngineCore } from '../PlanoState.ts';
+import { bajanteBase } from './bajanteBase.ts';
 import { _statusMsg } from '../ramalMeasure.ts';
 import { pisoCortoLoose } from '../../../constants';
 import {
@@ -169,24 +170,7 @@ function crearCanalGlifo(
     code,
     x,
     y,
-    pisoBase: engine.nivelActual?.label ?? '',
-    pisoCima: engine.nivelActual?.label ?? '',
-    nptBase: engine.nivelActual?.npt ?? 0,
-    nptCima: engine.nivelActual?.npt ?? 0,
-    hVert: 0,
-    dNominal: '',
-    recibeDeIds: [],
-    alimentaIds: [],
-    descargaEnId: null,
-    ucAcum: 0,
-    ucExtra: 0,
-    area_m2: 0,
-    desplazamientos: {},
-    lblOffX: 0,
-    lblOffY: 0,
-    labelAngle: 0,
-    labelX: _cxLbl,
-    labelY: _maxYLbl + 20,
+    ...bajanteBase(engine.nivelActual, _cxLbl, _maxYLbl + 20),
     base,
     altura,
     longitud,

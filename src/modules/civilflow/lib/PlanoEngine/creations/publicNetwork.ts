@@ -1,6 +1,7 @@
 // Creación de red pública y contadores.
 import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
+import { bajanteBase } from './bajanteBase.ts';
 
 // El bajante solo pertenece a san/vent/ll, el montante solo a gas/ac/af — misma regla que
 // aplican la barra de herramientas (isToolDisabledForNet en PdfViewerToolbar.tsx) y los atajos
@@ -26,24 +27,7 @@ export function handleRedPublicaDown(engine: IPlanoEngineCore, px: number, py: n
     code: 'RP' + cnt,
     x: px,
     y: py,
-    pisoBase: engine.nivelActual?.label ?? '',
-    pisoCima: engine.nivelActual?.label ?? '',
-    nptBase: engine.nivelActual?.npt ?? 0,
-    nptCima: engine.nivelActual?.npt ?? 0,
-    hVert: 0,
-    dNominal: '',
-    recibeDeIds: [],
-    alimentaIds: [],
-    descargaEnId: null,
-    ucAcum: 0,
-    ucExtra: 0,
-    area_m2: 0,
-    desplazamientos: {},
-    lblOffX: 0,
-    lblOffY: 0,
-    labelAngle: 0,
-    labelX: px,
-    labelY: py + 20,
+    ...bajanteBase(engine.nivelActual, px, py + 20),
   });
   engine.selId = rpId;
   engine._isGhostSel = false;
@@ -75,24 +59,7 @@ export function handleContadorDown(engine: IPlanoEngineCore, px: number, py: num
     code: cntPfx + cnt,
     x: px,
     y: py,
-    pisoBase: engine.nivelActual?.label ?? '',
-    pisoCima: engine.nivelActual?.label ?? '',
-    nptBase: engine.nivelActual?.npt ?? 0,
-    nptCima: engine.nivelActual?.npt ?? 0,
-    hVert: 0,
-    dNominal: '',
-    recibeDeIds: [],
-    alimentaIds: [],
-    descargaEnId: null,
-    ucAcum: 0,
-    ucExtra: 0,
-    area_m2: 0,
-    desplazamientos: {},
-    lblOffX: 0,
-    lblOffY: 0,
-    labelAngle: 0,
-    labelX: px - 25,
-    labelY: py,
+    ...bajanteBase(engine.nivelActual, px - 25, py),
   });
   engine.selId = cntId;
   engine._isGhostSel = false;
