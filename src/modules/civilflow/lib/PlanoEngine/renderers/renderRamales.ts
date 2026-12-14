@@ -2,7 +2,7 @@
 import { rotatedRectCorners } from '../HitTester.ts';
 import { segmentAtPosition } from '../drawingAngles.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
-import { renderEndpointFlowArrows } from './renderFlowArrows.ts';
+import { flechaDesdeFin, renderEndpointFlowArrows } from './renderFlowArrows.ts';
 import { renderAparatoSymbols } from './renderAparatoSymbols.ts';
 import { renderJunctions } from './renderJunctions.ts';
 import { beginDeclutterFrame, desTapadoDelMotor } from '../labelDeclutter.ts';
@@ -268,11 +268,7 @@ export function renderRamales(ctx: CanvasRenderingContext2D, engine: IPlanoEngin
         const useIdx = seg ? seg.idx : 0;
         const a = engine.toCvs(r.pts[useIdx][0], r.pts[useIdx][1]);
         const b = engine.toCvs(r.pts[useIdx + 1][0], r.pts[useIdx + 1][1]);
-        const flip =
-          invertirRci ||
-          (r._tribReversed && (r.tipo === 'tributario' || ['af', 'ac', 'gas'].includes(r.net)))
-            ? -1
-            : 1;
+        const flip = flechaDesdeFin(r, invertirRci) ? -1 : 1;
         flowDx = (b.x - a.x) * flip;
         flowDy = (b.y - a.y) * flip;
         flowLen = Math.hypot(flowDx, flowDy);

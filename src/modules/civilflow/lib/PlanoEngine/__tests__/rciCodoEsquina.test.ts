@@ -1,45 +1,19 @@
 import { mkRamal as mk } from './ramalFixtures.ts';
 import { describe, it, expect, vi } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import type { PlanoRamal } from '../PlanoState.ts';
+import { makeStubEngine } from './engineTestKit.ts';
 
 // CODO 90° AUTO EN LA ESQUINA L de rci (ped. usuario): un ramal nuevo que aterriza EXACTAMENTE
 // en el extremo LIBRE de otro ramal rci con dirección distinta se FUSIONA como continuación
 // (un solo ramal con quiebre interior a 90° acomodado, el arco se dibuja por geometría de
 // esquina). El conector cuyo otro extremo toca otra red sigue naciendo como ramal nuevo.
 
-function makeEngine(net: string, ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
+const makeEngine = (net: string, ramales: PlanoRamal[]) =>
+  makeStubEngine(ramales, {
     activeNet: net,
-    tipoTramo: 'ramal',
-    padreTributario: null,
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: { [net]: { ramal: 1, tributario: 0 } },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px: number) => px,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    _renumberRamales: () => {},
-  };
-  return engine as IPlanoEngineCore;
-}
+    extra: { _netCounts: { [net]: { ramal: 1, tributario: 0 } } },
+  });
 
 describe('finishRamal — DMR trasladada al cierre (ped. usuario 2026-12-03)', () => {
   it('con muro marcado el ramal se crea igual, con o sin S (la DMR se verifica al cerrar)', () => {

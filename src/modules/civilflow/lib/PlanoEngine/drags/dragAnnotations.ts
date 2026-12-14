@@ -261,31 +261,23 @@ export function dragAreaVertex(engine: IPlanoEngineCore, x: number, y: number): 
     const drag = engine.areaPtDrag!;
     // PUNTO 5: offset agarre→vértice — sin salto inicial; el vértice sigue al puntero
     // manteniendo su agarre relativo.
-    let nx = p.x + drag.offX;
-    let ny = p.y + drag.offY;
-    // Límite anti-degenerado: el vértice no puede acercarse a sus DOS vértices adyacentes
-    // menos de MIN (antes lo confinaba al bbox de los demás — eso lo pegaba a esos ejes y
-    // lo hacía saltar al borde de la caja al agarrar, orig. usuario).
+    const nx = p.x + drag.offX;
+    const ny = p.y + drag.offY;
     const n = a.pts.length;
     const prev = a.pts[(drag.idx - 1 + n) % n];
     const next = a.pts[(drag.idx + 1) % n];
-    const MIN = 10;
-    const pushOut = (ax: number, ay: number) => {
-      const dx = nx - ax;
-      const dy = ny - ay;
-      const d = Math.hypot(dx, dy);
-      if (d < MIN) {
-        if (d < 0.001) {
-          nx = ax + MIN;
-          ny = ay;
-        } else {
-          nx = ax + (dx / d) * MIN;
-          ny = ay + (dy / d) * MIN;
-        }
-      }
-    };
-    pushOut(prev[0], prev[1]);
-    pushOut(next[0], next[1]);
+    // Conserva la última posición válida al pasar sobre un vecino. Un lado que
+    // ya es corto puede alargarse sin que el primer movimiento lo haga saltar.
+    const actual = a.pts[drag.idx];
+    for (const vecino of [prev, next]) {
+      const antes = Math.hypot(actual[0] - vecino[0], actual[1] - vecino[1]);
+      const minimo = Math.min(antes, 4 / (engine.zoom || 1));
+      if (Math.hypot(nx - vecino[0], ny - vecino[1]) < minimo) return;
+    }
+    if (!a.labelMoved) {
+      a.labelX += (nx - actual[0]) / n;
+      a.labelY += (ny - actual[1]) / n;
+    }
     a.pts[drag.idx] = [nx, ny];
     a.areaM2 = _calcPolyArea(engine, a.pts);
     engine.scheduleRender();

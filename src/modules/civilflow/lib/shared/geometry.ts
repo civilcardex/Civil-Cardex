@@ -69,7 +69,11 @@ export function segmentosSeCruzan(a: number[], b: number[], c: number[], d: numb
  *  ray-casting puro excluye el borde, pero un rociador centrado en la línea sí está en operación.
  *  Ej: punto sobre el lado superior del área → true. */
 export function puntoEnORectangulo(p: number[], poly: number[][]): boolean {
-  return puntoEnPoligono(p, poly) || distToPolyline(p, poly) < 1e-9;
+  return (
+    puntoEnPoligono(p, poly) ||
+    distToPolyline(p, poly) < 1e-9 ||
+    (poly.length >= 3 && distToSegment(p, poly.at(-1)!, poly[0]) < 1e-9)
+  );
 }
 
 /** Distancia del punto p al segmento a→b (px): la proyección se recorta al tramo, así que "más allá del extremo" mide hasta el extremo. Es la base de todos los hit-tests de tuberías. */

@@ -49,6 +49,101 @@ function makeEngine(ramales: PlanoRamal[]): PlanoEngine {
 }
 
 describe('soltar extremo arrastrado sobre el cuerpo de otro ramal', () => {
+  it('soltar sobre una punta ocupada conserva los tres brazos de la tee', () => {
+    const superior = mk('RRCI1', [
+      [140, -100],
+      [140, 0],
+    ]);
+    const lateral = mk('RRCI2', [
+      [0, 0],
+      [140, 0],
+    ]);
+    const inferior = mk('RRCI8', [
+      [140, 100],
+      [140, 0],
+    ]);
+    const eng = makeEngine([superior, lateral, inferior]);
+    eng.ptDrag = { id: inferior.id, ptIdx: 1 };
+    dragUpVertex(eng);
+    expect(eng.ramales.map((r) => r.id)).toEqual(['RRCI1', 'RRCI2', 'RRCI8']);
+    expect(eng.ramales.every((r) => r.pts.length === 2)).toBe(true);
+  });
+
+  it.each([false, true])(
+    'Alt + clic conserva la tee fija al estirar la otra punta (invertido=%s)',
+    (invertido) => {
+      const arriba = mk('RRCI1', [
+        [140, -100],
+        [140, 0],
+      ]);
+      const lateral = mk('RRCI2', [
+        [0, 0],
+        [140, 0],
+      ]);
+      const abajo = mk('RRCI8', [
+        [140, 0],
+        [140, 60],
+      ]);
+      if (invertido) abajo.pts.reverse();
+      const eng = makeEngine([arriba, lateral, abajo]);
+      eng.scheduleRender = () => {};
+      expect(_tryRamalEndpointHit(eng, 140, 60, true)).toBe(true);
+      dragVertex(eng, 140, 160, {
+        ramalesPorId: new Map(eng.ramales.map((r) => [r.id, r])),
+        bajantesQueReciben: new Map(),
+      });
+      dragUpVertex(eng);
+      expect(eng.ramales.map((r) => r.id)).toEqual(['RRCI1', 'RRCI2', 'RRCI8']);
+      expect(arriba.pts).toEqual([
+        [140, -100],
+        [140, 0],
+      ]);
+      expect(lateral.pts).toEqual([
+        [0, 0],
+        [140, 0],
+      ]);
+      expect(abajo.pts[invertido ? 0 : 1]).toEqual([140, 160]);
+    },
+  );
+
+  it('la vertical después de la tee se une a la horizontal en el codo sin mover el rociador', () => {
+    const arriba = mk('RRCI1', [
+      [140, -100],
+      [140, 0],
+    ]);
+    const lateral = mk('RRCI2', [
+      [0, 0],
+      [140, 0],
+    ]);
+    const abajo = mk('RRCI8', [
+      [140, 0],
+      [140, 60],
+    ]);
+    const destino = mk('RRCI7', [
+      [0, 160],
+      [80, 160],
+      [140, 160],
+    ]);
+    destino.accMed = { accMed1: 'rociador#31' };
+    const eng = makeEngine([arriba, lateral, abajo, destino]);
+    eng.scheduleRender = () => {};
+    expect(_tryRamalEndpointHit(eng, 140, 60, true)).toBe(true);
+    dragVertex(eng, 140, 160, {
+      ramalesPorId: new Map(eng.ramales.map((r) => [r.id, r])),
+      bajantesQueReciben: new Map(),
+    });
+    expect(destino.pts.at(-1)).toEqual([140, 160]);
+    dragUpVertex(eng);
+    expect(eng.ramales.map((r) => r.id)).toEqual(['RRCI1', 'RRCI2', 'RRCI7']);
+    expect(destino.pts).toEqual([
+      [0, 160],
+      [80, 160],
+      [140, 160],
+      [140, 0],
+    ]);
+    expect(destino.accMed).toEqual({ accMed1: 'rociador#31', accMed2: 'codo90rc' });
+  });
+
   it('a 8 px del cuerpo: reancla exacto, parte el anfitrión y conecta', () => {
     const corto = mk('RRCI4', [
       [0, 0],

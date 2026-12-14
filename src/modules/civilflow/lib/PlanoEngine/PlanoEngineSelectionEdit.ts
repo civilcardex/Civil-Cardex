@@ -13,6 +13,21 @@ import { bajanteLocalDe } from '../../utils/bajanteLocal.ts';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
 import { checkVentDiameterLimits, syncVentBajanteDiameters } from './ventDiameters';
 import { forzarSubeMontanteRci } from './directionRules.ts';
+import { activarRociadoresDeArea } from './RCIAutoDraw.ts';
+
+/** Aplica la definición de fuego junto con el cambio del área para deshacer ambos en un paso.
+ * Una edición posterior, por ejemplo del color, respeta los rociadores desmarcados. */
+function aplicarCampos(
+  engine: IPlanoEngineCore,
+  el: object,
+  fields: Record<string, unknown>,
+): void {
+  if (fields.esRectFuego === true) {
+    const area = engine.areas.find((a) => a === el);
+    if (area?.net === 'rci' && !area.esRectFuego) activarRociadoresDeArea(engine, area.pts);
+  }
+  Object.assign(el, fields);
+}
 
 // Mutaciones de selección/edición del motor: update de tramos por engine/id, guard de diámetro
 // de nodo, propagación a bajantes conectados y snaps de etiqueta. Extraído verbatim de
@@ -88,7 +103,7 @@ export function updateSelected(engine: IPlanoEngineCore, fields: Record<string, 
         return;
       }
     }
-    Object.assign(el, fields);
+    aplicarCampos(engine, el, fields);
     if ((el as PlanoRamal).pts && el.id?.startsWith('R') && fields.pts) {
       if (!(el as PlanoRamal).labelMoved) {
         const [mx, my] = _midpoint((el as PlanoRamal).pts);
@@ -321,7 +336,7 @@ export function updateElementById(
         return;
       }
     }
-    Object.assign(el, fields);
+    aplicarCampos(engine, el, fields);
     if ((el as PlanoRamal).pts && el.id?.startsWith('R') && fields.pts) {
       if (!(el as PlanoRamal).labelMoved) {
         const [mx, my] = _midpoint((el as PlanoRamal).pts);

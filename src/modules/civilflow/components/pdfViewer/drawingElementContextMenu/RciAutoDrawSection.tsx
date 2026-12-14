@@ -121,7 +121,7 @@ export function RciAutoDrawSection({
     if (vivo && !flechaAlInicio(eng, vivo))
       eng.triggerAlert(
         'Flecha en el otro extremo',
-        'Los rociadores se sembraron desde el primer extremo dibujado, pero la flecha de flujo apunta al otro extremo. Para sembrar desde el otro lado: deshaga la siembra, pulse «⇄ Invertir dirección del flujo» en el menú del ramal y repita. Invertir la dirección después de sembrar no cambia la flecha de un ramal ya conectado.',
+        'La siembra empezó en el primer extremo dibujado. Puede invertir la flecha desde el menú del ramal sin mover ni renumerar los rociadores.',
       );
     setContextMenuState(null);
   };

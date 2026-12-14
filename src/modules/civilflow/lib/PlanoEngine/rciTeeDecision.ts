@@ -4,6 +4,7 @@
 import type { IPlanoEngineCore, PlanoRamal } from './PlanoState.ts';
 import { autoSplitJunctionAndSumFlow } from './junctionAutoSplit.ts';
 import { anclaTeeEnTronco, type UnionRci } from './intersectionTrim.ts';
+import { fusionarPuntaRci } from './finishRamalMergeExtreme.ts';
 
 /** Aplica las uniones claras y deja la primera ambigua al diálogo. Ej: dos laterales
  *  que llegan al mismo tronco lo dividen en tres tramos. */
@@ -11,6 +12,7 @@ export function aplicarUnionesRci(
   engine: IPlanoEngineCore,
   nuevo: PlanoRamal,
   uniones: UnionRci[],
+  trazoOriginal?: number[][],
 ): void {
   if (uniones.length === 0) return;
   const porOrigen = new Map<string, PlanoRamal[]>(engine.ramales.map((r) => [r.id, [r]]));
@@ -42,7 +44,21 @@ export function aplicarUnionesRci(
   }
 
   const ambigua = uniones.find((u) => !u.clara);
-  if (!ambigua) return;
+  if (!ambigua) {
+    // El primer empalme consumió una punta. Solo si una tee separó las dos
+    // puntas del trazo nuevo puede cerrarse también el codo del otro lado.
+    const piezas = porOrigen.get(nuevo.id);
+    if (trazoOriginal && piezas && piezas.length > 1) {
+      const extremos = [trazoOriginal[0], trazoOriginal.at(-1)!];
+      const esPunta = (p: number[]) =>
+        extremos.some(([x, y]) => Math.hypot(x - p[0], y - p[1]) < 0.5);
+      for (const pieza of piezas) {
+        if (esPunta(pieza.pts[0]) && fusionarPuntaRci(engine, pieza, 'inicio')) break;
+        if (esPunta(pieza.pts.at(-1)!) && fusionarPuntaRci(engine, pieza, 'fin')) break;
+      }
+    }
+    return;
+  }
   const candidatos = ambigua.candidatos.flatMap((c) => {
     const vigente = anclar(c, ambigua.punto);
     if (!vigente) return [];

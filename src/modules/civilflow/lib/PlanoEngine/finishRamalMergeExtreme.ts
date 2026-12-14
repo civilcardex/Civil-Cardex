@@ -24,14 +24,14 @@ import { construirUnionExtremo } from './mergeExtremeOrientation.ts';
 export function tryMergeExtensionPorExtremo(
   engine: IPlanoEngineCore,
   activo = engine.activeRamal,
+  extremoEditado?: 'inicio' | 'fin',
 ): boolean {
   if (!activo) return false;
   const incomingPts = activo.pts;
   // rci: la llegada a un EXTREMO ajeno SÍ fusiona como continuación, igual que en AF
   // (ped. usuario 2026-12-09: «debe ser la continuación del primero», con el quiebre
   // acomodado a 90°) — aunque el otro extremo apoye en otra red (la continuación termina
-  // en tee sobre ella). Solo se bloquea si la punta destino ya no está libre (tee de 3
-  // brazos) o si el punto cae sobre un bajante (laterales separados).
+  // en tee sobre ella). Al editar se exige que la punta destino esté libre.
   if (incomingPts.length >= 2 && !activo.id) {
     // Elegibilidad pura (mergeExtremeEligibility): lee la geometría original y devuelve
     // el candidato admisible con su punta/orientación, sin aplicar nada. Si una punta
@@ -44,6 +44,7 @@ export function tryMergeExtensionPorExtremo(
       redEntrante: activo.net,
       tipoEntrante: activo.tipo,
       totalLEntrante: activo.totalL,
+      extremoEditado,
       zoom: engine.zoom,
       piso: String(engine.nivelActual?.n ?? ''),
     });
@@ -239,11 +240,35 @@ export function tryMergeExtensionPorExtremo(
 export function mergeExtensionPorExtremoConFallback(
   engine: IPlanoEngineCore,
   activo?: PlanoActiveRamal,
+  extremoEditado?: 'inicio' | 'fin',
 ): boolean {
   try {
-    return tryMergeExtensionPorExtremo(engine, activo);
+    return tryMergeExtensionPorExtremo(engine, activo, extremoEditado);
   } catch (e) {
     devError('finishRamal merge-extremo:', e);
     return false;
   }
+}
+
+/** Une una punta ya dibujada a otra libre. Por ejemplo, la vertical desde una tee
+ * termina en un codo y conserva el rociador de la horizontal. */
+export function fusionarPuntaRci(
+  engine: IPlanoEngineCore,
+  ramal: PlanoRamal,
+  extremo: 'inicio' | 'fin',
+): PlanoRamal | undefined {
+  const indice = engine.ramales.indexOf(ramal);
+  if (indice < 0) return;
+  engine.ramales.splice(indice, 1);
+  if (!mergeExtensionPorExtremoConFallback(engine, { ...ramal, id: '' }, extremo)) {
+    engine.ramales.splice(indice, 0, ramal);
+    return;
+  }
+  const destino = engine.ramales.find((r) => r.id === engine.selId)!;
+  for (const r of engine.ramales) {
+    if (!r.mergesFrom) continue;
+    if (r.mergesFrom[0] === ramal.id) r.mergesFrom[0] = destino.id;
+    if (r.mergesFrom[1] === ramal.id) r.mergesFrom[1] = destino.id;
+  }
+  return destino;
 }

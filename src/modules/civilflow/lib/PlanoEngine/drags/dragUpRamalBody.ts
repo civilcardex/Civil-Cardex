@@ -9,6 +9,7 @@ import {
 } from '../PlanoEngineDrawing.ts';
 import { updateCrossFloorGhostPositionBySource } from '../../../utils/associateBajanteAcrossFloors';
 import { dragFlowCheck, draggedOntoWrongPadre } from './dragValidation.ts';
+import { cerrarCodosRci } from '../rciCornerMerge.ts';
 
 // Las uniones de san/ll/vent (tee/codo/yee) se crean solas vía calcSanitaryAccessories +
 // renderJunctions — solo AF/AC/gas necesitan que el usuario elija el tipo de tee.
@@ -24,6 +25,7 @@ export function postDragRamal(
     updateCrossFloorGhostPositionBySource(sourcePlanId, srcBaj.id, srcBaj.x, srcBaj.y);
     return;
   }
+  const cantidadAnterior = engine.ramales.length;
   if (autoSplitJunctionAndSumFlow(engine, ram)) {
     // Conexión bloqueada (a tributario): revertir el arrastre como el caso de flujo.
     if (origPts) {
@@ -33,7 +35,20 @@ export function postDragRamal(
     }
     return;
   }
-  checkAccesorioTrigger(engine, ram.id);
+  completarArrastreRamal(engine, ram, cantidadAnterior);
+}
+
+export function completarArrastreRamal(
+  engine: IPlanoEngineCore,
+  r: IPlanoEngineCore['ramales'][number],
+  cantidadAnterior: number,
+): void {
+  if (cerrarCodosRci(engine, r, cantidadAnterior)) {
+    engine._markDirty();
+    engine.render();
+    return;
+  }
+  checkAccesorioTrigger(engine, r.id);
 }
 
 export function checkAccesorioTrigger(engine: IPlanoEngineCore, ramalId: string): void {

@@ -5,7 +5,7 @@ import type {
   MultiDragOrigData,
 } from './PlanoState.ts';
 import { ensureActiveNet } from './PlanoState.ts';
-import { pointInLabelBox, pointToSegmentDist, distanceToRamal } from './HitTester.ts';
+import { pointInLabelBox, pointInPoly, pointToSegmentDist, distanceToRamal } from './HitTester.ts';
 import { identificaExtremoRamal } from './ramalEndpointHit.ts';
 import { selectAt } from './PlanoEngineSelection.ts';
 import {
@@ -366,11 +366,22 @@ export function _tryMultiSelDrag(
         y <= te._box.y + te._box.h;
     }
     // PUNTO (orig. usuario): las ÁREAS de la multiselección también agarran el arrastre del
-    // grupo — press dentro de su bbox (criterio igual al marquee).
+    // grupo — press dentro de su polígono real (la caja envolvente agarraba de más en las
+    // esquinas fuera del área; queda solo como prefiltro).
     const ae = idx.areas.get(id);
     if (!hit && ae?._polyBox) {
       const pb = ae._polyBox;
-      hit = x >= pb.x && x <= pb.x + pb.w && y >= pb.y && y <= pb.y + pb.h;
+      hit =
+        x >= pb.x &&
+        x <= pb.x + pb.w &&
+        y >= pb.y &&
+        y <= pb.y + pb.h &&
+        (typeof engine.toCvs !== 'function' ||
+          pointInPoly(
+            x,
+            y,
+            ae.pts.map((pt) => engine.toCvs(pt[0], pt[1])),
+          ));
     }
     const gde = idx.guias.get(id);
     if (!hit && gde?.pts) {

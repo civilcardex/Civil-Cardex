@@ -1,8 +1,7 @@
 import { sanRamal as mk } from './ramalFixtures.ts';
 import { describe, it, expect, beforeAll } from 'vitest';
-import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
-import PlanoEngineCtor from '../PlanoEngine.ts';
-import type PlanoEngine from '../PlanoEngine.ts';
+import { installCanvasGlobals } from './canvasFixture.ts';
+import { makeEngineSinAlertas as makeEngine } from './engineTestKit.ts';
 import { findGuideCrossing } from '../../../components/pdfViewer/drawingElementContextMenu/guideOps.ts';
 import { resolveRamalEndsFromGuide } from '../../../components/pdfViewer/drawingElementContextMenu/guideOps.ts';
 import { isGuideRelativeAngleValid } from '../../../components/pdfViewer/drawingElementContextMenu/guideOps.ts';
@@ -16,14 +15,6 @@ import {
 // cruce es la llegada relativa al host, y la diagonal está exactamente a 45°.
 
 beforeAll(installCanvasGlobals);
-
-function makeEngine(): PlanoEngine {
-  const canv = makeCanvas();
-  const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  const eng = new PlanoEngineCtor(cw as never, null, canv);
-  (eng as unknown as { _onAlertCb: ((t: string, m: string) => void) | null })._onAlertCb = () => {};
-  return eng;
-}
 
 const GUIDE_PTS: [number, number][] = [
   [230, 480],

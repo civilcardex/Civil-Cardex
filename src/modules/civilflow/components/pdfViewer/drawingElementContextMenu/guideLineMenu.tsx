@@ -25,7 +25,6 @@ import {
 } from './guideOps.ts';
 import { aplicarSentidoRamalDesdeGuia, prepararRutaRamalDesdeGuia } from './guideRamalPath.ts';
 import { clasificarUnionesRci } from '../../../lib/PlanoEngine/intersectionTrim.ts';
-import { distToPolyline } from '../../../lib/shared/geometry';
 import { mergeExtensionPorExtremoConFallback } from '../../../lib/PlanoEngine/finishRamalMergeExtreme.ts';
 import { ajustarExtremosRci } from '../../../lib/PlanoEngine/rciEndJunction.ts';
 import { aplicarUnionesRci } from '../../../lib/PlanoEngine/rciTeeDecision.ts';
@@ -101,7 +100,7 @@ export function GuideLineMenu() {
           // (roce rci y recorte ya aplicados en prepararRutaRamalDesdeGuia)
           // Validación relativa si la guía cruza un ramal (ítem 4): host a 30° + guía a 120° es 90° relativa válida.
           const snapOn = (eng as unknown as { snapMode?: boolean }).snapMode ?? true;
-          const terminarConversion = (ramal: PlanoRamal) => {
+          const terminarConversion = (ramal: PlanoRamal, trazoOriginal?: number[][]) => {
             if (effectiveNet === 'rci') {
               const uniones = clasificarUnionesRci(
                 ramal,
@@ -109,7 +108,9 @@ export function GuideLineMenu() {
                 dentroDeCaja,
                 Math.max(0.5, 20 / (eng.zoom || 1)),
               ).filter((u) => u.candidatos.some((c) => c.tronco.id === ramal.id));
-              aplicarUnionesRci(eng, ramal, uniones);
+              aplicarUnionesRci(eng, ramal, uniones, trazoOriginal);
+              if (!eng.ramales.includes(ramal))
+                ramal = eng.ramales.find((r) => r.id === eng.selId)!;
             }
             eng.guideLines = eng.guideLines.filter((g) => g.id !== guide.id);
             eng.selId = ramal.id;
@@ -139,7 +140,7 @@ export function GuideLineMenu() {
           ) {
             const extendido = eng.ramales.find((r) => r.id === eng.selId)!;
             autoSplitJunctionAndSumFlow(eng, extendido);
-            terminarConversion(extendido);
+            terminarConversion(extendido, guidePts);
             return;
           }
           // Corrección fina de la llegada (±7.5°) antes de validar: una guía freehand llega a
@@ -240,43 +241,10 @@ export function GuideLineMenu() {
              * esto, clasificar (0,5 px) no veía esas uniones: ni split ni símbolo de tee
              * (orig. usuario 2026-12-10, caso RRCI9 largo con laterales). */
             ajustarExtremosRci(eng, newRamal, { soloRoce: true });
-            /* Fusión por extremo: la llegada puede quedar a ≤30/zoom px de una punta libre
-             * cuando el roce desplazó el trazo (laterales exactos, llegada corrida unos px)
-             * — se fusiona si además NO está sobre el cuerpo de ese ramal (una llegada a
-             * 10 px del extremo pero SOBRE el cuerpo es tee interior, no fusión). */
-            const pxPorMG =
-              newRamal.totalL && newRamal.totalL > 0
-                ? newRamal.pts.reduce(
-                    (s, p, i) =>
-                      i === 0
-                        ? 0
-                        : s +
-                          Math.hypot(p[0] - newRamal.pts[i - 1][0], p[1] - newRamal.pts[i - 1][1]),
-                    0,
-                  ) / newRamal.totalL
-                : 0;
-            const tolFinG = Math.max(0.5, 30 / (eng.zoom || 1), 0.3 * pxPorMG);
-            const tocaPuntaExacta = eng.ramales.some(
-              (o) =>
-                o.id !== newRamal.id &&
-                o.net === effectiveNet &&
-                !!o.pts &&
-                o.pts.length >= 2 &&
-                [o.pts[0], o.pts.at(-1)!].some((ep) =>
-                  [newRamal.pts[0], newRamal.pts.at(-1)!].some(
-                    (np) =>
-                      Math.hypot(ep[0] - np[0], ep[1] - np[1]) <= tolFinG &&
-                      distToPolyline(np, o.pts!) > 0.5,
-                  ),
-                ),
-            );
-            if (
-              tocaPuntaExacta &&
-              mergeExtensionPorExtremoConFallback(eng, { ...newRamal, id: '' } as never)
-            ) {
+            if (mergeExtensionPorExtremoConFallback(eng, { ...newRamal, id: '' })) {
               const extendido = eng.ramales.find((r) => r.id === eng.selId)!;
               autoSplitJunctionAndSumFlow(eng, extendido);
-              terminarConversion(extendido);
+              terminarConversion(extendido, newRamal.pts);
               return;
             }
           }

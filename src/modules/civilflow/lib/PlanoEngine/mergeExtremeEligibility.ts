@@ -35,6 +35,8 @@ export interface ElegibilidadUnionExtremoEntrada {
   redEntrante: string;
   tipoEntrante: string;
   totalLEntrante: number;
+  /** Al editar, solo esta punta puede unirse y el destino debe estar libre. */
+  extremoEditado?: 'inicio' | 'fin';
   zoom: number;
   piso: string;
 }
@@ -217,8 +219,9 @@ export function evaluarElegibilidadUnionExtremo(
       piso,
       tolFin,
     });
+  const puntaEditada =
+    entrada.extremoEditado === 'inicio' ? nStart : entrada.extremoEditado === 'fin' ? nEnd : null;
   let candidato: CandidatoUnionExtremo | null = null;
-  let menorDistancia = tolFin;
   for (const ex of ramales) {
     if (ex.net !== redEntrante || (esRci && !esMismoPiso(ex, piso))) continue;
     if (!ex.pts || ex.pts.length < 2) continue;
@@ -246,21 +249,34 @@ export function evaluarElegibilidadUnionExtremo(
       [nEnd, eStart, ex.ini, 'nEnd-eStart', puedeAjustarFin],
       [nEnd, eEnd, ex.fin, 'nEnd-eEnd', puedeAjustarFin],
     ] as const) {
+      if (puntaEditada && nuevo !== puntaEditada) continue;
       const distancia = Math.hypot(nuevo[0] - existente[0], nuevo[1] - existente[1]);
-      if (distancia >= menorDistancia || (!puedeAjustar && distancia >= TOL)) continue;
+      if (distancia >= tolFin || (!puedeAjustar && distancia >= TOL)) continue;
+      if (candidato?.destinoLibre && distancia >= candidato.distancia) continue;
       if (!ok(existente, ref)) continue;
+      const destinoLibre = esPuntaLibre({ ramales, ramal: ex, punta: existente, esRci, piso });
+      if (puntaEditada && !destinoLibre) {
+        if (distancia < TOL) return sinCandidato(puedeAjustarInicio, puedeAjustarFin);
+        continue;
+      }
+      // Si el trazo nace en una tee y termina en una punta libre, el codo va en la libre.
+      if (
+        candidato &&
+        !destinoLibre &&
+        (candidato.destinoLibre || distancia >= candidato.distancia)
+      )
+        continue;
       candidato = {
         ramalAnfitrion: ex,
         modo,
-        destinoLibre: esPuntaLibre({ ramales, ramal: ex, punta: existente, esRci, piso }),
+        destinoLibre,
         distancia,
         puntaEntrante: nuevo,
         puntaAnfitrion: existente,
       };
-      menorDistancia = distancia;
       if (!esRci) break;
     }
-    if (candidato && (!esRci || menorDistancia === 0)) break;
+    if (candidato && (!esRci || (candidato.destinoLibre && candidato.distancia === 0))) break;
   }
   return { candidato, esRci, tolFin, puedeAjustarInicio, puedeAjustarFin };
 }

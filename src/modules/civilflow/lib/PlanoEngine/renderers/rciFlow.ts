@@ -41,10 +41,12 @@ const esRociador = (s: string | undefined): boolean => !!s && /rociador/i.test(s
 
 /** Sin derivación resuelta, el primer rociador dibujado orienta el ramal provisional. */
 export function sentidoRciDesdeFin(r: PlanoRamal, sentidos: ReadonlyMap<string, boolean>): boolean {
-  return sentidos.get(r.id) ?? (esRociador(r.accesorioInicio) && !esRociador(r.accesorioFin));
+  const automatico =
+    sentidos.get(r.id) ?? (esRociador(r.accesorioInicio) && !esRociador(r.accesorioFin));
+  return r._tribReversed ? !automatico : automatico;
 }
 
-/** ¿La flecha de flujo rci (Red Contra Incendio) apunta al INICIO del trazo (pts[0])? La siembra arranca ahí: true = señala al 1.er rociador; false = apunta al otro extremo (conviene invertir ANTES de sembrar).
+/** ¿La flecha de flujo rci (Red Contra Incendio) apunta al inicio del trazo? La siembra arranca ahí y conserva ese orden al invertir la flecha.
  * Ej: ramal trazado del extremo remoto hacia el montante → true.
  */
 export function flechaAlInicio(engine: IPlanoEngineCore, r: PlanoRamal): boolean {

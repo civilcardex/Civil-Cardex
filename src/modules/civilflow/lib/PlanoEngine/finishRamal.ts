@@ -9,6 +9,7 @@ import { validarYUnirRamal } from './finishRamalValidation.ts';
 import { completarConexionesRamal } from './finishRamalConnections.ts';
 import { clasificarUnionesRci } from './intersectionTrim.ts';
 import { aplicarUnionesRci } from './rciTeeDecision.ts';
+import { cerrarCodosRci } from './rciCornerMerge.ts';
 
 /** Cierra la tubería que venías dibujando: revisa que sea válida, la crea, parte las uniones en T
  *  que toque y la engancha a los bajantes cercanos.
@@ -16,6 +17,7 @@ import { aplicarUnionesRci } from './rciTeeDecision.ts';
 export function finishRamal(engine: IPlanoEngineCore): boolean {
   engine._yeeFlashKey = null;
   if (!engine.activeRamal || engine.activeRamal.pts.length < 1) return false;
+  const cantidadAnterior = engine.ramales.length;
   if (engine.activeRamal.pts.length < 2) {
     engine.activeRamal = null;
     engine._emitStatus(_statusMsg(engine));
@@ -56,7 +58,7 @@ export function finishRamal(engine: IPlanoEngineCore): boolean {
       }
       engine.activeRamal = null;
       engine.selId = existing.id;
-      engine._emitSelect(existing);
+      if (!cerrarCodosRci(engine, existing, cantidadAnterior)) engine._emitSelect(existing);
       engine._emitStatus(_statusMsg(engine));
       engine.render();
       engine._markDirty();
@@ -69,6 +71,7 @@ export function finishRamal(engine: IPlanoEngineCore): boolean {
   // crear uno nuevo separado — extraído a finishRamalMergeExtremo.ts (try/catch incluido:
   // si el merge lanza por cualquier razón, se cae a la creación normal del ramal; en rci
   // fusiona como continuación igual que en AF (salvo punta destino ocupada: tee).
+  const ptsEntrantes = engine.activeRamal.pts;
   if (mergeExtensionPorExtremoConFallback(engine)) {
     /* La continuación puede TERMINAR apoyada en el cuerpo de otro ramal: ese anfitrión
      * debe partirse en la intersección (queda el tramo aguas abajo como ramal propio),
@@ -85,7 +88,8 @@ export function finishRamal(engine: IPlanoEngineCore): boolean {
         (p) => puntoEnCaja(engine, p, 'rci'),
         Math.max(0.5, 20 / (engine.zoom || 1)),
       );
-      aplicarUnionesRci(engine, extendido, uniones);
+      aplicarUnionesRci(engine, extendido, uniones, ptsEntrantes);
+      cerrarCodosRci(engine, extendido, cantidadAnterior);
     } else if (extendido) {
       autoSplitJunctionAndSumFlow(engine, extendido);
     }
@@ -107,7 +111,7 @@ export function finishRamal(engine: IPlanoEngineCore): boolean {
   // el ramal.
   engine.activeRamal = null;
   engine.selId = r.id;
-  engine._emitSelect(r);
+  if (!cerrarCodosRci(engine, r, cantidadAnterior)) engine._emitSelect(r);
   engine._emitStatus(_statusMsg(engine));
   // _markDirty ANTES del render: avanza _revFrame para que el índice del frame
   // (planCodoCornerAt, uniones) vea la geometría recién creada. Al revés, el codo estampado

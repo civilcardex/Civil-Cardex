@@ -1,28 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mergeExtensionPorExtremoConFallback } from '../finishRamalMergeExtreme';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
-
-/** Ramal mínimo con los pts del caso (net san, Sanitaria, por defecto; los casos rci reasignan net). */
-function ramal(id: string, pts: number[][], over: Partial<PlanoRamal> = {}): PlanoRamal {
-  return { id, net: 'san', tipo: 'ramal', pts, ...over } as PlanoRamal;
-}
-
-/** Motor mínimo con el trazo activo entrante ya cargado; pxToM divide px/100, así una pasada de 12 px vale 0,12 m en los casos de tolerancia. */
-function motor(ramales: PlanoRamal[], incoming: number[][]) {
-  const eng = {
-    ramales,
-    bajantes: [],
-    activeRamal: { pts: incoming, net: 'san', tipo: 'ramal', padre: null, totalL: 0 },
-    _ramalDefaults: { diametro: '' },
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    render: () => {},
-    pxToM: (n: number) => n / 100,
-  };
-  return eng as unknown as IPlanoEngineCore;
-}
+import { motorMergeExtremo as motor } from './engineTestKit.ts';
+import { ramalMinimo as ramal } from './ramalFixtures.ts';
 
 describe('finishRamalMergeExtremo: fusión por orientación y transferencia de extremos', () => {
   it('rci: entrante con desviaciones previas de pocos grados fusiona sin revertir por ángulo', () => {

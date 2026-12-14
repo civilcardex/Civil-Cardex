@@ -514,7 +514,7 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(revisarRciCierre(eng, planos1, 1, onAlert)).toHaveLength(0);
   });
 
-  it('S mínimo: 1,799 m NO cumple 1,80 aunque se muestre 1,80', () => {
+  it('S mínimo: 1,75 m no cumple 1,80 (fuera de la tolerancia 0,02)', () => {
     const eng = engRci(
       [
         RC({
@@ -530,8 +530,8 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
           id: 'RRCI2',
           label: 'RRCI2',
           pts: [
-            [400, 400 + PX(1.799)],
-            [400 + PX(2), 400 + PX(1.799)],
+            [400, 400 + PX(1.75)],
+            [400 + PX(2), 400 + PX(1.75)],
           ],
           accesorioInicio: 'rociador',
         }),
@@ -542,7 +542,7 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
       (i) => i.regla === 'Separación mínima entre rociadores',
     );
     expect(inc).toHaveLength(1);
-    expect(inc[0].medida).toBeCloseTo(1.8, 2);
+    expect(inc[0].medida).toBeCloseTo(1.75, 2);
   });
 
   it('S mínimo: 1,801 m sí cumple 1,80', () => {
@@ -702,7 +702,7 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(revisarRciCierre(engRci(dosRamales(3.53), {}), planos1, 1, onAlert)).toHaveLength(0);
   });
 
-  it('L 3,54 sobre el límite 3,53 SÍ reporta con la medida real', () => {
+  it('L 3,60 sobre el límite 3,53 SÍ reporta con la medida real', () => {
     setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '1', L: 3.53 }] } });
     const eng = engRci(
       [
@@ -719,8 +719,8 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
           id: 'RRCI2',
           label: 'RRCI2',
           pts: [
-            [400, 400 + PX(3.54)],
-            [400 + PX(10), 400 + PX(3.54)],
+            [400, 400 + PX(3.6)],
+            [400 + PX(10), 400 + PX(3.6)],
           ],
           accesorioInicio: 'rociador',
         }),
@@ -730,7 +730,7 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     const inc = revisarRciCierre(eng, planos1, 1, onAlert);
     expect(inc).toHaveLength(1);
     expect(inc[0].regla).toBe('Separación entre ramales (L)');
-    expect(inc[0].medida).toBeCloseTo(3.54, 2);
+    expect(inc[0].medida).toBeCloseTo(3.6, 2);
   });
 
   it('detalle de muro en la DMR: muro vertical a la derecha de ROC-2', () => {

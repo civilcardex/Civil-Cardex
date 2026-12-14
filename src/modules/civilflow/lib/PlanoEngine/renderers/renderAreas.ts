@@ -56,10 +56,11 @@ export function renderAreas(ctx: CanvasRenderingContext2D, engine: IPlanoEngineC
     // esquina redimensiona (handleMouseDown detecta el vértice y lanza areaPtDrag).
     if (sel) {
       // PUNTO (orig. usuario): las esquinas también del color de la red.
-      for (const p of pts) {
+      for (const [idx, p] of pts.entries()) {
+        const activo = engine.areaPtDrag?.id === a.id && engine.areaPtDrag.idx === idx;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 2.5 * (engine.zoom || 1), 0, Math.PI * 2);
-        ctx.fillStyle = netCol;
+        ctx.arc(p.x, p.y, activo ? 6 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = activo ? '#fff' : netCol;
         ctx.fill();
         ctx.strokeStyle = '#0d1117';
         ctx.lineWidth = 1.5;

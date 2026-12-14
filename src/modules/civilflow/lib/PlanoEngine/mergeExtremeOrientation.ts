@@ -34,6 +34,8 @@ export interface ConstruccionUnionExtremoEntrada {
   accesorioFinAnfitrion?: string;
   entrante: AccesoriosExtremoEntrante;
   esRci: boolean;
+  /** Las puntas ya conectadas mantienen su posición, por ejemplo en una tee existente. */
+  conservarGeometria?: boolean;
 }
 
 /** El extremo lejano del entrante, ya resuelto al lado del fusionado donde queda: la
@@ -102,7 +104,12 @@ export function construirUnionExtremo(
    * del anfitrión): el lado saliente se gira rígido alrededor de la unión hasta el
    * legal más cercano — sin esto el trazo llegaba torcido unos grados y el codo de
    * 90° se dibujaba sobre una vertical chueca (orig. usuario). */
-  if (esRci && mergedPts.length > junctionIdx + 1 && junctionIdx >= 1) {
+  if (
+    esRci &&
+    !entrada.conservarGeometria &&
+    mergedPts.length > junctionIdx + 1 &&
+    junctionIdx >= 1
+  ) {
     const J = mergedPts[junctionIdx];
     const pPrev = mergedPts[junctionIdx - 1];
     const pNext = mergedPts[junctionIdx + 1];

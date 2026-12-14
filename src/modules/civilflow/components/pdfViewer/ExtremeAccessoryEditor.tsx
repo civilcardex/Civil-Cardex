@@ -11,11 +11,7 @@ import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
 import { inchPartOfDiametro } from '../../lib/PlanoEngine/drawingUtils.ts';
 import { matchDiamOption } from '../../utils/diamOptionMatch.ts';
 import { codoPolarityOk, codoNivelPermitidoEn } from '../../lib/PlanoEngine/PlanoEngineDrawing.ts';
-import {
-  rociadorFluye,
-  fijarFluyeRociador,
-  renumeraRociadores,
-} from '../../lib/PlanoEngine/RCIAutoDraw.ts';
+import { rociadorFluye, fijarFluyeRociador } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
 import { prepararCambioExtremo } from './endAccessoryChange.ts';
 import { hasTeeAtPoint } from '../../lib/PlanoEngine/ventElbowTeeFix';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
@@ -33,17 +29,7 @@ const ExtremeAccessoryEditor_S1: React.CSSProperties = {
   fontFamily: "'Geist',monospace",
   cursor: 'pointer',
 };
-const ExtremeAccessoryEditor_S4: React.CSSProperties = {
-  width: '100%',
-  padding: '4px 6px',
-  background: '#1e2024',
-  border: '1px solid #3a494a',
-  borderRadius: 3,
-  color: '#e2e2e8',
-  fontSize: 12,
-  fontFamily: "'Geist',monospace",
-  cursor: 'pointer',
-};
+const ExtremeAccessoryEditor_S4 = ExtremeAccessoryEditor_S1;
 
 interface ExtremeAccessoryEditorProps {
   selElement: PlanoRamal;
@@ -185,9 +171,6 @@ export default function ExtremeAccessoryEditor({
       const actual = (vivo?.[field] || selElement[field] || '') as string;
       const nuevo = fijarFluyeRociador(actual, e.target.checked);
       eng.updateElementById(selElement.id, { [field]: nuevo });
-      renumeraRociadores(eng);
-      eng.render();
-      eng._markDirty();
       setSelElement({ ...selElement, [field]: nuevo });
     };
   const baseSinFlag = (raw: string | undefined): string =>

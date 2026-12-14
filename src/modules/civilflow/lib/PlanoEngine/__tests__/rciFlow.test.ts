@@ -6,30 +6,12 @@
 import { describe, expect, it } from 'vitest';
 import { flechaAlInicio } from '../renderers/rciFlow.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 /** Ramal rci (Red Contra Incendio) recto con los campos obligatorios; `extra` pisa accesorios u otros datos. */
+const baseR = ramalConDefaults({ net: 'rci', totalL: 10, piso: '1' });
 function ramalDe(id: string, pts: number[][], extra: Partial<PlanoRamal> = {}): PlanoRamal {
-  return {
-    id,
-    net: 'rci',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 10,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '1',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    ...extra,
-  } as PlanoRamal;
+  return baseR({ id, label: id, pts, ...extra });
 }
 
 /** Engine mínimo que consume flujoRciDelPlano: ramales, bajantes y fantasmas entrepisos. */

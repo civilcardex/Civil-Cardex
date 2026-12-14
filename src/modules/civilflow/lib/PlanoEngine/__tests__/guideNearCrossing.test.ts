@@ -80,6 +80,48 @@ function crearDesdeGuia(eng: PlanoEngine, guide: PlanoGuideLine) {
 }
 
 describe('crear ramal desde guía — intersección con el anfitrión', () => {
+  it.each([false, true])(
+    'vertical entre dos puntas con una tee intermedia forma los dos codos (invertida=%s)',
+    (invertida) => {
+      const eng = makeEngine([
+        [0, -100],
+        [140, -100],
+      ]);
+      const inferior = mk('RRCI7', [
+        [0, 100],
+        [80, 100],
+        [140, 100],
+      ]) as PlanoRamal;
+      inferior.accMed = { accMed1: 'rociador#31' };
+      eng.ramales.push(
+        mk('RRCI4', [
+          [0, 0],
+          [140, 0],
+        ]) as PlanoRamal,
+        inferior,
+      );
+      const pts: [number, number][] = [
+        [140, -100],
+        [140, 100],
+      ];
+      crearDesdeGuia(eng, { id: 'GL1', net: 'rci', pts: invertida ? pts.toReversed() : pts });
+      expect(eng.ramales).toHaveLength(3);
+      expect(eng.ramales[0].pts).toEqual([
+        [0, -100],
+        [140, -100],
+        [140, 0],
+      ]);
+      expect(eng.ramales[0].accMed?.accMed1).toBe('codo90rc');
+      expect(inferior.pts).toEqual([
+        [0, 100],
+        [80, 100],
+        [140, 100],
+        [140, 0],
+      ]);
+      expect(inferior.accMed).toEqual({ accMed1: 'rociador#31', accMed2: 'codo90rc' });
+    },
+  );
+
   it('punta corta (12 px antes del cuerpo): ancla en el cuerpo y parte el anfitrión', () => {
     const eng = makeEngine();
     const guide = {

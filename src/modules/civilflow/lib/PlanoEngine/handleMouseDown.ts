@@ -8,7 +8,7 @@ import { esNodoPuntual, canalIdDe } from './nodeTypes.ts';
 import { bajanteAsociadoACanal } from './channelAssociation';
 import { pointInLabelBox, pointOnAnyBodySegment } from './HitTester.ts';
 import { selectAt } from './PlanoEngineSelection.ts';
-import { intentarTextosYAreas, intentarGuia } from './mouseDownAnnotations.ts';
+import { intentarTextosYAreas, intentarGuia, intentarVerticeArea } from './mouseDownAnnotations.ts';
 import { cajaEtiquetaRamalEn } from './mouseDownLabels.ts';
 import { _tryMultiSelDrag } from './mouseDownHits.ts';
 import { _trySelBajanteDrag, _trySelDimDrag, _trySelRamalDrag } from './mouseDownDrags.ts';
@@ -36,6 +36,8 @@ export function handleSelectDown(
   if (import.meta.env?.DEV) {
     engine._debugSel = { x, y, notes: [] as string[], final: null as string | null };
   }
+  // El tirador visible del área gana a un ramal o una etiqueta superpuestos.
+  if (!isMultiSelectModifier && !isAltModifier && intentarVerticeArea(engine, x, y)) return;
   const cap = intentaCapturaPrioritaria(engine, x, y, isMultiSelectModifier, isAltModifier);
   if (cap.handled) return;
   const sel = cap.sel;

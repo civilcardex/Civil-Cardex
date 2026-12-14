@@ -9,32 +9,14 @@ import {
 import { allocTributaryNumber, rootTributarioLabel } from '../PlanoState.ts';
 import { renderJunctions } from '../renderers/renderJunctions.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 /** Cruce en T desde guía (clasificación, flujo y tick): los nombres de caso dicen el qué; la preparación no obvia es el motor x4 de abajo. Ej: cruce en extremo = passThrough; T en af (Agua Fría) crea ambos tributarios. */
 
 /** Ramal mínimo con piso '' (esta suite no varía piso). */
+const baseR = ramalConDefaults({ pendiente: 0 });
 function makeRamal(id: string, net: string, pts: number[][]): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: false,
-  } as PlanoRamal;
+  return baseR({ id, net, pts });
 }
 
 /** Motor mínimo T: zoom 4 y toCvs/mm2cvs escalan x4 (+100 en toCvs), escenario del que salen las coordenadas de tick que afirma renderJunctions. */

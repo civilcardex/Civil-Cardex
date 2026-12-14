@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { finishRamal, handleLineDown } from '../PlanoEngineDrawing.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { mkRamal as mkRamalBase } from './ramalFixtures.ts';
+import { makeStubEngineConAlertas } from './engineTestKit.ts';
 
 function mkRamal(
   id: string,
@@ -9,73 +11,28 @@ function mkRamal(
   tipo = 'ramal',
   padre: string | null = null,
 ): PlanoRamal {
-  return {
-    id,
-    net,
+  return mkRamalBase(id, net, pts, {
     tipo,
     padre,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    material: '',
-    diametro: '',
-    bloqueado: false,
     showLength: true,
     showName: true,
     showGuide: true,
-  } as PlanoRamal;
+  });
 }
 
-function makeEngine(ramales: PlanoRamal[]): { engine: IPlanoEngineCore; alerts: string[] } {
-  const alerts: string[] = [];
-  const engine = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
-    activeNet: 'san',
+function makeEngine(ramales: PlanoRamal[]) {
+  return makeStubEngineConAlertas(ramales, {
     tipoTramo: 'tributario',
-    padreTributario: null,
-    tool: 'line',
-    activeRamal: null,
-    snapMode: true,
-    zoom: 1,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: { san: { ramal: 1, tributario: 1 }, vent: { ramal: 0, tributario: 0 } },
-    nivelActual: { label: 'P1', n: 1, npt: 0 },
-    pxToM: (px: number) => px,
-    getBajantesFantasma: () => [],
-    toPlane: (x: number, y: number) => ({ x, y }),
-    toCvs: (x: number, y: number) => ({ x, y }),
-    mm2cvs: (mm: number) => mm,
-    snapToExisting: () => null,
-    snapAngle: (_x: number, _y: number, px: number, py: number) => ({ x: px, y: py }),
-    _snapToSegment: () => null,
-    _ventFirstSegDir: null,
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: (t: string, m?: string) => alerts.push(m || t),
-    _renumberRamales: () => {},
-    _renumberMontantes: () => {},
-    _renumberBajantes: () => {},
-    _renumberAreas: () => {},
-    _emitDelete: () => {},
-  } as unknown as IPlanoEngineCore;
-  return { engine, alerts };
+    conversores: true,
+    snapToExisting: true,
+    extra: {
+      snapMode: true,
+      snapAngle: (_x, _y, px, py) => ({ x: px, y: py }),
+      _snapToSegment: () => null,
+      _ventFirstSegDir: null,
+      _netCounts: { san: { ramal: 1, tributario: 1 }, vent: { ramal: 0, tributario: 0 } },
+    },
+  });
 }
 
 function drawTrib(engine: IPlanoEngineCore, pts: number[][]): void {

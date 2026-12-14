@@ -53,8 +53,11 @@ export function handleDragUp(engine: IPlanoEngineCore, isCtrl: boolean = false):
     engine.areaDrag = null;
   }
   if (engine.areaPtDrag) {
-    engine._markDirty();
+    const area = engine.areas.find((a) => a.id === engine.areaPtDrag!.id);
     engine.areaPtDrag = null;
+    if (area && engine.selId === area.id) engine._emitSelect(area);
+    engine._markDirty();
+    engine.render();
   }
   if (engine.dimDrag) {
     engine._markDirty();

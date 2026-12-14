@@ -6,6 +6,11 @@ import { proyectarEnSegmento } from '../../shared/geometry.ts';
 
 type RamalRender = IPlanoEngineCore['ramales'][number];
 
+export function flechaDesdeFin(r: RamalRender, invertirRci = false): boolean {
+  if (r.net === 'rci') return invertirRci;
+  return !!r._tribReversed && (r.tipo === 'tributario' || ['af', 'ac', 'gas'].includes(r.net));
+}
+
 /** Contexto del frame que el pase de flechas de extremo necesita (índices ya construidos
  *  en renderRamales — no se reconstruyen por ramal). */
 interface FrameFlechas {
@@ -237,10 +242,7 @@ export function renderEndpointFlowArrows(
       nextIdx = parentIdx;
     }
   } else {
-    if (
-      frame.invertirRci ||
-      (r._tribReversed && (r.tipo === 'tributario' || ['af', 'ac', 'gas'].includes(r.net)))
-    ) {
+    if (flechaDesdeFin(r, frame.invertirRci)) {
       startIdx = r.pts.length - 1;
       nextIdx = r.pts.length - 2;
     }

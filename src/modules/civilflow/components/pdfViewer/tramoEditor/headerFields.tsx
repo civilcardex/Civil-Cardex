@@ -42,8 +42,6 @@ export function RectFuegoFields() {
   const toggle = (): void => {
     if (!eng) return;
     eng.updateSelected({ esRectFuego: !marca });
-    eng.render();
-    eng._markDirty();
     setSelElement({ ...selElement, esRectFuego: !marca } as never);
   };
   return (

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
-import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import type { PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { makeStubEngine } from './engineTestKit.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Cobertura de caracterización para las dos rutas de creación de ramal más comunes que tenían
 // cero cobertura: un ramal simple (sin empalme) y un ramal cuyo extremo cae a mitad del cuerpo de
@@ -8,38 +10,14 @@ import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.t
 // UD/UC investigado antes en esta sesión. Ambas pasan por finishRamal, el punto de entrada real
 // que usa handleMouseDown/handleDragUp cuando el usuario termina de dibujar.
 
-function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[] = []): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
+const makeEngine = (ramales: PlanoRamal[], bajantes: PlanoBajante[] = []) =>
+  makeStubEngine(ramales, {
     bajantes,
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
     activeNet: 'af',
-    tipoTramo: 'ramal',
-    padreTributario: null,
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: { af: { ramal: 0, tributario: 0 } },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px: number) => px,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    _renumberRamales: () => {},
-  };
-  return engine as IPlanoEngineCore;
-}
+    extra: { _netCounts: { af: { ramal: 0, tributario: 0 } } },
+  });
+
+const R = ramalConDefaults({ net: 'af', pendiente: 0, bloqueado: true });
 
 describe('finishRamal — simple ramal, no junction', () => {
   it('creates a single new ramal with an incrementing label and no split occurs', () => {
@@ -131,30 +109,16 @@ describe('finishRamal — default pendiente san (ítem 4)', () => {
 
 describe('finishRamal — mid-body junction triggers autoSplitJunctionAndSumFlow', () => {
   it('splits the existing ramal at the junction and creates a downstream ramal with combined uc and no auto-assigned diametro', () => {
-    const existing: PlanoRamal = {
+    const existing: PlanoRamal = R({
       id: 'RAF_EXIST',
-      net: 'af',
-      tipo: 'ramal',
-      padre: null,
+      label: 'RAF1',
       pts: [
         [0, 0],
         [40, 0],
       ],
-      totalL: 0,
-      label: 'RAF1',
-      ini: '',
-      fin: '',
-      piso: '',
-      dz: '',
       uc: 5,
-      labelX: 0,
-      labelY: 0,
-      labelAngle: 0,
-      material: '',
       diametro: '1/2" — 12.7 mm',
-      pendiente: 0,
-      bloqueado: true,
-    } as PlanoRamal;
+    });
     const engine = makeEngine([existing]);
     // El ramal entrante termina justo a mitad del cuerpo de `existing` en (20,0) — una T verdadera.
     engine.activeRamal = {

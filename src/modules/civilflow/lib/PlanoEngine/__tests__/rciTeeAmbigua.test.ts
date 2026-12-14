@@ -75,6 +75,114 @@ function terminarTrazo(engine: IPlanoEngineCore, pts: number[][], piso = '1'): v
 }
 
 describe('tee rci en ambos órdenes (sin alerta ambigua, un solo split)', () => {
+  it('al editar la vertical existente cierra el codo y selecciona el ramal con rociadores', () => {
+    const vertical = mkRamal('RRCI9', 'rci', [
+      [140, 0],
+      [140, 80],
+    ]);
+    const horizontal = mkRamal(
+      'RRCI6',
+      'rci',
+      [
+        [0, 100],
+        [90, 100],
+        [140, 100],
+      ],
+      {
+        accMed: { accMed1: 'rociadorNF#31' },
+      },
+    );
+    const eng = makeEngine([
+      mkRamal('RRCI1', 'rci', [
+        [140, -100],
+        [140, 0],
+      ]),
+      mkRamal('RRCI2', 'rci', [
+        [0, 0],
+        [140, 0],
+      ]),
+      vertical,
+      horizontal,
+    ]);
+    eng.activeRamal = {
+      ...vertical,
+      pts: [
+        [140, 0],
+        [140, 100],
+      ],
+    };
+    eng._emitSelect = vi.fn();
+    expect(finishRamal(eng)).toBe(true);
+    expect(eng.ramales.map((r) => r.id)).toEqual(['RRCI1', 'RRCI2', 'RRCI6']);
+    expect(horizontal.accMed).toEqual({ accMed1: 'rociadorNF#31', accMed2: 'codo90rc' });
+    expect(horizontal.pts.at(-1)).toEqual([140, 0]);
+    expect(eng.selId).toBe(horizontal.id);
+    expect(eng._emitSelect).toHaveBeenLastCalledWith(horizontal);
+  });
+
+  it.each([false, true])(
+    'desde la tee ya partida el codo se forma en la otra punta (invertido=%s)',
+    (invertido) => {
+      const superior = mkRamal('RRCI1', 'rci', [
+        [140, -100],
+        [140, 0],
+      ]);
+      const lateral = mkRamal('RRCI2', 'rci', [
+        [0, 0],
+        [140, 0],
+      ]);
+      const inferior = mkRamal('RRCI7', 'rci', [
+        [140, 100],
+        [0, 100],
+      ]);
+      const eng = makeEngine([superior, lateral, inferior]);
+      const vertical = [
+        [140, 0],
+        [140, 100],
+      ];
+      terminarTrazo(eng, invertido ? vertical.toReversed() : vertical);
+      expect(eng.ramales).toHaveLength(3);
+      expect(superior.pts).toEqual([
+        [140, -100],
+        [140, 0],
+      ]);
+      expect(lateral.pts).toEqual([
+        [0, 0],
+        [140, 0],
+      ]);
+      expect(inferior.pts).toEqual([
+        [140, 0],
+        [140, 100],
+        [0, 100],
+      ]);
+      expect(inferior.accMed?.accMed1).toBe('codo90rc');
+    },
+  );
+
+  it('al anteponer la vertical, la tee separa las dos esquinas y la selección sigue viva', () => {
+    const superior = mkRamal('RRCI1', 'rci', [
+      [140, -100],
+      [0, -100],
+    ]);
+    const lateral = mkRamal('RRCI2', 'rci', [
+      [0, 0],
+      [140, 0],
+    ]);
+    const inferior = mkRamal('RRCI7', 'rci', [
+      [140, 100],
+      [0, 100],
+    ]);
+    const eng = makeEngine([superior, lateral, inferior]);
+    terminarTrazo(eng, [
+      [140, -100],
+      [140, 100],
+    ]);
+    expect(eng.ramales).toHaveLength(3);
+    expect(eng.ramales.some((r) => r.id === eng.selId)).toBe(true);
+    expect(eng.ramales.filter((r) => r.accMed?.accMed1 === 'codo90rc')).toHaveLength(2);
+    expect(eng.ramales.every((r) => r.pts.some(([x, y]) => x === 140 && y === 0))).toBe(true);
+  });
+
   it.each(['tronco', 'rama'])('orden %s último: 1 split, sin alertas', (ultimo) => {
     const rama = mkRamal(
       'RRCI1',
@@ -157,7 +265,7 @@ describe('conector entre dos ramales paralelos (una unión por extremo)', () => 
     expect(engine._teeRciPendiente).toBeNull();
   });
 
-  it('aterriza en los EXTREMOS de ambos: se fusiona como continuación del primero (como en AF)', () => {
+  it('el conector entre dos extremos libres forma un ramal con dos codos de 90°', () => {
     const engine = makeEngine([
       mkRamal(
         'RRCI1',
@@ -189,15 +297,15 @@ describe('conector entre dos ramales paralelos (una unión por extremo)', () => 
     ]);
 
     expect(alerts).toEqual([]); // antes bloqueaba con «Conexión sin salida»
-    /* Continuación (ped. usuario 2026-12-09, como en AF): el trazo se extiende en RRCI1
-     * hasta apoyar en RRCI2 — sin ramal nuevo ni split. */
-    expect(engine.ramales).toHaveLength(2);
+    expect(engine.ramales).toHaveLength(1);
     const rr1 = engine.ramales.find((r) => r.id === 'RRCI1')!;
     expect(rr1.pts).toEqual([
       [0, -100],
       [0, 0],
       [150, 0],
+      [150, -100],
     ]);
+    expect(rr1.accMed).toEqual({ accMed1: 'codo90rc', accMed2: 'codo90rc' });
   });
 });
 

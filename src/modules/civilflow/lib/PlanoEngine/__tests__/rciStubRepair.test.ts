@@ -159,12 +159,14 @@ describe('reabsorción de muñones rci al cargar', () => {
     expect(rr4.extremosEtiquetas?.fin).toEqual([7, 8]);
   });
 
-  it('caso REAL: RRCI9 (2,011 m) es pieza legítima de split — NO se reabsorbe al recargar', () => {
-    // Contraste con el muñón de 0,013 m: RRCI9 mide 2,011 m con mergesFrom propio y RRCI7 llega con 8 vértices; reabsorber desharía un split legítimo.
+  it('conserva los 2,011 m desde la tee y une el codo al horizontal sin mover el nudo', () => {
     const eng = makeEngine();
+    const tee = [1309.8531401399564, 1048.3685395318757];
     loadWorkCommand(eng, {
-      scaleM: 0.5,
+      scaleM: 1,
       ramales: [
+        ramal('RRCI8', [[tee[0], 900], tee]),
+        ramal('RRCI3', [[900, tee[1]], tee]),
         ramal(
           'RRCI7',
           [
@@ -177,7 +179,7 @@ describe('reabsorción de muñones rci al cargar', () => {
             [1266.627759934861, 1124.137992307578],
             [1310.1683031238415, 1124.137992307578],
           ],
-          { totalL: 22.755, fin: 'RRCI9', bloqueado: true },
+          { totalL: 22.755, fin: 'RRCI9', bloqueado: true, accMed: { accMed6: 'rociadorNF#31' } },
         ),
         ramal(
           'RRCI9',
@@ -204,14 +206,106 @@ describe('reabsorción de muñones rci al cargar', () => {
       guideLines: [],
     });
     const rr7 = eng.ramales.find((r) => r.id === 'RRCI7')!;
-    const rr9 = eng.ramales.find((r) => r.id === 'RRCI9')!;
-    // Ambos intactos: reabsorber piezas legítimas desharía todos los splits al recargar.
-    expect(eng.ramales).toHaveLength(2);
-    expect(rr7.pts).toHaveLength(8);
-    expect(rr7.totalL).toBe(22.755);
-    expect(rr9.pts).toHaveLength(2);
-    expect(rr9.totalL).toBe(2.011);
+    expect(eng.ramales.map((r) => r.id)).toEqual(['RRCI8', 'RRCI3', 'RRCI7']);
+    expect(rr7.pts).toHaveLength(9);
+    expect(rr7.pts.at(-1)).toEqual(tee);
+    expect(rr7.accMed).toEqual({ accMed6: 'rociadorNF#31', accMed7: 'codo90rc' });
+    expect(rr7.mergesFrom).toEqual(['RRCI8', 'RRCI3']);
+    expect(rr7.totalL).toBeCloseTo(24.69, 1);
+    expect(eng.ramales.every((r) => r.pts.at(-1)?.[1] === tee[1])).toBe(true);
+    eng.loadWork(JSON.stringify(eng.saveWork()));
+    expect(eng.ramales).toHaveLength(3);
+    expect(eng.ramales.find((r) => r.id === rr7.id)?.accMed).toEqual(rr7.accMed);
   });
+
+  it.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ])(
+    'un solo codo al abrir la vertical antes que el ramal sembrado (invertidos %s, %s)',
+    (invertirVertical, invertirHorizontal) => {
+      const eng = makeEngine();
+      const vertical = [
+        [120, 0],
+        [120, 80],
+      ];
+      const horizontal = [
+        [0, 80],
+        [90, 80],
+        [120, 80],
+      ];
+      const tramos = [
+        ramal('RRCI9', invertirVertical ? vertical.toReversed() : vertical, {
+          [invertirVertical ? 'accesorioInicio' : 'accesorioFin']: 'codo90rc',
+          [invertirVertical ? 'accesorioFin' : 'accesorioInicio']: 'valvula',
+        }),
+        ramal('RRCI6', invertirHorizontal ? horizontal.toReversed() : horizontal, {
+          accMed: { accMed1: 'rociadorNF#31' },
+          [invertirHorizontal ? 'accesorioInicio' : 'accesorioFin']: 'codo90rc',
+        }),
+      ];
+      eng.loadWork({ ramales: tramos, scaleM: 1 });
+      expect(eng.ramales).toHaveLength(1);
+      const r = eng.ramales[0];
+      expect(r.id).toBe('RRCI6');
+      expect(r.pts).toEqual(
+        invertirHorizontal
+          ? [vertical[0], ...horizontal.toReversed()]
+          : [...horizontal, vertical[0]],
+      );
+      expect(r.accMed).toEqual(
+        invertirHorizontal
+          ? { accMed1: 'codo90rc', accMed2: 'rociadorNF#31' }
+          : { accMed1: 'rociadorNF#31', accMed2: 'codo90rc' },
+      );
+      expect(invertirHorizontal ? r.accesorioInicio : r.accesorioFin).toBe('valvula');
+    },
+  );
+
+  it.each(['tee', 'cuerpo', 'diámetro', 'piso', 'montante', 'separación', '45°'])(
+    'mantiene piezas independientes si hay %s en la unión',
+    (caso) => {
+      const eng = makeEngine();
+      const ramales = [
+        ramal('RRCI6', [
+          [0, 80],
+          [120, 80],
+        ]),
+        ramal(
+          'RRCI9',
+          [
+            [caso === '45°' ? 200 : 120, 0],
+            [120, caso === 'separación' ? 79 : 80],
+          ],
+          {
+            piso: caso === 'piso' ? '3' : '2',
+            diametro: caso === 'diámetro' ? '1"' : '1/2"',
+          },
+        ),
+      ];
+      if (caso === 'tee')
+        ramales.push(
+          ramal('RRCI3', [
+            [120, 80],
+            [120, 160],
+          ]),
+        );
+      if (caso === 'cuerpo')
+        ramales.push(
+          ramal('RRCI3', [
+            [100, 60],
+            [140, 100],
+          ]),
+        );
+      const ids = ramales.map((r) => r.id);
+      const bajantes =
+        caso === 'montante' ? [{ id: 'M1', tipo: 'montante', net: 'rci', x: 120, y: 80 }] : [];
+      eng.loadWork({ ramales, bajantes, scaleM: 1 });
+      expect(eng.ramales.map((r) => r.id)).toEqual(ids);
+    },
+  );
 
   it('un ramal dibujado a mano NO se toca', () => {
     const eng = makeEngine();

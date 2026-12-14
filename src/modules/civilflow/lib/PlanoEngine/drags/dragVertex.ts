@@ -99,9 +99,7 @@ function contactoNuevo(
     if (other.id === r.id || enComponente.has(other.id) || !sameNetGroup(other.net, r.net))
       continue;
     if (other.pts.some((pt) => Math.hypot(pt[0] - p[0], pt[1] - p[1]) < 0.5)) return true;
-    // En rci un contacto nuevo de CUERPO no reconstruye el componente (el anfitrión no
-    // viaja con la punta que se apoya en él); en el resto de redes sí, como siempre.
-    if (r.net !== 'rci' && frenteTocaCuerpo([p], other)) return true;
+    if (frenteTocaCuerpo([p], other)) return true;
   }
   return false;
 }
@@ -339,8 +337,12 @@ export function dragVertex(engine: IPlanoEngineCore, x: number, y: number, ctx: 
       // recalculaba el BFS en cada mousemove y arrastraba el contacto recién formado).
       const gesto = engine.ptDrag as object;
       let componente = componenteDelGesto(engine, r, oldP);
-      const enComponente = new Set(componente.map((c) => c.ramal.id));
-      if (contactoNuevo(engine, r, [p.x, p.y], enComponente)) {
+      // En la red contra incendio la punta que acabamos de alcanzar debe quedarse
+      // quieta para empalmar al soltar. Solo viajan las uniones que ya existían.
+      if (
+        r.net !== 'rci' &&
+        contactoNuevo(engine, r, [p.x, p.y], new Set(componente.map((c) => c.ramal.id)))
+      ) {
         componentePorGesto.delete(gesto);
         componente = componenteDelGesto(engine, r, [p.x, p.y]);
       }

@@ -80,22 +80,21 @@ export function RamalDirectionSection({ ctx, ramal }: { ctx: RamalMenuCtx; ramal
           {circulos ? 'Ocultar círculos guía de rociadores' : 'Mostrar círculos guía de rociadores'}
         </button>
       ) : null}
-      {/* Invertir dirección SIEMPRE en rci (ped. usuario): tras sembrar rociadores los nuevos
-       *  vértices pueden tocar otro ramal y el gate de interconexiones escondía el botón justo
-       *  cuando el usuario necesitaba corregir la flecha. El flip directo invierte el ramal en
-       *  su sitio; el modal con traslado de UC sigue siendo solo de af/ac/gas. */}
+      {/* En la red contra incendio se puede invertir la flecha incluso con ramales conectados. */}
       {(ramal.net === 'rci' || !ramalHasInterconnections(ctx.engineRef.current, ramal)) && (
         <button
           type="button"
           onClick={() => {
             const eng = ctx.engineRef.current;
             if (!eng) return;
-            // Invierte el ramal en su sitio: revierte pts + intercambia todo campo simétrico
-            // respecto a los extremos.
-            // La flecha de dirección de flujo (dibujada en vivo desde pts[0] vs pts[last])
-            // se invierte automáticamente.
             const r = eng.ramales.find((x) => x.id === ramal.id);
             if (!r) return;
+            if (r.net === 'rci') {
+              // La numeración sigue el orden de los vértices. Cambiar la flecha lo conserva.
+              eng.updateElementById(r.id, { _tribReversed: !r._tribReversed });
+              ctx.setContextMenuState(null);
+              return;
+            }
             // Un solo flip (involución) reemplazó el código inline de pts.reverse + swaps de
             // extremos + reindex de accMed.
             flipRamalFlow(r);

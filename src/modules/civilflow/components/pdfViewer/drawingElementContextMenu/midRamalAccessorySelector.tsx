@@ -294,9 +294,6 @@ export function MidRamalAccessorySelector({
                     const v = fresh[campoExtremo] || '';
                     const nuevo = fijarFluyeRociador(v, fluye);
                     eng.updateElementById(element.id, { [campoExtremo]: nuevo });
-                    renumeraRociadores(eng);
-                    eng.render();
-                    eng._markDirty();
                     setContextMenuState((prev) =>
                       prev
                         ? { ...prev, element: { ...prev.element, [campoExtremo]: nuevo } }
@@ -306,9 +303,6 @@ export function MidRamalAccessorySelector({
                     const am = { ...(fresh.accMed || {}) };
                     am[existingKey] = fijarFluyeRociador(am[existingKey] || '', fluye);
                     eng.updateElementById(element.id, { accMed: am });
-                    renumeraRociadores(eng);
-                    eng.render();
-                    eng._markDirty();
                     setContextMenuState((prev) =>
                       prev ? { ...prev, element: { ...prev.element, accMed: am } } : null,
                     );

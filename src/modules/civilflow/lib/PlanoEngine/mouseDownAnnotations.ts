@@ -7,6 +7,7 @@ import {
 } from './textAnnotationGeometry.ts';
 import { bajanteHitDistance } from './channelAssociation';
 import { pointInLabelBox, pointToSegmentDist } from './HitTester.ts';
+import { puntoEnPoligono } from '../shared/geometry.ts';
 import { guideBodyHit } from './guideLines.ts';
 import { getSelected, selectAt } from './PlanoEngineSelection.ts';
 
@@ -19,6 +20,33 @@ function tolTirador(engine: { zoom: number }): number {
       ? window.matchMedia('(pointer: coarse)').matches
       : false;
   return (tactil ? 20 : 12) / (engine.zoom || 1);
+}
+
+/** Busca el tirador más cercano del área seleccionada, incluso por fuera del contorno.
+ * Al pulsar a 4 píxeles de una esquina mantiene ese desfase durante el arrastre. */
+export function intentarVerticeArea(engine: IPlanoEngineCore, x: number, y: number): boolean {
+  if (!engine.selId || engine.multiSel.length) return false;
+  const area = engine.areas.find((a) => a.id === engine.selId);
+  if (
+    !area ||
+    (area.net && (engine._hiddenNets.has(area.net) || engine._lockedNets?.has(area.net)))
+  )
+    return false;
+  const p = engine.toPlane(x, y);
+  let distancia = tolTirador(engine);
+  let idx = -1;
+  for (let i = 0; i < area.pts.length; i++) {
+    const d = Math.hypot(area.pts[i][0] - p.x, area.pts[i][1] - p.y);
+    if (d < distancia) {
+      distancia = d;
+      idx = i;
+    }
+  }
+  if (idx < 0) return false;
+  const [vx, vy] = area.pts[idx];
+  engine.areaPtDrag = { id: area.id, idx, offX: vx - p.x, offY: vy - p.y };
+  engine.render();
+  return true;
 }
 
 /** Maneja textos y áreas después de los controles de ramal y bajante. */
@@ -73,9 +101,21 @@ export function intentarTextosYAreas(
     }
   }
 
-  if (isArea(sel) && sel.id?.startsWith('AR') && sel._polyBox) {
+  if (
+    isArea(sel) &&
+    sel._polyBox &&
+    !isMultiSelectModifier &&
+    (!sel.net || !engine._hiddenNets.has(sel.net))
+  ) {
     const pb = sel._polyBox;
-    if (x >= pb.x && x <= pb.x + pb.w && y >= pb.y && y <= pb.y + pb.h) {
+    const tp = engine.toPlane(x, y);
+    if (
+      x >= pb.x &&
+      x <= pb.x + pb.w &&
+      y >= pb.y &&
+      y <= pb.y + pb.h &&
+      puntoEnPoligono([tp.x, tp.y], sel.pts)
+    ) {
       for (const b of engine.bajantes) {
         if (Number.isFinite(bajanteHitDistance(b, x, y))) {
           selectAt(engine, x, y, isMultiSelectModifier);
@@ -90,29 +130,6 @@ export function intentarTextosYAreas(
             selectAt(engine, x, y, isMultiSelectModifier);
             return true;
           }
-        }
-      }
-      const tp = engine.toPlane(x, y);
-      // PUNTO 5 (orig. usuario): clic sobre un VÉRTICE del área YA seleccionada → arrastrar
-      // esa esquina (redimensionar) en vez de mover el polígono completo. Este fast-path
-      // capturaba el clic ANTES del loop de áreas y nunca dejaba llegar al chequeo.
-      {
-        const tol = tolTirador(engine);
-        let hitIdx = -1;
-        sel.pts.forEach((pt, idx) => {
-          if (hitIdx < 0 && Math.hypot(pt[0] - tp.x, pt[1] - tp.y) < tol) hitIdx = idx;
-        });
-        if (hitIdx >= 0) {
-          const vx = sel.pts[hitIdx][0];
-          const vy = sel.pts[hitIdx][1];
-          engine.areaPtDrag = {
-            id: sel.id,
-            idx: hitIdx,
-            offX: vx - tp.x,
-            offY: vy - tp.y,
-          };
-          engine.render();
-          return true;
         }
       }
       engine.areaDrag = { id: sel.id, startX: tp.x, startY: tp.y };
@@ -175,9 +192,11 @@ export function intentarTextosYAreas(
   }
 
   for (const a of engine.areas) {
-    if (a._polyBox) {
+    if (a._polyBox && (!a.net || !engine._hiddenNets.has(a.net))) {
       const b = a._polyBox;
-      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+      if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) continue;
+      const tp = engine.toPlane(x, y);
+      if (puntoEnPoligono([tp.x, tp.y], a.pts)) {
         let bajAtPos = false;
         for (const bb of engine.bajantes) {
           if (Number.isFinite(bajanteHitDistance(bb, x, y))) {
@@ -227,29 +246,6 @@ export function intentarTextosYAreas(
           return true;
         }
         engine.selId = a.id;
-        const tp = engine.toPlane(x, y);
-        // PUNTO 5 (orig. usuario): clic sobre un VÉRTICE del área seleccionada → arrastrar
-        // esa esquina (redimensionar) en vez de mover el polígono completo. Tolerancia ~8px.
-        {
-          const tol = tolTirador(engine);
-          let hitIdx = -1;
-          a.pts.forEach((pt, idx) => {
-            if (hitIdx < 0 && Math.hypot(pt[0] - tp.x, pt[1] - tp.y) < tol) hitIdx = idx;
-          });
-          if (hitIdx >= 0) {
-            const vx = a.pts[hitIdx][0];
-            const vy = a.pts[hitIdx][1];
-            engine.areaPtDrag = {
-              id: a.id,
-              idx: hitIdx,
-              offX: vx - tp.x,
-              offY: vy - tp.y,
-            };
-            engine._emitSelect(a);
-            engine.render();
-            return true;
-          }
-        }
         engine.areaDrag = { id: a.id, startX: tp.x, startY: tp.y };
         engine._emitSelect(a);
         engine.render();

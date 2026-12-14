@@ -4,6 +4,7 @@ import { codoPolarityOk } from '../PlanoEngineDrawing.ts';
 import { aparatoEnExtremoInvalido } from '../PlanoEngineDrawing.ts';
 import { checkRamalAngles } from '../drawingAngles.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 function makeEngine(
   ramales: PlanoRamal[],
@@ -47,6 +48,7 @@ function makeEngine(
   return { engine: engine as IPlanoEngineCore, alerts };
 }
 
+const baseR = ramalConDefaults({ pendiente: 0, bloqueado: true });
 function mkRamal(
   id: string,
   net: string,
@@ -55,27 +57,7 @@ function mkRamal(
   tipo = 'ramal',
   padre: string | null = null,
 ): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo,
-    padre,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: true,
-  } as PlanoRamal;
+  return baseR({ id, net, pts, uc, tipo, padre });
 }
 
 function draw(engine: IPlanoEngineCore, net: string, pts: number[][]): void {

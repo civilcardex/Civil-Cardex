@@ -58,8 +58,6 @@ export function RectFuegoMenu() {
   const toggle = (): void => {
     if (!eng) return;
     eng.updateElementById(areaEl.id, { esRectFuego: !marca });
-    eng.render();
-    eng._markDirty();
     /* Refresco del probe con el elemento VIVO del engine (no el spread del viejo): así el
      * panel derecho (y el propio botón) reflejan la marca EN TIEMPO REAL, se defina desde el
      * menú o desde el panel (ped. usuario). */

@@ -9,6 +9,7 @@ import { nextFreeRamalId } from './planoNumbering.ts';
 import { _firstSegmentAngle } from './drawingAngles.ts';
 import { autoSplitJunctionAndSumFlow } from './junctionAutoSplit.ts';
 import { analizarMurosTrazo } from './sprinklerWallChecks.ts';
+import { puntoEnORectangulo } from '../shared/geometry.ts';
 
 /** Recorre la polilínea desde pts[0] y devuelve el punto (y el índice de inserción) que está a
  *  `distPx` px acumulados. null si la distancia se pasa del final. */
@@ -184,6 +185,31 @@ export function fijarFluyeRociador(v: string, fluye: boolean): string {
   const tipo = base.replace(/NF$/, '');
   if (!/rociador/i.test(tipo)) return v;
   return `${tipo}${fluye ? '' : 'NF'}${num ? `#${num}` : ''}`;
+}
+
+/** Al definir el área de fuego, activa los rociadores interiores y de borde una sola vez.
+ * Por ejemplo, el rociador seco número 7 mantiene su tipo y su número. */
+export function activarRociadoresDeArea(engine: IPlanoEngineCore, poligono: number[][]): void {
+  if (poligono.length < 3) return;
+  const piso = String(engine.nivelActual?.n ?? '');
+  const activar = (valor: string, punto: number[] | undefined) =>
+    punto && /rociador/i.test(valor) && !rociadorFluye(valor) && puntoEnORectangulo(punto, poligono)
+      ? fijarFluyeRociador(valor, true)
+      : valor;
+  for (const r of engine.ramales) {
+    if (r.net !== 'rci' || !r.pts.length || (piso && r.piso && r.piso !== piso)) continue;
+    if (r.accesorioInicio) r.accesorioInicio = activar(r.accesorioInicio, r.pts[0]);
+    if (r.accesorioFin) r.accesorioFin = activar(r.accesorioFin, r.pts.at(-1));
+    if (!r.accMed) continue;
+    const cambios: Record<string, string> = {};
+    for (const [clave, valor] of Object.entries(r.accMed)) {
+      const m = /^accMed(\d+)$/.exec(clave);
+      if (!m) continue;
+      const nuevo = activar(valor, r.pts[Number(m[1])]);
+      if (nuevo !== valor) cambios[clave] = nuevo;
+    }
+    if (Object.keys(cambios).length) r.accMed = { ...r.accMed, ...cambios };
+  }
 }
 
 /** ¿Se pintan los círculos guía de radio S de ESTE ramal? APAGADOS por defecto: solo se

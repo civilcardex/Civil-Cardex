@@ -187,9 +187,9 @@ export function peoresParejasBajoMinimo(
   return [...peor.values()].sort((x, y) => x.orden - y.orden).map(({ orden: _o, ...v }) => v);
 }
 
-/** Tolerancia NUMÉRICA de las comparaciones (m): error del cálculo geométrico, no un rango
- *  de aceptación. Lo que se muestra se redondea aparte (round2 en la incidencia). */
-const TOL_M = 1e-6;
+/** Tolerancia de las comparaciones (m): absorbe la imprecisión del dibujo en pantalla
+ *  (coordenadas a mano alzada, arrastres de subpíxeles). 0,02 m por pedido del usuario. */
+const TOL_M = 0.02;
 
 /** ¿La medida SUPERA el límite? Compara el valor MEDIDO (no el redondeado a 2 decimales):
  *  3,5304 m sí supera 3,53 aunque se muestre «3,53». Ej: supera(3.5304, 3.53) = true. */
