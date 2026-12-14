@@ -69,6 +69,7 @@ describe('HelpPanel', () => {
     expect(html).not.toContain('Aún no hay contenido');
     // Una sola sección (la del recorte) y el repetir-tour estándar del pie.
     expect((html.match(/REPETIR TOUR/g) || []).length).toBe(1);
-    expect(html).toContain('aria-expanded="false"');
+    // Fase 0: el primer grupo (aquí el único) abre expandido por defecto.
+    expect(html).toContain('aria-expanded="true"');
   });
 });

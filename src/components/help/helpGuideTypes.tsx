@@ -7,6 +7,8 @@
 export interface GuiaItem {
   nombre: string;
   desc: string;
+  /** Atajos de teclado del ítem, pintados como chips <kbd> al final de la desc. Ej: ['(S)', 'Ctrl+Z']. */
+  atajos?: string[];
 }
 
 /** Sección colapsable del panel de AYUDA: título + sus ítems. */

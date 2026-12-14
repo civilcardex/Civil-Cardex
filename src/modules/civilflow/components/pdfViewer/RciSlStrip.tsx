@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { escribirSl, faltaGabineteDibujado, type RciStripLectura } from './rciStripState.ts';
 import { type RocCuenta } from './useRciStripSync.ts';
+import { solicitarAyuda } from '../../../../components/help/helpContext.ts';
 
 /* ── Franja RCI: mismos fondos/bordes/tipografía que el control de grosor para no romper
    la línea de la barra. ── */
@@ -128,12 +129,16 @@ export function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuen
         Dibujados <b>{cuenta.dibujados}</b> · En flujo <b>{cuenta.enFlujo}</b>
       </div>
       {faltaGabineteDibujado(lectura.fila, cuenta.gabDibujado) ? (
-        <div
+        // Deep-link a la ayuda del Visor (grupo de herramientas, título exacto de cf:visor):
+        // solicita la apertura; la navbar la abre al cablear usePeticionAyuda (pendiente de integración).
+        <button
+          type="button"
           className="rci-strip-badge rci-strip-warn"
           title="Este piso tiene salida definida en Pisos del edificio, pero no hay gabinete dibujado en este plano. Dibújelo con la herramienta Gabinete (tecla J)."
+          onClick={() => solicitarAyuda('Herramientas (barra izquierda)')}
         >
           ⚠ Falta dibujar el gabinete
-        </div>
+        </button>
       ) : null}
     </>
   );

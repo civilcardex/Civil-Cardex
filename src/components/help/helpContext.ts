@@ -15,6 +15,8 @@ export interface AyudaContexto {
   seccion: string;
   /** 1-2 líneas de qué se hace en esa pestaña. */
   intro: string;
+  /** Título exacto del grupo de la guía que debe abrirse primero (undefined = primer grupo con título). Ej: 'Requisitos del plano' en cf:planos. */
+  focoGrupo?: string;
 }
 
 let ctx: AyudaContexto | null = null;
@@ -46,4 +48,35 @@ function subscribe(l: () => void): () => void {
 /** Suscripción reactiva para la navbar. */
 export function useAyudaContext(): AyudaContexto | null {
   return useSyncExternalStore(subscribe, getAyudaContext, getAyudaContext);
+}
+
+/** Petición de apertura del panel desde un aviso vivo (deep-link): seq sube en cada pedido para que la navbar detecte el cambio aunque se repita el mismo foco. */
+export interface PeticionAyuda {
+  /** Contador incremental de pedidos (0 = ninguno todavía). */
+  seq: number;
+  /** Título exacto del grupo a enfocar, si el pedido traía uno. */
+  focoGrupo?: string;
+}
+
+let peticion: PeticionAyuda = { seq: 0 };
+const peticionListeners = new Set<() => void>();
+
+/** Pide abrir la ayuda enfocando un grupo (ej: un aviso de Visor pide 'Herramientas (barra izquierda)'). La navbar abre el panel pasando focoGrupo en el contexto: {...ctx, focoGrupo}. */
+export function solicitarAyuda(focoGrupo?: string): void {
+  peticion = { seq: peticion.seq + 1, focoGrupo };
+  peticionListeners.forEach((l) => l());
+}
+
+function getPeticionAyuda(): PeticionAyuda {
+  return peticion;
+}
+
+function subscribePeticion(l: () => void): () => void {
+  peticionListeners.add(l);
+  return () => peticionListeners.delete(l);
+}
+
+/** Última petición de apertura (reactivo): la navbar reacciona cuando seq cambia. Ej: usePeticionAyuda().focoGrupo → título a abrir primero. */
+export function usePeticionAyuda(): PeticionAyuda {
+  return useSyncExternalStore(subscribePeticion, getPeticionAyuda, getPeticionAyuda);
 }

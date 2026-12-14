@@ -1,6 +1,6 @@
 /**
- * Guía contextual — dominio REDES: 'cf:redes' general + una clave por red (san, ll, af, ac, gas,
- * rejillas, bom, ep, rci). Contenido puro, lo consume helpGuideFlow.
+ * Guía contextual — dominio REDES: 'cf:redes' general + una clave por red (san, vent, ll, af, ac,
+ * gas, rejillas, bom, ep, rci). Contenido puro, lo consume helpGuideFlow.
  * Ej: 'cf:redes:rci' documenta las pestañas del módulo de red contra incendio.
  */
 import type { GUIA_TYPE } from './helpGuideTypes.tsx';
@@ -146,6 +146,97 @@ export const GUIA_NETWORKS: GUIA_TYPE = {
         {
           nombre: 'Resumen accesorios',
           desc: 'Totales de codos, tees y demás accesorios agrupados por diámetro para presupuestar.',
+        },
+      ],
+    },
+  ],
+
+  'cf:redes:vent': [
+    {
+      titulo: 'Ventilación sanitaria',
+      items: [
+        {
+          nombre: 'Dónde se calcula',
+          desc: 'La ventilación no tiene página propia en Diseño de redes: se dimensiona dentro de Sanitaria, página «Bajantes y ventilación» (tabla «Bajantes de aguas negras y ventilación», bloque TUBERÍA DE VENTILACIÓN a la derecha).',
+        },
+        {
+          nombre: 'Red Ventilación en el visor',
+          desc: 'Activa la red Ventilación junto con Sanitaria (Información general) y traza ramales y bajantes de ventilación conectados a los bajantes sanitarios: esa conexión es la que alimenta la tabla.',
+        },
+      ],
+    },
+    {
+      titulo: 'Bloque de ventilación',
+      items: [
+        {
+          nombre: 'Longitud Bajante (m)',
+          desc: 'Longitud desarrollada de la ventilación, editable con EDITAR activo en la tarjeta de la tabla. Es la longitud del bajante que usa el cálculo del diámetro de ventilación.',
+        },
+        {
+          nombre: 'Diámetro Ventilación: calculado vs propuesto',
+          desc: 'El calculado sale del caudal de aire y la fricción; el propuesto es un desplegable comercial (catálogo PVC-V, 2"–4") que se propaga a todos los bajantes de ventilación conectados al mismo bajante sanitario y a sus ramales del plano.',
+        },
+        {
+          nombre: 'Velocidad aire y Caudal aire',
+          desc: 'Resultado del núcleo de aire: velocidad del aire (m/s) y caudal de aire (L/s) derivados de la velocidad terminal del bajante. No se editan: cambian con UD, llenado y diámetros.',
+        },
+        {
+          nombre: 'Fricción (ƒ)',
+          desc: 'Coeficiente mostrado en la tabla y usado en el cálculo del diámetro de ventilación (si falta, se usa 0,025).',
+        },
+      ],
+    },
+    {
+      titulo: 'Chequeos y capacidad',
+      items: [
+        {
+          nombre: 'Chequeo de la ventilación',
+          desc: 'Ok cuando el diámetro de ventilación propuesto cubre el calculado y además es al menos la mitad del diámetro del bajante sanitario; si no, No cumple.',
+        },
+        {
+          nombre: 'Del caudal al aire',
+          desc: 'Cadena en vivo: UD acumuladas → caudal Hunter → diámetro del bajante por Wyly-Eaton → velocidad terminal → caudal de aire → diámetro de ventilación calculado. Por eso el chequeo de ventilación se lee junto al del bajante.',
+        },
+        {
+          nombre: 'Longitud terminal',
+          desc: 'Columnas Calculada y Mínima (m) del bloque del bajante: la longitud terminal que exige la velocidad terminal y el mínimo recomendado; orientan si el tramo de aire cierra.',
+        },
+      ],
+    },
+  ],
+
+  'cf:redes:recolectora': [
+    {
+      titulo: 'Canal recolectora de cubierta',
+      items: [
+        {
+          nombre: 'Dónde se calcula',
+          desc: 'La recolectora es subred de Aguas lluvias (trae a Canal recolectora junto a ll): se dimensiona en la tabla «Chequeo capacidad canal recolectora cubierta aguas lluvias» de la red de lluvias, con los canales dibujados en el visor.',
+        },
+        {
+          nombre: 'Caudal real (método racional)',
+          desc: 'Área parcial + otras áreas → área total, con la intensidad (mm/h) y el coeficiente de escorrentía C del material de cubierta. Sin material de cubierta el C es 0: el caudal sale 0 y el chequeo marca No cumple.',
+        },
+        {
+          nombre: 'Manning del canal',
+          desc: 'El coeficiente n sale solo del material del canal dibujado; sin material no hay cálculo ni chequeo (queda vacío). Pendiente, base, altura y longitud se toman del canal dibujado.',
+        },
+      ],
+    },
+    {
+      titulo: 'Chequeo de capacidad',
+      items: [
+        {
+          nombre: 'Caudal máximo',
+          desc: 'Capacidad del canal a sección llena con Manning (base, altura, pendiente y n): es el máximo que puede evacuar antes de rebalsar.',
+        },
+        {
+          nombre: 'Borde libre y altura total',
+          desc: 'El borde libre (10 cm) se suma a la altura útil: la columna Total muestra la altura real que debe tener el canal construido.',
+        },
+        {
+          nombre: 'Chequeo',
+          desc: 'Cumple cuando el caudal real (racional) no supera el caudal máximo del canal; si no cumple, sube la altura/base del canal o la pendiente, no el diámetro del bajante.',
         },
       ],
     },

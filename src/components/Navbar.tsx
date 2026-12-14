@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext.tsx';
-import { useAyudaContext } from './help/helpContext.ts';
+import { useAyudaContext, usePeticionAyuda } from './help/helpContext.ts';
 import AyudaPanel from './help/HelpPanel.tsx';
 const NAV_LINKS = [
   { to: '/', label: 'INICIO' },
   { to: '/pricing', label: 'PRECIOS' },
   { to: '/docs', label: 'DOCUMENTACIÓN' },
+  { to: '/aprender', label: 'APRENDE' },
 ];
+
+function esRutaActiva(path: string, to: string) {
+  if (to === '/aprender')
+    return path === '/aprender' || path.startsWith('/aprender/') || path.startsWith('/aprende/');
+  return path === to;
+}
 
 /** Barra superior pública: logo, enlaces, botón AYUDA contextual (guía de la pestaña activa) e INGRESAR/perfil según sesión. Con scroll cambia de fondo. */
 function Navbar() {
@@ -19,10 +26,29 @@ function Navbar() {
   // Ayuda contextual (orig. usuario): las áreas de trabajo reportan su módulo/pestaña y el
   // botón abre el panel in-place junto al perfil — sin redirigir.
   const ayudaCtx = useAyudaContext();
+  const peticionAyuda = usePeticionAyuda();
   const [ayudaOpen, setAyudaOpen] = useState(false);
+  // Foco pedido por un deep-link (aviso vivo): solo aplica a la apertura que lo disparó;
+  // al cerrar se limpia para que el botón AYUDA normal use el foco de la pantalla.
+  const [focoPeticion, setFocoPeticion] = useState<string | undefined>(undefined);
+  // Arranca en la seq vigente al montar: una petición de una visita anterior no debe reabrir el panel.
+  const [seqVista, setSeqVista] = useState(peticionAyuda.seq);
+  // Ajuste en render (mismo patrón que el cambio de ruta abajo): nueva petición = abrir con su foco.
+  if (peticionAyuda.seq !== seqVista) {
+    setSeqVista(peticionAyuda.seq);
+    if (peticionAyuda.seq > 0) {
+      setFocoPeticion(peticionAyuda.focoGrupo);
+      setAyudaOpen(true);
+    }
+  }
   // Estable (useCallback): el efecto de foco/Escape del panel no se remonta en cada
   // scroll de la navbar (la navbar se re-renderiza con setScrollY en cada wheel).
-  const cerrarAyuda = useCallback(() => setAyudaOpen(false), []);
+  const cerrarAyuda = useCallback(() => {
+    setAyudaOpen(false);
+    setFocoPeticion(undefined);
+  }, []);
+  const ctxPanel =
+    ayudaCtx && focoPeticion !== undefined ? { ...ayudaCtx, focoGrupo: focoPeticion } : ayudaCtx;
   if (path !== prevPath) {
     setPrevPath(path);
     setMenuOpen(false);
@@ -68,7 +94,7 @@ function Navbar() {
         <div className="flex items-center gap-4 md:gap-6">
           <button
             type="button"
-            className="md:hidden text-on-surface-variant p-1"
+            className="lg:hidden text-on-surface-variant p-1"
             onClick={() => setMenuOpen((o) => !o)}
             aria-label="Menú"
             aria-expanded={menuOpen}
@@ -91,13 +117,13 @@ function Navbar() {
               <span className="navbar-brand-b">Cardex</span>
             </span>
           </Link>
-          <ul className="navbar-links hidden md:flex gap-4 items-center h-full">
+          <ul className="navbar-links hidden lg:flex gap-4 items-center h-full">
             {NAV_LINKS.map((l) => (
               <li key={l.to}>
                 <Link
                   to={l.to}
-                  className={`navbar-mono ${path === l.to ? active : inactive}`}
-                  aria-current={path === l.to ? 'page' : undefined}
+                  className={`navbar-mono ${esRutaActiva(path, l.to) ? active : inactive}`}
+                  aria-current={esRutaActiva(path, l.to) ? 'page' : undefined}
                 >
                   {l.label}
                 </Link>
@@ -147,13 +173,13 @@ function Navbar() {
         </div>
 
         {menuOpen && (
-          <div className="navbar-menu absolute top-14 left-0 right-0 border-b border-outline-variant md:hidden">
+          <div className="navbar-menu absolute top-14 left-0 right-0 border-b border-outline-variant lg:hidden">
             {NAV_LINKS.map((l) => (
               <Link
                 key={l.to}
                 to={l.to}
-                aria-current={path === l.to ? 'page' : undefined}
-                className={`navbar-mono block px-6 py-3 text-xs tracking-[0.08em] font-bold uppercase border-b border-outline-variant ${path === l.to ? 'text-primary' : 'text-on-surface-variant hover:text-primary'}`}
+                aria-current={esRutaActiva(path, l.to) ? 'page' : undefined}
+                className={`navbar-mono block px-6 py-3 text-xs tracking-[0.08em] font-bold uppercase border-b border-outline-variant ${esRutaActiva(path, l.to) ? 'text-primary' : 'text-on-surface-variant hover:text-primary'}`}
               >
                 {l.label}
               </Link>
@@ -161,7 +187,7 @@ function Navbar() {
           </div>
         )}
       </nav>
-      {ayudaOpen && ayudaCtx && <AyudaPanel ctx={ayudaCtx} onClose={cerrarAyuda} />}
+      {ayudaOpen && ctxPanel && <AyudaPanel ctx={ctxPanel} onClose={cerrarAyuda} />}
     </>
   );
 }

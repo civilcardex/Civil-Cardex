@@ -30,6 +30,17 @@ const AYUDA_REDES_INTROS: Record<string, string> = {
   rci: 'Diseño contra incendio (NFPA 13/14/20/22): pestañas de Entradas a Verificaciones con sub-secciones al costado; botón Guía de diseño arriba a la izquierda con los 9 pasos del cálculo.',
 };
 
+/** Grupo de la guía que la ayuda abre primero según la pestaña (título EXACTO de helpGuideProject). */
+const FOCO_AYUDA_TAB: Record<string, string> = {
+  planos: 'Requisitos del plano',
+};
+
+/** Grupo de la guía que la ayuda abre primero según la red activa (títulos EXACTOS de helpGuideNetworks). */
+const FOCO_AYUDA_RED: Record<string, string> = {
+  san: 'Sanitaria',
+  rci: 'Red contra incendio (NFPA)',
+};
+
 const UI_TAB_KEY = 'civilflow_ui_tab';
 const UI_RED_KEY = 'civilflow_ui_red';
 const UI_PAGES_KEY = 'civilflow_ui_pages';
@@ -93,6 +104,7 @@ export function useWorkAreaTab(tabInicial?: string | null, onTabChange?: (t: str
       modulo: 'Civil Flow',
       seccion: label,
       intro: AYUDA_INTROS[tab] || AYUDA_INTROS.info,
+      ...(FOCO_AYUDA_TAB[tab] ? { focoGrupo: FOCO_AYUDA_TAB[tab] } : {}),
     });
     return () => setAyudaContext(null);
   }, [tab]);
@@ -137,6 +149,7 @@ export function useWorkAreaNetworkNavigation(
       modulo: 'Civil Flow',
       seccion: `Diseño de redes · ${red?.lbl || redActiva}`,
       intro: AYUDA_REDES_INTROS[redActiva] || 'Diseño y verificación de la red activa.',
+      ...(FOCO_AYUDA_RED[redActiva] ? { focoGrupo: FOCO_AYUDA_RED[redActiva] } : {}),
     });
     return () => setAyudaContext(null);
   }, [tab, redActiva]);
