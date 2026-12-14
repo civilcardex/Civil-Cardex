@@ -11,6 +11,16 @@ import RefundPage from '../pages/RefundPage.tsx';
 import CookiesPage from '../pages/CookiesPage.tsx';
 import HunterNtc1500Page from '../pages/learn/HunterNtc1500Page.tsx';
 import SanTractiveForcePage from '../pages/learn/SanTractiveForcePage.tsx';
+import HazenWilliamsPage from '../pages/learn/HazenWilliamsPage.tsx';
+import DrainageUnitsPage from '../pages/learn/DrainageUnitsPage.tsx';
+import ManningPartialFlowPage from '../pages/learn/ManningPartialFlowPage.tsx';
+import RationalRainMethodPage from '../pages/learn/RationalRainMethodPage.tsx';
+import HotWaterPage from '../pages/learn/HotWaterPage.tsx';
+import GasRenouardPage from '../pages/learn/GasRenouardPage.tsx';
+import RciSprinklerPage from '../pages/learn/RciSprinklerPage.tsx';
+import PressureEquipmentPage from '../pages/learn/PressureEquipmentPage.tsx';
+import ApuCostPage from '../pages/learn/ApuCostPage.tsx';
+import CountryStandardPage from '../pages/learn/CountryStandardPage.tsx';
 import LearnIndexPage from '../pages/learn/LearnIndexPage.tsx';
 import { DOC_CATEGORIES, docsPath } from './routeMeta.ts';
 
@@ -30,9 +40,19 @@ const PAGES: Record<string, React.ReactNode> = {
   '/privacidad': <PrivacyPage />,
   '/reembolsos': <RefundPage />,
   '/cookies': <CookiesPage />,
-  '/aprende': <LearnIndexPage />,
+  '/aprender': <LearnIndexPage />,
   '/aprender/metodo-hunter': <HunterNtc1500Page />,
-  '/aprende/fuerza-tractiva-sanitaria': <SanTractiveForcePage />,
+  '/aprender/fuerza-tractiva-sanitaria': <SanTractiveForcePage />,
+  '/aprender/perdidas-hazen-williams': <HazenWilliamsPage />,
+  '/aprender/ud-vs-uc': <DrainageUnitsPage />,
+  '/aprender/manning-flujo-parcial': <ManningPartialFlowPage />,
+  '/aprender/metodo-racional-lluvias': <RationalRainMethodPage />,
+  '/aprender/agua-caliente': <HotWaterPage />,
+  '/aprender/metodo-renouard-gas': <GasRenouardPage />,
+  '/aprender/rociadores-densidad-area': <RciSprinklerPage />,
+  '/aprender/equipos-presion-bombeo': <PressureEquipmentPage />,
+  '/aprender/apu-costo-directo': <ApuCostPage />,
+  '/aprender/verificar-norma-por-pais': <CountryStandardPage />,
 };
 
 /** Render en servidor (SSR, Server-Side Rendering) de una ruta pública. Sin datos de usuario (AuthProvider arranca sin sesión,

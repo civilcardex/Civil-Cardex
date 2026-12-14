@@ -49,6 +49,14 @@ function Guarded({ children }: { children: ReactNode }) {
   );
 }
 
+/** Redirige la sección legacy /aprende/<slug> a /aprender/<slug> conservando query y hash.
+ *  Ej: /aprende/ud-vs-uc?x=1 -> /aprender/ud-vs-uc?x=1. En producción lo hace vercel.json. */
+function LegacyLearnRedirect() {
+  const { pathname, search, hash } = useLocation();
+  const resto = pathname.slice('/aprende'.length);
+  return <Navigate to={`/aprender${resto}${search}${hash}`} replace />;
+}
+
 // Rutas ligeras - import estatico
 import LandingPage from './pages/LandingPage.tsx';
 import LoginPage from './pages/auth/LoginPage.tsx';
@@ -72,6 +80,16 @@ const ViewerPage = React.lazy(() => import('./modules/civilflow/pages/ViewerPage
 const DocsPage = React.lazy(() => import('./modules/civilflow/pages/DocsPage.tsx'));
 const HunterNtc1500Page = React.lazy(() => import('./pages/learn/HunterNtc1500Page.tsx'));
 const SanTractiveForcePage = React.lazy(() => import('./pages/learn/SanTractiveForcePage.tsx'));
+const HazenWilliamsPage = React.lazy(() => import('./pages/learn/HazenWilliamsPage.tsx'));
+const DrainageUnitsPage = React.lazy(() => import('./pages/learn/DrainageUnitsPage.tsx'));
+const ManningPartialFlowPage = React.lazy(() => import('./pages/learn/ManningPartialFlowPage.tsx'));
+const RationalRainMethodPage = React.lazy(() => import('./pages/learn/RationalRainMethodPage.tsx'));
+const HotWaterPage = React.lazy(() => import('./pages/learn/HotWaterPage.tsx'));
+const GasRenouardPage = React.lazy(() => import('./pages/learn/GasRenouardPage.tsx'));
+const RciSprinklerPage = React.lazy(() => import('./pages/learn/RciSprinklerPage.tsx'));
+const PressureEquipmentPage = React.lazy(() => import('./pages/learn/PressureEquipmentPage.tsx'));
+const ApuCostPage = React.lazy(() => import('./pages/learn/ApuCostPage.tsx'));
+const CountryStandardPage = React.lazy(() => import('./pages/learn/CountryStandardPage.tsx'));
 const LearnIndexPage = React.lazy(() => import('./pages/learn/LearnIndexPage.tsx'));
 const WorkAreaCivilFlowPage = React.lazy(
   () => import('./modules/civilflow/pages/WorkAreaCivilFlowPage.tsx'),
@@ -201,9 +219,19 @@ function App() {
             ))}
             {(
               [
-                ['/aprende', LearnIndexPage],
+                ['/aprender', LearnIndexPage],
                 ['/aprender/metodo-hunter', HunterNtc1500Page],
-                ['/aprende/fuerza-tractiva-sanitaria', SanTractiveForcePage],
+                ['/aprender/fuerza-tractiva-sanitaria', SanTractiveForcePage],
+                ['/aprender/perdidas-hazen-williams', HazenWilliamsPage],
+                ['/aprender/ud-vs-uc', DrainageUnitsPage],
+                ['/aprender/manning-flujo-parcial', ManningPartialFlowPage],
+                ['/aprender/metodo-racional-lluvias', RationalRainMethodPage],
+                ['/aprender/agua-caliente', HotWaterPage],
+                ['/aprender/metodo-renouard-gas', GasRenouardPage],
+                ['/aprender/rociadores-densidad-area', RciSprinklerPage],
+                ['/aprender/equipos-presion-bombeo', PressureEquipmentPage],
+                ['/aprender/apu-costo-directo', ApuCostPage],
+                ['/aprender/verificar-norma-por-pais', CountryStandardPage],
               ] as const
             ).map(([path, Pagina]) => (
               <Route
@@ -218,6 +246,13 @@ function App() {
             ))}
 
             {/* Redirects */}
+            {/* Legacy /aprende/* -> /aprender/* (la sección se unificó en «aprender»). */}
+            <Route path="/aprende" element={<LegacyLearnRedirect />} />
+            <Route path="/aprende/*" element={<LegacyLearnRedirect />} />
+            <Route
+              path="/aprender/hunter-ntc-1500"
+              element={<Navigate to="/aprender/metodo-hunter" replace />}
+            />
             <Route path="/visor/*" element={<Navigate to="/dibujoRedes" replace />} />
             <Route path="/planos" element={<Navigate to="/civilflowareatrabajo" replace />} />
             <Route path="/dashboard" element={<Navigate to="/civilflowareatrabajo" replace />} />

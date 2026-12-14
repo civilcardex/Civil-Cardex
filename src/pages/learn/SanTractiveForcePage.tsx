@@ -1,15 +1,37 @@
 import { Link } from 'react-router';
 import ArticlePage from './ArticlePage.tsx';
+import { LearnTable, diameterExampleRows, slopeExampleRows } from './learnExampleTables.tsx';
+
+/** Filas de criterios propias de esta página (incluye la fila de pendiente mínima). */
+const criteriaRows = [
+  [
+    'Velocidad mínima (autolimpieza)',
+    '≥ 0.45 m/s',
+    'Que el arrastre mueva los sólidos en caudales bajos',
+  ],
+  ['Velocidad máxima', '≤ 4.00 m/s', 'Erosión y ruido; no "lavar" el tubo a costa de dañarlo'],
+  ['Llenado máximo y/D', '≤ 0.75', 'Ventilación del flujo parcial y margen ante picos'],
+  [
+    'Fuerza tractiva mínima',
+    '≥ 0.10 kg/m² (mín.) · 0.15 kg/m² (recom.)',
+    'Autolimpieza: que el agua "jale" los sedimentos',
+  ],
+  [
+    'Pendiente mínima sanitaria (D ≥ 2")',
+    '≥ 2.0%',
+    'Piso de τ en tramos pequeños de instalaciones internas',
+  ],
+] as const;
 
 // Detalle (pedido usuario 2026-11-16): hidráulica τ = ρ·g·Rh·S con Manning (formula de flujo en tuberia) y flujo parcial; el perfil numérico exacto lo define cada proyecto.
 // Práctica internacional común y mismos criterios que verifica la app, sin contradecirla.
-/** Artículo editorial de /aprende/fuerza-tractiva-sanitaria (teoría general, sin norma de país): la fuerza tractiva como criterio de autolimpieza en redes sanitarias.
+/** Artículo editorial de /aprender/fuerza-tractiva-sanitaria (teoría general, sin norma de país): la fuerza tractiva como criterio de autolimpieza en redes sanitarias.
  *  Ej: τ ≈ 0.10–0.15 kg/m², V 0.45–4.0 m/s, y/D ≤ 0.75 como referencia internacional. */
 function SanTractiveForcePage() {
   return (
     <ArticlePage
       data={{
-        path: '/aprende/fuerza-tractiva-sanitaria',
+        path: '/aprender/fuerza-tractiva-sanitaria',
         titulo: 'Fuerza tractiva mínima en redes sanitarias: el criterio de autolimpieza',
         bajada:
           'Un tubo sanitario bien dimensionado en caudal puede seguir fallando en la práctica: si el agua no "jala" lo suficiente, los sólidos se sedimentan y la red se tapa. Ese jalón se mide y se llama fuerza tractiva.',
@@ -122,33 +144,10 @@ function SanTractiveForcePage() {
                   <strong>Caso 1 — la pendiente.</strong> PVC sanitario de 4" (diámetro interior ≈
                   100 mm) con Q = 2 L/s:
                 </p>
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Pendiente</th>
-                      <th scope="col">y/D</th>
-                      <th scope="col">V real (m/s)</th>
-                      <th scope="col">τ (kg/m²)</th>
-                      <th scope="col">Chequeo (≥ 0.15)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>S = 1%</td>
-                      <td>0.40</td>
-                      <td>0.68</td>
-                      <td>0.22</td>
-                      <td>O.K.</td>
-                    </tr>
-                    <tr>
-                      <td>S = 0.4%</td>
-                      <td>0.51</td>
-                      <td>0.49</td>
-                      <td>0.10</td>
-                      <td>NO CUMPLE</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <LearnTable
+                  columns={['Pendiente', 'y/D', 'V real (m/s)', 'τ (kg/m²)', 'Chequeo (≥ 0.15)']}
+                  rows={slopeExampleRows}
+                />
                 <p>
                   Con la pendiente aplanada, el tirante sube (el tubo va más lleno) pero la τ cae a
                   menos de la mitad: S pesa más que R<sub>h</sub>. El mismo tubo que cumplía deja de
@@ -158,33 +157,10 @@ function SanTractiveForcePage() {
                   <strong>Caso 2 — el diámetro.</strong> Ahora Q = 1 L/s y S = 0.5%, comparando el
                   mismo PVC de 4" contra uno de 6" (≈ 150 mm):
                 </p>
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Tubería</th>
-                      <th scope="col">y/D</th>
-                      <th scope="col">V real (m/s)</th>
-                      <th scope="col">τ (kg/m²)</th>
-                      <th scope="col">Chequeo (≥ 0.15)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>4" (100 mm)</td>
-                      <td>0.34</td>
-                      <td>0.43</td>
-                      <td>0.10</td>
-                      <td>NO CUMPLE</td>
-                    </tr>
-                    <tr>
-                      <td>6" (150 mm)</td>
-                      <td>0.21</td>
-                      <td>0.41</td>
-                      <td>0.09</td>
-                      <td>NO CUMPLE</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <LearnTable
+                  columns={['Tubería', 'y/D', 'V real (m/s)', 'τ (kg/m²)', 'Chequeo (≥ 0.15)']}
+                  rows={diameterExampleRows}
+                />
                 <p>
                   Subir de 4" a 6" <strong>no arregla nada</strong>: la τ incluso baja (0.10 → 0.09
                   kg/m²) y el tirante queda tan superficial que los sólidos van a sedimentar. La
@@ -204,42 +180,10 @@ function SanTractiveForcePage() {
                   práctica de diseño (los mismos que la app aplica, ajustables por perfil de
                   proyecto):
                 </p>
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Criterio</th>
-                      <th scope="col">Valor de referencia</th>
-                      <th scope="col">Qué controla</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>Velocidad mínima (autolimpieza)</td>
-                      <td>≥ 0.45 m/s</td>
-                      <td>Que el arrastre mueva los sólidos en caudales bajos</td>
-                    </tr>
-                    <tr>
-                      <td>Velocidad máxima</td>
-                      <td>≤ 4.00 m/s</td>
-                      <td>Erosión y ruido; no "lavar" el tubo a costa de dañarlo</td>
-                    </tr>
-                    <tr>
-                      <td>Llenado máximo y/D</td>
-                      <td>≤ 0.75</td>
-                      <td>Ventilación del flujo parcial y margen ante picos</td>
-                    </tr>
-                    <tr>
-                      <td>Fuerza tractiva mínima</td>
-                      <td>≥ 0.10 kg/m² (mín.) · 0.15 kg/m² (recom.)</td>
-                      <td>Autolimpieza: que el agua "jale" los sedimentos</td>
-                    </tr>
-                    <tr>
-                      <td>Pendiente mínima sanitaria (D ≥ 2")</td>
-                      <td>≥ 2.0%</td>
-                      <td>Piso de τ en tramos pequeños de instalaciones internas</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <LearnTable
+                  columns={['Criterio', 'Valor de referencia', 'Qué controla']}
+                  rows={criteriaRows}
+                />
                 <p>
                   Antes de sustentar un diseño, consulta el código o la especificación aplicable:
                   los valores citados aquí son los criterios de referencia con los que la app

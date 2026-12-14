@@ -26,8 +26,8 @@ describe('ROUTE_META', () => {
   });
 
   it('las categorías públicas de documentación tienen ruta y metadatos únicos', () => {
-    // 15 rutas propias (…, /privacidad, /reembolsos, /cookies) + una por categoría de docs.
-    expect(ROUTE_META).toHaveLength(15 + DOC_CATEGORIES.length);
+    // 25 rutas propias (…, /privacidad, /reembolsos, /cookies, 12 artículos Aprender) + una por categoría de docs.
+    expect(ROUTE_META).toHaveLength(25 + DOC_CATEGORIES.length);
     expect(SITE_URL).toBe('https://www.civilcardex.com');
     expect(DOC_CATEGORIES.map(({ id }) => id).sort()).toEqual(Object.keys(docData).sort());
     const redirects = new Map(
@@ -54,18 +54,18 @@ describe('ROUTE_META', () => {
     expect(metaDeRuta('/docs')).toMatchObject({ title: 'Documentación', titleOnly: true });
   });
 
-  it('/aprende existe como índice: SIN articulo (no es un artículo)', () => {
-    const indice = ROUTE_META.find((m) => m.path === '/aprende');
+  it('/aprender existe como índice: SIN articulo (no es un artículo)', () => {
+    const indice = ROUTE_META.find((m) => m.path === '/aprender');
     expect(indice).toBeTruthy();
     expect(indice?.articulo).toBeUndefined();
     expect(indice?.title.length).toBeGreaterThan(0);
-    // el índice lista las entradas con articulo: al menos los 2 artículos actuales
-    expect(ROUTE_META.filter((m) => m.articulo).length).toBeGreaterThanOrEqual(2);
+    // el índice lista las entradas con articulo: 2 originales + Batch A (4) + Batch B/C (6) = 12
+    expect(ROUTE_META.filter((m) => m.articulo).length).toBeGreaterThanOrEqual(12);
   });
 
   it('las rutas de artículo llevan articulo completo y ninguna otra lo lleva', () => {
     for (const m of ROUTE_META) {
-      if (m.path.startsWith('/aprende/') || m.path.startsWith('/aprender/')) {
+      if (m.path.startsWith('/aprender/')) {
         expect(m.articulo, `${m.path} sin articulo`).toBeTruthy();
         expect(m.articulo?.autor.length, `${m.path} sin autor`).toBeGreaterThan(0);
         expect(m.articulo?.fechaPublicacion, `${m.path} sin fecha YYYY-MM-DD`).toMatch(
@@ -81,21 +81,25 @@ describe('ROUTE_META', () => {
     }
   });
 
-  it('Método Hunter usa /aprender y ambas rutas antiguas redirigen directamente', () => {
+  it('Método Hunter vive en /aprender y la sección legacy /aprende redirige', () => {
     expect(ROUTE_META.find((m) => m.path === '/aprender/metodo-hunter')?.articulo).toBeTruthy();
     expect(metaDeRuta('/aprende/metodo-hunter')).toBeNull();
+    expect(ROUTE_META.some((m) => m.path.startsWith('/aprende/'))).toBe(false);
     const redirects = new Map(
       vercel.redirects.map(({ source, destination, permanent }) => [
         source,
         { destination, permanent },
       ]),
     );
-    for (const anterior of ['/aprende/hunter-ntc-1500', '/aprende/metodo-hunter']) {
-      expect(redirects.get(anterior)).toEqual({
-        destination: '/aprender/metodo-hunter',
-        permanent: true,
-      });
-    }
+    expect(redirects.get('/aprende')).toEqual({ destination: '/aprender', permanent: true });
+    expect(redirects.get('/aprende/:slug*')).toEqual({
+      destination: '/aprender/:slug*',
+      permanent: true,
+    });
+    expect(redirects.get('/aprender/hunter-ntc-1500')).toEqual({
+      destination: '/aprender/metodo-hunter',
+      permanent: true,
+    });
   });
 
   it('las rutas privadas (login, registro, visor) NO se prerenderizan', () => {

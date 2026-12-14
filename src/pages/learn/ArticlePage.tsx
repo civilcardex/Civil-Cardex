@@ -22,6 +22,8 @@ export interface ArticleData {
   fecha: string;
   /** Autor legible (el mismo de ROUTE_META.articulo.autor). Ej: 'Equipo CivilCardex'. */
   autor: string;
+  /** Epígrafe sobre el título. Omiso = hidrosanitario (default histórico). Ej: 'Aprende · Civil Manager'. */
+  kicker?: string;
   /** Secciones del artículo, en orden de lectura. */
   secciones: ArticleSection[];
   /** Cierre del artículo (CTA hacia la app). */
@@ -42,7 +44,7 @@ export default function ArticlePage({ data }: { data: ArticleData }) {
         <article className="max-w-3xl mx-auto w-full min-w-0 px-4 py-10">
           <header>
             <p className="text-[11px] font-mono uppercase tracking-widest text-on-surface-variant mb-3">
-              Aprende · Ingeniería hidrosanitaria
+              {data.kicker ?? 'Aprende · Ingeniería hidrosanitaria'}
             </p>
             <h1 className="text-headline-sm font-bold text-on-surface leading-tight">
               {data.titulo}
@@ -78,6 +80,12 @@ export default function ArticlePage({ data }: { data: ArticleData }) {
           </section>
 
           <div className="mt-12 pt-6 border-t border-outline-variant flex flex-wrap gap-3 text-[13px]">
+            <Link
+              to="/aprender"
+              className="text-on-surface-variant hover:text-on-surface transition-colors"
+            >
+              ← Todos los artículos de Aprende
+            </Link>
             <Link
               to="/docs"
               className="text-on-surface-variant hover:text-on-surface transition-colors"

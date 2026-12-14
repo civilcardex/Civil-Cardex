@@ -44,7 +44,7 @@ const rci = {
             La verificación exige que los rociadores que <strong>fluyen</strong> (los que caen
             dentro del área de diseño, contados desde el más remoto) cubran esa área. En el ejemplo
             de verificación: riesgo leve con área de diseño de 1,066.24 ft² y 7 rociadores fluyendo;
-            el más remoto entrega 16.34 L/min a 8.51 psi.
+            el más remoto entrega 16.34 gpm (≈ 61.9 L/min) a 8.51 psi.
           </p>
           <Tabla
             head={[

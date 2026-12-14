@@ -121,7 +121,7 @@ const formulas = {
           </p>
           <p>
             Profundiza:{' '}
-            <Link to="/aprende/fuerza-tractiva-sanitaria">
+            <Link to="/aprender/fuerza-tractiva-sanitaria">
               Fuerza tractiva mínima — autolimpieza
             </Link>
             .

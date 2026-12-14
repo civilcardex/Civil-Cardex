@@ -77,13 +77,14 @@
     }
   ],
   "redirects": [
+    { "source": "/aprende", "destination": "/aprender", "permanent": true },
     {
-      "source": "/aprende/hunter-ntc-1500",
-      "destination": "/aprender/metodo-hunter",
+      "source": "/aprende/:slug*",
+      "destination": "/aprender/:slug*",
       "permanent": true
     },
     {
-      "source": "/aprende/metodo-hunter",
+      "source": "/aprender/hunter-ntc-1500",
       "destination": "/aprender/metodo-hunter",
       "permanent": true
     },
