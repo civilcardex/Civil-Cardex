@@ -82,12 +82,7 @@ export function conFallido(state: PlanRestoreState, meta: PlanFallido): PlanRest
 
 /** Borrado explícito: el plano sale de «descargando» y de fallidos (la única vía que quita
  *  la meta de la unión guardada). Ej: quitar el 6 fallido → ya no se reintenta ni se guarda. */
-export function sinPlanDeRestauracion(state: PlanRestoreState, id: number): PlanRestoreState {
-  return {
-    cargando: state.cargando.filter((x) => x !== id),
-    fallidos: state.fallidos.filter((f) => f.id !== id),
-  };
-}
+export const sinPlanDeRestauracion = conOk;
 
 /** Publica un plano recién bajado SOLO si no fue retirado mientras bajaba y no está ya en la
  *  lista. Devuelve la MISMA referencia si no publica (sin re-render vacío).

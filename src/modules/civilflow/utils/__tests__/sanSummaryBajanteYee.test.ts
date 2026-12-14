@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { computeAccesoriosTable, compactYeeDiam } from '../sanFittingsRows.ts';
 import type { Tramo } from '../../context/tramosReducer';
 import type { PlanItem } from '../../context/PlansContext.tsx';
+import { rowCount } from './sanSummaryFixtures.ts';
 
 function setLocalStorage(key: string, val: unknown) {
   (globalThis as unknown as { localStorage: Storage }).localStorage.setItem(
@@ -25,17 +26,6 @@ function colTotal(table: NonNullable<ReturnType<typeof computeAccesoriosTable>>,
   const idx = table.headers.indexOf(nombre);
   if (idx < 0) return 0;
   return table.rows.reduce((s, r) => s + Number(r[idx] || 0), 0);
-}
-
-function rowCount(
-  table: NonNullable<ReturnType<typeof computeAccesoriosTable>>,
-  diam: string,
-  nombre: string,
-) {
-  const idx = table.headers.indexOf(nombre);
-  if (idx < 0) return 0;
-  const row = table.rows.find((r) => String(r[0]) === diam);
-  return row ? Number(row[idx] || 0) : 0;
 }
 
 describe('compactYeeDiam', () => {

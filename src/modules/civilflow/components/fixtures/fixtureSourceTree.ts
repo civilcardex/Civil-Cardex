@@ -10,39 +10,6 @@ import type { AparatoItem } from './panelItems.ts';
 const HIDROSAN_IDS = new Set(['af', 'ac', 'san']);
 const GAS_ID = 'gas';
 
-/** Entrada del árbol de fuentes del panel. Ej: rejillasArea true fuerza la red gas (Gas) aunque la pestaña sea af (Agua Fria). */
-export interface ResolverArbolFuentesInput {
-  activeNet: string;
-  selElement: SelectableTarget | null;
-  rejillasArea?: boolean;
-  planId?: string | number;
-  tramosSan: Tramo[];
-  plans: PlanItem[];
-  /** Aparatos de la red; sin ellos no se arma la conectividad san (Sanitaria). Ej: el memo del panel lo pasa tras calcular items. */
-  items?: AparatoItem[];
-  /** Etiqueta de nivel del motor para el sufijo de piso. Ej: 'Piso 1' → destino 'RS1-P1'. */
-  nivelLbl?: string;
-}
-
-/** Derivaciones del panel: red efectiva, bajante san (Sanitaria)/ll (Lluvias), tramos del piso y claves del destino. Ej: contador → target CNT1 y storageKey con su planId. */
-export interface ArbolFuentes {
-  netId: string;
-  isGas: boolean;
-  isHidro: boolean;
-  isAfAc: boolean;
-  visible: boolean;
-  esBajSanOLl: boolean;
-  isBajanteSan: boolean;
-  samePlan: (t: { planId?: string | number }) => boolean;
-  tramosPiso: Tramo[];
-  sanConnectivity: ReturnType<typeof buildSanConnectivity> | null;
-  target: SelectableTarget | null;
-  targetId: string | null;
-  gasTargetKey: string | null;
-  targetLbl: string;
-  storageKey: string | null;
-}
-
 /** Entrada de la red efectiva. Ej: rejillasArea true fuerza gas (Gas). */
 export interface ResolverRedEfectivaInput {
   activeNet: string;
@@ -182,48 +149,9 @@ export function resolverConectividadSanitaria({
   tramosPiso,
   plans,
   items,
-}: ResolverConectividadInput): ArbolFuentes['sanConnectivity'] {
+}: ResolverConectividadInput): ReturnType<typeof buildSanConnectivity> | null {
   // Conectividad del árbol sanitario SOLO del piso actual — la geométrica conectaba tramos de
   // pisos distintos (mismas coordenadas de plano) y mezclaba UDs entre BAN1-P1 y BAN1-P2.
   if (items === undefined || (netId !== 'san' && netId !== 'll')) return null;
   return buildSanConnectivity(tramosPiso, plans, items as unknown as MergedApBase[]);
-}
-
-/** Resuelve red, piso y destino sin excluir espejos ni propagar herencias (eso queda en el panel). Ej: netId san (Sanitaria) con tramos de otro piso los deja fuera de tramosPiso. */
-export function resolverArbolFuentes({
-  activeNet,
-  selElement,
-  rejillasArea,
-  planId,
-  tramosSan,
-  plans,
-  items,
-  nivelLbl,
-}: ResolverArbolFuentesInput): ArbolFuentes {
-  const red = resolverRedEfectiva({ activeNet, selElement, rejillasArea });
-  // Discriminación por piso (orig. usuario): BAN1 existe en P1 y en P2 con el MISMO id —
-  // todo lookup en tramosSan debe limitarse al piso actual o el panel agrega UDs del otro.
-  const samePlan = (t: { planId?: string | number }): boolean => esMismoPlan(planId, t);
-  const tramosPiso = filtrarTramosPorPlan(tramosSan, planId);
-  const sanConnectivity = resolverConectividadSanitaria({
-    netId: red.netId,
-    tramosPiso,
-    plans,
-    items,
-  });
-  const destino = resolverDestino({
-    selElement,
-    rejillasArea,
-    netId: red.netId,
-    planId,
-    nivelLbl,
-  });
-
-  return {
-    ...red,
-    samePlan,
-    tramosPiso,
-    sanConnectivity,
-    ...destino,
-  };
 }

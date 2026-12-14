@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   esMismoPlan,
   filtrarTramosPorPlan,
-  resolverArbolFuentes,
   resolverConectividadSanitaria,
   resolverDestino,
   resolverRedEfectiva,
@@ -14,72 +13,78 @@ import { resetStorage } from '../../../../../test/browserFixture.ts';
 import type { PlanItem } from '../../../context/PlansContext.tsx';
 import type { AparatoItem } from '../panelItems.ts';
 
-function resolver(over: Partial<Parameters<typeof resolverArbolFuentes>[0]> = {}) {
-  return resolverArbolFuentes({
-    activeNet: 'af',
-    selElement: null,
-    planId: 'P1',
-    tramosSan: [],
-    plans: [],
-    ...over,
-  });
-}
-
-describe('resolverArbolFuentes — netId', () => {
+describe('resolverRedEfectiva — netId', () => {
   it('rejillas fuerza gas aunque la pestaña activa sea otra', () => {
-    const r = resolver({ rejillasArea: true, activeNet: 'af' });
+    const r = resolverRedEfectiva({ activeNet: 'af', selElement: null, rejillasArea: true });
     expect(r.netId).toBe('gas');
     expect(r.isGas).toBe(true);
     expect(r.visible).toBe(true);
   });
 
   it('calentador anclado en AF cuanta en su red ac (o ac por defecto)', () => {
-    const conRed = resolver({
+    const conRed = resolverRedEfectiva({
+      activeNet: 'af',
       selElement: { id: 'CAL1', tipo: 'calentador', net: 'ac' } as SelectableTarget,
     });
     expect(conRed.netId).toBe('ac');
-    const sinRed = resolver({
+    const sinRed = resolverRedEfectiva({
+      activeNet: 'af',
       selElement: { id: 'CAL1', tipo: 'calentador' } as SelectableTarget,
     });
     expect(sinRed.netId).toBe('ac');
   });
 
   it('sin rejillas ni calentador manda la red activa', () => {
-    expect(resolver({ activeNet: 'san' }).netId).toBe('san');
-    expect(resolver({ activeNet: 'rci' }).visible).toBe(false);
+    expect(resolverRedEfectiva({ activeNet: 'san', selElement: null }).netId).toBe('san');
+    expect(resolverRedEfectiva({ activeNet: 'rci', selElement: null }).visible).toBe(false);
   });
 });
 
-describe('resolverArbolFuentes — piso y conectividad', () => {
+describe('filtrarTramosPorPlan y resolverConectividadSanitaria — piso y conectividad', () => {
   const tramos = [{ planId: 'P1' }, { planId: 'P2' }, {}] as unknown as Tramo[];
 
   it('tramosPiso conserva solo el piso actual (y los sin planId)', () => {
-    const r = resolver({ tramosSan: tramos, planId: 'P1' });
-    expect(r.tramosPiso.map((t) => t.planId)).toEqual(['P1', undefined]);
-    expect(r.samePlan({ planId: 'P2' })).toBe(false);
-    expect(r.samePlan({})).toBe(true);
+    const tramosPiso = filtrarTramosPorPlan(tramos, 'P1');
+    expect(tramosPiso.map((t) => t.planId)).toEqual(['P1', undefined]);
+    expect(esMismoPlan('P1', { planId: 'P2' })).toBe(false);
+    expect(esMismoPlan('P1', {})).toBe(true);
   });
 
   it('sanConnectivity solo se arma en san/ll y solo con items', () => {
-    expect(resolver({ activeNet: 'san', items: [] }).sanConnectivity).not.toBeNull();
-    expect(resolver({ activeNet: 'll', items: [] }).sanConnectivity).not.toBeNull();
-    expect(resolver({ activeNet: 'af', items: [] }).sanConnectivity).toBeNull();
-    expect(resolver({ activeNet: 'gas', items: [] }).sanConnectivity).toBeNull();
-    expect(resolver({ activeNet: 'san' }).sanConnectivity).toBeNull();
+    const tramosPiso = filtrarTramosPorPlan([], 'P1');
+    expect(
+      resolverConectividadSanitaria({ netId: 'san', tramosPiso, plans: [], items: [] }),
+    ).not.toBeNull();
+    expect(
+      resolverConectividadSanitaria({ netId: 'll', tramosPiso, plans: [], items: [] }),
+    ).not.toBeNull();
+    expect(
+      resolverConectividadSanitaria({ netId: 'af', tramosPiso, plans: [], items: [] }),
+    ).toBeNull();
+    expect(
+      resolverConectividadSanitaria({ netId: 'gas', tramosPiso, plans: [], items: [] }),
+    ).toBeNull();
+    expect(resolverConectividadSanitaria({ netId: 'san', tramosPiso, plans: [] })).toBeNull();
   });
 
   // La memoización entre renders vive en FixturesPanel (useMemo [tramosSan, planId]):
-  // un pulso interno no vuelve a entrar aquí. A nivel función pura se fija que una
-  // resolución compone UN solo filtrado y que la conectividad recibe ese resultado.
-  it('una resolución filtra tramos una sola vez y alimenta la conectividad con ese filtrado', () => {
+  // un pulso interno no vuelve a entrar aquí. A nivel función pura se fija que filtrar
+  // una sola vez y pasar ese resultado alimenta la conectividad con ese filtrado.
+  it('filtrar una sola vez alimenta la conectividad con ese filtrado', () => {
     const espia = vi.spyOn(tramos, 'filter');
-    const r = resolver({ tramosSan: tramos, planId: 'P1', activeNet: 'san', items: [] });
+    const tramosPiso = filtrarTramosPorPlan(tramos, 'P1');
+    const sanConnectivity = resolverConectividadSanitaria({
+      netId: 'san',
+      tramosPiso,
+      plans: [],
+      items: [],
+    });
     expect(espia).toHaveBeenCalledTimes(1);
-    expect(r.tramosPiso.map((t) => t.planId)).toEqual(['P1', undefined]);
-    expect(r.sanConnectivity).toEqual(
+    expect(tramosPiso.map((t) => t.planId)).toEqual(['P1', undefined]);
+    expect(sanConnectivity).toEqual(
       resolverConectividadSanitaria({
         netId: 'san',
-        tramosPiso: r.tramosPiso,
+        tramosPiso,
         plans: [],
         items: [],
       }),
@@ -125,8 +130,8 @@ describe('resolverArbolFuentes — piso y conectividad', () => {
     );
     expect(resolverTargetContable({ id: 'X1', tipo: 'guia' } as SelectableTarget)).toBeNull();
 
-    // destino: calentador vía resolver completo y contador/áreas vía helper directo
-    expect(resolver({ selElement: calentador }).netId).toBe('ac');
+    // destino: calentador vía resolverRedEfectiva y contador/áreas vía resolverDestino
+    expect(resolverRedEfectiva({ activeNet: 'af', selElement: calentador }).netId).toBe('ac');
     const destinoContador = resolverDestino({
       selElement: { id: 'CONT1', tipo: 'contador' } as SelectableTarget,
       netId: 'af',
@@ -155,7 +160,7 @@ describe('resolverArbolFuentes — piso y conectividad', () => {
   });
 });
 
-describe('resolverArbolFuentes — conectividad por piso con totales literales (H-02)', () => {
+describe('conectividad por piso con totales literales (H-02) — filtrarTramosPorPlan + resolverConectividadSanitaria', () => {
   // Base san (Sanitaria): lavamanos vale 2 UD (Unidades de Desague), como en sanUdFlow/sanOwnTotal.
   const itemsSan = [{ id: 'lv', nombre: 'Lavamanos', ud: 2 }] as unknown as AparatoItem[];
   const plan1 = { id: 1, nivel: 1, status: 'confirmed', nombre: 'P1' } as unknown as PlanItem;
@@ -246,58 +251,58 @@ describe('resolverArbolFuentes — conectividad por piso con totales literales (
   });
 
   it('plan 1: solo claves del piso 1 y RS1-1 acumula su tributario (2 + 4 = 6)', () => {
-    const r = resolver({
-      activeNet: 'san',
-      planId: '1',
-      tramosSan: tramosRepresentativos,
+    const tramosPiso1 = filtrarTramosPorPlan(tramosRepresentativos, '1');
+    const sanConnectivity1 = resolverConectividadSanitaria({
+      netId: 'san',
+      tramosPiso: tramosPiso1,
       plans: [plan1],
       items: itemsSan,
     });
-    expect(r.sanConnectivity?.componentTotalMap).toEqual({
+    expect(sanConnectivity1?.componentTotalMap).toEqual({
       'RS1-1': 6,
       'T1RS1-1': 4,
       LIB1: 2,
     });
-    expect(r.sanConnectivity?.componentTotalMap).not.toHaveProperty('RS1-2');
-    expect(r.sanConnectivity?.componentTotalMap).not.toHaveProperty('T1RS1-2');
+    expect(sanConnectivity1?.componentTotalMap).not.toHaveProperty('RS1-2');
+    expect(sanConnectivity1?.componentTotalMap).not.toHaveProperty('T1RS1-2');
   });
 
   it('plan 2: simétrico, solo su total propio (6 + 10 = 16)', () => {
-    const r = resolver({
-      activeNet: 'san',
-      planId: '2',
-      tramosSan: tramosRepresentativos,
+    const tramosPiso2 = filtrarTramosPorPlan(tramosRepresentativos, '2');
+    const sanConnectivity2 = resolverConectividadSanitaria({
+      netId: 'san',
+      tramosPiso: tramosPiso2,
       plans: [plan2],
       items: itemsSan,
     });
-    expect(r.sanConnectivity?.componentTotalMap).toEqual({
+    expect(sanConnectivity2?.componentTotalMap).toEqual({
       'RS1-2': 16,
       'T1RS1-2': 10,
       LIB1: 2,
     });
-    expect(r.sanConnectivity?.componentTotalMap).not.toHaveProperty('RS1-1');
-    expect(r.sanConnectivity?.componentTotalMap).not.toHaveProperty('T1RS1-1');
+    expect(sanConnectivity2?.componentTotalMap).not.toHaveProperty('RS1-1');
+    expect(sanConnectivity2?.componentTotalMap).not.toHaveProperty('T1RS1-1');
   });
 
   it('tramo sin planId se conserva en ambos pisos con su propia de 2 UD', () => {
-    const piso1 = resolver({
-      activeNet: 'san',
-      planId: '1',
-      tramosSan: tramosRepresentativos,
+    const tramosPiso1 = filtrarTramosPorPlan(tramosRepresentativos, '1');
+    const sanConnectivity1 = resolverConectividadSanitaria({
+      netId: 'san',
+      tramosPiso: tramosPiso1,
       plans: [plan1],
       items: itemsSan,
     });
-    const piso2 = resolver({
-      activeNet: 'san',
-      planId: '2',
-      tramosSan: tramosRepresentativos,
+    const tramosPiso2 = filtrarTramosPorPlan(tramosRepresentativos, '2');
+    const sanConnectivity2 = resolverConectividadSanitaria({
+      netId: 'san',
+      tramosPiso: tramosPiso2,
       plans: [plan2],
       items: itemsSan,
     });
-    expect(piso1.sanConnectivity?.componentTotalMap['LIB1']).toBe(2);
-    expect(piso2.sanConnectivity?.componentTotalMap['LIB1']).toBe(2);
-    expect(piso1.tramosPiso.map((t) => t.id)).toEqual(['RS1', 'T1RS1', 'LIB1']);
-    expect(piso2.tramosPiso.map((t) => t.id)).toEqual(['RS1', 'T1RS1', 'LIB1']);
+    expect(sanConnectivity1?.componentTotalMap['LIB1']).toBe(2);
+    expect(sanConnectivity2?.componentTotalMap['LIB1']).toBe(2);
+    expect(tramosPiso1.map((t) => t.id)).toEqual(['RS1', 'T1RS1', 'LIB1']);
+    expect(tramosPiso2.map((t) => t.id)).toEqual(['RS1', 'T1RS1', 'LIB1']);
   });
 
   it('secundario: entregar todos los tramos (sin filtrar) da otro mapa literal', () => {
@@ -314,63 +319,79 @@ describe('resolverArbolFuentes — conectividad por piso con totales literales (
       'T1RS1-2': 10,
       LIB1: 2,
     });
-    const filtrado = resolver({
-      activeNet: 'san',
-      planId: '1',
-      tramosSan: tramosRepresentativos,
+    const filtrado = resolverConectividadSanitaria({
+      netId: 'san',
+      tramosPiso: filtrarTramosPorPlan(tramosRepresentativos, '1'),
       plans: [plan1],
       items: itemsSan,
     });
-    expect(completo?.componentTotalMap).not.toEqual(filtrado.sanConnectivity?.componentTotalMap);
+    expect(completo?.componentTotalMap).not.toEqual(filtrado?.componentTotalMap);
   });
 });
 
-describe('resolverArbolFuentes — destino contable', () => {
+describe('resolverDestino — destino contable', () => {
   it('contador se normaliza a destino CNT1 con su storageKey', () => {
-    const r = resolver({
-      selElement: { id: 'CONT1', tipo: 'contador' } as SelectableTarget,
-    });
-    expect(r.target?.id).toBe('CNT1');
-    expect(r.targetId).toBe('CNT1');
-    expect(r.storageKey).toBe('af_CNT1_P1');
+    const selContador = { id: 'CONT1', tipo: 'contador' } as SelectableTarget;
+    const red = resolverRedEfectiva({ activeNet: 'af', selElement: selContador });
+    const destino = resolverDestino({ selElement: selContador, netId: red.netId, planId: 'P1' });
+    expect(destino.target?.id).toBe('CNT1');
+    expect(destino.targetId).toBe('CNT1');
+    expect(destino.storageKey).toBe('af_CNT1_P1');
   });
 
   it('AR de rejillas es destino en gas; ramal contable conserva su referencia', () => {
     const ar = { id: 'AR1', tipo: 'ramal' } as SelectableTarget;
-    const rAr = resolver({ selElement: ar, rejillasArea: true });
-    expect(rAr.target).toBe(ar);
-    expect(rAr.storageKey).toBe('gas_AR1_P1');
+    const redAr = resolverRedEfectiva({ activeNet: 'af', selElement: ar, rejillasArea: true });
+    const destinoAr = resolverDestino({
+      selElement: ar,
+      rejillasArea: true,
+      netId: redAr.netId,
+      planId: 'P1',
+    });
+    expect(destinoAr.target).toBe(ar);
+    expect(destinoAr.storageKey).toBe('gas_AR1_P1');
 
     const raf = { id: 'RAF1', tipo: 'ramal' } as SelectableTarget;
-    const rRaf = resolver({ selElement: raf, nivelLbl: 'Piso 1' });
-    expect(rRaf.target).toBe(raf);
-    expect(rRaf.targetLbl).toBe('RAF1-P1');
-    expect(rRaf.gasTargetKey).toBe('gas_RAF1_x');
+    const redRaf = resolverRedEfectiva({ activeNet: 'af', selElement: raf });
+    const destinoRaf = resolverDestino({
+      selElement: raf,
+      netId: redRaf.netId,
+      planId: 'P1',
+      nivelLbl: 'Piso 1',
+    });
+    expect(destinoRaf.target).toBe(raf);
+    expect(destinoRaf.targetLbl).toBe('RAF1-P1');
+    expect(destinoRaf.gasTargetKey).toBe('gas_RAF1_x');
   });
 
   it('sin destino contable las claves quedan null y la etiqueta vacía', () => {
-    const r = resolver({ selElement: { id: 'X1', tipo: 'guia' } as SelectableTarget });
-    expect(r.target).toBeNull();
-    expect(r.targetId).toBeNull();
-    expect(r.storageKey).toBeNull();
-    expect(r.gasTargetKey).toBeNull();
-    expect(r.targetLbl).toBe('');
+    const destino = resolverDestino({
+      selElement: { id: 'X1', tipo: 'guia' } as SelectableTarget,
+      netId: 'af',
+      planId: 'P1',
+    });
+    expect(destino.target).toBeNull();
+    expect(destino.targetId).toBeNull();
+    expect(destino.storageKey).toBeNull();
+    expect(destino.gasTargetKey).toBeNull();
+    expect(destino.targetLbl).toBe('');
   });
 
   it('gasTargetKey usa el planId del propio destino si lo trae', () => {
     const sel = { id: 'RS1', tipo: 'ramal', planId: 'P9' } as unknown as SelectableTarget;
-    expect(resolver({ selElement: sel }).gasTargetKey).toBe('gas_RS1_P9');
+    const destino = resolverDestino({ selElement: sel, netId: 'af', planId: 'P1' });
+    expect(destino.gasTargetKey).toBe('gas_RS1_P9');
   });
 });
 
-describe('resolverArbolFuentes — bajante san/ll', () => {
+describe('resolverRedEfectiva — bajante san/ll', () => {
   it('bajante en ll es agregable san; en af no; montante siempre', () => {
     const baj = { id: 'BAN1', tipo: 'bajante' } as SelectableTarget;
-    expect(resolver({ selElement: baj, activeNet: 'll' }).isBajanteSan).toBe(true);
-    const enAf = resolver({ selElement: baj, activeNet: 'af' });
+    expect(resolverRedEfectiva({ selElement: baj, activeNet: 'll' }).isBajanteSan).toBe(true);
+    const enAf = resolverRedEfectiva({ selElement: baj, activeNet: 'af' });
     expect(enAf.esBajSanOLl).toBe(true);
     expect(enAf.isBajanteSan).toBe(false);
     const mon = { id: 'MON1_ac', tipo: 'montante' } as SelectableTarget;
-    expect(resolver({ selElement: mon, activeNet: 'af' }).isBajanteSan).toBe(true);
+    expect(resolverRedEfectiva({ selElement: mon, activeNet: 'af' }).isBajanteSan).toBe(true);
   });
 });

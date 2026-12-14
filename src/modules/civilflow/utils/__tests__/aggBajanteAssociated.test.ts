@@ -1,28 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { aggBajanteAsociado } from '../pumpAssociation';
+import { reinstalarLocalStorageVacio as resetStorage } from '../../../../test/storageHarness.ts';
 
 // Fuente única del panel del bajante ASOCIADO (orig. usuario: original/fantasma/Ldesvio deben
 // mostrar SIEMPRE las UD del grupo — 12 —, nunca la suma local del piso — 16). Orden de la
 // verdad: bomba → libro ucAplicado → árbol real del origen (collectSourceAgg).
-
-function resetStorage() {
-  const m = new Map<string, string>();
-  (globalThis as unknown as { localStorage: Storage }).localStorage = {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      m.set(k, String(v));
-    },
-    removeItem: (k: string) => {
-      m.delete(k);
-    },
-    clear: () => m.clear(),
-    key: (i: number) => [...m.keys()][i] ?? null,
-    get length() {
-      return m.size;
-    },
-  };
-  (globalThis as unknown as { window: unknown }).window = globalThis;
-}
 
 const setLS = (k: string, v: unknown) =>
   (globalThis as unknown as { localStorage: Storage }).localStorage.setItem(k, JSON.stringify(v));

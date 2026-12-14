@@ -1,43 +1,10 @@
 import { resetStorage } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { loadSanLlTramos } from '../buildTramos.ts';
-import { buildSanConnectivity } from '../sanConnectivity';
-import { computeSanRows } from '../sanRows.ts';
-import type { PlanItem } from '../../context/PlansContext.tsx';
+import { setLocalStorage, setup } from './sanRowsFixtures.ts';
 
 // UD propia incluye los tributarios que REALMENTE descargan en el segmento (grafo), no los
 // del `padre` declarado — tras un split el padre puede quedar aguas arriba y su UD ya no
 // pertenece a la propia de ese tramo (orig. usuario: propia == total si solo hay tributarios).
-function setLocalStorage(key: string, val: unknown) {
-  (globalThis as unknown as { localStorage: Storage }).localStorage.setItem(
-    'civilflow_' + key,
-    JSON.stringify(val),
-  );
-}
-
-const plans = [{ id: 1, name: 'P1', nivel: 1, status: 'confirmed' as const }];
-const base = [{ id: 'lv', nombre: 'Lavamanos', ud: 2 }];
-
-function setup(ramales: unknown[], aparatosByTramo: Record<string, Record<string, number>>) {
-  setLocalStorage('dibujo_sanitario_v1', {
-    planes: { '1': { planoId: 1, ramales, bajantes: [] } },
-    aparatosByTramo,
-    updatedAt: 1,
-  });
-  setLocalStorage('trazos_1', { v: 3, ts: 1, ramales, bajantes: [] });
-  const { sanIncoming } = loadSanLlTramos();
-  const conn = buildSanConnectivity(sanIncoming, plans as unknown as PlanItem[], base);
-  const display = sanIncoming.filter((t) => t.tipo === 'ramal' && !t.esBajante);
-  const rows = computeSanRows(
-    display,
-    conn.componentTotalMap,
-    base,
-    sanIncoming,
-    conn.fullChildrenMap,
-  );
-  return { rows, conn };
-}
-
 describe('sanitaria — propia incluye sus tributarios', () => {
   beforeEach(() => {
     resetStorage();

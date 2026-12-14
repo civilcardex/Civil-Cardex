@@ -54,11 +54,14 @@ export function resumenCatalogo(
   hidroData: Record<string, HidroEntry>;
 } {
   const hidroData = loadFromStorage<Record<string, HidroEntry>>(HYDRO_DATA_STORAGE_KEY, {});
-  // Catálogo visible de la tabla: en AF/AC/LL se agrega "Codo medio 90°" — columna propia de los
-  // codons puestos a mitad de ramal (ver ACC_MED_CODOS). No entra al catálogo real para no
-  // aparecer en dropdowns de selección ni en otras tablas.
+  // Catálogo visible de la tabla: en AF/AC/LL/RCI se agrega "Codo medio 90°" — columna propia de
+  // los codons puestos a mitad de ramal (ver ACC_MED_CODOS) y de las esquinas detectadas por rama
+  // (en RCI el codoTarget fusiona todo codo90* ahí; sin esta columna el resumen los descartaba).
+  // No entra al catálogo real para no aparecer en dropdowns ni en otras tablas.
   let summaryCatalog =
-    net === 'af' || net === 'ac' || net === 'll' ? [...catalog, CODO_MEDIO_90] : [...catalog];
+    net === 'af' || net === 'ac' || net === 'll' || net === 'rci'
+      ? [...catalog, CODO_MEDIO_90]
+      : [...catalog];
   // Yees siempre presentes en san/ll: el conteo puede venir de hidroData (yee doble con brazo
   // borrado + tapón) aunque no haya geometría de par ni conexión de bajante. Las columnas sin
   // datos las elimina dropAllZeroColumns.

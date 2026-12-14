@@ -5,21 +5,8 @@ import {
   tributaryFlowBlocked,
   ucInfoFromRecords,
 } from '../invertFlowDecision.ts';
-import type { PlanoRamal } from '../../../../lib/PlanoEngine/PlanoState.ts';
 import { junctionHasIncomingFlow } from '../../../../utils/flowDirection.ts';
-
-function mkRamal(partial: Record<string, unknown>): PlanoRamal {
-  return {
-    id: 'R1',
-    net: 'af',
-    tipo: 'ramal',
-    pts: [
-      [0, 0],
-      [100, 0],
-    ],
-    ...partial,
-  } as unknown as PlanoRamal;
-}
+import { mkRamal } from './invertFlowFixtures.ts';
 
 describe('ucInfoFromRecords: solo el plano cargado cuenta', () => {
   const all = {

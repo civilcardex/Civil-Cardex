@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { healHerenciaInvertida } from '../bajanteAssociation';
+import { reinstalarLocalStorageVacio as resetStorage } from '../../../../test/storageHarness.ts';
 
 // Sanador del trinquete de herencia invertida (orig. usuario: 12 UD abajo → 16 al reentrar).
 // Con el guard de dirección muerto, el efecto en vivo con el piso INFERIOR cargado trataba al
@@ -7,25 +8,6 @@ import { healHerenciaInvertida } from '../bajanteAssociation';
 // escribió el resultado (16) en el piso SUPERIOR — claves de ramales + libro falso + espejo
 // LD falso `san_LD_BAN1_<pisoSuperior>`. El sanador revierte EXACTO por libro y preserva los
 // libros legítimos.
-
-function resetStorage() {
-  const m = new Map<string, string>();
-  (globalThis as unknown as { localStorage: Storage }).localStorage = {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      m.set(k, String(v));
-    },
-    removeItem: (k: string) => {
-      m.delete(k);
-    },
-    clear: () => m.clear(),
-    key: (i: number) => [...m.keys()][i] ?? null,
-    get length() {
-      return m.size;
-    },
-  };
-  (globalThis as unknown as { window: unknown }).window = globalThis;
-}
 
 const setLS = (k: string, v: unknown) =>
   (globalThis as unknown as { localStorage: Storage }).localStorage.setItem(k, JSON.stringify(v));

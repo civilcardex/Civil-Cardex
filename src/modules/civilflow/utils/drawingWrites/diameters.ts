@@ -11,15 +11,8 @@ import type { SyncPlanInput, RawElement } from '../drawingSync.ts';
 import { diamPulgFromLabel } from '../diamInchesFromLabel.ts';
 import { pisoLbl } from '../../constants/helpers.ts';
 
-/** Parte una clave "id-planId" por el ÚLTIMO guion (los ids pueden traer guiones,
- *  ej. stubs `AC-01-X-P1` — `split('-')` los truncaba en silencio).
- *  @param key - clave compuesta.
- *  @returns par [id, planId] (planId '' si no hay guion). */
-export function parseBajanteKey(key: string): [string, string] {
-  const sep = key.lastIndexOf('-');
-  if (sep <= 0) return [key, ''];
-  return [key.slice(0, sep), key.slice(sep + 1)];
-}
+import { splitTramo } from '../keys.ts';
+export { splitTramo as parseBajanteKey } from '../keys.ts';
 import { inchPartOfDiametro as inchPartOf } from '../../lib/PlanoEngine/drawingUtils.ts';
 import { INODORO_APP_ID, sanDiamAllowedForApparatus } from '../sanitaryDiamCompat.ts';
 import { bumpConnectedBajantes } from '../../lib/PlanoEngine/PlanoEngineSelectionEdit.ts';
@@ -129,7 +122,7 @@ export function writeDiametroToDrawing(
   const isHydro = HYDRO_FAMILIES.has(net);
   const isSan = SAN_FAMILIES.has(net);
 
-  const [ramalId, planId] = parseBajanteKey(ramalKey);
+  const [ramalId, planId] = splitTramo(ramalKey);
 
   // Validación: el diámetro de un ramal no puede bajar del diámetro mayor de cualquier accesorio
   // adjunto a él. Espejo del chequeo inverso en ExtremeAccessoryEditor.tsx:110-117 — sin esto,

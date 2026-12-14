@@ -131,7 +131,9 @@ export function calcularBushing(
       // bajante, ese cubre la pieza y no se auto-agrega otro.
       const yCombo = compactYeeDiam([r.diamStr, bDiamStr]);
       if (yCombo) addAcc(yCombo, ySimpleId, 1);
-      if (!ramalHasManualCodoAt(r, b.x, b.y)) addAcc(bDiamStr, 'codo90rm', 1);
+      /* En rci la unión con el montante es continuación vertical (sin codo): el codo lo decide
+       * la geometría dibujada (counting.ts), no este bloque de bajantes. */
+      if (net !== 'rci' && !ramalHasManualCodoAt(r, b.x, b.y)) addAcc(bDiamStr, 'codo90rm', 1);
       if (r.pulg !== bPulg) {
         const max = Math.max(r.pulg, bPulg);
         const min = Math.min(r.pulg, bPulg);
@@ -348,7 +350,7 @@ export function calcularBushing(
           // Codons a mitad de ramal — columna propia "Codo medio 90°": en AF/AC el glifo ya no se
           // dibuja (el arco del quiebre es el codo), pero la pieza se compra y debe contarse.
           // El codo de 45° (auto-aplicado en quiebres de 45° de AF/AC) va en su fila de catálogo.
-          if (ACC_MED_CODOS.has(accId)) {
+          if (net !== 'rci' && ACC_MED_CODOS.has(accId)) {
             addAcc(mainDiamStr, 'codoMedio90', 1);
             continue;
           }
@@ -383,7 +385,7 @@ export function calcularBushing(
       if (!mainDiamStr || mainDiamStr === '—') continue;
       if (child.accMed) {
         for (const accId of Object.values(child.accMed)) {
-          if (ACC_MED_CODOS.has(accId)) addAcc(mainDiamStr, 'codoMedio90', 1);
+          if (net !== 'rci' && ACC_MED_CODOS.has(accId)) addAcc(mainDiamStr, 'codoMedio90', 1);
           else if (accId === 'codo45rc') addAcc(mainDiamStr, 'codo45rc', 1);
         }
       }

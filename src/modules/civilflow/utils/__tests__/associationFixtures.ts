@@ -84,6 +84,15 @@ export function seedStorage() {
   );
 }
 
+/** Documento de trazos de un piso tal como quedó en el localStorage. Ej: doc('1').bajantes[0].origenId */
+export function doc(planId: string): {
+  bajantes?: Array<Record<string, unknown>>;
+  ramales?: Array<Record<string, unknown>>;
+  crossFloorGhosts?: Array<Record<string, unknown>>;
+} {
+  return JSON.parse(localStorage.getItem('civilflow_' + TRAZOS_PREFIX + planId) || '{}');
+}
+
 /** Extremos independientes por suite para conectar el montante del segundo piso con el del primero. */
 export function montantePair() {
   const SRC = {

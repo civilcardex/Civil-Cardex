@@ -1,8 +1,6 @@
 ﻿import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { correrEspejos } from '../fixtureMirrors';
-import type { EspejosArgs } from '../fixtureMirrorsTypes';
-import { salidasDeBajante } from '../../fixturesStorage';
-import { agregarCargaDeBajante } from '../bajanteAggregate';
+import { PLANS, crearArgs } from './sanInheritanceFixtures.ts';
 import {
   applyBajanteAssociation,
   clearBajanteAssociation,
@@ -27,14 +25,10 @@ vi.stubGlobal('localStorage', {
 const DISK = 'civilflow_' + APARATOS_BY_TRAMO_KEY;
 const DOC = (p: string) => 'civilflow_' + TRAZOS_PREFIX + p;
 
-const PLANS = [
-  { id: '1', name: 'P1', nivel: 0, npt: 0, status: 'confirmed' },
-  { id: '2', name: 'P2', nivel: 1, npt: 320, status: 'confirmed' },
-] as never;
-
 function disk(): Record<string, Record<string, number>> {
   return JSON.parse(mockStorage[DISK] || '{}');
 }
+const args = crearArgs(disk);
 function setDisk(d: Record<string, Record<string, number>>): void {
   mockStorage[DISK] = JSON.stringify(d);
 }
@@ -162,35 +156,6 @@ function engineDe(planId: string): Eng {
     _emitSelect: () => {},
   };
   return eng;
-}
-
-function args(eng: Eng, planId: string): EspejosArgs {
-  const counts = () => disk();
-  return {
-    engineRef: { current: eng } as never,
-    loadingPlanRef: { current: false } as never,
-    netId: 'san',
-    planId,
-    plans: PLANS,
-    planLoadedTick: 0,
-    targetId: null,
-    counts: counts() as never,
-    setCounts: () => {},
-    hidroData: {},
-    setHidroData: () => {},
-    agregadoBajante: (bajId: string) =>
-      agregarCargaDeBajante({
-        bajId,
-        counts: counts() as never,
-        netId: 'san',
-        planId,
-        sanConnectivity: null,
-        tramosPiso: [],
-        exits: salidasDeBajante(eng as never, bajId),
-        engineRef: { current: eng } as never,
-      }),
-    exitsDeBajante: (bajId: string) => salidasDeBajante(eng as never, bajId),
-  } as never;
 }
 
 beforeEach(seed);

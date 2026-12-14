@@ -1,23 +1,10 @@
 import { resetStorage } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { loadSanLlTramos } from '../buildTramos.ts';
-import { buildSanConnectivity } from '../sanConnectivity';
-import { computeSanRows } from '../sanRows.ts';
-import type { PlanItem } from '../../context/PlansContext.tsx';
+import { setLocalStorage, setup } from './sanRowsFixtures.ts';
 
 // Yee doble: un tributario en un cluster sin salida (tronco muerto sin `fin`) se quedaba sin
 // arista y su UD desaparecía del total (no se muestra en ninguna fila). Ahora cuelga de su
 // `padre` declarado (orig. usuario).
-function setLocalStorage(key: string, val: unknown) {
-  (globalThis as unknown as { localStorage: Storage }).localStorage.setItem(
-    'civilflow_' + key,
-    JSON.stringify(val),
-  );
-}
-
-const plans = [{ id: 1, name: 'P1', nivel: 1, status: 'confirmed' as const }];
-const base = [{ id: 'lv', nombre: 'Lavamanos', ud: 2 }];
-
 const R = (id: string, pts: number[][], extra: Record<string, unknown> = {}) => ({
   id,
   net: 'san',
@@ -35,26 +22,6 @@ const T = (id: string, pts: number[][], padre: string) => ({
   pts,
   label: id,
 });
-
-function setup(ramales: unknown[], aparatosByTramo: Record<string, Record<string, number>>) {
-  setLocalStorage('dibujo_sanitario_v1', {
-    planes: { '1': { planoId: 1, ramales, bajantes: [] } },
-    aparatosByTramo,
-    updatedAt: 1,
-  });
-  setLocalStorage('trazos_1', { v: 3, ts: 1, ramales, bajantes: [] });
-  const { sanIncoming } = loadSanLlTramos();
-  const conn = buildSanConnectivity(sanIncoming, plans as unknown as PlanItem[], base);
-  const display = sanIncoming.filter((t) => t.tipo === 'ramal' && !t.esBajante);
-  const rows = computeSanRows(
-    display,
-    conn.componentTotalMap,
-    base,
-    sanIncoming,
-    conn.fullChildrenMap,
-  );
-  return { rows, conn };
-}
 
 describe('yee doble — segundo brazo sin salida', () => {
   beforeEach(() => {

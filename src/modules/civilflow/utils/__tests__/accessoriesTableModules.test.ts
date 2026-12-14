@@ -36,6 +36,7 @@ import { calcularBushing } from '../accessoriesTable/bushing';
 import { armarTabla } from '../accessoriesTable/rows.ts';
 import { computeAccesoriosTable, computeAccesoriosTableLarga } from '../accessoriesTable/index';
 import { diamPulgFromLabel } from '../diamInchesFromLabel.ts';
+import { docPharmasan } from '../rci/__tests__/rciPharmasanFixture.ts';
 
 const plan = { id: '1', name: 'P1', nivel: 0, npt: 0, status: 'confirmed' } as never;
 
@@ -100,6 +101,194 @@ describe('conteo · el total por di\u00e1metro', () => {
       },
     ]);
     expect(totals).toEqual({ '4"': { codo90rm: 1 } });
+  });
+
+  it('rci: una intersección en T sin marcador suma 1 tee al diámetro del entrante (ped. usuario)', () => {
+    const catalogo = [{ id: 'teeDirecto', nombre: 'Tee' }];
+    const host = {
+      id: 'RH',
+      label: 'RH',
+      diametro: '2"',
+      pts: [
+        [50, 0],
+        [50, 100],
+      ],
+      planId: '1',
+    };
+    const entrante = {
+      id: 'RE',
+      label: 'RE',
+      diametro: '1/2"',
+      pts: [
+        [0, 50],
+        [50, 50],
+      ],
+      planId: '1',
+    };
+    const { totals } = contarAccesorios(
+      'rci',
+      catalogo,
+      catalogo,
+      [host, entrante],
+      [],
+      {},
+      {},
+      {},
+      [],
+    );
+    expect(totals['1/2"']?.teeDirecto).toBe(1);
+    expect(totals['2"']?.teeDirecto ?? 0).toBe(0);
+  });
+
+  it('rci: la intersección con marcador tee dibujado no se duplica en el conteo geométrico', () => {
+    const catalogo = [{ id: 'teeDirecto', nombre: 'Tee' }];
+    const host = {
+      id: 'RH',
+      label: 'RH',
+      diametro: '2"',
+      pts: [
+        [50, 0],
+        [50, 100],
+      ],
+      planId: '1',
+    };
+    const entrante = {
+      id: 'RE',
+      label: 'RE',
+      diametro: '1/2"',
+      pts: [
+        [0, 50],
+        [50, 50],
+      ],
+      accMed: { accMed1: 'teeDirecto' },
+      planId: '1',
+    };
+    const { totals } = contarAccesorios(
+      'rci',
+      catalogo,
+      catalogo,
+      [host, entrante],
+      [],
+      {},
+      {},
+      {},
+      [],
+    );
+    /* El marcador lo cuenta la ruta de hidroData/marcadores de contarTramo; aquí (sin tramos)
+     * la geométrica no suma para no duplicarlo. */
+    expect(totals['1/2"']?.teeDirecto ?? 0).toBe(0);
+  });
+
+  it('rci: quiebre en vértice interior sin marcador suma 1 codo 90° geométrico', () => {
+    const catalogo = [{ id: 'codo90rm', nombre: 'Codo 90°' }];
+    const summary = [{ id: 'codoMedio90', nombre: 'Codo medio 90°' }];
+    const ramal = {
+      id: 'RL',
+      label: 'RL',
+      diametro: '1/2"',
+      pts: [
+        [0, 0],
+        [50, 0],
+        [50, 50],
+      ],
+      planId: '1',
+    };
+    const { totals } = contarAccesorios('rci', catalogo, summary, [ramal], [], {}, {}, {}, []);
+    expect(totals['1/2"']?.codoMedio90).toBe(1);
+  });
+
+  it('rci: esquina punta↔punta perpendicular suma 1 codo; el quiebre con marcador se cuenta una vez por geometría', () => {
+    const catalogo = [{ id: 'codo90rm', nombre: 'Codo 90°' }];
+    const summary = [{ id: 'codoMedio90', nombre: 'Codo medio 90°' }];
+    const a = {
+      id: 'RA',
+      label: 'RA',
+      diametro: '1/2"',
+      pts: [
+        [0, 50],
+        [50, 50],
+      ],
+      planId: '1',
+    };
+    const b = {
+      id: 'RB',
+      label: 'RB',
+      diametro: '2"',
+      pts: [
+        [50, 50],
+        [50, 100],
+      ],
+      planId: '1',
+    };
+    const esquina = contarAccesorios('rci', catalogo, summary, [a, b], [], {}, {}, {}, []);
+    expect(esquina.totals['1/2"']?.codoMedio90).toBe(1);
+
+    const conMarcador = {
+      id: 'RL',
+      label: 'RL',
+      diametro: '1/2"',
+      pts: [
+        [0, 0],
+        [50, 0],
+        [50, 50],
+      ],
+      accMed: { accMed1: 'codo90rm' },
+      planId: '1',
+    };
+    const marcado = contarAccesorios('rci', catalogo, summary, [conMarcador], [], {}, {}, {}, []);
+    /* En rci la ruta de marcadores se omite: el quiebre se cuenta una vez por geometría. */
+    expect(marcado.totals['1/2"']?.codoMedio90).toBe(1);
+  });
+
+  it('rci: tee marcada en vértice perpendicular (3 brazos) no suma además un codo 90° geométrico', () => {
+    /* Unión física en (50,50): el ramal en L quiebra ahí (oeste+sur) y el entrante llega del
+     * este — 3 brazos con teeDirecto marcada en el vértice (accMed1). La tee la cuenta la ruta
+     * de marcadores; la pasada geométrica veía el quiebre 90° y sumaba un codo espurio porque
+     * registrarCodo no excluía los puntos con tee marcada (H-06). */
+    saveToStorage('trazos_1', {
+      ramales: [
+        {
+          id: 'RH',
+          net: 'rci',
+          tipo: 'ramal',
+          label: 'RH',
+          diametro: '2"',
+          pts: [
+            [0, 50],
+            [50, 50],
+            [50, 100],
+          ],
+          accMed: { accMed1: 'teeDirecto' },
+        },
+        {
+          id: 'RE',
+          net: 'rci',
+          tipo: 'ramal',
+          label: 'RE',
+          diametro: '1/2"',
+          pts: [
+            [100, 50],
+            [50, 50],
+          ],
+        },
+      ],
+      bajantes: [],
+    });
+    const tabla = computeAccesoriosTableLarga('rci', [], [plan]);
+    const busc = (acc: string) => tabla?.rows.find((r) => String(r[1]).includes(acc))?.[2] ?? 0;
+    expect(busc('Tee')).toBe(1);
+    expect(busc('Codo medio')).toBe(0);
+  });
+
+  it('rci PHARMASAN: el resumen completo cuenta tees y codos según el dibujo real', () => {
+    /* Los 9 trazos reales del plano (BD): uniones en T en A/B/C/D y quiebres con marcador en
+     * RRCI1 (accMed5) y RRCI5 (accMed7). Esperado según dibujo: Tee 4 · Codo medio 90° 2. */
+    const doc = docPharmasan();
+    saveToStorage('trazos_1', { ramales: doc.ramales, bajantes: doc.bajantes });
+    const tabla = computeAccesoriosTableLarga('rci', [], [plan]);
+    const busc = (acc: string) => tabla?.rows.find((r) => String(r[1]).includes(acc))?.[2] ?? 0;
+    expect(busc('Tee')).toBe(4);
+    expect(busc('Codo medio')).toBe(2);
   });
 });
 

@@ -1,4 +1,4 @@
-import { montantePair, associationEngine } from './associationFixtures.ts';
+import { montantePair, associationEngine, doc } from './associationFixtures.ts';
 import { installBrowserEvents } from '../../../../test/browserFixture.ts';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { APARATOS_BY_TRAMO_KEY, TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
@@ -92,14 +92,6 @@ const makeEngine = (planId: string) => associationEngine(planId, 'af');
 
 function apos(): Record<string, Record<string, number>> {
   return JSON.parse(localStorage.getItem('civilflow_' + APARATOS_BY_TRAMO_KEY) || '{}');
-}
-
-function doc(planId: string): {
-  bajantes?: Array<Record<string, unknown>>;
-  ramales?: Array<Record<string, unknown>>;
-  crossFloorGhosts?: Array<Record<string, unknown>>;
-} {
-  return JSON.parse(localStorage.getItem('civilflow_' + TRAZOS_PREFIX + planId) || '{}');
 }
 
 const { SRC, TGT } = montantePair();

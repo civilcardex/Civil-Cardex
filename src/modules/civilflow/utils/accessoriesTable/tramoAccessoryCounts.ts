@@ -2,6 +2,7 @@ import { diamPulgFromLabel } from '../diamInchesFromLabel.ts';
 import { fmtPulg } from '../formatUtils.ts';
 import {
   ACC_MED_CODOS,
+  CODO_90_IDS,
   HYDRO_TEE_IDS,
   compactYeeDiam,
   type HidroEntry,
@@ -63,7 +64,8 @@ export function contarTramo(t: Tramo, ctx: ContextoConteoTramo): void {
             : net === 'san' && accIni === 'codo45'
               ? 'codo45rc'
               : accIni;
-      if (accId !== 'sifon') addAcc(dStr, accId, 1);
+      /* En rci el codo se cuenta por geometría dibujada (counting.ts), no por marcador. */
+      if (accId !== 'sifon' && !(net === 'rci' && CODO_90_IDS.has(accId))) addAcc(dStr, accId, 1);
     }
     const accFin = t.accesorioFin;
     if (accFin) {
@@ -79,7 +81,7 @@ export function contarTramo(t: Tramo, ctx: ContextoConteoTramo): void {
               ? 'codo45rc'
               : accFin;
       // ponytail: sifón no entra al resumen de accesorios (es un aparato)
-      if (accId !== 'sifon') addAcc(dStr, accId, 1);
+      if (accId !== 'sifon' && !(net === 'rci' && CODO_90_IDS.has(accId))) addAcc(dStr, accId, 1);
     }
     // Accesorios implícitos que ya cuenta hidroData para el tributario — codo 90° sube junto a
     // un aparato en AF/AC, codo de bajante en LL, accMed, codoReventilado san autodetectado —
@@ -143,6 +145,9 @@ export function contarTramo(t: Tramo, ctx: ContextoConteoTramo): void {
     const engineYeeKnown = 'yeeSimple' in srcAcc || 'yeeDoble' in srcAcc;
     for (const a of catalog) {
       if ((net === 'af' || net === 'ac' || net === 'gas') && HYDRO_TEE_IDS.has(a.id)) continue;
+      /* En rci los codos los cuenta la geometría dibujada (counting.ts): los estampados
+       * viejos en uniones hoy de 3 brazos no deben resucitar como codos. */
+      if (net === 'rci' && CODO_90_IDS.has(a.id)) continue;
       if (a.id === 'yeeSimple' || a.id === 'yeeDoble') {
         if (engineYeeKnown) {
           const n = srcAcc[a.id] || 0;
@@ -203,7 +208,9 @@ export function contarTramo(t: Tramo, ctx: ContextoConteoTramo): void {
       if (dStr === mainDiamStr) {
         directCount[id] = (directCount[id] || 0) + 1;
       } else {
-        addAcc(dStr, id, 1);
+        /* En rci el codo de extremo lo cuenta la geometría (counting.ts), no el marcador:
+         * los estampados viejos en uniones hoy de 3 brazos no deben contar como codos. */
+        if (!(net === 'rci' && CODO_90_IDS.has(id))) addAcc(dStr, id, 1);
         otrosDiam[id] = (otrosDiam[id] || 0) + 1;
       }
     }
@@ -236,6 +243,8 @@ export function contarTramo(t: Tramo, ctx: ContextoConteoTramo): void {
           (otrosDiam[a.id] || 0),
       );
       const v = Math.max(fromSrc, directCount[a.id] || 0);
+      /* En rci el codo se cuenta por geometría dibujada (counting.ts), no por esta ruta. */
+      if (net === 'rci' && CODO_90_IDS.has(a.id)) continue;
       if (a.id === 'yeeSimple') {
         // Conteo = VERDAD del motor (srcAcc es dueño y se recalcula del dibujo con el mismo
         // host canónico): la cercanía entre uniones ya no inventa dobles ni pierde simples

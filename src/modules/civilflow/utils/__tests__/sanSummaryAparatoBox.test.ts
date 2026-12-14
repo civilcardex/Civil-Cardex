@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { computeAccesoriosTable } from '../sanFittingsRows.ts';
 import type { Tramo } from '../../context/tramosReducer';
 import type { PlanItem } from '../../context/PlansContext.tsx';
+import { rowCount } from './sanSummaryFixtures.ts';
 
 // Resumen san (orig. usuario 2026-09-18): 1) extremo con símbolo de aparato → 1 codo 90 del
 // diámetro de ESE extremo (sin duplicar el que ya produce un sifón); 2) cajas (caja_san/caja_ll)
@@ -29,17 +30,6 @@ function colTotal(table: NonNullable<ReturnType<typeof computeAccesoriosTable>>,
   const idx = table.headers.indexOf(nombre);
   if (idx < 0) return 0;
   return table.rows.reduce((s, r) => s + Number(r[idx] || 0), 0);
-}
-
-function rowCount(
-  table: NonNullable<ReturnType<typeof computeAccesoriosTable>>,
-  diam: string,
-  nombre: string,
-) {
-  const idx = table.headers.indexOf(nombre);
-  if (idx < 0) return 0;
-  const row = table.rows.find((r) => String(r[0]) === diam);
-  return row ? Number(row[idx] || 0) : 0;
 }
 
 describe('Resumen san — codo por aparato y cajas/bombas sin accesorios', () => {

@@ -13,19 +13,7 @@ vi.mock('../../../../utils/flowDirection.ts', async (importOriginal) => {
 import { RamalDirectionSection } from '../ramalMenuSections.tsx';
 import { renderEnJsdom } from '../../../../../../test/render.tsx';
 import type { PlanoRamal } from '../../../../lib/PlanoEngine/PlanoState.ts';
-
-function mkRamal(partial: Record<string, unknown>): PlanoRamal {
-  return {
-    id: 'R1',
-    net: 'af',
-    tipo: 'ramal',
-    pts: [
-      [0, 0],
-      [100, 0],
-    ],
-    ...partial,
-  } as unknown as PlanoRamal;
-}
+import { mkRamal } from './invertFlowFixtures.ts';
 
 beforeEach(() => {
   neighborsSpy.mockReset();
