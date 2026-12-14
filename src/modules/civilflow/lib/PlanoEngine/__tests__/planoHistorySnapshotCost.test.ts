@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { PlanoHistory } from '../PlanoHistory.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import type { PlanoRamal } from '../PlanoState.ts';
+import { makeCoreHistorial } from './engineTestKit.ts';
 
 // Costo del registro de historial (plan 2026-12-02, ronda 2). Los caminos de edición
 // marcan dirty DOS veces por acción: la segunda marca es un duplicado que ya no clona.
 // Los umbrales son LOCALES (mismo equipo que la línea base); las cifras de la auditoría
 // son la referencia, no la meta de esta máquina.
 
-function coreCon(cantidad: number): IPlanoEngineCore {
+function coreCon(cantidad: number) {
   const ramales: PlanoRamal[] = Array.from(
     { length: cantidad },
     (_, i) =>
@@ -24,23 +25,7 @@ function coreCon(cantidad: number): IPlanoEngineCore {
         aparatoFin: i % 3 ? 'lav' : '',
       }) as unknown as PlanoRamal,
   );
-  const core = {
-    ramales,
-    bajantes: [],
-    areas: [],
-    dims: [],
-    textAnnots: [],
-    guideLines: [],
-    crossFloorGhosts: [],
-    _netCounts: {},
-    activeRamal: null,
-    activeArea: null,
-    selId: null,
-    render: () => {},
-    _emitSelect: () => {},
-    _onDirtyCb: null,
-  };
-  return core as unknown as IPlanoEngineCore;
+  return makeCoreHistorial(ramales);
 }
 
 function medir(fn: () => void, muestras = 200) {

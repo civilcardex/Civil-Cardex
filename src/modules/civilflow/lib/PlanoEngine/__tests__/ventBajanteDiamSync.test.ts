@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { updateElementById } from '../PlanoEngineSelection.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { mkRamal as mkRamalBase } from './ramalFixtures.ts';
 
 // updateCrossFloorGhostFieldBySource (invocado por updateElementById al cambiar
 // dNominal) itera localStorage — en environment 'node' no existe. Stub vacío.
@@ -12,26 +13,7 @@ beforeAll(() => {
 });
 
 function mkRamal(id: string, net: string, pts: number[][], diametro = ''): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    material: '',
-    diametro,
-    bloqueado: false,
-    showLength: true,
-    showName: true,
-    showGuide: true,
-  } as PlanoRamal;
+  return mkRamalBase(id, net, pts, { diametro, showLength: true, showName: true, showGuide: true });
 }
 
 function mkBaj(

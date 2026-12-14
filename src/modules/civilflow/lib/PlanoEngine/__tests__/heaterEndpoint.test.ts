@@ -3,6 +3,7 @@ import { handleCreateCalentadorMidBody } from '../drawingCreations.ts';
 import { buildTramos } from '../../../utils/buildTramos.ts';
 import { TRAZOS_PREFIX } from '../../../constants/storage-keys.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Inserción de calentador: solo en ramales AF, los clics en extremos NO deben partir el ramal (sin
 // segmento duplicado de longitud cero), y el ramal sintético AC-01-{calId} debe recoger los
@@ -19,8 +20,7 @@ const calentadorBajanteFixture = {
 };
 
 vi.mock('../../../services/storageService.ts', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../../../services/storageService.ts')>();
+  const actual = await importOriginal<typeof import('../../../services/storageService.ts')>();
   return {
     ...actual,
     loadFromStorage: vi.fn((key: string, fallback: unknown) => {
@@ -34,28 +34,9 @@ vi.mock('../../../services/storageService.ts', async (importOriginal) => {
   };
 });
 
+const baseR = ramalConDefaults({ pendiente: 0, bloqueado: true });
 function makeRamal(id: string, pts: number[][], net = 'af'): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: true,
-  } as PlanoRamal;
+  return baseR({ id, net, pts });
 }
 
 function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {

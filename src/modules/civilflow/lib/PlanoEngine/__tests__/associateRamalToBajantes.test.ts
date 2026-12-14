@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { asociarRamalABajantes } from '../drawingUtils.ts';
 import type { IPlanoEngineCore, PlanoBajante, PlanoRamal } from '../PlanoState.ts';
+import { ramalAsociacion as ramal } from './ramalFixtures.ts';
 
 // La asociación a bajantes al crear (llegada/salida + ini/fin + diámetros + Y doble) es UNA
 // sola función compartida entre dibujo manual (finishRamal) y conversiones desde línea
@@ -23,28 +24,6 @@ function makeEngine(
     },
   } as unknown as IPlanoEngineCore;
 }
-
-const ramal = (o: Partial<PlanoRamal> & { id: string; pts: number[][] }): PlanoRamal =>
-  ({
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    totalL: 10,
-    label: o.id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: false,
-    ...o,
-  }) as PlanoRamal;
 
 const bajante = (o: Partial<PlanoBajante> & { id: string }): PlanoBajante =>
   ({

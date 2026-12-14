@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
+import { installCanvasGlobals } from './canvasFixture.ts';
 import { deleteSelected } from '../deleteSelected.ts';
 import { updateSelected } from '../PlanoEngineSelection.ts';
 import { _trySelRamalDrag } from '../mouseDownDrags.ts';
 import { handleCanalDown, commitCanalAncho } from '../drawingCreations.ts';
 import { canalIdDe } from '../nodeTypes.ts';
-import PlanoEngineCtor from '../PlanoEngine.ts';
+import { makeEngineLluvias as makeEngine } from './engineTestKit.ts';
 
 import type PlanoEngine from '../PlanoEngine.ts';
 
@@ -16,15 +16,6 @@ beforeAll(() => {
   const globals = globalThis as Record<string, unknown>;
   globals.requestAnimationFrame ??= () => 0;
 });
-
-function makeEngine(): PlanoEngine {
-  const canv = makeCanvas();
-  const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  const eng = new PlanoEngineCtor(cw as never, null, canv);
-  eng.activeNetworks = new Set(['ll', 'recolectora']);
-  eng.nivelActual = { label: 'P1', n: 1, npt: 0 } as never;
-  return eng;
-}
 
 describe('renumeración de canales al borrar (ítem 6)', () => {
   function crear(eng: PlanoEngine, x1: number, y1: number, x2: number, y2: number): string {

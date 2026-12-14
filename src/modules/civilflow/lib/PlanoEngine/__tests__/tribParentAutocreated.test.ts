@@ -1,51 +1,29 @@
 import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import type { PlanoRamal } from '../PlanoState.ts';
 import { ramalConDefaults } from './ramalFixtures.ts';
+import { makeStubEngine } from './engineTestKit.ts';
 
 // Ítem 3: al dividir un ramal creando un tributario, el tributario toma como padre el ramal
 // AUTOCREADO (aguas abajo), no el original — por dibujo manual (split a mitad de cuerpo y
 // unión extremo-con-extremo) en cualquier red.
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
-    activeNet: 'san',
+const makeEngine = (ramales: PlanoRamal[]) =>
+  makeStubEngine(ramales, {
     tipoTramo: 'tributario',
-    padreTributario: null,
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 2 },
-    _netCounts: {
-      san: { ramal: 3, tributario: 0 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 0, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-      vent: { ramal: 0, tributario: 0 },
-      rci: { ramal: 0, tributario: 0 },
+    extra: {
+      _ramalDefaults: { material: '', diametro: '', pendiente: 2 },
+      nivelActual: { label: 'P2', n: 2, npt: 0 },
+      _netCounts: {
+        san: { ramal: 3, tributario: 0 },
+        ll: { ramal: 0, tributario: 0 },
+        af: { ramal: 0, tributario: 0 },
+        ac: { ramal: 0, tributario: 0 },
+        gas: { ramal: 0, tributario: 0 },
+        vent: { ramal: 0, tributario: 0 },
+        rci: { ramal: 0, tributario: 0 },
+      },
     },
-    nivelActual: { label: 'P2', n: 2, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px: number) => px,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    _renumberRamales: () => {},
-  };
-  return engine as IPlanoEngineCore;
-}
+  });
 
 const R = ramalConDefaults({
   id: 'RS1',

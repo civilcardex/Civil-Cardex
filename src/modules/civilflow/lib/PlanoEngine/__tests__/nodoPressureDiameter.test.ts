@@ -1,77 +1,34 @@
 import { describe, it, expect } from 'vitest';
 import { updateSelected } from '../PlanoEngineSelectionEdit.ts';
 import { convergirDiametroNodoPresion } from '../drawingFlow.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import type { PlanoRamal } from '../PlanoState.ts';
+import { makeStubEngine } from './engineTestKit.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Redes de presión: la regla salida/entrada se RETIRÓ (sin alerta). Los trazos conectados
 // en la unión toman automáticamente el MAYOR diámetro (solo suben, nunca bajan).
 
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
+const makeEngine = (ramales: PlanoRamal[]) =>
+  makeStubEngine(ramales, {
     activeNet: 'af',
-    tipoTramo: 'ramal',
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: 'PVC-S', diametro: '', pendiente: 2 },
-    _netCounts: {
-      san: { ramal: 0, tributario: 0 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 2, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-      vent: { ramal: 0, tributario: 0 },
-      rci: { ramal: 0, tributario: 0 },
+    extra: {
+      _ramalDefaults: { material: 'PVC-S', diametro: '', pendiente: 2 },
+      zoom: 1,
+      _netCounts: {
+        san: { ramal: 0, tributario: 0 },
+        ll: { ramal: 0, tributario: 0 },
+        af: { ramal: 2, tributario: 0 },
+        ac: { ramal: 0, tributario: 0 },
+        gas: { ramal: 0, tributario: 0 },
+        vent: { ramal: 0, tributario: 0 },
+        rci: { ramal: 0, tributario: 0 },
+      },
     },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    zoom: 1,
-    _hiddenNets: new Set(),
-    pxToM: (px) => px,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _loadedPlanId: null,
-  };
-  return engine as IPlanoEngineCore;
-}
+  });
 
+const baseR = ramalConDefaults({ net: 'af', material: 'PVC-S' });
 const R = (id: string, pts: number[][], diametro: string): PlanoRamal =>
-  ({
-    id,
-    net: 'af',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: pts[0][0],
-    labelY: pts[0][1],
-    labelAngle: 0,
-    material: 'PVC-S',
-    diametro,
-    pendiente: 2,
-    bloqueado: false,
-  }) as PlanoRamal;
+  baseR({ id, label: id, pts, diametro, labelX: pts[0][0], labelY: pts[0][1] });
 
 describe('convergencia de diámetro en nodos de presión', () => {
   it('subir el tramo arrastra al vecino de la unión (extremo con extremo)', () => {

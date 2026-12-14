@@ -2,6 +2,7 @@ import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, vi, type Mock } from 'vitest';
 import type { ReactNode } from 'react';
 import { renderEnJsdom } from '../render.tsx';
+import { resultadoFrom } from './supabaseFromFixture.ts';
 import { limpiarPagoPendiente } from '../../lib/subscriptions/pendingPayment.ts';
 import { limpiarPedidoPendiente } from '../../lib/subscriptions/pendingOrder.ts';
 import type { SuscripcionRow } from '../../lib/subscriptions/subscriptionsService.ts';
@@ -95,22 +96,6 @@ export async function montarPricing(urlInicial = '/pricing') {
 
 export function rutaDe(container: HTMLElement): string {
   return container.querySelector('[data-testid="ruta"]')?.textContent ?? '';
-}
-
-/** Cadena from().select().limit() que resuelve con sesion.rows (fetchSuscripciones del aprobado). */
-function resultadoFrom(filas: unknown[]) {
-  const enc: Record<string, unknown> = {};
-  enc.select = () => enc;
-  enc.eq = () => enc;
-  enc.order = () => enc;
-  enc.limit = () => enc;
-  enc.maybeSingle = async () => ({ data: filas[0] ?? null, error: null });
-  const p = Promise.resolve({ data: filas, error: null });
-  return Object.assign(enc, {
-    then: p.then.bind(p),
-    catch: p.catch.bind(p),
-    finally: p.finally.bind(p),
-  });
 }
 
 export function bannerDe(container: HTMLElement): HTMLElement | null {

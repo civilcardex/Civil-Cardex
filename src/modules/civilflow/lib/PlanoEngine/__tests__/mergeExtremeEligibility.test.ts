@@ -6,14 +6,12 @@ import {
   terminaEnCuerpo,
   type ElegibilidadUnionExtremoEntrada,
 } from '../mergeExtremeEligibility';
-import type { PlanoRamal } from '../PlanoState.ts';
+import { ramalMinimo } from './ramalFixtures.ts';
 
 /** Elegibilidad pura de unión por extremo (sin motor): decide si el trazo entrante puede fusionarse con la punta libre de un anfitrión. Ej: entrante que termina en [100,0] contra anfitrión hasta [100,0] elige distancia 0. */
 
 /** Ramal mínimo para la evaluación (solo lectura: la función no debe mutarlo). */
-function ramal(id: string, pts: number[][], over: Partial<PlanoRamal> = {}): PlanoRamal {
-  return { id, net: 'san', tipo: 'ramal', pts, ...over } as PlanoRamal;
-}
+const ramal = ramalMinimo;
 
 /** Entrada base san (Sanitaria): entrante [100,0]→[140,0], piso '1' y zoom 1; cada caso sobrescribe solo lo que ejercita. */
 function entrada(over: Partial<ElegibilidadUnionExtremoEntrada>): ElegibilidadUnionExtremoEntrada {

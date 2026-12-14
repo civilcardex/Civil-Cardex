@@ -1,7 +1,7 @@
 import { sanRamal as mk } from './ramalFixtures.ts';
 import { describe, it, expect, beforeAll } from 'vitest';
-import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
-import PlanoEngineCtor from '../PlanoEngine.ts';
+import { installCanvasGlobals } from './canvasFixture.ts';
+import { makeEngineSinAlertas as makeEngine } from './engineTestKit.ts';
 import type PlanoEngine from '../PlanoEngine.ts';
 
 // Regla usuario (serie por raíz del padre inmediato): T1RS2 conecta a RS2, T2RS2 al cuerpo de
@@ -9,14 +9,6 @@ import type PlanoEngine from '../PlanoEngine.ts';
 // autocreado (downstream) hereda la raíz RS2 con el consecutivo siguiente: T3RS2.
 
 beforeAll(installCanvasGlobals);
-
-function makeEngine(): PlanoEngine {
-  const canv = makeCanvas();
-  const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  const eng = new PlanoEngineCtor(cw as never, null, canv);
-  (eng as unknown as { _onAlertCb: ((t: string, m: string) => void) | null })._onAlertCb = () => {};
-  return eng;
-}
 
 function land(eng: PlanoEngine, id: string, label: string, pts: number[][], padre: string) {
   const inc = mk(id, label, pts, { tipo: 'tributario', padre, bloqueado: true });

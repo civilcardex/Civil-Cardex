@@ -4,6 +4,7 @@ import { isLdesvioRamalId, ldesvioIdFor } from '../../../utils/associateBajanteA
 import { _renumberRamales } from '../networkRenumber.ts';
 import { loadSanLlTramos } from '../../../utils/buildTramos.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Los ramales conectores de ldesvío (id `LD_<bajanteId>`) son ayudas de dibujo, no tuberías
 // hidráulicas. No deben filtrarse a las tablas de diseño (tramos vacíos falsos tipo "RS1") ni ser
@@ -52,8 +53,7 @@ const sanSyncFixture = {
 };
 
 vi.mock('../../../services/storageService.ts', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../../../services/storageService.ts')>();
+  const actual = await importOriginal<typeof import('../../../services/storageService.ts')>();
   return {
     ...actual,
     loadFromStorage: vi.fn((key: string, fallback: unknown) => {
@@ -65,31 +65,17 @@ vi.mock('../../../services/storageService.ts', async (importOriginal) => {
   };
 });
 
+const baseR = ramalConDefaults({
+  pts: [
+    [0, 0],
+    [10, 0],
+  ],
+  totalL: 5,
+  pendiente: 0,
+  bloqueado: true,
+});
 function makeRamal(id: string, net = 'san'): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [10, 0],
-    ],
-    totalL: 5,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: true,
-  } as PlanoRamal;
+  return baseR({ id, net });
 }
 
 function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {

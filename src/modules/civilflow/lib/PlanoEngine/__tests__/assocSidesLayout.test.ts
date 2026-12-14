@@ -1,24 +1,10 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { applyBajanteAssociation } from '../../../utils/bajanteAssociation';
 import { migrateAssocLayoutOnLoad } from '../../../utils/assocLayoutMigration.ts';
-import type { IPlanoEngineCore } from '../PlanoState.ts';
+import { makeEnginePlanCargado as makeEngine } from './engineTestKit.ts';
 
 // Layout de asociación entre pisos (orig. usuario): fantasma (anillo) + Ldesvio en el piso
 // INFERIOR; marcadores (círculo punteado + línea) en el piso SUPERIOR.
-
-function makeEngine(loadedPlanId: string): IPlanoEngineCore {
-  return {
-    _loadedPlanId: loadedPlanId,
-    bajantes: [],
-    ramales: [],
-    crossFloorGhosts: [],
-    nivelActual: { label: 'P2', n: 2, npt: 3 },
-    scaleM: 0.5,
-    updateElementById: () => {},
-    render: () => {},
-    _markDirty: () => {},
-  } as unknown as IPlanoEngineCore;
-}
 
 interface Trazos {
   ramales?: Array<{ id: string; pts?: number[][] }>;

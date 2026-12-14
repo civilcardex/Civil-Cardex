@@ -1,41 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { PlanoHistory } from '../PlanoHistory.ts';
 import { APARATOS_BY_TRAMO_KEY } from '../../../constants/storage-keys.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { makeCoreHistorial as makeCore } from './engineTestKit.ts';
 
 // Causa raíz "Ctrl+Z no quita el aparato del paso inmediato": updateElementById marca dirty
 // internamente Y el caller marca al final → DOS snapshots para una acción. El primer Ctrl+Z
 // restauraba el duplicado (mismo estado, aparato incluido) y parecía no hacer nada.
 // El dedupe de snapshots consecutivos idénticos deja un snapshot por acción real.
-
-function makeCore(): IPlanoEngineCore {
-  const ramal = {
-    id: 'R1',
-    net: 'san',
-    pts: [
-      [0, 0],
-      [100, 0],
-    ],
-    aparatoFin: '',
-  } as unknown as PlanoRamal;
-  const core = {
-    ramales: [ramal],
-    bajantes: [],
-    areas: [],
-    dims: [],
-    textAnnots: [],
-    guideLines: [],
-    crossFloorGhosts: [],
-    _netCounts: {},
-    activeRamal: null,
-    activeArea: null,
-    selId: null,
-    render: () => {},
-    _emitSelect: () => {},
-    _onDirtyCb: null,
-  };
-  return core as unknown as IPlanoEngineCore;
-}
 
 function setCounts(v: string): void {
   localStorage.setItem('civilflow_' + APARATOS_BY_TRAMO_KEY, v);

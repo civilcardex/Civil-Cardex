@@ -3,26 +3,12 @@ import {
   applyBajanteAssociation,
   clearBajanteAssociation,
 } from '../../../utils/bajanteAssociation';
-import type { IPlanoEngineCore } from '../PlanoState.ts';
+import { makeEnginePlanCargado as makeEngine } from './engineTestKit.ts';
 import { resolveJunctionEntrant } from '../../../utils/flowDirection.ts';
 
 // MONTANTES asociados entre pisos (orig. usuario): el mismo funcionamiento de bajantes —
 // Ldesvio + anillo + fantasma cuando no están alineados y herencia de UDs — pero los montantes
 // SIEMPRE fluyen 'sube': la asociación no les estampa 'baja' aunque el destino esté abajo.
-
-function makeEngine(loadedPlanId: string): IPlanoEngineCore {
-  return {
-    _loadedPlanId: loadedPlanId,
-    bajantes: [],
-    ramales: [],
-    crossFloorGhosts: [],
-    nivelActual: { label: 'P2', n: 2, npt: 3 },
-    scaleM: 0.5,
-    updateElementById: () => {},
-    render: () => {},
-    _markDirty: () => {},
-  } as unknown as IPlanoEngineCore;
-}
 
 interface Trazos {
   ramales?: Array<{ id: string; pts?: number[][] }>;

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { handleMontanteDown, handleCreateMontanteMidBody } from '../creations/montantes.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { mkRamal as mkRamalBase } from './ramalFixtures.ts';
 import { altDerivDe } from '../nodeTypes.ts';
 
 // Montante rci (Red Contra Incendio) — FASE 2 RCI: nace con altDeriv 2.5 (altura de la
@@ -8,26 +9,12 @@ import { altDerivDe } from '../nodeTypes.ts';
 // (bmPfx de la red en planoNets). af (Agua Fría) NO trae altDeriv (no significa nada ahí).
 
 function mkRamal(id: string, net: string, pts: number[][]): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    material: '',
+  return mkRamalBase(id, net, pts, {
     diametro: '4"',
-    bloqueado: false,
     showLength: true,
     showName: true,
     showGuide: true,
-  } as PlanoRamal;
+  });
 }
 
 function makeEngine(

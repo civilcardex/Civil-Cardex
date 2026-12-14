@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Factories compartidas por RCIAutoDraw.test.ts (integración), rciAutoDrawSeeding.test.ts
 // (círculos/siembra/paralelos) y rciAutoDrawWalls.test.ts (muros): sin estado mutable —
@@ -27,25 +28,7 @@ export function motorDe(ramales: PlanoRamal[], guideLines: unknown[] = []): IPla
 }
 
 /** Ramal rci (Red Contra Incendio) con los pts que pase cada caso y campos obligatorios en vacío; `totalL` queda en 0 a propósito. Ej: [[0,0],[755.9,0]] mide 10 m con motorDe. */
+const baseR = ramalConDefaults({ net: 'rci', piso: '1' });
 export function ramalDe(id: string, pts: number[][]): PlanoRamal {
-  return {
-    id,
-    net: 'rci',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '1',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-  } as PlanoRamal;
+  return baseR({ id, pts });
 }

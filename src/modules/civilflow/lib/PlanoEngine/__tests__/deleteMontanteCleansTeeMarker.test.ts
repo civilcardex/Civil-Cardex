@@ -1,34 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { deleteSelected } from '../deleteSelected.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Un montante a mitad de cuerpo escribe un marcador de tee (accMed) en su ramal anfitrión al crearse.
 // Borrar el montante sin limpiar también ese marcador dejaba el glifo/contador de tee para siempre,
 // porque nada más vuelve a revisar accMed una vez escrito — ver cleanupTeeMarkersAt en deleteSelected.ts.
 
+const baseR = ramalConDefaults({ pendiente: 0 });
 function makeRamal(id: string, pts: number[][], accMed: Record<string, string>): PlanoRamal {
-  return {
-    id,
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    accMed,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: false,
-  } as PlanoRamal;
+  return baseR({ id, pts, accMed });
 }
 
 function makeMontante(id: string, x: number, y: number): PlanoBajante {

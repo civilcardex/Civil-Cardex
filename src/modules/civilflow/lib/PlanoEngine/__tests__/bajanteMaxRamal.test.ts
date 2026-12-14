@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { bumpBajanteToMaxRamal, followBajanteToMaxRamal } from '../drawingUtils.ts';
 import { updateSelected } from '../PlanoEngineSelection.ts';
 import { autoSplitJunctionAndSumFlow } from '../junctionAutoSplit.ts';
-import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import type { PlanoRamal, PlanoBajante } from '../PlanoState.ts';
 import { ramalConDefaults } from './ramalFixtures.ts';
+import { makeStubEngine } from './engineTestKit.ts';
 
 // El bajante toma por defecto el mayor diámetro de sus ramales (solo sube, nunca baja).
 describe('bumpBajanteToMaxRamal', () => {
@@ -57,49 +58,24 @@ describe('followBajanteToMaxRamal — sigue al máximo en ambas direcciones', ()
 });
 
 /** Motor para la parte de integración (tras los puros de arriba): selId 'RS1' preseleccionado y pxToM identidad, porque updateSelected/autoSplit actúan sobre la selección sin conversión de escala. */
-function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
+const makeEngine = (ramales: PlanoRamal[], bajantes: PlanoBajante[]) =>
+  makeStubEngine(ramales, {
     bajantes,
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: 'RS1',
-    activeNet: 'san',
-    tipoTramo: 'ramal',
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: 'PVC-S', diametro: '', pendiente: 2 },
-    _netCounts: {
-      san: { ramal: 1, tributario: 1 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 0, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-      vent: { ramal: 0, tributario: 0 },
-      rci: { ramal: 0, tributario: 0 },
+    extra: {
+      selId: 'RS1',
+      _ramalDefaults: { material: 'PVC-S', diametro: '', pendiente: 2 },
+      _netCounts: {
+        san: { ramal: 1, tributario: 1 },
+        ll: { ramal: 0, tributario: 0 },
+        af: { ramal: 0, tributario: 0 },
+        ac: { ramal: 0, tributario: 0 },
+        gas: { ramal: 0, tributario: 0 },
+        vent: { ramal: 0, tributario: 0 },
+        rci: { ramal: 0, tributario: 0 },
+      },
+      zoom: 1,
     },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    zoom: 1,
-    _hiddenNets: new Set(),
-    pxToM: (px) => px,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _loadedPlanId: null,
-  };
-  return engine as IPlanoEngineCore;
-}
+  });
 
 const R = ramalConDefaults({
   id: 'RS1',

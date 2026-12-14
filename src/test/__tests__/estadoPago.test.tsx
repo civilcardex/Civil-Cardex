@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { ReactNode } from 'react';
 import { renderEnJsdom } from '../render.tsx';
+import { resultadoFrom } from './supabaseFromFixture.ts';
 import EstadoPago, { type EstadoPagoResuelto } from '../../components/subscriptions/EstadoPago.tsx';
 import WelcomePage from '../../pages/WelcomePage.tsx';
 import {
@@ -45,22 +46,6 @@ vi.mock('../../context/AuthContext.tsx', () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   useAuth: () => ({ user: null, loading: false }),
 }));
-
-/** Cadena from().select().eq().order().limit() que resuelve con las filas dadas. */
-function resultadoFrom(filas: unknown[]) {
-  const enc: Record<string, unknown> = {};
-  enc.select = () => enc;
-  enc.eq = () => enc;
-  enc.order = () => enc;
-  enc.limit = () => enc;
-  enc.maybeSingle = async () => ({ data: filas[0] ?? null, error: null });
-  const p = Promise.resolve({ data: filas, error: null });
-  return Object.assign(enc, {
-    then: p.then.bind(p),
-    catch: p.catch.bind(p),
-    finally: p.finally.bind(p),
-  });
-}
 
 const RESP_PENDIENTE = {
   data: { aprobado: false, estado: 'pendiente', entorno: 'sandbox' },

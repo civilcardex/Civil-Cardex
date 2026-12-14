@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { updateElementById, updateSelected } from '../PlanoEngineSelectionEdit.ts';
-import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import type { PlanoRamal, PlanoBajante } from '../PlanoState.ts';
 import { ramalConDefaults } from './ramalFixtures.ts';
+import { makeStubEngine } from './engineTestKit.ts';
 
 // Montante af/ac: el diámetro va ligado al ramal conectado — nunca queda por debajo
 // (misma verificación que bajantes/ramales sanitarios: alerta modal y no permite),
@@ -9,49 +10,25 @@ import { ramalConDefaults } from './ramalFixtures.ts';
 
 function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[]) {
   const alertas: { titulo: string; msg: string }[] = [];
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
+  const engine = makeStubEngine(ramales, {
     bajantes,
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
     activeNet: 'af',
-    tipoTramo: 'ramal',
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: 'PVC-S', diametro: '', pendiente: 2 },
-    _netCounts: {
-      san: { ramal: 0, tributario: 0 },
-      ll: { ramal: 0, tributario: 0 },
-      af: { ramal: 1, tributario: 0 },
-      ac: { ramal: 0, tributario: 0 },
-      gas: { ramal: 0, tributario: 0 },
-      vent: { ramal: 0, tributario: 0 },
-      rci: { ramal: 0, tributario: 0 },
+    onAlert: (t, m) => alertas.push({ titulo: t, msg: m as string }),
+    extra: {
+      _ramalDefaults: { material: 'PVC-S', diametro: '', pendiente: 2 },
+      zoom: 1,
+      _netCounts: {
+        san: { ramal: 0, tributario: 0 },
+        ll: { ramal: 0, tributario: 0 },
+        af: { ramal: 1, tributario: 0 },
+        ac: { ramal: 0, tributario: 0 },
+        gas: { ramal: 0, tributario: 0 },
+        vent: { ramal: 0, tributario: 0 },
+        rci: { ramal: 0, tributario: 0 },
+      },
     },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    zoom: 1,
-    _hiddenNets: new Set(),
-    pxToM: (px) => px,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _emitDelete: () => {},
-    _markDirty: () => {},
-    triggerAlert: (t, m) => {
-      alertas.push({ titulo: t, msg: m });
-    },
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _loadedPlanId: null,
-  };
-  return { engine: engine as IPlanoEngineCore, alertas };
+  });
+  return { engine, alertas };
 }
 
 const R = ramalConDefaults({
@@ -135,8 +112,7 @@ describe('montante af: diámetro ligado al ramal conectado', () => {
 
   it('el rechazo del bajante sanitario sigue funcionando (regresión del gate)', () => {
     const rs1 = R({ id: 'RS1', net: 'san', label: 'RS1', diametro: '4"' });
-    const b1: PlanoBajante = {
-      ...(M({}) as object),
+    const b1 = M({
       id: 'B1',
       net: 'san',
       tipo: 'bajante',
@@ -144,7 +120,7 @@ describe('montante af: diámetro ligado al ramal conectado', () => {
       dNominal: '2"',
       recibeDeIds: ['RS1'],
       alimentaIds: [],
-    } as unknown as PlanoBajante;
+    });
     const { engine, alertas } = makeEngine([rs1], [b1]);
     updateElementById(engine, 'B1', { dNominal: '2"' });
     expect(engine.bajantes[0].dNominal).toBe('2"');

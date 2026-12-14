@@ -1,39 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { PlanoHistory } from '../PlanoHistory.ts';
 import { APARATOS_BY_TRAMO_KEY } from '../../../constants/storage-keys.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { makeCoreHistorial as makeCore } from './engineTestKit.ts';
 
 // Grupo de gesto (plan de rendimiento 2026-12-02, ronda 2): capturar UNA vez al iniciar y
 // registrar SOLO al confirmar. Un arrastre largo NO debe romperse (a diferencia de pause(),
 // que se auto-rearma a 1 s).
-
-function makeCore(): IPlanoEngineCore {
-  const ramal = {
-    id: 'R1',
-    net: 'san',
-    pts: [
-      [0, 0],
-      [100, 0],
-    ],
-    aparatoFin: '',
-  } as unknown as PlanoRamal;
-  return {
-    ramales: [ramal],
-    bajantes: [],
-    areas: [],
-    dims: [],
-    textAnnots: [],
-    guideLines: [],
-    crossFloorGhosts: [],
-    _netCounts: {},
-    activeRamal: null,
-    activeArea: null,
-    selId: null,
-    render: () => {},
-    _emitSelect: () => {},
-    _onDirtyCb: null,
-  } as unknown as IPlanoEngineCore;
-}
 
 describe('PlanoHistory — grupo de gesto', () => {
   it('un arrastre de muchos pasos se deshace de UNA sola vez', () => {

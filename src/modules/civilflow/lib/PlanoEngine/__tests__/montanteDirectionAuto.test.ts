@@ -1,28 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { handleMontanteDown } from '../creations/montantes.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { mkRamal as mkRamalBase } from './ramalFixtures.ts';
 
 function mkRamal(id: string, pts: number[][]): PlanoRamal {
-  return {
-    id,
-    net: 'af',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    material: '',
+  return mkRamalBase(id, 'af', pts, {
     diametro: '1/2"',
-    bloqueado: false,
     showLength: true,
     showName: true,
     showGuide: true,
-  } as PlanoRamal;
+  });
 }
 
 function makeEngine(ramales: PlanoRamal[]): { engine: IPlanoEngineCore; alerts: string[] } {

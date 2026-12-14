@@ -197,3 +197,96 @@ export function exigirParidad(eng: IPlanoEngineCore, mutacion: () => void): void
   // Y lo que importa de verdad: el índice se reconstruyó (no sirvió el anterior).
   expect(idxDespues).not.toBe(idxAntes);
 }
+
+/** Engine (motor) mínimo con ramales/bajantes y nivel P1, para quien solo lee esas listas. Ej: makeEngineMinimo([r], [ban]). */
+export function makeEngineMinimo(
+  ramales: PlanoRamal[],
+  bajantes: PlanoBajante[],
+): IPlanoEngineCore {
+  return {
+    ramales,
+    bajantes,
+    nivelActual: { label: 'P1', n: 1, npt: 0 },
+  } as unknown as IPlanoEngineCore;
+}
+
+/** Engine (motor) mínimo con plan cargado para asociación entre pisos (nivel P2). Ej: makeEnginePlanCargado('2'). */
+export function makeEnginePlanCargado(loadedPlanId: string): IPlanoEngineCore {
+  return {
+    _loadedPlanId: loadedPlanId,
+    bajantes: [],
+    ramales: [],
+    crossFloorGhosts: [],
+    nivelActual: { label: 'P2', n: 2, npt: 3 },
+    scaleM: 0.5,
+    updateElementById: () => {},
+    render: () => {},
+    _markDirty: () => {},
+  } as unknown as IPlanoEngineCore;
+}
+
+/** Core mínimo para PlanoHistory (historial) con un ramal R1 sin aparato; pasa [] para un core vacío o tu lista para benchmarks. Ej: new PlanoHistory(makeCoreHistorial([])). */
+export function makeCoreHistorial(ramales?: PlanoRamal[]): IPlanoEngineCore {
+  const ramal = {
+    id: 'R1',
+    net: 'san',
+    pts: [
+      [0, 0],
+      [100, 0],
+    ],
+    aparatoFin: '',
+  } as unknown as PlanoRamal;
+  const core = {
+    ramales: ramales ?? [ramal],
+    bajantes: [],
+    areas: [],
+    dims: [],
+    textAnnots: [],
+    guideLines: [],
+    crossFloorGhosts: [],
+    _netCounts: {},
+    activeRamal: null,
+    activeArea: null,
+    selId: null,
+    render: () => {},
+    _emitSelect: () => {},
+    _onDirtyCb: null,
+  };
+  return core as unknown as IPlanoEngineCore;
+}
+
+/** Motor mínimo para fusión por extremo: trazo entrante activo ya cargado y pxToM que divide píxeles/100. Ej: motorMergeExtremo([r], [[100, 0], [140, 0]]). */
+export function motorMergeExtremo(ramales: PlanoRamal[], incoming: number[][]) {
+  const eng = {
+    ramales,
+    bajantes: [],
+    activeRamal: { pts: incoming, net: 'san', tipo: 'ramal', padre: null, totalL: 0 },
+    _ramalDefaults: { diametro: '' },
+    _emitSelect: () => {},
+    _emitStatus: () => {},
+    _markDirty: () => {},
+    triggerAlert: () => {},
+    render: () => {},
+    pxToM: (n: number) => n / 100,
+  };
+  return eng as unknown as IPlanoEngineCore;
+}
+
+/** Motor real de canales con la red ll (Lluvias) y recolectora activas y nivel P1. Ej: makeEngineLluvias(). */
+export function makeEngineLluvias(): PlanoEngine {
+  const canv = makeCanvas();
+  const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
+  const eng = new PlanoEngineCtor(cw as never, null, canv);
+  eng.activeNetworks = new Set(['ll', 'recolectora']);
+  eng.nivelActual = { label: 'P1', n: 1, npt: 0 } as never;
+  return eng;
+}
+
+/** Motor real con alertas silenciadas y el zoom por defecto del constructor. Ej: makeEngineSinAlertas(). */
+export function makeEngineSinAlertas(): PlanoEngine {
+  const canv = makeCanvas();
+  const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
+  const eng = new PlanoEngineCtor(cw as never, null, canv);
+  (eng as unknown as { _onAlertCb: ((t: string, m: string) => void) | null })._onAlertCb = () => {};
+  return eng;
+}

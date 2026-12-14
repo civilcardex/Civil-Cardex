@@ -1,28 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { PlanoHistory } from '../PlanoHistory.ts';
-import type { IPlanoEngineCore } from '../PlanoState.ts';
+import { makeCoreHistorial } from './engineTestKit.ts';
 
 // Ítem 1: historial ÚNICO — Ctrl+Z revierte geometría + fantasmas entre pisos + conteos de
 // aparatos/accesorios (localStorage), y las operaciones compuestas dejan un solo snapshot.
-function makeEngine(): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales: [],
-    bajantes: [],
-    areas: [],
-    dims: [],
-    textAnnots: [],
-    guideLines: [],
-    crossFloorGhosts: [],
-    activeRamal: null,
-    activeArea: null,
-    selId: null,
-    _netCounts: {},
-    _emitSelect: () => {},
-    render: () => {},
-    _onDirtyCb: null,
-  };
-  return engine as IPlanoEngineCore;
-}
+// Mismo core mínimo que makeCoreHistorial, pero vacío: los tests empujan sus ramales.
+const makeEngine = () => makeCoreHistorial([]);
 
 describe('ítem 1 — historial general', () => {
   beforeEach(() => {

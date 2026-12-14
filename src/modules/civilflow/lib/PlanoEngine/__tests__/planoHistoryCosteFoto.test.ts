@@ -5,40 +5,11 @@ import {
   GAS_ACC_KEY,
   HYDRO_DATA_STORAGE_KEY,
 } from '../../../constants/storage-keys.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { makeCoreHistorial as makeCore } from './engineTestKit.ts';
 
 // Ronda RCI 2026-12-05 (bloque B): la foto de historial ya no parsea ni serializa los libros
 // de conteos (se leen crudos, una vez por clave) y el dedupe por hash es exacto en números
 // (antes los redondeaba a 2 decimales y confirmaba con JSON.stringify).
-function makeCore(): IPlanoEngineCore {
-  const ramal = {
-    id: 'R1',
-    net: 'san',
-    pts: [
-      [0, 0],
-      [100, 0],
-    ],
-    aparatoFin: '',
-  } as unknown as PlanoRamal;
-  const core = {
-    ramales: [ramal],
-    bajantes: [],
-    areas: [],
-    dims: [],
-    textAnnots: [],
-    guideLines: [],
-    crossFloorGhosts: [],
-    _netCounts: {},
-    activeRamal: null,
-    activeArea: null,
-    selId: null,
-    render: () => {},
-    _emitSelect: () => {},
-    _onDirtyCb: null,
-  };
-  return core as unknown as IPlanoEngineCore;
-}
-
 describe('PlanoHistory — costo de una foto', () => {
   beforeEach(() => {
     localStorage.clear();

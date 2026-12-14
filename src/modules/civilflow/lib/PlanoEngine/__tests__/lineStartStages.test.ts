@@ -8,6 +8,7 @@ import {
 import { handleKeyDown } from '../handleKeyDown.ts';
 import { finishRamal as terminarRamal } from '../finishRamal.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { mkRamal as mkRamalBase } from './ramalFixtures.ts';
 
 // Caracterización de handleLineDown (punto 2 de la Ronda 5): fija la conducta ACTUAL de las
 // etapas de arranque antes de extraerlas. Cualquier refactor debe mantener estos casos.
@@ -18,24 +19,7 @@ function mkRamal(
   pts: number[][],
   extra: Partial<PlanoRamal> = {},
 ): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '1',
-    dz: '',
-    uc: 0,
-    material: '',
-    diametro: '',
-    bloqueado: false,
-    ...extra,
-  } as PlanoRamal;
+  return mkRamalBase(id, net, pts, { piso: '1', ...extra });
 }
 
 /** Motor mínimo de arranque: pxToM es identidad (1 px = 1 m en este fixture) y captura status/alerts para afirmar mensajes sin DOM. Ej: clic en [100,0] continúa RAF1 en af (Agua Fría). */

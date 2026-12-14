@@ -1,60 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { civilManagerLoad, civilManagerSave, defaultState, saveCmDraft } from '../storage.ts';
-import type { CivilManagerState } from '../types.ts';
-import type { CmStorageScope } from '../storage/session.ts';
+import {
+  cmTestMocks,
+  cmTestPermiso as permiso,
+  cmTestScope as scope,
+  cmTestScopeKey as key,
+  resetCmTestScope,
+} from './cmTestScope.ts';
 import {
   getWorkspaceSaveStatus,
   setWorkspaceWriteAccess,
 } from '../../../lib/subscriptions/writeAccess.ts';
 
-const scope = { userId: 'u1', proyectoId: '11111111-1111-4111-8111-111111111111' };
-const permiso = { modulo: 'manage', ...scope } as const;
-const { rpc, drafts } = vi.hoisted(() => ({
-  rpc: vi.fn(),
-  drafts: new Map<
-    string,
-    {
-      state: CivilManagerState;
-      version: string | null;
-      pending: boolean;
-      scope: string[] | null;
-      presupuestos?: { editados: string[]; eliminados: string[] };
-    }
-  >(),
-}));
-const key = (value: CmStorageScope) => `${value.userId}:${value.proyectoId}`;
-vi.mock('../../../lib/supabase', () => ({ supabase: { rpc } }));
-vi.mock('../storage/session.ts', () => ({
-  cmScopeKey: (value: CmStorageScope) => `${value.userId}:${value.proyectoId}`,
-  captureCmScope: async () => scope,
-}));
-vi.mock('../storage/idb.ts', () => ({
-  loadFromIdb: async (value: CmStorageScope) => drafts.get(key(value)) ?? null,
-  saveToIdb: async (
-    value: CmStorageScope,
-    state: CivilManagerState,
-    version: string | null,
-    pending: boolean,
-    scope: string[] | null = null,
-    presupuestos?: { editados: string[]; eliminados: string[] },
-  ) => drafts.set(key(value), { state, version, pending, scope, presupuestos }),
-  hayRespaldoLegado: async () => false,
-}));
+const { rpc, drafts } = cmTestMocks;
+vi.mock('../../../lib/supabase', async () => (await import('./cmTestScope.ts')).cmSupabaseMock());
+vi.mock('../storage/session.ts', async () => (await import('./cmTestScope.ts')).cmSessionMock());
+vi.mock('../storage/idb.ts', async () => (await import('./cmTestScope.ts')).cmIdbMock());
 
 describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
-  beforeEach(async () => {
-    drafts.clear();
-    rpc.mockReset();
-    setWorkspaceWriteAccess(permiso, 'allowed');
-    rpc.mockResolvedValueOnce({
-      data: {
-        proyectos: [{ id: scope.proyectoId, updated_at: '2026-01-02T10:00:00Z' }],
-        config: {},
-      },
-      error: null,
-    });
-    await civilManagerLoad(scope);
-  });
+  beforeEach(() => resetCmTestScope(civilManagerLoad));
 
   it('cada guardado llama cm_save_project_state SIN reloj y deja el borrador confirmado', async () => {
     rpc.mockResolvedValue({ data: null, error: null });

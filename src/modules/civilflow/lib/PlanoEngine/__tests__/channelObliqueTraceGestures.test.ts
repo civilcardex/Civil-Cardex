@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { installCanvasGlobals, makeCanvas } from './canvasFixture.ts';
+import { installCanvasGlobals } from './canvasFixture.ts';
 import {
   geometriaCanalDesdePuntos,
   geometriaCanalAncho,
@@ -8,9 +8,7 @@ import {
 } from '../channelAssociation';
 import { handleCanalDown, commitCanalAncho } from '../drawingCreations.ts';
 import { handleKeyDown } from '../handleKeyDown.ts';
-import PlanoEngineCtor from '../PlanoEngine.ts';
-
-import type PlanoEngine from '../PlanoEngine.ts';
+import { makeEngineLluvias as makeEngine } from './engineTestKit.ts';
 
 // 8 ítems canal/lluvias: diagonal + base-corta + renumber + etiqueta persistente.
 
@@ -19,15 +17,6 @@ beforeAll(() => {
   const globals = globalThis as Record<string, unknown>;
   globals.requestAnimationFrame ??= () => 0;
 });
-
-function makeEngine(): PlanoEngine {
-  const canv = makeCanvas();
-  const cw = { addEventListener: () => {}, removeEventListener: () => {}, style: {} };
-  const eng = new PlanoEngineCtor(cw as never, null, canv);
-  eng.activeNetworks = new Set(['ll', 'recolectora']);
-  eng.nivelActual = { label: 'P1', n: 1, npt: 0 } as never;
-  return eng;
-}
 
 // pxToM stub: 1 unidad de plano = 1 cm (geometría pura, sin escala).
 const pxToM = (d: number) => d / 100;

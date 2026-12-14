@@ -1,57 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { autoDetectRamalConnections } from '../PlanoEngineNetwork.ts';
-import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { makeEngineMinimo as makeEngine } from './engineTestKit.ts';
+import { makeBajante, makeRamalSan as makeRamal } from './ramalFixtures.ts';
 
 /**
  * Paridad del índice local de autoDetectRamalConnections con el barrido completo: el más
  * cercano gana y, en empate exacto, el PRIMERO de la lista del motor.
  * Ej: dos bajantes a 0.3 del extremo → se queda el que aparece primero.
  */
-
-function makeRamal(id: string, pts: number[][], fin = '', ini = ''): PlanoRamal {
-  return {
-    id,
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini,
-    fin,
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: false,
-  } as PlanoRamal;
-}
-
-function makeBajante(id: string, x: number, y: number): PlanoBajante {
-  return {
-    id,
-    code: id,
-    net: 'san',
-    tipo: 'bajante',
-    x,
-    y,
-    recibeDeIds: [],
-    alimentaIds: [],
-  } as unknown as PlanoBajante;
-}
-
-function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[]): IPlanoEngineCore {
-  return {
-    ramales,
-    bajantes,
-    nivelActual: { label: 'P1', n: 1, npt: 0 },
-  } as unknown as IPlanoEngineCore;
-}
 
 describe('autoDetectRamalConnections (índice local)', () => {
   it('gana el bajante MÁS cercano aunque venga después en la lista', () => {

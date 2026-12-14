@@ -33,25 +33,7 @@ import {
 import { migrateAssocLayoutOnLoad, markAssocLayout } from '../../utils/assocLayoutMigration.ts';
 import { prefetchAllTrazos } from '../../utils/prefetchStrokes.ts';
 import { clearBajanteAssociation } from '../../utils/bajanteAssociation';
-
-function resetStorage() {
-  const m = new Map<string, string>();
-  (globalThis as unknown as { localStorage: Storage }).localStorage = {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      m.set(k, String(v));
-    },
-    removeItem: (k: string) => {
-      m.delete(k);
-    },
-    clear: () => m.clear(),
-    key: (i: number) => [...m.keys()][i] ?? null,
-    get length() {
-      return m.size;
-    },
-  };
-  (globalThis as unknown as { window: unknown }).window = globalThis;
-}
+import { reinstalarLocalStorageVacio as resetStorage } from '../../../../test/storageHarness.ts';
 
 const setLS = (k: string, v: unknown) =>
   (globalThis as unknown as { localStorage: Storage }).localStorage.setItem(k, JSON.stringify(v));

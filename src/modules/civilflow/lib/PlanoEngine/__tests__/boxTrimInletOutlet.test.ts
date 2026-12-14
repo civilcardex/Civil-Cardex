@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { drawRamalPath } from '../renderers/drawRamalPath.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Regresión (orig. usuario 2026-09-18): el renderer recortaba al borde de la caja AMBOS
 // extremos (ini y fin) — un trazo que ENTRA a una caja AN/ALL quedaba cortado en el borde
@@ -79,28 +80,15 @@ const caja = (code: string): PlanoBajante =>
     dNominal: '4"',
   }) as unknown as PlanoBajante;
 
-const ramal = (pts: number[][], ini: string, fin: string): PlanoRamal =>
-  ({
-    id: 'RS1',
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: 'RS1',
-    ini,
-    fin,
-    piso: '',
-    dz: '',
-    uc: 1,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '4"',
-    pendiente: 0,
-    bloqueado: true,
-  }) as PlanoRamal;
+const baseR = ramalConDefaults({
+  id: 'RS1',
+  label: 'RS1',
+  uc: 1,
+  diametro: '4"',
+  pendiente: 0,
+  bloqueado: true,
+});
+const ramal = (pts: number[][], ini: string, fin: string): PlanoRamal => baseR({ pts, ini, fin });
 
 describe('caja trim: entra sin salir no se recorta', () => {
   let ctx: CanvasRenderingContext2D;

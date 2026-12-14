@@ -3,6 +3,7 @@ import { selectAt } from '../PlanoEngineSelection.ts';
 import { hitTestRightClick } from '../PlanoEngineHitTesting.ts';
 import { handleSelectDown } from '../handleMouseDown.ts';
 import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // Regresión: un CANAL de aguas lluvias es una canaleta de fondo — su zona de clic (rectángulo
 // ×1.1) NO debe ganarle a un ramal que cruza esa zona. Antes del fix, selectAt/hitTestRightClick
@@ -10,32 +11,18 @@ import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.t
 // seleccionaba el canal y cambiaba la red activa a aguas lluvias (o alertaba "Debe activar la
 // red de aguas lluvias" si inactiva).
 
-function makeRamal(over: Partial<PlanoRamal>): PlanoRamal {
-  return {
-    id: 'RAF1',
-    net: 'af',
-    tipo: 'ramal',
-    padre: null,
-    pts: [
-      [0, 0],
-      [0, 100],
-    ],
-    totalL: 100,
-    label: 'RAF1',
-    ini: '',
-    fin: '',
-    piso: 'P1',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    ...over,
-  };
-}
+const makeRamal = ramalConDefaults({
+  id: 'RAF1',
+  net: 'af',
+  pts: [
+    [0, 0],
+    [0, 100],
+  ],
+  totalL: 100,
+  label: 'RAF1',
+  piso: 'P1',
+  pendiente: 0,
+});
 
 function makeCanal(x: number, y: number, w: number, h: number): PlanoBajante {
   return {

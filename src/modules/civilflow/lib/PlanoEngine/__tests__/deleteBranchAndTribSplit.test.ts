@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { finishRamal } from '../PlanoEngineDrawing.ts';
 import { deleteSelected } from '../deleteSelected.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   const engine: Partial<IPlanoEngineCore> = {
@@ -47,29 +48,14 @@ function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
   };
   return engine as IPlanoEngineCore;
 }
-const mk = (o: Partial<PlanoRamal>): PlanoRamal =>
-  ({
-    id: 'R',
-    net: 'af',
-    tipo: 'ramal',
-    padre: null,
-    pts: [],
-    totalL: 0,
-    label: 'R',
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 2,
-    bloqueado: true,
-    ...o,
-  }) as PlanoRamal;
+const mk = ramalConDefaults({
+  id: 'R',
+  net: 'af',
+  label: 'R',
+  pts: [],
+  pendiente: 2,
+  bloqueado: true,
+});
 
 describe('#1 tee no se desplaza al extremo al borrar el brazo', () => {
   it('cuando el brazo borrado lleva la tee, el sobreviviente NO recibe codo nuevo', () => {

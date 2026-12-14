@@ -13,6 +13,26 @@ export function resetStorage(): void {
   sessionStorage.clear();
 }
 
+/** Reinstala un localStorage (almacén del navegador) nuevo y vacío —objeto nuevo, no clear()— y deja window apuntando al global, para código que toca window.localStorage en entorno node. Ej: beforeEach(reinstalarLocalStorageVacio); */
+export function reinstalarLocalStorageVacio(): void {
+  const m = new Map<string, string>();
+  (globalThis as unknown as { localStorage: Storage }).localStorage = {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      m.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      m.delete(k);
+    },
+    clear: () => m.clear(),
+    key: (i: number) => [...m.keys()][i] ?? null,
+    get length() {
+      return m.size;
+    },
+  };
+  (globalThis as unknown as { window: unknown }).window = globalThis;
+}
+
 /** Documento de trazos de un piso: doc crudo bajo `civilflow_trazos_<planoId>`. */
 export function seedTrazos(planoId: string | number, doc: Record<string, unknown>): void {
   localStorage.setItem(`civilflow_${TRAZOS_PREFIX}${planoId}`, JSON.stringify(doc));

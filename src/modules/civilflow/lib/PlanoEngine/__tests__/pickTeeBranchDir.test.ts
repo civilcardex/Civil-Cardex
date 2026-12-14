@@ -1,67 +1,22 @@
 import { describe, it, expect } from 'vitest';
 import { pickTeeBranchDir } from '../renderers/renderRamales.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import type { PlanoRamal } from '../PlanoState.ts';
+import { makeStubEngine } from './engineTestKit.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 // pickTeeBranchDir debe elegir el lado de la rama hacia el ramal que cruza PERPENDICULARMENTE
 // real, y NO debe dejarse engañar por segmentos colineales (stubs de división) que también tocan
 // la unión.
 
-function makeEngine(ramales: PlanoRamal[]): IPlanoEngineCore {
-  const engine: Partial<IPlanoEngineCore> = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
+const makeEngine = (ramales: PlanoRamal[]) =>
+  makeStubEngine(ramales, {
     activeNet: 'af',
-    tipoTramo: 'ramal',
-    padreTributario: null,
-    tool: 'line',
-    activeRamal: null,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    _netCounts: { af: { ramal: 0, tributario: 0 } },
-    nivelActual: { label: 'P1', n: 1, npt: 0 } as unknown as IPlanoEngineCore['nivelActual'],
-    pxToM: (px: number) => px,
-    getBajantesFantasma: () => [],
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    _renumberRamales: () => {},
-  };
-  return engine as IPlanoEngineCore;
-}
+    extra: { _netCounts: { af: { ramal: 0, tributario: 0 } } },
+  });
 
+const baseR = ramalConDefaults({ net: 'af', pendiente: 0, bloqueado: true });
 function makeRamal(id: string, pts: number[][], opts: Partial<PlanoRamal> = {}): PlanoRamal {
-  return {
-    id,
-    net: 'af',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: true,
-    ...opts,
-  } as PlanoRamal;
+  return baseR({ id, label: id, pts, ...opts });
 }
 
 describe('pickTeeBranchDir — horizontal through ramal, vertical tributario', () => {

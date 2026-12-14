@@ -1,32 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { collectConnectedGraph } from '../handleMouseDown.ts';
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
+import { ramalConDefaults } from './ramalFixtures.ts';
 
 /** Grafo conectado al arrastrar: debe traer vecinos con punto coincidente y seguir por ellos (segundo salto), sin traer cruces cercanos sin contacto. Ej: vent (Ventilación) tocando el vértice interior [10,0] de un san (Sanitaria) entra; cruzando a 5 px, no. */
 
 /** Ramal mínimo del grafo: piso '' y bloqueado true fijos, porque ningún caso varía piso ni bloqueo. */
+const baseR = ramalConDefaults({ pendiente: 0, bloqueado: true });
 function makeRamal(id: string, net: string, pts: number[][]): PlanoRamal {
-  return {
-    id,
-    net,
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini: '',
-    fin: '',
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: true,
-  } as PlanoRamal;
+  return baseR({ id, net, pts });
 }
 
 /** Núcleo mínimo (cast): solo ramales/bajantes, que es el estado que ejercita esta suite. */

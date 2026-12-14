@@ -3,36 +3,14 @@ import {
   autoDetectRamalConnections,
   podarReferenciasStaleDeBajantes,
 } from '../PlanoEngineNetwork.ts';
-import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import type { PlanoBajante } from '../PlanoState.ts';
+import { makeEngineMinimo as makeEngine } from './engineTestKit.ts';
+import { makeRamalSan as makeRamal } from './ramalFixtures.ts';
 
 // Regresión (orig. usuario 2026-09-18): borrar/recortar un trazo dejaba a la caja o
 // bajante/montante "recordando" la asociación (recibeDeIds/alimentaIds con ids de trazos que
 // ya no llegan) — Bajante completo fantasma y conteos podridos. La poda corre tras el
 // auto-detect en cada _markDirty: solo sobrevive la asociación cuyo extremo SIGUE tocando.
-
-function makeRamal(id: string, pts: number[][], fin = '', ini = ''): PlanoRamal {
-  return {
-    id,
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini,
-    fin,
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: false,
-  } as PlanoRamal;
-}
 
 function makeBajante(
   id: string,
@@ -51,14 +29,6 @@ function makeBajante(
     alimentaIds: [],
     ...extra,
   } as unknown as PlanoBajante;
-}
-
-function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[]): IPlanoEngineCore {
-  return {
-    ramales,
-    bajantes,
-    nivelActual: { label: 'P1', n: 1, npt: 0 },
-  } as unknown as IPlanoEngineCore;
 }
 
 describe('podarReferenciasStaleDeBajantes', () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { puntoEnCaja, checkRamalAnglesExcludingConnections } from '../junctionAutoSplit.ts';
 import type { IPlanoEngineCore, PlanoBajante, PlanoRamal } from '../PlanoState.ts';
+import { ramalMinimo } from './ramalFixtures.ts';
 
 // Entrar a una caja (aguas negras/lluvias) no valida ángulo: el segmento de conexión lo
 // dicta la caja, no la cuadrícula. Test a escala real, sin depender de `_circ`.
@@ -28,14 +29,7 @@ const caja = (x: number, y: number, net = 'san'): PlanoBajante =>
     y,
   }) as unknown as PlanoBajante;
 
-const ramal = (pts: number[][]): PlanoRamal =>
-  ({
-    id: 'RS1',
-    net: 'san',
-    tipo: 'ramal',
-    pts,
-    label: 'RS1',
-  }) as unknown as PlanoRamal;
+const ramal = (pts: number[][]): PlanoRamal => ramalMinimo('RS1', pts, { label: 'RS1' });
 
 describe('puntoEnCaja', () => {
   it('centro, borde y esquina dentro; fuera y otra red fuera', () => {

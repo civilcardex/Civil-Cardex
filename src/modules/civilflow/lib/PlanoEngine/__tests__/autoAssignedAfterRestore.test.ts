@@ -1,49 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { PlanoHistory } from '../PlanoHistory.ts';
 import { autoDetectRamalConnections } from '../PlanoEngineNetwork.ts';
-import type { IPlanoEngineCore, PlanoRamal, PlanoBajante } from '../PlanoState.ts';
+import type { IPlanoEngineCore, PlanoBajante, PlanoRamal } from '../PlanoState.ts';
+import { makeBajante, makeRamalSan as makeRamal } from './ramalFixtures.ts';
 
 // Regresión H-01 (auditoría 2026-12-04): el marcador de "esto lo escribió la detección" vive
 // por identidad de objeto. Deshacer repone clones sin marcador, así que la conexión automática
 // quedaba congelada como si el usuario la hubiera digitado: mover la punta ya no la limpiaba
 // y el dato falso se guardaba. restoreSnapshot debe re-detectar sobre la geometría restaurada.
-
-function makeRamal(id: string, pts: number[][], fin = '', ini = ''): PlanoRamal {
-  return {
-    id,
-    net: 'san',
-    tipo: 'ramal',
-    padre: null,
-    pts,
-    totalL: 0,
-    label: id,
-    ini,
-    fin,
-    piso: '',
-    dz: '',
-    uc: 0,
-    labelX: 0,
-    labelY: 0,
-    labelAngle: 0,
-    material: '',
-    diametro: '',
-    pendiente: 0,
-    bloqueado: false,
-  } as PlanoRamal;
-}
-
-function makeBajante(id: string, x: number, y: number): PlanoBajante {
-  return {
-    id,
-    code: id,
-    net: 'san',
-    tipo: 'bajante',
-    x,
-    y,
-    recibeDeIds: [],
-    alimentaIds: [],
-  } as unknown as PlanoBajante;
-}
 
 function makeEngine(ramales: PlanoRamal[], bajantes: PlanoBajante[]): IPlanoEngineCore {
   const engine: Partial<IPlanoEngineCore> = {
