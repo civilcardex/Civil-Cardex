@@ -18,6 +18,7 @@ import { useProfileLogout } from './useProfileLogout.ts';
 import { ProfileHeader, type ChipVencimiento } from './ProfileHeader.tsx';
 import { ProfilePersonalInfo } from './ProfilePersonalInfo.tsx';
 import { ProfileDialogs } from './ProfileDialogs.tsx';
+import { DeleteAccountZone } from './DeleteAccountZone.tsx';
 
 /** Perfil del usuario: datos de la cuenta, sus suscripciones (módulos y vigencia), gestión de proyectos y acceso a /empresa. */
 function ProfilePage() {
@@ -141,7 +142,7 @@ function ProfilePage() {
     /* min-h-full (no screen): el contenedor vive dentro del <main> de Layout que ya mide
      * 100vh − 56px (pt-14) — con screen el mínimo sobrepasa el viewport y garantiza scroll. */
     <div className="flex flex-col flex-1 min-h-full">
-      <div className="space-y-6 max-w-[1200px] mx-auto w-full px-4 lg:px-6 flex-1">
+      <div className="space-y-6 max-w-[1200px] mx-auto w-full px-4 lg:px-6 flex-1 mt-6">
         <script type="application/ld+json">{JSON.stringify(personJsonLd)}</script>
         <ProfileDialogs
           modSelOpen={showModSel}
@@ -213,7 +214,9 @@ function ProfilePage() {
             las pendientes enlazan a /pricing?ref=… para seguir la verificación. */}
         {SUSCRIPCIONES_ACTIVAS && <PaymentHistory />}
 
-        <div className="flex justify-end">
+        {user && <DeleteAccountZone correoUsuario={user?.email ?? ''} />}
+
+        <div className="flex justify-end mb-8">
           <button
             type="button"
             onClick={() => setConfirmLogout(true)}

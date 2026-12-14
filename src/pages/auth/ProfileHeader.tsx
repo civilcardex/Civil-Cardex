@@ -37,7 +37,7 @@ export function ProfileHeader({
   onRenovar,
 }: ProfileHeaderProps) {
   return (
-    <header className="border border-outline-variant bg-surface-container p-6">
+    <header className="border border-outline-variant bg-surface-container p-6 pt-8">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <div
