@@ -25,7 +25,7 @@ const FIT_INFO: {
   { cod: 'c45', corto: 'codo 45°' },
   { cod: 'c90', corto: 'codo 90°' },
   { cod: 'clr', corto: 'codo 90° radio largo' },
-  { cod: 'tee', corto: 'tee giro' },
+  { cod: 'tee', corto: 'tee' },
   { cod: 'mar', corto: 'válvula mariposa' },
   { cod: 'comp', corto: 'válvula compuerta' },
   { cod: 'ret', corto: 'válvula retención' },

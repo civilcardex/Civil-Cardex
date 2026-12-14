@@ -113,7 +113,7 @@ it('accesorios del brazo: solo lectura con Leq en bold blanca; sin botón ni mod
     expect(leq, 'resumen con corrección húmeda (C=120) del 4"').toBeTruthy();
     expect(leq!.style.fontWeight).toBe('700');
     expect(leq!.style.color).toMatch(/255|#fff|white/i);
-    expect(container.textContent).toContain('1 codo 90° · 1 tee giro');
+    expect(container.textContent).toContain('1 codo 90° · 1 tee');
     /* Sin botón «+ Agregar» ni botón alguno en la celda, y ningún modal al hacer click. */
     expect(
       Array.from(container.querySelectorAll('button')).some((b) =>

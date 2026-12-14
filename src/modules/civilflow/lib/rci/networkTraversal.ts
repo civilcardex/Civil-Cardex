@@ -154,48 +154,61 @@ export function recorrerTramos(recorrido: {
       `Tramos sin resolver (${[...pend].map((y) => `${nombreNudoVisible(y.de)}→${nombreNudoVisible(y.a)}`).join(', ')}): revise que no haya ciclos.`,
     );
   if (!root) errs.push('Falta el nudo final de la red del piso.');
-  /* Dos diagnósticos de conectividad, un solo recorrido por nudo:
-   * - Rama muerta (local): el nudo tiene caudal entrando pero ninguna salida hidráulica
-   *   (`outs` excluye los tramos sueltos sinConexion). Aunque el nudo toque la raíz vía
-   *   su predecesor (B→C y B→D, C sin continuación), su caudal no tiene a dónde ir: sin
-   *   este chequeo la rama muerta pasaba en silencio y el Q completo del nudo se
-   *   duplicaba por cada salida.
-   * - «Interrumpido» (componente): el nudo no está en la misma componente que la
-   *   derivación en la red HIDRÁULICA (solo tramos con cálculo, no los sinConexion que
-   *   quedan fuera del cálculo, aunque sí dibujados y en la tabla). Si la raíz no
-   *   pertenece al grafo (raíz inventada sin montante), se salta: ya lo dice «Ningún
-   *   ramal llega…», y repetir «se interrumpe en X» por cada nudo solo ruido. */
+  /* Diagnóstico de conectividad dirigida (H-05): un nudo con caudal recibido debe poder
+   * llegar a la derivación siguiendo el sentido real de cada tramo (de → a, el mismo que
+   * consume route(); los ramales-eslabón llegan a este arreglo ya orientados de=nudoEntrada
+   * y a=con, así que no necesitan trato aparte). La componente no dirigida no basta: en
+   * B→C y B→D con raíz D, C está en la componente vía B pero es terminal y su caudal no
+   * tiene recorrido de retorno. Solo si ni siquiera hay componente hidráulica calculada
+   * se conserva el mensaje de interrupción; los tramos sinConexion quedan fuera de los
+   * tres recorridos (no enlazan ni cuentan como camino). Si la raíz no pertenece al grafo
+   * (raíz inventada sin montante), se salta: ya lo dice «Ningún ramal llega…».
+   * Los nudos aguas abajo de la derivación no se repiten aquí: ya los reporta «La
+   * derivación … tiene tramos de salida» en network.ts. */
   {
     const ady = new Map<string, string[]>();
+    const entrantes = new Map<string, string[]>(); // a → nudos de (para caminar hacia atrás)
+    const salientes = new Map<string, string[]>(); // de → nudos a (aguas abajo de la raíz)
     const enlazar = (x: string, y: string): void => {
       if (!x || !y) return;
       (ady.get(x) || ady.set(x, []).get(x)!).push(y);
       (ady.get(y) || ady.set(y, []).get(y)!).push(x);
     };
-    for (const y of tramos) if (!y.t.sinConexion) enlazar(y.de, y.a);
+    const dirigir = (mapa: Map<string, string[]>, desde: string, hacia: string): void => {
+      (mapa.get(desde) || mapa.set(desde, []).get(desde)!).push(hacia);
+    };
+    for (const y of tramos) {
+      if (!y.de || !y.a || y.t.sinConexion) continue;
+      enlazar(y.de, y.a);
+      dirigir(entrantes, y.a, y.de);
+      dirigir(salientes, y.de, y.a);
+    }
     const raizEnGrafo = ady.has(root);
-    const componenteRaiz = new Set<string>();
-    if (root) {
-      componenteRaiz.add(root);
-      const cola = [root];
+    const alcanzablesDesde = (mapa: Map<string, string[]>, origen: string): Set<string> => {
+      const visto = new Set<string>([origen]);
+      const cola = [origen];
       while (cola.length) {
         const cur = cola.shift()!;
-        for (const nb of ady.get(cur) || []) {
-          if (componenteRaiz.has(nb)) continue;
-          componenteRaiz.add(nb);
+        for (const nb of mapa.get(cur) || []) {
+          if (visto.has(nb)) continue;
+          visto.add(nb);
           cola.push(nb);
         }
       }
-    }
-    const llegaARaiz = (desde: string): boolean => componenteRaiz.has(desde);
+      return visto;
+    };
+    const componenteRaiz = alcanzablesDesde(ady, root);
+    const lleganARaiz = alcanzablesDesde(entrantes, root);
+    const desdeRaiz = alcanzablesDesde(salientes, root);
     Object.values(nodes).forEach((nd) => {
-      if (nd.nombre !== root && !nd.outs?.length && nd.inflows.length)
-        errs.push(
-          `El nudo ${nombreNudoVisible(nd.nombre)} no tiene salida: conéctelo con un tramo hacia ${root ? nombreNudoVisible(root) : 'el nudo de alimentación'}.`,
-        );
-      if (raizEnGrafo && nd.nombre !== root && nd.inflows.length && !llegaARaiz(nd.nombre))
+      if (!raizEnGrafo || nd.nombre === root || !nd.inflows.length) return;
+      if (!componenteRaiz.has(nd.nombre))
         errs.push(
           `El recorrido hidráulico se interrumpe en el nudo ${nombreNudoVisible(nd.nombre)} antes de llegar a ${root ? `la derivación ${nombreNudoVisible(root)}` : 'la derivación'}.`,
+        );
+      else if (!lleganARaiz.has(nd.nombre) && !desdeRaiz.has(nd.nombre))
+        errs.push(
+          `El nudo ${nombreNudoVisible(nd.nombre)} no puede llegar a ${root ? `la derivación ${nombreNudoVisible(root)}` : 'la derivación'} siguiendo el sentido de los tramos: recibe caudal, pero no tiene recorrido hasta la derivación.`,
         );
     });
   }

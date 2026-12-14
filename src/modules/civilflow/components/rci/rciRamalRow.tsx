@@ -12,7 +12,7 @@ import type { EspAcc } from '../../lib/rci/types.ts';
 import { DIAM_BY_MAT, diamListPorMaterial } from '../../constants/engineeringDataMaterials.ts';
 
 /** Texto de la celda Accesorios del brazo: DOS LÍNEAS de solo lectura — la lista de partes
- *  («1 codo 90° · 1 tee giro») y debajo la longitud equivalente total, solo del cálculo y de
+ *  («1 codo 90° · 1 tee») y debajo la longitud equivalente total, solo del cálculo y de
  *  lo leído del dibujo (sin longitud adicional editable). */
 const ACC_TXT: CSSProperties = {
   display: 'flex',
@@ -186,7 +186,7 @@ function RciRamalRow_({ f, editRam, setRamal, zRamTxt, sistema, catEsp }: RciRam
         {f.P !== null ? f.P.toFixed(2) : '—'}
       </td>
       <td className="c" style={TDC}>
-        {f.Keq !== null ? f.Keq.toFixed(3) : '—'}
+        {f.Keq !== null ? f.Keq.toFixed(2) : '—'}
       </td>
       <td className="c" style={TDC}>
         {f.Vmax !== null ? f.Vmax.toFixed(2) : '—'}

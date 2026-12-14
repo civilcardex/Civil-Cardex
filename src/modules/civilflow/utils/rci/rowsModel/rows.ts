@@ -186,7 +186,7 @@ export interface FilaRamalRci {
   /** true si la ruta del ramal cerró con datos completos. */
   ok: boolean;
   /* Accesorios del BRAZO (los que consume brazoAccessories): las 7 estándar en el orden
-   * FIT/LEQ de tables.ts (codo 45°, codo 90°, radio largo, tee giro, mariposa, compuerta,
+   * FIT/LEQ de tables.ts (codo 45°, codo 90°, radio largo, tee, mariposa, compuerta,
    * retención), el texto de especiales (esp: «VA+DF») y la otra longitud equivalente (m). */
   c45?: number | null;
   c90?: number | null;
@@ -331,6 +331,20 @@ export interface FilaTramoRci {
   /** Presión al INICIO del tramo (psi, la primera fila de su ruta). */
   Pini: number | null;
   ok: boolean;
+  /* Accesorios del TRAMO (los que consume brazoAccessories, igual que el brazo del ramal):
+   * las 7 estándar en el orden FIT/LEQ, el texto de especiales (esp) y la Leq adicional (m). */
+  c45?: number | null;
+  c90?: number | null;
+  clr?: number | null;
+  tee?: number | null;
+  mar?: number | null;
+  comp?: number | null;
+  ret?: number | null;
+  esp?: string;
+  leqOtros?: number | null;
+  /** Tee de PASO RECTO detectada en el extractor: se muestra en Accesorios pero NO suma
+   *  Leq (el fitting ya lo paga el tramo que gira en esa misma unión; sin doble conteo). */
+  teePaso?: boolean;
 }
 
 /** Filas de tramos del piso activo. Ej: la T2 del ejemplo cierra con Q 128.54 y Pfin 37.70. */
@@ -377,7 +391,9 @@ export function filasTramos(
       a: txtDe(t.a),
       iniDibujo: txtDe(t.iniDibujo),
       finDibujo: txtDe(t.finDibujo),
-      mat: txtDe(t.mat),
+      /* Material: la fila hereda el de la RED cuando no trae propio (igual que el ramal):
+       * sin material no hay tabla LEQ ni factor de corrección para la columna Accesorios. */
+      mat: txtDe(t.mat) || txtDe(red?.mat),
       dn: dnTramo,
       L: num(t.L),
       desgPlanta: desg.planta,
@@ -393,6 +409,17 @@ export function filasTramos(
       Qotros: qOtros,
       Pini: calc ? calc.Pini : null,
       ok: !!y?.res?.valid,
+      /* Accesorios del tramo tal como los trae la fila del estado (TuberiaRow). */
+      c45: num(t.c45),
+      c90: num(t.c90),
+      clr: num(t.clr),
+      tee: num(t.tee),
+      mar: num(t.mar),
+      comp: num(t.comp),
+      ret: num(t.ret),
+      esp: txtDe(t.esp),
+      leqOtros: num(t.leqOtros),
+      teePaso: t.teePaso === true,
     });
   }
   return filas;

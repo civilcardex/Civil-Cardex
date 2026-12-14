@@ -60,7 +60,27 @@ export function calcRamal(
     Number.isFinite(posConDib) &&
     (posConDib as number) >= (posDib as number[])[n - 1];
   const brazoDib = dibOk ? (posConDib as number) - (posDib as number[])[n - 1] : 0;
-  x.brazo = dibOk ? brazoDib : brazo;
+  /* Conducción pura (sin rociadores que fluyen, n = 0): el ramal eslabona dos nudos y su única
+   *  fila lleva la longitud completa — posConDib (posición de la conexión en el dibujo) si la
+   *  geometría es coherente (sin posiciones de rociador) y, si no, la Lr (longitud del ramal
+   *  punta→conexión, la misma que el extractor guardó como longitud dibujada). El brazo
+   *  Lr − (n−1)·S no aplica con n = 0: sumaría una separación de más. */
+  const dibPuraOk =
+    n === 0 &&
+    !!posDib &&
+    posDib.length === 0 &&
+    typeof posConDib === 'number' &&
+    Number.isFinite(posConDib) &&
+    posConDib >= 0;
+  const lonPura: number | '' =
+    n !== 0
+      ? ''
+      : dibPuraOk
+        ? (posConDib as number)
+        : Lr !== null && Lr >= 0
+          ? Lr
+          : (num(r.brazo) ?? '');
+  x.brazo = dibOk ? brazoDib : n === 0 && lonPura !== '' ? lonPura : brazo;
   /* Sin nudo de conexión: el detalle muestra un guion (mismo vacío que las tablas), no «?» (ped. usuario 2026-12-09). */
   const con = String(r.con || '').trim() || '—';
   const build = (dn: string) => {
@@ -103,7 +123,29 @@ export function calcRamal(
             },
       );
     }
-    if (entrada) {
+    if (n === 0) {
+      /* Conducción pura: la única fila va de la entrada a `con` con la longitud real y todos
+       *  los accesorios del ramal (como la última fila de un ramal con rociadores); el caudal
+       *  recibido (Q0) la atraviesa sin sumar rociadores. */
+      rows.push({
+        ni: entrada?.nudo || String(r.nudoEntrada || '').trim() || '—',
+        nf: con,
+        mat,
+        dn,
+        L: lonPura,
+        c45: r.c45,
+        c90: r.c90,
+        clr: r.clr,
+        tee: r.tee,
+        mar: r.mar,
+        comp: r.comp,
+        ret: r.ret,
+        esp: r.esp,
+        leqOtros: r.leqOtros,
+        zi: entrada?.z ?? zr,
+        zf: zc,
+      });
+    } else if (entrada) {
       rows.unshift({
         ni: entrada.nudo,
         nf: String(x.n0),
@@ -215,18 +257,20 @@ export function computeRed(
   };
   const conduccionesConRociadores: TramoCalc[] = [];
   rams.forEach((x) => {
-    if (x.fl <= 0) return;
-    if (porNudo || (!x.r.mat && red!.mat)) {
-      const zr = num(x.r.zr) ?? zRam;
-      x.rEff = Object.assign({}, x.r, {
-        mat: x.r.mat || red!.mat,
-        zr,
-        zc: porNudo ? zNode(String(x.r.con || '').trim()) : x.r.zc,
-      });
-    }
     const con = String(x.r.con || '').trim();
     const desde = x.r.nudoEntrada?.trim();
-    if (desde && con) {
+    /* Eslabón entre dos nudos definidos (ped. usuario: conectados por otros ramales): su
+     * conducción cuenta aunque no tenga rociadores propios — sin ella el nudo remoto quedaba
+     * como rama muerta aunque el dibujo lo conecta a la red por este ramal. */
+    if (desde && con && desde !== con) {
+      if (porNudo || (!x.r.mat && red!.mat)) {
+        const zr = num(x.r.zr) ?? zRam;
+        x.rEff = Object.assign({}, x.r, {
+          mat: x.r.mat || red!.mat,
+          zr,
+          zc: porNudo ? zNode(con) : x.r.zc,
+        });
+      }
       conduccionesConRociadores.push({
         t: x.r,
         i: (red!.tramos?.length ?? 0) + conduccionesConRociadores.length,
@@ -235,6 +279,15 @@ export function computeRed(
         ramal: x,
       });
       return;
+    }
+    if (x.fl <= 0) return;
+    if (porNudo || (!x.r.mat && red!.mat)) {
+      const zr = num(x.r.zr) ?? zRam;
+      x.rEff = Object.assign({}, x.r, {
+        mat: x.r.mat || red!.mat,
+        zr,
+        zc: porNudo ? zNode(String(x.r.con || '').trim()) : x.r.zc,
+      });
     }
     const c = calcRamal(x, ro, ctx);
     x.rows = c.rows;

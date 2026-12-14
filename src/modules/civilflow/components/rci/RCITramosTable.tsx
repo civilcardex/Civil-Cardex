@@ -6,13 +6,31 @@ import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { anchoValor, celdaEditable } from './RCIEditableCell.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { TH10 } from '../../styles/sharedTableStyles.ts';
-import { DIAMETROS, MATERIALES } from '../../utils/rci/RCIRowsModel.ts';
+import { DIAMETROS, MATERIALES, brazoAccessories } from '../../utils/rci/RCIRowsModel.ts';
 import type { FilaTramoRci } from '../../utils/rci/RCIRowsModel.ts';
 import { TDC, CELDA } from './RCIEditableCell.tsx';
 import { fmt } from '../../utils/rci/RCIRowsModel2.ts';
-import type { Red } from '../../lib/rci/types.ts';
+import { fmtEs } from '../../lib/rci/fmtEs.ts';
+import type { EspAcc, Red } from '../../lib/rci/types.ts';
 
 const CELDA_COTA: CSSProperties = { padding: '1px 2px' };
+
+/** Texto de la celda Accesorios del tramo: DOS LÍNEAS de solo lectura — la lista de partes
+ *  («1 codo 90° · 1 tee») y debajo la longitud equivalente total. Espejo de la celda
+ *  «Accesorios del brazo» de Ramales del piso (ped. usuario). */
+const ACC_TXT: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: 1,
+  width: '100%',
+  minHeight: 28,
+  color: 'var(--txt2)',
+  fontSize: 10,
+  lineHeight: 1.2,
+  padding: '2px 5px',
+  textAlign: 'left',
+};
 
 /** Props de la tabla de tramos: los handlers escriben en el estado del padre vía ctx.editar
  *  (setZNudo crea la entrada del nudo si aún no existe). */
@@ -26,6 +44,8 @@ export function RciTramosTable({
   zRamTxt,
   raiz,
   altDeriv,
+  sistema,
+  catEsp,
 }: {
   /** Filas ya calculadas (filasTramos del padre). */
   trams: FilaTramoRci[];
@@ -42,6 +62,10 @@ export function RciTramosTable({
   raiz: string;
   /** Altura de la derivación por defecto (placeholder del nudo raíz). */
   altDeriv: number;
+  /** Sistema (Húmedo/Seco) para la tabla NFPA de Leq de la columna Accesorios. */
+  sistema?: string;
+  /** Catálogo de especiales del piso para la Leq de la columna Accesorios. */
+  catEsp?: EspAcc[];
 }) {
   return (
     <TableScroll label="Tabla de tramos del piso">
@@ -62,7 +86,7 @@ export function RciTramosTable({
             <th scope="col" colSpan={3} style={TH10}>
               Tubería
             </th>
-            <th scope="col" colSpan={2} style={TH10}>
+            <th scope="col" colSpan={3} style={TH10}>
               Accesorios y cotas
             </th>
             <th scope="col" colSpan={10} style={TH10}>
@@ -94,6 +118,11 @@ export function RciTramosTable({
             <th scope="col" style={TH10}>
               <InfoPopover texto="Longitud total con desglose: planta + bajada a la derivación (del dibujo)">
                 L (m)
+              </InfoPopover>
+            </th>
+            <th scope="col" style={TH10}>
+              <InfoPopover texto="Accesorios dibujados en el tramo y su longitud equivalente (Leq) en metros, igual que «Accesorios del brazo» en Ramales del piso">
+                Accesorios
               </InfoPopover>
             </th>
             <th scope="col" style={TH10}>
@@ -213,6 +242,31 @@ export function RciTramosTable({
                     </span>
                   ) : null}
                 </td>
+                <td className="c" style={{ padding: '1px 2px' }}>
+                  {(() => {
+                    const res = brazoAccessories(f, sistema ?? '', catEsp);
+                    const partes = res.partes
+                      .map((p) => `${Number.isInteger(p.n) ? p.n : fmtEs(p.n)} ${p.nombre}`)
+                      .join(' · ');
+                    /* Tee de paso recto: detectada en la unión pero ya pagada por el tramo
+                     * que gira — se muestra sin Leq para no duplicar la pérdida. */
+                    const paso = f.teePaso ? '1 tee' : '';
+                    if (res.vacio && !paso) return null;
+                    const texto = [partes, paso].filter(Boolean).join(' · ');
+                    return (
+                      <div style={ACC_TXT}>
+                        {texto ? <span>{texto}</span> : null}
+                        {!res.vacio ? (
+                          <span style={{ color: '#fff', fontWeight: 700 }}>
+                            {res.total !== null
+                              ? `Leq ${fmtEs(res.total)} m`
+                              : 'Leq con el Ø usado'}
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
+                </td>
                 <td className="c" style={CELDA_COTA}>
                   {celdaEditable(
                     editTram,
@@ -283,7 +337,7 @@ export function RciTramosTable({
           })}
           {trams.length === 0 && (
             <tr>
-              <td colSpan={18} style={TDC}>
+              <td colSpan={19} style={TDC}>
                 Sin tramos extraídos.
               </td>
             </tr>

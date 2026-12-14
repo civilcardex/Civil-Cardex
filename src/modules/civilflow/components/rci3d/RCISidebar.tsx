@@ -50,6 +50,38 @@ export function NotaDisenoRci() {
   );
 }
 
+/** Descripción del seleccionado en los visores 3D rci (Red Contra Incendio): título, texto y
+ *  referencia normativa. Ej: componente 2 con su descripción -> los 3 bloques; sin datos, nada. */
+export function DescripcionRci({
+  comp,
+  desc,
+}: {
+  comp?: { id: number; name: string };
+  desc?: { body: string; norm: string };
+}): React.JSX.Element | null {
+  if (!comp || !desc) return null;
+  return (
+    <>
+      <div
+        style={{
+          fontSize: '0.75rem',
+          fontWeight: 600,
+          color: '#388bfd',
+          marginBottom: 4,
+          lineHeight: 1.4,
+        }}
+      >
+        {comp.id} - {nombreLegible(comp.name)}
+      </div>
+      <div style={{ color: '#c9d1d9' }}>{desc.body}</div>
+      <div style={{ marginTop: 6, color: '#8b949e', fontSize: '0.70rem' }}>
+        <span style={{ fontWeight: 600 }}>Referencia normativa: </span>
+        <NormaTxt texto={desc.norm} />
+      </div>
+    </>
+  );
+}
+
 /** Sidebar del visor 3D del cuarto de bombas rci (Red Contra Incendio): desplegable de
  *  componentes del catálogo con su descripción y referencia normativa, más la nota de diseño fija.
  *  Ej: al elegir un componente se ve su descripción (COMP_DESC) y su norma bajo el desplegable. */
@@ -66,28 +98,7 @@ export default function RciSidebar({ selectedId, onSelect }: Props): React.JSX.E
       muestraNombre={nombreLegible}
       selectedId={selectedId}
       onSelect={onSelect}
-      descripcion={
-        selectedId != null && selDesc && selComp ? (
-          <>
-            <div
-              style={{
-                fontSize: '0.75rem',
-                fontWeight: 600,
-                color: '#388bfd',
-                marginBottom: 4,
-                lineHeight: 1.4,
-              }}
-            >
-              {selComp.id} - {nombreLegible(selComp.name)}
-            </div>
-            <div style={{ color: '#c9d1d9' }}>{selDesc.body}</div>
-            <div style={{ marginTop: 6, color: '#8b949e', fontSize: '0.70rem' }}>
-              <span style={{ fontWeight: 600 }}>Referencia normativa: </span>
-              <NormaTxt texto={selDesc.norm} />
-            </div>
-          </>
-        ) : null
-      }
+      descripcion={selDesc && selComp ? <DescripcionRci comp={selComp} desc={selDesc} /> : null}
       nota={<NotaDisenoRci />}
     />
   );

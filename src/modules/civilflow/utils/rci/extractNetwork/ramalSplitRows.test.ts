@@ -179,7 +179,10 @@ describe('filasDeSeccionesPartidas', () => {
     expect(tramos[0]).toMatchObject({ de: 'B', a: 'A', L: 40 });
   });
 
-  it('split remoto + intermedio: ninguna R entra directo desde B a origCon, así que #sendt sí sale (H-18)', () => {
+  it('split remoto + intermedio: la cadena R1+R2 ya cubre B→A, no sale #sendt duplicado', () => {
+    /* Antes el #sendt B→A (L completa) duplicaba la cadena B→C→A y network.ts lo rechazaba
+     * con R-02 («bifurca hacia caminos que vuelven a reunirse»). El guard ahora también
+     * reconoce el alcance TRANSITIVO por las secciones ya emitidas. */
     const { ramales, tramos } = filasDeSeccionesPartidas(
       {
         t: trazo(),
@@ -198,15 +201,7 @@ describe('filasDeSeccionesPartidas', () => {
       ['R1', 'C', 'B', 'p1|RRCI8#s1r'],
       ['R2', 'A', 'C', 'p1|RRCI8#s2r'],
     ]);
-    expect(tramos).toHaveLength(1);
-    expect(tramos[0]).toMatchObject({
-      nombre: '',
-      de: 'B',
-      a: 'A',
-      id: 'p1|RRCI8#sendt',
-      L: 40,
-      desgPlanta: 40,
-    });
+    expect(tramos).toEqual([]);
   });
 
   it('llegada a la derivación: la sección terminal carga bajada, desglose y codos de llegada', () => {

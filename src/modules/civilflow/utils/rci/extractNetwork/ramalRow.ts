@@ -37,6 +37,9 @@ export interface ArgsFilaRamal {
   gira: boolean;
   esDeriv: boolean;
   posDib: number[] | undefined;
+  /** Clave del nudo definido donde apoya el extremo REMOTO del trazo (el opuesto a la
+   *  entrega): el ramal eslabona ese nudo con `con` en el grafo (cadena por ramales). */
+  nudoEntrada?: string;
 }
 
 /**
@@ -84,6 +87,7 @@ export function filaDeRamal(a: ArgsFilaRamal, d: DepsFilaRamal): TuberiaRow {
     leqOtros: '',
     zr: '',
     con,
+    ...(a.nudoEntrada && a.nudoEntrada !== con ? { nudoEntrada: a.nudoEntrada } : {}),
     id: t.id,
   };
   if (esDeriv) fila.derivFinal = true;

@@ -24,7 +24,7 @@ describe('brazoAccessories', () => {
     expect(res.total).toBeCloseTo(3.05 + 6.1, 6);
     expect(res.partes).toEqual([
       { nombre: 'codo 90°', n: 1 },
-      { nombre: 'tee giro', n: 1 },
+      { nombre: 'tee', n: 1 },
     ]);
     expect(res.vacio).toBe(false);
   });

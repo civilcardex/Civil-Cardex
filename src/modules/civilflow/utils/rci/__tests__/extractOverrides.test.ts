@@ -159,6 +159,15 @@ describe('mezclarOverrides — lo amarillo sobrevive por id estable', () => {
     expect(m2.estado.redes['p1'].nodos?.A?.z).toBe('');
   });
 
+  it('raiz guardada con clave muerta en el grafo fresco cede ante la detección fresca', () => {
+    const m1 = mezclarOverrides(extraerGris(pisosEjemplo()), null);
+    const raizGris = m1.estado.redes['p1'].raiz;
+    const prev = m1.estado;
+    prev.redes['p1'].raiz = 'ZZ'; /* clave de esquema viejo: ya no existe en nodos frescos */
+    const m2 = mezclarOverrides(extraerGris(pisosEjemplo()), prev);
+    expect(m2.estado.redes['p1'].raiz).toBe(raizGris);
+  });
+
   it('red sin prev en el merge (clave nueva) sale completa del gris', () => {
     const m1 = mezclarOverrides(extraerGris(pisosEjemplo()), null);
     const prev = m1.estado;

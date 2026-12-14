@@ -618,6 +618,33 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     expect(trams.find((f) => f.id === 'p1|t2')?.dnUsado).toBeNull();
   });
 
+  it('filasTramos copia los accesorios del tramo (conteos, especiales y Leq adicional)', () => {
+    const red = {
+      raiz: 'B',
+      ramales: [],
+      tramos: [
+        {
+          id: 'p1|t1',
+          nombre: 'T1',
+          de: 'A',
+          a: 'B',
+          dn: '4"',
+          mat: 'Acero SCH 40',
+          L: 3,
+          c90: 1,
+          tee: 1,
+          esp: 'DF',
+          leqOtros: 2.5,
+        },
+      ],
+    } as never;
+    const f = filasTramos(red, null, 5.3, 2.5)[0];
+    expect(f.c90).toBe(1);
+    expect(f.tee).toBe(1);
+    expect(f.esp).toBe('DF');
+    expect(f.leqOtros).toBe(2.5);
+  });
+
   it('nudo con ramal conectado SIN flujo: aparece como aporte (sin valores) y no gobierna', () => {
     /* Orig. usuario: «todos conectados pero la tabla vacía» — el ramal llega al nudo con
      * todos sus rociadores NF (fluyen 0): debe listarse como aporte con —, sin gobernar. */
@@ -732,10 +759,10 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     cerca(f.brazo, 3);
   });
 
-  it('filasDetalleNudo: R2 primero (en orden de dibujo) con pasos q 16.34 → P 8.51 → 13.84', () => {
+  it('filasDetalleNudo: R2 con pasos q 16.34 → P 8.51 → 13.84 (ramales en orden ascendente)', () => {
     const det = filasDetalleNudo(R.red!);
-    expect(det.map((d) => d.nombre)).toEqual(['R2', 'R1', 'R3']);
-    const r2 = det[0];
+    expect(det.map((d) => d.nombre)).toEqual(['R1', 'R2', 'R3']);
+    const r2 = det.find((d) => d.nombre === 'R2')!;
     expect(r2.rociadores).toBe('1–5');
     expect(r2.dn).toBe('1 1/2"');
     expect(r2.C).toBe(120);
@@ -756,5 +783,31 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     expect(r2.pasos.every((p) => p.ok)).toBe(true);
     /* Cada ramal con res aparece una vez y con sus rociadores. */
     expect(det[2].rociadores).toBe('11–16');
+  });
+
+  it('filasDetalleNudo: el último paso rotula el nudo de conexión con su nombre visible', () => {
+    const det = filasDetalleNudo(R.red!, { A: { def: true, nombre: 'Nudo A' } });
+    const r2 = det.find((d) => d.nombre === 'R2')!;
+    const pFin = r2.pasos[r2.pasos.length - 1];
+    /* El rociador final del tramo (ni) queda numérico; el fin ya no es la clave interna. */
+    expect(pFin.nf).toBe('Nudo A');
+    expect(pFin.ni).toBe('5');
+    expect(r2.pasos[0].ni).toBe('1');
+    expect(r2.pasos[0].nf).toBe('2');
+    /* El rótulo es la etiqueta del dibujo (RRCI1), no el código interno R1 del extractor. */
+    const redEtiqueta = {
+      ...R.red!,
+      rams: R.red!.rams.map((x, i) => (i === 0 ? { ...x, r: { ...x.r, id: 'p1|RRCI1#s2r' } } : x)),
+    };
+    expect(filasDetalleNudo(redEtiqueta).some((d) => d.nombre === 'RRCI1')).toBe(true);
+  });
+
+  it('filasDetalleNudo: los ramales van en orden ascendente por su número aunque el cálculo los emita al revés', () => {
+    const redAlReves = {
+      ...R.red!,
+      rams: [...R.red!.rams].reverse(),
+    };
+    const det = filasDetalleNudo(redAlReves);
+    expect(det.map((d) => d.nombre)).toEqual(['R1', 'R2', 'R3']);
   });
 });

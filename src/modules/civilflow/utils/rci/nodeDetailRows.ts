@@ -180,9 +180,10 @@ export function filasNudos(
   return filas;
 }
 
-/* ============================ 3. Detalle nudo a nudo ============================ */
+/* ============================ 3. Detalle rociador a rociador ============================ */
 
-/** Un paso del detalle de un ramal: de nudo a nudo con presiones, caudales y pérdidas. */
+/** Un paso del detalle de un ramal: de rociador a rociador con presiones, caudales y pérdidas;
+ *  el último paso entrega en el nudo de conexión (su nombre visible va en `nf`). */
 interface PasoRamal {
   ok: boolean;
   /** Error que impidió calcular el paso (null si ok). */
@@ -219,10 +220,32 @@ interface DetalleRamal {
 }
 
 /**
- * Detalle nudo a nudo de cada ramal con flujo de la red (el "redDetail" del HTML).
- * Ej: el primer paso de R2 arranca en 8.51 psi con q = 16.34 gpm (el rociador más remoto).
+ * Detalle rociador a rociador de cada ramal con flujo de la red (el "redDetail" del HTML).
+ * Ej: el primer paso de R2 arranca en 8.51 psi con q = 16.34 gpm (el rociador más remoto);
+ * el último paso cierra en el nudo de conexión, rotulado con su nombre visible.
  */
-export function filasDetalleNudo(red: RedResult): DetalleRamal[] {
+export function filasDetalleNudo(
+  red: RedResult,
+  nodosRed?: Record<string, { z?: unknown; def?: unknown; nombre?: unknown }> | null,
+): DetalleRamal[] {
+  /* Nombre visible del ramal: la etiqueta del dibujo (RRCI1) viajando en el id del trazo
+   * (`planId|RRCI1#s1r`), no el código interno R1 del extractor (ped. usuario 2026-12-13).
+   * Sin etiqueta derivable cae al nombre interno de la fila. */
+  const nombreVisibleRamal = (x: RedResult['rams'][number]): string => {
+    const id = String((x.r as { id?: unknown }).id || '');
+    const seg = id.includes('|') ? id.slice(id.indexOf('|') + 1) : '';
+    const limpio = seg
+      .replace(/#s\d+[rt]$/, '')
+      .replace(/#sendt$/, '')
+      .replace(/#\d+$/, '');
+    return /^[A-Za-z][A-Za-z0-9_-]*\d$/.test(limpio) ? limpio : x.nombre;
+  };
+  /* Nombre visible de una clave de nudo (su nombre propio si está definido); los números de
+   * rociador no son claves del registro y pasan tal cual. */
+  const nombreDeNudo = (clave: string): string => {
+    const reg = nodosRed?.[clave];
+    return reg?.def === true && typeof reg.nombre === 'string' && reg.nombre ? reg.nombre : clave;
+  };
   const out: DetalleRamal[] = [];
   for (const x of red.rams) {
     const res = x.res;
@@ -236,8 +259,8 @@ export function filasDetalleNudo(red: RedResult): DetalleRamal[] {
         pasos.push({
           ok: false,
           err: z.err || 'incompleto',
-          ni: txt(row?.ni),
-          nf: txt(row?.nf),
+          ni: nombreDeNudo(txt(row?.ni)),
+          nf: nombreDeNudo(txt(row?.nf)),
           Pini: null,
           q: null,
           Q: null,
@@ -254,8 +277,8 @@ export function filasDetalleNudo(red: RedResult): DetalleRamal[] {
       pasos.push({
         ok: true,
         err: null,
-        ni: txt(row?.ni),
-        nf: txt(row?.nf),
+        ni: nombreDeNudo(txt(row?.ni)),
+        nf: nombreDeNudo(txt(row?.nf)),
         Pini: z.Pini,
         q: z.q,
         Q: z.Q,
@@ -268,12 +291,23 @@ export function filasDetalleNudo(red: RedResult): DetalleRamal[] {
       });
     }
     out.push({
-      nombre: x.nombre,
+      nombre: nombreVisibleRamal(x),
       rociadores: x.n0 === x.n1 ? `${x.n0}` : `${x.n0}–${x.n1}`,
       dn: res.dn || '—',
       C,
       pasos,
     });
   }
+  /* Ramales en orden ascendente por su número de etiqueta (RRCI1, RRCI2, …; ped. usuario):
+   * el orden de emisión del extractor no es el de lectura. Sin número al final, al último. */
+  const numFinal = (nombre: string): number => {
+    const m = /(\d+)$/.exec(nombre.trim());
+    return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+  };
+  out.sort(
+    (a, b) =>
+      numFinal(a.nombre) - numFinal(b.nombre) ||
+      a.nombre.localeCompare(b.nombre, 'es', { numeric: true }),
+  );
   return out;
 }

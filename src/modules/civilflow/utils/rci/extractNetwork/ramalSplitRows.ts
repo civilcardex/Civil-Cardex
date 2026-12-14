@@ -215,11 +215,35 @@ export function filasDeSeccionesPartidas(
    * a reunirse»). */
   const remoteSplit = bounds.find((b) => (esB ? b.frac < 1e-3 : b.frac > 1 - 1e-3));
   /* La misma arista ya cubierta como R (nudoEntrada→con) o como T de sección (de→a)
-   * tampoco se duplica con #sendt. */
+   * tampoco se duplica con #sendt. Y si la clave remota ya ALCANZA origCon por la cadena
+   * de secciones emitidas (remota→…→intermedias→tramo inferior), emitir el directo
+   * key→origCon crea un camino paralelo que vuelve a reunirse (R-02: «bifurca…»): se omite. */
+  const alcanzaOrigCon = (desde: string): boolean => {
+    const ady = new Map<string, string[]>();
+    const enlazar = (x?: string, y?: string): void => {
+      if (!x || !y) return;
+      (ady.get(x) || ady.set(x, []).get(x)!).push(y);
+    };
+    for (const r of ramales) enlazar(r.nudoEntrada, r.con ? String(r.con) : undefined);
+    for (const t of tramos) enlazar(t.de ? String(t.de) : undefined, t.a ? String(t.a) : undefined);
+    const visto = new Set<string>([desde]);
+    const cola = [desde];
+    while (cola.length) {
+      const cur = cola.shift()!;
+      if (cur === origCon) return true;
+      for (const nb of ady.get(cur) || []) {
+        if (visto.has(nb)) continue;
+        visto.add(nb);
+        cola.push(nb);
+      }
+    }
+    return visto.has(origCon);
+  };
   const yaHayEntradaDirecta =
     !!remoteSplit &&
     (ramales.some((r) => r.nudoEntrada === remoteSplit.key && r.con === origCon) ||
-      tramos.some((t) => t.de === remoteSplit.key && t.a === origCon));
+      tramos.some((t) => t.de === remoteSplit.key && t.a === origCon) ||
+      alcanzaOrigCon(remoteSplit.key));
   if (remoteSplit && !yaHayEntradaDirecta) {
     const bajadaOrig = origCon === letraDeriv ? bajadaDe(true) : 0;
     tramos.push({

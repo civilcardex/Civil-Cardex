@@ -266,7 +266,7 @@ export function dirSalidaTronco(troncoPos: readonly TramoTronco[], pos: number):
 /* ==================== Decisión de conexión ==================== */
 
 /** Intersección de dos segmentos (a1→a2 propio, b1→b2 ajeno); null si no se cortan o son paralelos. */
-function interseccionSegmentos(a1: Punto, a2: Punto, b1: Punto, b2: Punto): Punto | null {
+export function interseccionSegmentos(a1: Punto, a2: Punto, b1: Punto, b2: Punto): Punto | null {
   const rx = a2.x - a1.x,
     ry = a2.y - a1.y,
     sx = b2.x - b1.x,

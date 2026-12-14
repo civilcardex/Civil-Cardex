@@ -182,8 +182,17 @@ export function mezclarOverrides(gris: GrisRci, prev?: RciState | null): MezclaR
   for (const key of Object.keys(g.redes)) {
     const grisRed = g.redes[key];
     const prevRed = prevRedes[key];
+    /* Raíz guardada con clave muerta en el grafo fresco (esquema viejo remapeado, ej. la «D»
+     * del estado anterior, hoy clave de otro nudo o inexistente) cede ante la detección
+     * fresca: siPrev la conservaba para siempre y el piso quedaba anclado a un nudo fantasma
+     * con aviso permanente (ped. usuario). Override manual con clave VIVA sigue persistiendo. */
+    const raizPrev = prevRed?.raiz ?? '';
+    const raiz =
+      raizPrev && Object.prototype.hasOwnProperty.call(grisRed.nodos || {}, raizPrev)
+        ? raizPrev
+        : (grisRed.raiz ?? '');
     est.redes[key] = {
-      raiz: siPrev(prevRed?.raiz, grisRed.raiz ?? ''),
+      raiz,
       mat: siPrev(prevRed?.mat, grisRed.mat || ''),
       zRam: siPrev(prevRed?.zRam, grisRed.zRam ?? ''),
       nodos: mezclarNodos(grisRed.nodos, prevRed?.nodos),

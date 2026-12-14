@@ -14,6 +14,7 @@ import {
   GAP_NUDO,
   contarRociadores,
   contarRociadoresTotal,
+  teesEnVertice,
   leerAltDeriv,
   leerMaterial,
   leerDn,
@@ -32,7 +33,7 @@ import {
 } from './puras.ts';
 import type { AvisoRci, Punto, TrazoDib, RedDePiso } from './types.ts';
 import { promoverSeccionesSueltas } from './promoteSections.ts';
-import { filaDeConector } from './connectorRows.ts';
+import { aplicarAccesoriosGeometricosConector, filaDeConector } from './connectorRows.ts';
 import { filaDePiezaTronco } from './trunkRow.ts';
 import { caminarTronco, puntoEnTronco } from './trunk.ts';
 import { filaDeRamal } from './ramalRow.ts';
@@ -44,6 +45,7 @@ import { calcularPiezasTronco } from './trunkPieces.ts';
 import { crearNextAutoClave, crearNombresPropios, nudosDeConexiones } from './nodes.ts';
 import { asignarClavesSueltas, clusterizarHits, letraDeCluster } from './looseClusters.ts';
 import { filasDeSeccionesSueltas } from './looseRows.ts';
+import { aplicarTeesDeInterseccion } from './teeIntersections.ts';
 
 /** El montante de derivación de la red: el que recibe al trazo MÁS CERCANO (por código ini/fin
  *  la distancia es 0 — manda el libro del dibujo). Devuelve el montante, su posición y el
@@ -51,7 +53,7 @@ import { filasDeSeccionesSueltas } from './looseRows.ts';
 function derivacionDe(
   trazos: readonly TrazoDib[],
   montantesDib: readonly BajanteRaw[],
-): { montDer: BajanteRaw; posMont: Punto; pDer: Punto } | null {
+): { montDer: BajanteRaw; posMont: Punto; pDer: Punto; trazo: TrazoDib; esA: boolean } | null {
   for (const m of montantesDib) {
     const mp = { x: m.x || 0, y: m.y || 0 };
     let mejor: { t: TrazoDib; esA: boolean; d: number } | null = null;
@@ -64,7 +66,14 @@ function derivacionDe(
       if (dA < tolMont && (!mejor || dA < mejor.d)) mejor = { t, esA: true, d: dA };
       if (dB < tolMont && (!mejor || dB < mejor.d)) mejor = { t, esA: false, d: dB };
     }
-    if (mejor) return { montDer: m, posMont: mp, pDer: mejor.esA ? mejor.t.a : mejor.t.b };
+    if (mejor)
+      return {
+        montDer: m,
+        posMont: mp,
+        pDer: mejor.esA ? mejor.t.a : mejor.t.b,
+        trazo: mejor.t,
+        esA: mejor.esA,
+      };
   }
   return null;
 }
@@ -409,16 +418,24 @@ export function extraerRedDePiso(
         x.orden - y.orden,
     );
   const ramalesRows: TuberiaRow[] = [];
+  /* Puntos donde la pasada principal YA contó su tee (auto por giro o dibujada en la entrega):
+   * la pasada de intersecciones no los vuelve a contar (una tee por intersección). */
+  const puntosTeeCubiertos: Punto[] = [];
   const splitTramos: TuberiaRow[] = [];
   let iR = 0;
   for (const t of ordenados) {
-    const con = conDe.get(t.orden) || '';
+    // El ramal final sigue en Ramales, pero también conduce desde el nudo remoto
+    // hasta el montante. Sin esta arista los conectores no alcanzan la derivación.
+    const llegadaFinal = deriv?.trazo === t && esDerivFinal(t.el);
+    const con = llegadaFinal ? letraDeriv : conDe.get(t.orden) || '';
     /* Sin conexión (ramal final de derivación suelto, o red sin montante): manda el extremo
      * pts[0] por defecto y sin letra de nudo — la conexión la avisará computeRed. */
     const conecta = conexiones.get(t.orden);
     const esDeriv = esDerivFinal(t.el);
     let esB = false;
-    if (conecta) {
+    if (llegadaFinal) {
+      esB = !deriv.esA;
+    } else if (conecta) {
       const dA = Math.hypot(t.a.x - conecta.punto.x, t.a.y - conecta.punto.y);
       const dB = Math.hypot(t.b.x - conecta.punto.x, t.b.y - conecta.punto.y);
       esB = dB <= dA;
@@ -479,7 +496,7 @@ export function extraerRedDePiso(
       !esLlegada && !!dirSal && anguloEntre(dirEnt.x, dirEnt.y, dirSal.x, dirSal.y) > UMBRAL_GIRO;
     // Sin conexión resuelta no hay sentido de flujo que afirmar: el render cae a su fallback
     // por el rociador del extremo. La fila se exporta igual.
-    if (conecta) flujoDesdeFin.set(t.el.id, esB);
+    if (conecta || llegadaFinal) flujoDesdeFin.set(t.el.id, esB);
     const delExtremo = (idx: number, texto?: string, accesorio?: string) => {
       const med = t.el.accMed?.[`accMed${idx}`];
       /* Un texto que solo repite una etiqueta de rociador («Rociador #1») no va a la tabla de
@@ -512,13 +529,40 @@ export function extraerRedDePiso(
         ramalesRows.push(f);
         registrarAristaRamal(f);
       }
+      if (conecta && teesEnVertice(t.acc, idxCon) > 0) {
+        puntosTeeCubiertos.push(conecta.punto, esB ? t.b : t.a);
+      }
       splitTramos.push(...filasSplit.tramos);
       continue;
     }
     /* El armado de la fila R vive en ramalRow.ts (M-02): aquí solo se resuelve la
      * conectividad y la numeración. */
+    /* Extremo REMOTO sobre un nudo definido (ped. usuario: «conectados pero por otros
+     * ramales»): la fila lleva nudoEntrada=esa clave para que el grafo la use como eslabón
+     * entre ese nudo y `con`, aunque el ramal sea entero y sin rociadores propios. */
+    const puntoRemoto = esB ? t.a : t.b;
+    const nombreRemoto = nombrePropioDe(t.el, esB) || nombreEnPunto(puntoRemoto);
+    /* Mismo nombre en dos posiciones: manda el candidato cercano al extremo remoto
+     * (tolerancia de contacto del trazo, la de claveSplitEn); si ninguno queda cerca,
+     * se conserva la primera coincidencia por nombre, como antes. */
+    const tolRemoto = Math.max(TOL_PUNTO, tolContactoDe(t));
+    const cercaDelRemoto = (q: Punto): boolean =>
+      Math.hypot(q.x - puntoRemoto.x, q.y - puntoRemoto.y) <= tolRemoto;
+    const regRemoto = nombreRemoto ? clavePorNombre.get(nombreRemoto) : undefined;
+    const nodosRemoto = nombreRemoto ? nudos.filter((n) => n.def && n.nombre === nombreRemoto) : [];
+    const splitsRemoto = nombreRemoto ? splitPuntos.filter((s) => s.nombre === nombreRemoto) : [];
+    const claveRemota =
+      (regRemoto && cercaDelRemoto(regRemoto.punto) ? regRemoto.clave : undefined) ??
+      nodosRemoto.find((n) => {
+        const pt = puntoTroncoEn(n.pos);
+        return !!pt && cercaDelRemoto(pt);
+      })?.letra ??
+      splitsRemoto.find((s) => cercaDelRemoto(s.punto))?.key ??
+      regRemoto?.clave ??
+      nodosRemoto[0]?.letra ??
+      splitsRemoto[0]?.key;
     const filaEntera = filaDeRamal(
-      { t, con, esB, idxCon, esLlegada, bajada, gira, esDeriv, posDib },
+      { t, con, esB, idxCon, esLlegada, bajada, gira, esDeriv, posDib, nudoEntrada: claveRemota },
       {
         nombreR: () => `R${++iR}`,
         delExtremo,
@@ -528,6 +572,20 @@ export function extraerRedDePiso(
     );
     ramalesRows.push(filaEntera);
     aristaDeFilaEntera.set(filaEntera, registrarAristaRamal(filaEntera));
+    /* La tee de esta entrega ya contó (auto por giro o dibujada en idxCon): queda cubierta
+     * para que la pasada de intersecciones no la duplique. */
+    if (conecta && (gira || teesEnVertice(t.acc, idxCon) > 0))
+      puntosTeeCubiertos.push(conecta.punto, esB ? t.b : t.a);
+  }
+
+  /* Tees por intersección entre ramales (ped. usuario 2026-12-13): toda T o cruce entre dos
+   * ramales lleva exactamente 1 tee en Accesorios del brazo, asignada al entrante; las ya
+   * contadas arriba (puntosTeeCubiertos) no se duplican. */
+  const filasPorTrazoId = new Map<string, TuberiaRow[]>();
+  for (const f of ramalesRows) {
+    const arr = filasPorTrazoId.get(String(f.id ?? ''));
+    if (arr) arr.push(f);
+    else filasPorTrazoId.set(String(f.id ?? ''), [f]);
   }
 
   /* Filas de tramos: piezas en orden remoto → derivación; la que llega a la derivación carga
@@ -600,13 +658,57 @@ export function extraerRedDePiso(
   /* Filas T de los CONECTORES trazados a mano (doctrina: son tramos). Después de las piezas
    * del tronco; iT continúa la numeración. desgPlanta = L completa (no llegan a la derivación).
    * El armado de la fila vive en connectorRows.ts (M-02): aquí solo se resuelve la conectividad. */
+  /* Continuaciones para la detección geométrica de conectores: trazos del tronco y de otros
+   * conectores (su extremo compartido sí es continuación de flujo; un ramal que entrega no). */
+  const idsContinuacion = new Set(
+    trazos
+      .filter((t) => enTronco.has(t.orden) || enConector.has(t.orden) || deriv?.trazo === t)
+      .map((t) => String(t.el.id)),
+  );
+  /* Distancia (saltos) de cada clave a la derivación en el grafo ya resuelto: marca el
+   * extremo de aguas abajo de cada conector para su detección geométrica de fitting. */
+  const adyDeriv = new Map<string, string[]>();
+  const enlazarDeriv = (x: string, y: string): void => {
+    if (!x || !y || x === y) return;
+    (adyDeriv.get(x) || adyDeriv.set(x, []).get(x)!).push(y);
+    (adyDeriv.get(y) || adyDeriv.set(y, []).get(y)!).push(x);
+  };
+  for (const r of tramosRows) enlazarDeriv(String(r.de || ''), String(r.a || ''));
+  for (const r of ramalesRows) enlazarDeriv(String(r.nudoEntrada || ''), String(r.con || ''));
+  for (const x of conectores) enlazarDeriv(x.de, x.a);
+  const distDeriv = new Map<string, number>([[letraDeriv, 0]]);
+  const colaDeriv = [letraDeriv];
+  while (colaDeriv.length) {
+    const cur = colaDeriv.shift()!;
+    for (const nb of adyDeriv.get(cur) || [])
+      if (!distDeriv.has(nb)) {
+        distDeriv.set(nb, distDeriv.get(cur)! + 1);
+        colaDeriv.push(nb);
+      }
+  }
   for (const c of conectores) {
     const filaConector = filaDeConector(c, letraDeriv, sinDeriv, textoExtremo, () =>
       nombreTDe(rotuloDeTrazo.get(String(c.t.id)) || ''),
     );
+    const teeEn = aplicarAccesoriosGeometricosConector(
+      filaConector,
+      c,
+      trazos,
+      idsContinuacion,
+      distDeriv,
+      tolContactoDe(c.t),
+      letraDeriv,
+      sinDeriv,
+    );
+    if (teeEn) puntosTeeCubiertos.push(teeEn);
     tramosRows.push(filaConector);
     registrarAristaTramo(filaConector);
   }
+  aplicarTeesDeInterseccion({
+    trazos,
+    filasPorTrazoId,
+    cubiertos: puntosTeeCubiertos,
+  });
 
   /* ── SUELTOS: secciones entre intersecciones DEFINIDAS ───────────────────────────────
    * Un tramo es la sección entre dos intersecciones de ramales y un nudo es cada
@@ -847,6 +949,47 @@ export function extraerRedDePiso(
         ramalesRows.push(f);
         registrarAristaRamal(f);
       }
+    }
+  }
+
+  /* Con de ramales ENTEROS por su punta digitada (ped. usuario, plano PHARMASAN): la herencia
+   * difusa de mejorConexion pudo dejar el ramal conectado en el nudo equivocado (RRCI1/2/3 en la
+   * clave D visible por proximidad al tronco) aunque su extremo trae el nombre del nudo real
+   * (fin='A', fin='B'). Si UN solo extremo resuelve a un nudo definido, esa es su conexión;
+   * con AMBOS definidos (iguales o no) no se toca nada: nudoEntrada/con ya traen la
+   * dirección resuelta y pisar con perdería un extremo del eslabón.
+   * Va antes de la promoción para que el grafo de aristas nazca ya con la conexión corregida.
+   * La resolución es por nombre Y punto (R-04/H-03): dos «B» lejanos son nudos distintos. */
+  {
+    const claveEnPunto = (nombre: string, punto: Punto, t: TrazoDib): string | undefined => {
+      if (!nombre) return undefined;
+      const tol = Math.max(TOL_PUNTO, tolContactoDe(t));
+      const cerca = (q: Punto): boolean => Math.hypot(q.x - punto.x, q.y - punto.y) <= tol;
+      const reg = clavePorNombre.get(nombre);
+      if (reg && cerca(reg.punto)) return reg.clave;
+      const sp = splitPuntos.find((s) => s.nombre === nombre && cerca(s.punto));
+      if (sp) return sp.key;
+      const n = nudos.find((nn) => nn.def && nn.nombre === nombre);
+      if (n) {
+        const pt = puntoTroncoEn(n.pos);
+        if (pt && cerca(pt)) return n.letra;
+      }
+      return undefined;
+    };
+    const trazoPorId = new Map(trazos.map((t) => [t.id, t]));
+    for (const fila of ramalesRows) {
+      if (fila.derivFinal && fila.con === letraDeriv && !sinDeriv) continue;
+      const idStr = String(fila.id || '');
+      if (/#(?:s\d+[rt]|sendt)$/.test(idStr)) continue;
+      const t = trazoPorId.get(idStr);
+      if (!t) continue;
+      const iniC = claveEnPunto(nombrePropioDe(t.el, true), t.a, t) || undefined;
+      const finC = claveEnPunto(nombrePropioDe(t.el, false), t.b, t) || undefined;
+      const unica = iniC && !finC ? iniC : finC && !iniC ? finC : undefined;
+      if (!unica || unica === fila.con) continue;
+      fila.con = unica;
+      const arista = aristaDeFilaEntera.get(fila);
+      if (arista) arista.a = unica;
     }
   }
 

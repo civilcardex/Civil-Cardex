@@ -141,15 +141,23 @@ export function PanelNudosRci({
   );
 }
 
-/** Bloque "Detalle nudo a nudo" (SecRci): el paso a paso de cada ramal con flujo (el redDetail
- *  del HTML), una tabla compacta por ramal bajo su subtítulo. Ej: el primer paso de R2 arranca
- *  en 8.51 psi con q = 16.34 gpm (rociador más remoto). */
-export function PanelDetalleRci({ rd }: { rd: RedResult }) {
-  const det = filasDetalleNudo(rd);
+/** Bloque "Detalle rociador a rociador" (SecRci): el paso a paso de cada ramal con flujo (el
+ *  redDetail del HTML), una tabla compacta por ramal bajo su subtítulo — un paso por tramo
+ *  entre rociadores y el último cerrando en el nudo de conexión, ya con su nombre visible.
+ *  Ej: el primer paso de R2 arranca en 8.51 psi con q = 16.34 gpm (rociador más remoto). */
+export function PanelDetalleRci({
+  rd,
+  nodosRed,
+}: {
+  rd: RedResult;
+  /** Registro de nudos del dibujo (red.nodos): al último paso rotula el nudo con su nombre. */
+  nodosRed?: Record<string, { z?: unknown; def?: unknown; nombre?: unknown }> | null;
+}) {
+  const det = filasDetalleNudo(rd, nodosRed);
   return (
     <SecRci
       id="detalle"
-      titulo="Detalle nudo a nudo de cada ramal"
+      titulo="Detalle rociador a rociador de cada ramal"
       icono="/iconos/detalle_nudo_a_nudo.webp"
     >
       {!det.length ? (
@@ -175,13 +183,13 @@ export function PanelDetalleRci({ rd }: { rd: RedResult }) {
                   <thead>
                     <tr>
                       <th scope="col" style={TH10}>
-                        <InfoPopover texto="Nudo de inicio del tramo (letras del plano)">
-                          Nudo ini
+                        <InfoPopover texto="Rociador inicial del paso (el primero es el más remoto)">
+                          Rociador ini
                         </InfoPopover>
                       </th>
                       <th scope="col" style={TH10}>
-                        <InfoPopover texto="Nudo de fin del tramo (letras del plano)">
-                          Nudo fin
+                        <InfoPopover texto="Rociador final del paso; en el último, el nudo de conexión del ramal">
+                          Rociador fin
                         </InfoPopover>
                       </th>
                       <th scope="col" style={TH10}>

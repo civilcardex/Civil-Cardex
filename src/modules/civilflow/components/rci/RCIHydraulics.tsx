@@ -2,7 +2,7 @@
  * AMARILLO = lo que el diseñador ajusta (fluyen, Ø, material, S, cotas). Los resultados
  * (Q, P, pérdida, P final) los llena el compute. */
 /** Sección 4 del diseño RCI (Red Contra Incendio): hidráulica del piso activo en sub Ramales,
- *  Tramos, Nudos y Detalle nudo a nudo, con los avisos de la red encima de los bloques. Ej: R1
+ *  Tramos, Nudos y Detalle rociador a rociador, con los avisos de la red encima de los bloques. Ej: R1
  *  del ejemplo cierra con 87.87 gpm @ 19.70 psi y la derivación C pide 45.08 psi con 311.17 gpm. */
 import {
   Children,
@@ -59,6 +59,7 @@ import {
 } from '../../utils/readPlanDrawing.ts';
 import type { DrawingData } from '../../utils/drawingSyncTypes.ts';
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
+import { BTN_INL } from '../shared/buttonStyles';
 
 /** Guarda el dibujo editado de la red y avisa al resto: memoria, storage, BD y el evento que
  *  recalcula la RCI (Red Contra Incendio). Ej: tras cambiar el diámetro de un ramal, el panel
@@ -76,16 +77,6 @@ const HB: CSSProperties = { display: 'grid', gap: 2, fontSize: 13, color: 'var(-
 const HBIN: CSSProperties = { ...IN_CELDA, fontSize: 14, width: 150 };
 /** Control activo de las celdas: caja tipo sanitario con el tamaño de la vista (13); el width
  *  propio va por celda — fijo o con anchoValor (el del valor) para que EDITAR no ensanche. */
-const BTN_INL: CSSProperties = {
-  border: '1px solid var(--line)',
-  background: 'var(--bg4)',
-  color: 'var(--txt2)',
-  borderRadius: 5,
-  fontSize: 11,
-  padding: '4px 10px',
-  cursor: 'pointer',
-};
-
 /** Barra .hbar del HTML (ped. usuario 2026-11-20): controles EMPAQUETADOS A LA IZQUIERDA,
  *  separados por una LÍNEA DIVISORIA vertical entre cada uno, y la nota también a la
  *  izquierda tras una divisoria más. Ej: <Hbar nota={…}>3 controles</Hbar>. */
@@ -146,16 +137,16 @@ function fijosPorId(
 }
 
 /** Sub-pestañas de Hidráulica (ped. usuario): las 4 con contenido — Ramales, Tramos, Nudos,
- *  Detalle nudo a nudo — en el orden del HTML. */
+ *  Detalle rociador a rociador — en el orden del HTML. */
 const SUBS_HID: SubItemRci[] = [
   { id: 'ramales', titulo: 'Ramales' },
   { id: 'tramos', titulo: 'Tramos' },
   { id: 'nudos', titulo: 'Nudos' },
-  { id: 'detalle', titulo: 'Detalle nudo a nudo' },
+  { id: 'detalle', titulo: 'Detalle rociador a rociador' },
 ];
 
 /** Pestaña Hidráulica del diseño rci (Red Contra Incendio): pinta las sub-pestañas Ramales,
- *  Tramos, Nudos y Detalle nudo a nudo con la red del piso activo — los candados de edición
+ *  Tramos, Nudos y Detalle rociador a rociador con la red del piso activo — los candados de edición
  *  salen de la red gris (la copia solo dibujo). Ej: "Ramales" lista D1 con su diámetro. */
 export function RciHidraulica({
   ctx,
@@ -447,11 +438,30 @@ export function RciHidraulica({
                     style={HBIN}
                     aria-label="Derivación del montante"
                   >
-                    {nudosLista.map((nn) => (
-                      <option key={nn} value={nn}>
-                        {nn === raiz ? `${nn} (derivación)` : nn}
-                      </option>
-                    ))}
+                    {nudosLista.map((nn) => {
+                      /* Rótulo según el dibujo (ped. usuario): cada nudo se lee por su nombre
+                       * definido (A, B, C, D del plano); la raíz automática sin nombre propio se
+                       * rotula por el código del montante (MRCI1), no por su clave interna (E).
+                       * Al elegir otro nudo a mano, el rótulo sigue siendo ESE nudo (D), no el
+                       * montante: la marca «(derivación)» sigue a la selección. */
+                      const esRaiz = nn === raiz;
+                      const codMont =
+                        estado.montantes?.find((m) => String(m.id || '').startsWith(`${planId}|`))
+                          ?.nombre ||
+                        estado.montantes?.[0]?.nombre ||
+                        '';
+                      const regNodo = red?.nodos?.[nn];
+                      const nombrePropio =
+                        regNodo?.def === true && regNodo.nombre ? String(regNodo.nombre) : '';
+                      const rotulo = esRaiz
+                        ? `${nombrePropio || codMont || 'Montante'} (derivación)`
+                        : nombrePropio || nn;
+                      return (
+                        <option key={nn} value={nn}>
+                          {rotulo}
+                        </option>
+                      );
+                    })}
                   </select>,
                 )}
               </label>
@@ -484,6 +494,8 @@ export function RciHidraulica({
               zRamTxt={zRamTxt}
               raiz={raiz}
               altDeriv={altDeriv}
+              sistema={sistemaRamales}
+              catEsp={estado.esp}
             />
           </SecRci>
         ) : null}
@@ -500,9 +512,9 @@ export function RciHidraulica({
         ) : null}
         {subActiva === 'detalle' ? (
           rd ? (
-            <PanelDetalleRci rd={rd} />
+            <PanelDetalleRci rd={rd} nodosRed={red?.nodos} />
           ) : (
-            <div style={VACIO}>Red sin calcular: no hay ruta nudo a nudo que detallar.</div>
+            <div style={VACIO}>Red sin calcular: no hay ruta rociador a rociador que detallar.</div>
           )
         ) : null}
       </SubTabsRci>

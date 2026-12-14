@@ -3,6 +3,7 @@
  *  Ej: vertical A→B entre derivación y ramal suelto → conector { de: derivación, a: 'B' }. */
 import type { Punto, TrazoDib, TramoTronco } from './types.ts';
 import type { NudoExtraido } from './nodes.ts';
+import { puntoEnTronco } from './trunk.ts';
 import {
   GAP_NUDO,
   TOL_BAJANTE,
@@ -119,6 +120,56 @@ export function caminarConectores(args: ArgsCaminataConectores): {
       letrasDePos.set(pos.toFixed(4), nueva.letra);
       return nueva.letra;
     }
+    /* Nombre propio en el punto EXACTO (ped. usuario, plano PHARMASAN): si una punta digitada
+     * dibuja el nombre ahí, ese nudo manda sobre la proximidad difusa al ramal conectado de
+     * turno — sin esto el extremo B de un conector resolvía a la letra del ramal vecino (su
+     * `con` heredado por difusa) y el tramo quedaba enganchado al nudo equivocado. Si el nudo
+     * ya existe con ese nombre, se reutiliza su clave; si no, se crea y se registra para que la
+     * pasada de sueltos lo reutilice en este punto físico. */
+    const nombrePunto = nombreEnPunto(p);
+    if (nombrePunto) {
+      /* Mismo punto físico ya registrado: se reutiliza su clave (homónimos lejanos no). */
+      const previoPunto = contactosPrevios.find(
+        (c) =>
+          c.nombre === nombrePunto &&
+          Math.hypot(c.punto.x - p.x, c.punto.y - p.y) < Math.max(TOL_PUNTO, tolC),
+      );
+      if (previoPunto) return previoPunto.clave;
+      const existente = nudos.find((n) => n.def === true && n.nombre === nombrePunto);
+      if (existente) {
+        const ptEx = existente.pos >= 0 ? puntoEnTronco(troncoPos, existente.pos) : null;
+        if (ptEx && Math.hypot(ptEx.x - p.x, ptEx.y - p.y) < Math.max(TOL_PUNTO, tolC))
+          return existente.letra;
+      }
+      const tocaExacto = trazos.some(
+        (t2) =>
+          t2 !== t && masCercanoEnPolilinea(p, t2.el.pts || []).dist < Math.max(TOL_PUNTO, tolC),
+      );
+      /* Solo se acuña clave nueva en una concurrencia real (≥2 puntas ajenas EXACTAS en el
+       * punto, como PHARMASAN B: RRCI3+RRCI6+RRCI7): una sola punta apoyada (suelto R-04)
+       * no la reserva — su nombre lo acuñará quien corresponda (tronco) o quedará automático. */
+      const puntasAjenas = trazos.filter((t2) =>
+        [t2.a, t2.b].some((e) => Math.hypot(p.x - e.x, p.y - e.y) < Math.max(TOL_PUNTO, tolC)),
+      ).length;
+      if (tocaExacto && puntasAjenas >= 2) {
+        const previo = contactosPrevios.find(
+          (c) =>
+            c.nombre === nombrePunto &&
+            Math.hypot(c.punto.x - p.x, c.punto.y - p.y) < Math.max(TOL_PUNTO, tolC),
+        );
+        if (previo) return previo.clave;
+        const clave = clavesUsadas.has(nombrePunto) ? nextAutoClave() : nombrePunto;
+        clavesUsadas.add(clave);
+        const puntoContacto = { x: p.x, y: p.y };
+        contactosPrevios.push({ nombre: nombrePunto, clave, punto: puntoContacto });
+        registrarContacto?.(nombrePunto, clave, puntoContacto);
+        /* El nudo definido entra al registro de la red (ped. usuario: la concurrencia C no
+         * aparecía como opción propia y su clave se confundía con la raíz automática). */
+        if (!nudos.some((n) => n.letra === clave))
+          nudos.push({ pos: -1, letra: clave, ramales: [], def: true, nombre: nombrePunto });
+        return clave;
+      }
+    }
     /* Ramal conectado: contacto/proximidad — se elige el MÁS CERCANO de todos (la tolerancia
      * por longitud de un ramal paralelo puede abarcar a su vecino: sin "primero que matchea"
      * el extremo del conector resolvería al ramal equivocado). */
@@ -159,6 +210,8 @@ export function caminarConectores(args: ArgsCaminataConectores): {
         const puntoContacto = { x: p.x, y: p.y };
         contactosPrevios.push({ nombre: nombreContacto, clave, punto: puntoContacto });
         registrarContacto?.(nombreContacto, clave, puntoContacto);
+        if (!nudos.some((n) => n.letra === clave))
+          nudos.push({ pos: -1, letra: clave, ramales: [], def: true, nombre: nombreContacto });
         return clave;
       }
     }
