@@ -112,11 +112,6 @@
   line-height: 0;
 }
 
-.ntab.on .nbadge {
-  background: var(--acc3);
-  color: #fff;
-}
-
 /* ── Sidebar & Forms ── */
 
 .f {

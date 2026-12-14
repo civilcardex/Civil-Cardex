@@ -2,6 +2,7 @@
  *  fijar scaleM (escala metros por pixel) del plano activo.
  *  Ej: medir una puerta de 0,9 m entre 2 puntos del plano deja su factor en m/px para ese eje. */
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
+import { accentButton as ModalProtocolo_S3 } from '../shared/modalStyles';
 const ModalProtocolo_S1: React.CSSProperties = {
   background: 'var(--bg)',
   border: '1px solid var(--line)',
@@ -24,16 +25,6 @@ const ModalProtocolo_S2: React.CSSProperties = {
   background: 'var(--bg)',
   position: 'relative',
   zIndex: 10,
-};
-const ModalProtocolo_S3: React.CSSProperties = {
-  padding: '7px 24px',
-  background: 'var(--acc)',
-  border: 'none',
-  borderRadius: 'var(--r)',
-  color: '#fff',
-  fontWeight: 600,
-  fontSize: 13,
-  cursor: 'pointer',
 };
 const ModalProtocolo_S4: React.CSSProperties = {
   display: 'flex',

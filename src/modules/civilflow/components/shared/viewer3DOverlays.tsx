@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import { btnVista } from './viewButtons';
 
-/** Chrome COMPARTIDO de los visores 3D con canvas (cuarto de bombas RCI y red RCI):
+/** Chrome COMPARTIDO de los visores 3D con canvas (cuarto de bombas RCI, red RCI y aparatos):
  *  overlay de carga con barra de progreso, overlay de error con reintento, cluster de
  *  vistas + reset y gizmo de ejes. El armado de escena y los pies de selección quedan en
  *  cada visor. Ej: <Visor3DOverlays ready pct={pct} error={error} vista={vista} ... />. */
@@ -13,10 +13,13 @@ export function Visor3DCargaError(props: {
   ready: boolean;
   error: string | null;
   pct: number;
-  cargaTxt: string;
+  /** Texto de carga; vacío/ausente -> "Procesando modelo 3D…" (aparatos no
+   *  tiene texto propio ni estado de error). */
+  cargaTxt?: string;
   /** Fuente mono del visor (cada visor tiene la suya). */
   mono: string;
-  onReintentar: () => void;
+  /** Reintentar tras un fallo. Opcional: con error=null el botón nunca se pinta. */
+  onReintentar?: () => void;
 }): React.JSX.Element {
   const { ready, error, pct, cargaTxt, mono, onReintentar } = props;
   return (
@@ -110,8 +113,12 @@ export function Visor3DVistaYGizmo<K extends string>(props: {
   onVista: (key: K) => void;
   onReset: () => void;
   gizmoRef: RefObject<HTMLCanvasElement | null>;
+  /** Rótulo "vista" en mayúsculas (default). Aparatos lo pinta en minúscula. */
+  rotuloMayusculas?: boolean;
+  /** Botón ⟳ en azul destacado (default). Aparatos usa el color inactivo de btnVista. */
+  resetDestacado?: boolean;
 }): React.JSX.Element {
-  const { vista, botones, onVista, onReset, gizmoRef } = props;
+  const { vista, botones, onVista, onReset, gizmoRef, rotuloMayusculas, resetDestacado } = props;
   return (
     <>
       {/* Cluster de vistas + reset */}
@@ -133,7 +140,7 @@ export function Visor3DVistaYGizmo<K extends string>(props: {
             color: '#7d8590',
             marginBottom: 2,
             letterSpacing: '.04em',
-            textTransform: 'uppercase',
+            textTransform: rotuloMayusculas === false ? 'none' : 'uppercase',
           }}
         >
           vista
@@ -160,7 +167,9 @@ export function Visor3DVistaYGizmo<K extends string>(props: {
           />
           <button
             type="button"
-            style={{ ...btnVista(false), color: '#388bfd' }}
+            style={
+              resetDestacado === false ? btnVista(false) : { ...btnVista(false), color: '#388bfd' }
+            }
             onClick={onReset}
             title="Resetear vista"
           >

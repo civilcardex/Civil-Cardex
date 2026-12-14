@@ -487,9 +487,6 @@
     Menlo,
     monospace;
 }
-.docs-practical-outcome p {
-  margin-top: 8px;
-}
 .docs-practical-footer {
   display: flex;
   flex-wrap: wrap;

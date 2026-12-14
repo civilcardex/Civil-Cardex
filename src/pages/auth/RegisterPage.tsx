@@ -206,14 +206,14 @@ function RegisterPage() {
           {/* Checklist en vivo de la política de contraseñas: cada regla se pinta
                     verde al cumplirse mientras el usuario teclea. */}
           <div
-            className="grid grid-cols-2 gap-x-3 gap-y-1"
+            className="grid grid-cols-2 gap-x-4 gap-y-2.5"
             style={{ gridColumn: '1 / -1', marginTop: 2 }}
             aria-live="polite"
           >
             {checksPwd.map((c) => (
               <span
                 key={c.label}
-                className="text-[11px] leading-tight flex items-center gap-1"
+                className="text-[13px] leading-tight flex items-center gap-1.5"
                 style={{ color: c.ok ? '#2ff801' : '#5f7482' }}
               >
                 {c.ok ? '✓' : '○'} {c.label}
@@ -221,16 +221,16 @@ function RegisterPage() {
             ))}
           </div>
 
-          <div className="flex items-start gap-2 pt-1">
+          <div className="flex items-center gap-2.5 pt-1">
             <input
               type="checkbox"
               checked={aceptaTerminos}
               onChange={(e) => setAceptaTerminos(e.target.checked)}
               aria-label="Acepto los Términos de Servicio y la Política de Privacidad"
-              className="w-4 h-4 mt-0.5 border accent-[#00dce5]"
+              className="w-5 h-5 shrink-0 border accent-[#00dce5]"
               style={{ borderColor: '#3a494a', background: '#0a0e14' }}
             />
-            <span className="text-[11px] leading-tight" style={{ color: '#8AB4D6' }}>
+            <span className="text-[13px] leading-snug" style={{ color: '#8AB4D6' }}>
               Acepto los{' '}
               <Link
                 to="/terminos"

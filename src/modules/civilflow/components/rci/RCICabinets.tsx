@@ -1,8 +1,8 @@
 /** Sección 5 del diseño RCI (Red Contra Incendio): gabinetes y siamesa NFPA 14 — la demanda de
  *  montantes y la ruta del montante hasta el cuarto de bombas. Ej: Clase III pide 500 gpm @ 100 psi
  *  en la salida más remota y cierra con 127.36 psi en la brida de la bomba. */
-import type { CSSProperties } from 'react';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
+import { BTN_INL as BTN } from '../shared/buttonStyles';
 import { SecRci, SubTabsRci, KvTabla, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';
@@ -15,16 +15,6 @@ import { CabinetFloorRows } from './CabinetFloorRows.tsx';
 
 const TH10 = { ...TH, fontSize: 12 } as const;
 const TDC = { ...TD, fontSize: 14, padding: '2px 4px' } as const;
-
-const BTN: CSSProperties = {
-  border: '1px solid var(--line)',
-  background: 'var(--bg4)',
-  color: 'var(--txt2)',
-  borderRadius: 5,
-  fontSize: 11,
-  padding: '4px 10px',
-  cursor: 'pointer',
-};
 
 const gabPiso = (ni: unknown): string => String(ni || '').replace(/^Gab\s+/, '');
 

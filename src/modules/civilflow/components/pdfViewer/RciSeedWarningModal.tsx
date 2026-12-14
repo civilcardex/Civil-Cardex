@@ -1,27 +1,11 @@
 /**
  * Aviso ANTES de sembrar rociadores rci (Red Contra Incendio) en un ramal: recuerda que la
  * siembra empieza en el primer extremo dibujado, uno cada S, y avisa si la flecha de flujo
- * apunta al OTRO extremo (el remedio es invertir la dirección antes, no después de sembrar).
+ * apunta al otro extremo. Invertir la flecha conserva la numeración.
  * Ej: S = 3 m con la flecha al otro extremo → párrafo extra y botones Cancelar/«Dibujar rociadores».
  */
 import { ModalShell } from '../../../../components/shared/ModalShell.tsx';
-
-const BTN: React.CSSProperties = {
-  border: '1px solid var(--line)',
-  background: 'var(--bg3)',
-  color: 'var(--txt)',
-  borderRadius: 4,
-  padding: '3px 10px',
-  fontSize: 11,
-  cursor: 'pointer',
-};
-const BTN_PRIM: React.CSSProperties = {
-  ...BTN,
-  background: 'var(--rci, #f87171)',
-  borderColor: 'var(--rci, #f87171)',
-  color: '#fff',
-  fontWeight: 700,
-};
+import { BTN, BTN_PRIM } from '../shared/buttonStyles';
 
 export function RciSeedWarningModal({
   sTxt,
@@ -32,7 +16,7 @@ export function RciSeedWarningModal({
   /** S del piso (Tipologías → Pisos del edificio), solo para mostrarla en el aviso. */
   sTxt: string;
   /** ¿La flecha de flujo apunta al extremo donde cae el 1.er rociador (el inicio del trazo)?
-   *  false pinta el párrafo con el remedio manual: cancelar → invertir → repetir. */
+   *  Si apunta al otro extremo se aclara cómo funciona la inversión. */
   flechaAlInicio: boolean;
   onConfirm: () => void;
   onClose: () => void;
@@ -54,9 +38,8 @@ export function RciSeedWarningModal({
               color: 'var(--warn, #f5a623)',
             }}
           >
-            La flecha de flujo apunta al OTRO extremo del ramal. Para sembrar desde el extremo
-            correcto: cancele, pulse «⇄ Invertir dirección del flujo» en el menú del ramal y repita.
-            Invertir la dirección DESPUÉS de sembrar no cambia la flecha de un ramal ya conectado.
+            La flecha de flujo apunta al otro extremo del ramal. «⇄ Invertir dirección del flujo»
+            cambia la flecha y conserva el inicio de la siembra y la numeración de los rociadores.
           </p>
         )}
         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 10 }}>

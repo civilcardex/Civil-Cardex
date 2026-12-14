@@ -1,6 +1,11 @@
 /** Modal "mover UC (Unidades de Consumo)": lista las redes destino válidas para trasladar la carga de aparatos al invertir un ramal. Ej: invertir RAF1 pregunta a qué ramal vecino van las 2 UC de lavamanos. */
 import { useEffect, useRef, useState } from 'react';
-import { MONO_3D } from '../shared/config3d';
+import {
+  modalTitle as UcMoveModal_S2,
+  secondaryButton as UcMoveModal_S3,
+  optionRow as UcMoveModal_S4,
+  primaryButton as UcMoveModal_S5,
+} from '../shared/modalStyles';
 import { createPortal } from 'react-dom';
 const UcMoveModal_S1: React.CSSProperties = {
   background: 'linear-gradient(135deg, #1e222b 0%, #15181f 100%)',
@@ -24,51 +29,6 @@ const UcMoveModal_S1: React.CSSProperties = {
   bottom: 0,
   margin: 'auto',
 };
-const UcMoveModal_S2: React.CSSProperties = {
-  fontSize: 16,
-  fontWeight: 700,
-  color: '#F5A623',
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  borderBottom: '1px solid rgba(255,255,255,0.06)',
-  paddingBottom: 10,
-};
-const UcMoveModal_S3: React.CSSProperties = {
-  padding: '8px 18px',
-  background: 'transparent',
-  border: '1px solid #3a494a',
-  borderRadius: 6,
-  color: '#a9b8bd',
-  cursor: 'pointer',
-  fontWeight: 600,
-  fontSize: 12,
-  fontFamily: MONO_3D,
-  textTransform: 'uppercase',
-};
-const UcMoveModal_S4: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 10,
-  padding: '10px 12px',
-  borderRadius: 4,
-  cursor: 'pointer',
-  fontFamily: MONO_3D,
-  fontSize: 12,
-  textAlign: 'left',
-  transition: 'all 0.15s ease',
-};
-const UcMoveModal_S5: React.CSSProperties = {
-  padding: '8px 18px',
-  border: 'none',
-  borderRadius: 6,
-  fontWeight: 700,
-  fontSize: 12,
-  fontFamily: MONO_3D,
-  textTransform: 'uppercase',
-  transition: 'all 0.15s ease',
-};
-
 export interface UcMoveOption {
   id: string;
   label: string;

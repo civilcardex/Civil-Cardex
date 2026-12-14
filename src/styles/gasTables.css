@@ -171,10 +171,6 @@
   border-left: 2px solid var(--line);
   font-weight: 600;
 }
-.tbl td.gas-td-fs {
-  font-size: 10.5px;
-  padding: 1px 4px;
-}
 .gas-strong-600 {
   font-weight: 600;
 }

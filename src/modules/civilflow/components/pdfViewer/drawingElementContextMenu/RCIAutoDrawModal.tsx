@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { ModalOverlay } from '../../../../../components/shared/ModalShell.tsx';
 import type { LadoParalelo } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
+import { BTN, BTN_PRIM } from '../../shared/buttonStyles';
 
 const IN: React.CSSProperties = {
   background: 'var(--bg3)',
@@ -16,23 +17,6 @@ const IN: React.CSSProperties = {
   width: 52,
   textAlign: 'center',
 };
-const BTN: React.CSSProperties = {
-  border: '1px solid var(--line)',
-  background: 'var(--bg3)',
-  color: 'var(--txt)',
-  borderRadius: 4,
-  padding: '3px 10px',
-  fontSize: 11,
-  cursor: 'pointer',
-};
-const BTN_PRIM: React.CSSProperties = {
-  ...BTN,
-  background: 'var(--rci, #f87171)',
-  borderColor: 'var(--rci, #f87171)',
-  color: '#fff',
-  fontWeight: 700,
-};
-
 export function RciAutoDrawModal({
   lTxt,
   horizontal,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Tests del aviso previo a sembrar rociadores: el párrafo del remedio aparece SOLO cuando la
+ * Tests del aviso previo a sembrar rociadores: la aclaración aparece solo cuando la
  * flecha apunta al otro extremo, y los botones despachan confirmar/cancelar.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -31,15 +31,15 @@ describe('RciSeedWarningModal', () => {
     const { texto, unmount } = await montar(true);
     expect(texto).toContain('primer extremo dibujado');
     expect(texto).toContain('S = 3 m');
-    expect(texto).not.toContain('OTRO extremo');
+    expect(texto).not.toContain('otro extremo');
     await unmount();
   });
 
-  it('con la flecha al otro extremo añade el remedio: cancelar → invertir → repetir', async () => {
+  it('con la flecha al otro extremo explica que la numeración se conserva', async () => {
     const { texto, unmount } = await montar(false);
-    expect(texto).toContain('OTRO extremo');
+    expect(texto).toContain('otro extremo');
     expect(texto).toContain('Invertir dirección del flujo');
-    expect(texto).toContain('DESPUÉS de sembrar');
+    expect(texto).toContain('conserva el inicio de la siembra y la numeración');
     await unmount();
   });
 

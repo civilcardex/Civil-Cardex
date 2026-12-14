@@ -1,6 +1,10 @@
 /** Modal donde se escoge el accesorio que nace en una unión de ramal (tee, codo, sifón... según la red). Ej: dibujas una derivación en RAF1 → aquí eliges "Tee 90" y el motor la coloca en ese punto. */
 import { useEffect, useRef, useState } from 'react';
-import { MONO_3D } from '../shared/config3d';
+import {
+  secondaryButton as AccesorioModal_S3,
+  optionRow as AccesorioModal_S4,
+  primaryButton as AccesorioModal_S5,
+} from '../shared/modalStyles';
 import { ACCESORIOS_HIDRO, ACCESORIOS_YEE, GAS_ACCESORIOS, SAN_ACCESORIOS } from '../../constants';
 const AccesorioModal_S1: React.CSSProperties = {
   background: 'linear-gradient(135deg, #1e222b 0%, #15181f 100%)',
@@ -26,41 +30,6 @@ const AccesorioModal_S2: React.CSSProperties = {
   borderBottom: '1px solid rgba(255,255,255,0.06)',
   paddingBottom: 10,
 };
-const AccesorioModal_S3: React.CSSProperties = {
-  padding: '8px 18px',
-  background: 'transparent',
-  border: '1px solid #3a494a',
-  borderRadius: 6,
-  color: '#a9b8bd',
-  cursor: 'pointer',
-  fontWeight: 600,
-  fontSize: 12,
-  fontFamily: MONO_3D,
-  textTransform: 'uppercase',
-};
-const AccesorioModal_S4: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 10,
-  padding: '10px 12px',
-  borderRadius: 4,
-  cursor: 'pointer',
-  fontFamily: MONO_3D,
-  fontSize: 12,
-  textAlign: 'left',
-  transition: 'all 0.15s ease',
-};
-const AccesorioModal_S5: React.CSSProperties = {
-  padding: '8px 18px',
-  border: 'none',
-  borderRadius: 6,
-  fontWeight: 700,
-  fontSize: 12,
-  fontFamily: MONO_3D,
-  textTransform: 'uppercase',
-  transition: 'all 0.15s ease',
-};
-
 interface AccesorioModalState {
   isOpen: boolean;
   ramalId: string;

@@ -450,8 +450,11 @@ input[type='number'].ni {
   }
 }
 
-/* ── Franja S/L del visor (red RCI seleccionada): GRUPO visible y de alto contraste
-   (ped. usuario 2026-12-04: los tenues se perdían contra el visor). ── */
+/* ── Franja S/L del visor (red RCI seleccionada): ENMIENDA decisión usuario 2026-12-12 a la
+   ronda de pills — al usuario no le gustaron las pills redondeadas: CERO border-radius en toda
+   la franja (esquinas rectas); borde SOLO en los campos editables S/L (fondo #18202c, borde
+   1px #46586b, foco #8ab4d6, error #ff5a5a); badges de conteo y aviso de gabinete SIN borde ni
+   fondo (texto plano legible por color: label apagado, número <b> #9cc7ee, aviso #ffb25e). ── */
 .rci-strip-group {
   align-items: center;
   display: inline-flex;
@@ -461,7 +464,7 @@ input[type='number'].ni {
 .rci-strip-sep {
   align-self: stretch;
   inline-size: 1px;
-  background: #46586b;
+  background: #54687e;
 }
 .rci-strip-label {
   color: #9db4c8;
@@ -473,15 +476,15 @@ input[type='number'].ni {
   white-space: nowrap;
 }
 .rci-strip-input {
-  background: #0f141d;
-  border: 1.5px solid #000000;
-  border-radius: 6px;
+  background: #18202c;
+  border: 1px solid #46586b;
+  border-radius: 0;
   color: #ffffff;
   font-family: var(--mono, 'Geist', monospace);
   font-size: 12.5px;
   font-weight: 700;
-  inline-size: 62px;
-  padding: 4px 8px;
+  inline-size: 40px;
+  padding: 2px 3px;
   text-align: center;
   transition:
     border-color 0.15s ease,
@@ -489,6 +492,7 @@ input[type='number'].ni {
 }
 .rci-strip-input:focus {
   border-color: #8ab4d6;
+  box-shadow: 0 0 0 2px rgba(138, 180, 214, 0.25);
   outline: none;
 }
 .rci-strip-input:disabled {
@@ -507,7 +511,8 @@ input[type='number'].ni {
 }
 .rci-strip-badge {
   align-items: center;
-  color: #cfe0ef;
+  border-radius: 0;
+  color: #9db4c8;
   display: inline-flex;
   font-family: var(--mono, 'Geist', monospace);
   font-size: 12px;
@@ -522,9 +527,13 @@ input[type='number'].ni {
   font-weight: 700;
 }
 .rci-strip-badge.rci-strip-warn {
-  background: rgba(255, 150, 50, 0.08);
-  border: 1.5px solid #b96f1e;
-  border-radius: 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: #ffb25e;
+  cursor: pointer;
+  font-family: var(--mono, 'Geist', monospace);
+  font-size: 12px;
+  font-weight: 600;
   padding: 3px 8px;
 }

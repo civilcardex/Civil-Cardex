@@ -1,7 +1,7 @@
 /**
  * Estilos en línea del configurador de plano (modal de calibración: marcar el
  * origen físico y medir la escala). Toast superior, barra de herramientas,
- * banners de estado y botones de cada paso del panel de calibración. Los S1..S11
+ * banners de estado y botones de cada paso del panel de calibración. Los S1..S8
  * van en orden de aparición; los de nombre largo son bloques semánticos.
  */
 import type { CSSProperties } from 'react';
@@ -94,51 +94,8 @@ export const PlanoConfigurator_S7: CSSProperties = {
   gap: 4,
   whiteSpace: 'nowrap',
 };
-/** Botón ✕ compacto para quitar el factor X. */
-export const PlanoConfigurator_S8: CSSProperties = {
-  padding: '3px 6px',
-  background: 'transparent',
-  border: '1px solid var(--line)',
-  borderRadius: 2,
-  color: 'var(--txt3)',
-  cursor: 'pointer',
-  fontSize: 12,
-  lineHeight: 1,
-};
-/** Input de la longitud de referencia del eje Y en metros (Paso 4). */
-export const PlanoConfigurator_S9: CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  padding: '5px 4px',
-  fontSize: 12,
-  background: 'var(--bg3)',
-  border: '1px solid var(--line)',
-  borderRadius: 'var(--r)',
-  color: 'var(--txt)',
-  fontFamily: 'monospace',
-};
-/** Línea "✓ factor Y" con el botón para quitarlo (Paso 4 resuelto). */
-export const PlanoConfigurator_S10: CSSProperties = {
-  marginTop: 3,
-  fontSize: 12,
-  color: 'var(--ok)',
-  fontFamily: 'monospace',
-  display: 'flex',
-  alignItems: 'center',
-  gap: 4,
-  whiteSpace: 'nowrap',
-};
-/** Botón ✕ compacto para quitar el factor Y. */
-export const PlanoConfigurator_S11: CSSProperties = {
-  padding: '3px 6px',
-  background: 'transparent',
-  border: '1px solid var(--line)',
-  borderRadius: 2,
-  color: 'var(--txt3)',
-  cursor: 'pointer',
-  fontSize: 12,
-  lineHeight: 1,
-};
+/** Botón ✕ compacto para quitar el factor X (mismo estilo que S5). */
+export const PlanoConfigurator_S8 = PlanoConfigurator_S5;
 /** Base de los banners de estado del flujo (pendiente/calibrado); el color lo agrega el consumidor. */
 export const PlanoConfigurator_bannerBase: CSSProperties = {
   margin: '8px 10px',

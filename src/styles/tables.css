@@ -1175,15 +1175,6 @@ tr.rt-subrow-selected > td {
   text-align: center;
   vertical-align: middle;
 }
-.tbl th.ds-th-r {
-  font-size: 11px;
-  padding: 2px 4px;
-}
-.tbl td.ds-td-r {
-  font-size: 11px;
-  padding: 3px 4px;
-}
-
 /* ── Parámetros de diseño por red (antes inline en DesignParameters.tsx) ── */
 .dp-disabled {
   display: inline-block;
@@ -1279,8 +1270,8 @@ tr.rt-subrow-selected > td {
   margin-right: 4px;
 }
 .dp-icon-20 {
-  width: 20px;
-  height: 20px;
+  width: 14px;
+  height: 14px;
   vertical-align: middle;
   margin-right: 2px;
 }
@@ -1308,8 +1299,8 @@ tr.rt-subrow-selected > td {
   font-size: 12px;
   color: var(--txt2);
 }
-.dp-fs13-flex {
-  font-size: 13px;
+.card-t.dp-fs13-flex {
+  font-size: 10px;
   display: flex;
   align-items: center;
 }
@@ -1437,12 +1428,6 @@ tr.rt-subrow-selected > td {
   color: var(--san);
 }
 
-.dp-mono-600 {
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--txt);
-}
 /* Material FIJO (no editable) de Materiales por red: misma caja y tipografía que el select
  * .dp-ghost de la fila editable — sin borde (el fijo no es un control). */
 .dp-mat-fixed {
@@ -1454,12 +1439,6 @@ tr.rt-subrow-selected > td {
   font-size: 12px;
   font-weight: 600;
   color: var(--txt);
-}
-.dp-mono-600-2 {
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--txt2);
 }
 .dp-mono-pad0 {
   font-family: var(--mono);

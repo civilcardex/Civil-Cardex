@@ -256,9 +256,6 @@
 .dcm-fantasma-btn[data-on='false']:hover {
   background: #2563eb33;
 }
-.dcm-dir-icon {
-  flex-shrink: 0;
-}
 .dcm-dir-up {
   color: #00dce5;
   flex-shrink: 0;

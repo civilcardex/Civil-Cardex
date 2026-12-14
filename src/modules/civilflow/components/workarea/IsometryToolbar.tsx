@@ -40,16 +40,7 @@ const IsometriaToolbar_S5: React.CSSProperties = {
   cursor: 'pointer',
   textAlign: 'left',
 };
-const IsometriaToolbar_S6: React.CSSProperties = {
-  padding: '4px 8px',
-  fontSize: 12,
-  fontFamily: 'Geist,monospace',
-  border: 'none',
-  background: 'transparent',
-  color: '#b9caca',
-  cursor: 'pointer',
-  textAlign: 'left',
-};
+const IsometriaToolbar_S6 = IsometriaToolbar_S5;
 
 interface IsometriaToolbarProps {
   nets: PlanoNet[];

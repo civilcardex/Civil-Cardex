@@ -6,6 +6,7 @@ import { NORMAS_PAIS } from '../../../constants/countryStandards';
 import { esCodigoPais, normalizarPais, type PaisCodigo } from '../../../constants/jurisdiction.ts';
 import EditButton from '../../shared/EditButton.tsx';
 import { devError } from '../../../../../utils/devError.ts';
+import { ConfirmModal } from '../../../../../components/shared/ConfirmModal.tsx';
 import { getActiveProyectoId } from '../../../services/storageService.ts';
 import { updateProyectoNombre } from '../../../services/projectsService.ts';
 
@@ -33,6 +34,10 @@ const ProjectIdCard = React.memo(function ProjectIdCard({
   /* Si el rename falla, el valor escrito se conserva (sigue en el borrador local) y se avisa:
      el usuario puede volver a intentarlo sin perder lo que tecleó. */
   const [errorNombre, setErrorNombre] = React.useState('');
+  /* País elegido en el desplegable a la espera de confirmación en el modal propio
+   * (antes window.confirm del navegador, que se ve ajeno a la app). */
+  const [paisPendiente, setPaisPendiente] = React.useState<PaisCodigo | null>(null);
+  const [errorGuardarPais, setErrorGuardarPais] = React.useState('');
   const wasEditingRef = React.useRef(isEditing);
   const countryRef = React.useRef<HTMLSelectElement>(null);
   const usageRef = React.useRef<HTMLSelectElement>(null);
@@ -145,18 +150,15 @@ const ProjectIdCard = React.memo(function ProjectIdCard({
             required
             disabled={!isEditing}
             value={jurisdiccion.codigo ?? ''}
-            aria-invalid={!pais}
-            aria-describedby={pais ? undefined : 'proj-pais-error'}
+            aria-invalid={!pais || Boolean(errorGuardarPais)}
+            aria-describedby={
+              !pais ? 'proj-pais-error' : errorGuardarPais ? 'proj-pais-guardar-error' : undefined
+            }
             onChange={(e) => {
               const codigo = e.target.value;
               if (!esCodigoPais(codigo) || codigo === jurisdiccion.codigo) return;
-              const confirmado = window.confirm(
-                'Corregir el país del proyecto? Se conservan planos y datos, pero se invalidan los resultados derivados y los ajustes manuales quedan para revisión.',
-              );
-              if (confirmado)
-                void corregirPais(codigo, true).then((ok) => {
-                  if (!ok) window.alert('No se pudo guardar el país. Vuelve a intentarlo.');
-                });
+              setErrorGuardarPais('');
+              setPaisPendiente(codigo);
             }}
             style={{ fontSize: 12, padding: '3px 6px', opacity: isEditing ? 1 : 0.7 }}
           >
@@ -174,6 +176,11 @@ const ProjectIdCard = React.memo(function ProjectIdCard({
               {proy.paisOriginal
                 ? `País pendiente: «${proy.paisOriginal}». Corrígelo aquí antes de emitir.`
                 : 'Selecciona un país.'}
+            </p>
+          )}
+          {errorGuardarPais && (
+            <p id="proj-pais-guardar-error" role="alert" className="cf-project-field-error">
+              {errorGuardarPais}
             </p>
           )}
         </div>
@@ -226,6 +233,21 @@ const ProjectIdCard = React.memo(function ProjectIdCard({
           )}
         </div>
       </div>
+      {paisPendiente && (
+        <ConfirmModal
+          title="Corregir el país del proyecto"
+          message="Se conservan planos y datos, pero se invalidan los resultados derivados y los ajustes manuales quedan para revisión."
+          confirmLabel="Corregir país"
+          onClose={() => setPaisPendiente(null)}
+          onConfirm={() => {
+            const codigo = paisPendiente;
+            setPaisPendiente(null);
+            void corregirPais(codigo, true).then((ok) => {
+              if (!ok) setErrorGuardarPais('No se pudo guardar el país. Vuelve a intentarlo.');
+            });
+          }}
+        />
+      )}
     </section>
   );
 });

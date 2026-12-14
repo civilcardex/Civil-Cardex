@@ -7,7 +7,8 @@ import { COMPONENTS } from './aparatos3dData.ts';
 import { colocarRigLuz, useAparatos3DScene } from './useAparatos3DScene.ts';
 import { useGlbCatalogo } from './useGlbCatalog.ts';
 import { encuadrarAparato, resetVista, vistaIso, vistaOrto, type VistaKey } from './cameraViews.ts';
-import { BOTONES_VISTA, btnVista } from '../shared/viewButtons';
+import { BOTONES_VISTA } from '../shared/viewButtons';
+import { Visor3DCargaError, Visor3DVistaYGizmo } from '../shared/viewer3DOverlays.tsx';
 
 // Visor 3D "Detalle Aparatos" — port del HTML standalone a React + three 0.185 (GLTFLoader y
 // OrbitControls de three/examples sustituyen el parser y controles hechos a mano del original;
@@ -137,121 +138,16 @@ export default function DetalleAparatosViewer(): React.JSX.Element {
           </div>
         )}
 
-        {!ready && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              background: '#0d1117',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 16,
-              zIndex: 200,
-            }}
-          >
-            <span
-              style={{
-                fontSize: '0.72rem',
-                color: '#7d8590',
-                letterSpacing: '.04em',
-                fontFamily: MONO_3D,
-              }}
-            >
-              Procesando modelo 3D…
-            </span>
-            <div
-              style={{
-                width: 200,
-                height: 2,
-                background: '#30363d',
-                borderRadius: 1,
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  height: '100%',
-                  background: '#1f6feb',
-                  width: `${pct}%`,
-                  transition: 'width .3s',
-                  borderRadius: 1,
-                }}
-              />
-            </div>
-          </div>
-        )}
+        <Visor3DCargaError ready={ready} error={null} pct={pct} mono={MONO_3D} />
 
-        {/* Cluster de vistas + zoom (bottom-left) */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: 20,
-            left: 16,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-            zIndex: 100,
-            pointerEvents: 'none',
-          }}
-        >
-          <div
-            style={{
-              fontSize: '0.60rem',
-              color: '#7d8590',
-              marginBottom: 2,
-              letterSpacing: '.04em',
-            }}
-          >
-            vista
-          </div>
-          <div style={{ display: 'flex', gap: 4, pointerEvents: 'auto' }}>
-            {BOTONES_VISTA.map((b) => (
-              <button
-                key={b.key}
-                type="button"
-                style={btnVista(vista === b.key)}
-                onClick={() => handleVista(b.key)}
-              >
-                {b.label}
-              </button>
-            ))}
-            <span
-              style={{
-                width: 1,
-                background: '#30363d',
-                margin: '0 2px',
-                display: 'inline-block',
-                height: 26,
-              }}
-            />
-            <button
-              type="button"
-              style={btnVista(false)}
-              onClick={handleReset}
-              title="Resetear vista"
-            >
-              ⟳
-            </button>
-          </div>
-        </div>
-
-        {/* Gizmo de ejes */}
-        <canvas
-          ref={gizmoRef}
-          width={80}
-          height={80}
-          style={{
-            position: 'absolute',
-            bottom: 80,
-            right: 16,
-            width: 80,
-            height: 80,
-            zIndex: 100,
-            pointerEvents: 'none',
-            opacity: 0.85,
-          }}
+        <Visor3DVistaYGizmo
+          vista={vista}
+          botones={BOTONES_VISTA}
+          onVista={handleVista}
+          onReset={handleReset}
+          gizmoRef={gizmoRef}
+          rotuloMayusculas={false}
+          resetDestacado={false}
         />
       </div>
     </div>

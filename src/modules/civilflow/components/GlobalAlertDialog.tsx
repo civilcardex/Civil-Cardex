@@ -3,6 +3,7 @@
  *  Ej: intentar 2" en un ramal con inodoro -> alerta aunque estés en otra pestaña. */
 import React, { useEffect, useRef, useState } from 'react';
 import { MONO_3D } from './shared/config3d';
+import { modalTitle as GAlertDialog_S2 } from './shared/modalStyles';
 
 const GAlertDialog_S1: React.CSSProperties = {
   background: 'linear-gradient(135deg, #1e222b 0%, #15181f 100%)',
@@ -17,16 +18,6 @@ const GAlertDialog_S1: React.CSSProperties = {
   gap: 12,
   color: '#e2e2e8',
   margin: 'auto',
-};
-const GAlertDialog_S2: React.CSSProperties = {
-  fontSize: 16,
-  fontWeight: 700,
-  color: '#F5A623',
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  borderBottom: '1px solid rgba(255,255,255,0.06)',
-  paddingBottom: 10,
 };
 const GAlertDialog_S3: React.CSSProperties = {
   padding: '8px 18px',

@@ -43,21 +43,6 @@
 
 /* ── Normativa ── */
 
-.nli {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--txt3);
-}
-
-.nld {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-}
-
 /* Pesta�as de normativa: el acorde�n crece y el scroll queda en el contenedor.
    Antes viv�a como \3c style>{localCSS}\3c /style> en Regulations.tsx. */
 .norm-tab {

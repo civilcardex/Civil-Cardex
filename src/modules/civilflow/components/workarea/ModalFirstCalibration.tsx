@@ -1,6 +1,7 @@
 /** Modal de primera calibración: al abrir un plano sin escala known, guía al usuario a fijar
  *  scaleM (escala metros por pixel). Ej: medir una puerta de 0.9 m -> todo el dibujo queda en m. */
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
+import { accentButton as ModalPrimeraCalibracion_S3 } from '../shared/modalStyles';
 
 interface ModalPrimeraCalibracionProps {
   onConfirm: () => void;
@@ -23,17 +24,6 @@ const ModalPrimeraCalibracion_S2: React.CSSProperties = {
   alignItems: 'center',
   gap: 10,
   background: 'var(--bg)',
-};
-
-const ModalPrimeraCalibracion_S3: React.CSSProperties = {
-  padding: '7px 24px',
-  background: 'var(--acc)',
-  border: 'none',
-  borderRadius: 'var(--r)',
-  color: '#fff',
-  fontWeight: 600,
-  fontSize: 13,
-  cursor: 'pointer',
 };
 
 const ModalPrimeraCalibracion_S4: React.CSSProperties = {
