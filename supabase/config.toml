@@ -17,6 +17,11 @@ verify_jwt = true
 [functions.paddle-portal]
 verify_jwt = true
 
+# eliminar-cuenta la llama el CLIENTE con JWT → verify_jwt true (la función
+# además re-exige rol authenticated + contraseña actual antes de borrar).
+[functions.eliminar-cuenta]
+verify_jwt = true
+
 # La llamada programada se autentica con un secreto dedicado.
 [functions.subscription-emails]
 verify_jwt = false

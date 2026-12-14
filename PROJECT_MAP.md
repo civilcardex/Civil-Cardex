@@ -120,7 +120,7 @@ civilmanager/
 | Carpeta | Contenido |
 |---|---|
 | `migrations/` | migraciones SQL activas en orden (fuente única del esquema; sin snapshot consolidado) |
-| `functions/` | Edge Functions de pagos: `crear-checkout`, `verificar-pago`, `paddle-webhook` y `paddle-portal/` (sesiones de facturación de Paddle para el usuario autenticado), con utilidades en `_shared/` |
+| `functions/` | Edge Functions de pagos: `crear-checkout`, `verificar-pago`, `paddle-webhook` y `paddle-portal/` (sesiones de facturación de Paddle para el usuario autenticado), `eliminar-cuenta/` (borrado de cuenta con correo + contraseña), con utilidades en `_shared/` |
 | `functions/subscription-emails/` | Envía confirmaciones de pago y avisos de vencimiento por Resend desde una cola privada. |
 
 ## Otros

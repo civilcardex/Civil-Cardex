@@ -7,7 +7,6 @@ vi.mock('../../supabase', () => ({
 }));
 
 import {
-  diasParaVencer,
   estaActiva,
   fechaVencimiento,
   vigenciaDe,
@@ -100,13 +99,5 @@ describe('fechaVencimiento (día mostrado del vencimiento, H-08)', () => {
 
   it('siempre anuncia la zona para quien está en otro país', () => {
     expect(fechaVencimiento('2026-12-18T12:00:00Z')).toMatch(/\(hora de Bogotá\)$/);
-  });
-});
-
-describe('diasParaVencer', () => {
-  it('toma la fecha de fin más próxima', () => {
-    const ahora = new Date('2026-11-24T12:00:00Z');
-    const enDias = (dias: number) => new Date(ahora.getTime() + dias * 86_400_000).toISOString();
-    expect(diasParaVencer([enDias(20), enDias(3), enDias(300)], ahora)).toBe(3);
   });
 });

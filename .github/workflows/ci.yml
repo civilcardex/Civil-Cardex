@@ -92,7 +92,7 @@ jobs:
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node supabase/tests/saveContracts.mjs
           # cfProyectoDataNombre.test.mjs (TF-2/T-02): contrato del nombre del proyecto
           # (get_proyecto_data.proyecto_nombre) incorporado a esta misma pasada SQL.
-          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs supabase/tests/vigenciaEscrituraContracts.test.mjs supabase/tests/vigenciaTramosContracts.test.mjs supabase/tests/apsLecturaUnicaPolicyContracts.test.mjs supabase/tests/savePlanoImplRealContracts.test.mjs supabase/tests/circulosDefectoContracts.test.mjs supabase/tests/cfProyectoDataNombre.test.mjs
+          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs supabase/tests/vigenciaEscrituraContracts.test.mjs supabase/tests/vigenciaTramosContracts.test.mjs supabase/tests/apsLecturaUnicaPolicyContracts.test.mjs supabase/tests/savePlanoImplRealContracts.test.mjs supabase/tests/circulosDefectoContracts.test.mjs supabase/tests/cfProyectoDataNombre.test.mjs supabase/tests/eliminarCuentaContracts.test.mjs
           # compraTipos/ajustesPagos/reservaCreacion importan fuentes .ts puras
           # (pricing/purchaseType/ordenAbierta/creacionTransaccion/adjustmentEvent): strip-types
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --experimental-strip-types --test supabase/tests/paymentContracts.test.mjs supabase/tests/subscriptionEmails.test.mjs supabase/tests/ordenesRecuperablesContracts.test.mjs supabase/tests/compraTiposContracts.test.mjs supabase/tests/compraTiposSqlContracts.test.mjs supabase/tests/ajustesPagosContracts.test.mjs supabase/tests/ajustesPagosSqlContracts.test.mjs supabase/tests/reservaCreacionContracts.test.mjs
@@ -102,7 +102,7 @@ jobs:
           # TF-2/T-02: lógica pura de selección de suites por PR (sin red ni Vitest).
           node --test scripts/selectVitestTests.test.mjs
           # Las Edge Functions usan imports npm: propios. npm ci gestiona el frontend.
-          DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 check --no-lock --node-modules-dir=none supabase/functions/paddle-webhook/index.ts supabase/functions/crear-checkout/index.ts supabase/functions/verificar-pago/index.ts supabase/functions/subscription-emails/index.ts supabase/functions/paddle-portal/index.ts
+          DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 check --no-lock --node-modules-dir=none supabase/functions/paddle-webhook/index.ts supabase/functions/crear-checkout/index.ts supabase/functions/verificar-pago/index.ts supabase/functions/subscription-emails/index.ts supabase/functions/paddle-portal/index.ts supabase/functions/eliminar-cuenta/index.ts
           # Contratos reales del SDK Paddle (firma de webhook, enrutado del espejo y registro
           # de eventos): --allow-env porque payment_utils lee Deno.env al importar.
           DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 test --no-lock --node-modules-dir=none --allow-env supabase/tests/paddleSdk.test.ts

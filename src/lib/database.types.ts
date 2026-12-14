@@ -27,6 +27,81 @@ export interface Database {
         };
         Relationships: [];
       };
+      app_eliminacion_pendientes: {
+        Row: {
+          id: number;
+          creada_en: string;
+          usuario_id: string;
+          bucket: string;
+          rutas: string[];
+          estado: string;
+          detalle: string | null;
+          intentos: number;
+          actualizada_en: string;
+          resuelta_en: string | null;
+        };
+        Insert: {
+          id?: never;
+          creada_en?: string;
+          usuario_id: string;
+          bucket?: string;
+          rutas?: string[];
+          estado?: string;
+          detalle?: string | null;
+          intentos?: number;
+          actualizada_en?: string;
+          resuelta_en?: string | null;
+        };
+        Update: {
+          id?: never;
+          creada_en?: string;
+          usuario_id?: string;
+          bucket?: string;
+          rutas?: string[];
+          estado?: string;
+          detalle?: string | null;
+          intentos?: number;
+          actualizada_en?: string;
+          resuelta_en?: string | null;
+        };
+        Relationships: [];
+      };
+      app_incidencias: {
+        Row: {
+          creada_en: string;
+          credito_aplicado: boolean;
+          estado: string;
+          fin: string | null;
+          id: number;
+          inicio: string;
+          modulos: string[];
+          notas: string | null;
+          registrada_por: string | null;
+        };
+        Insert: {
+          creada_en?: string;
+          credito_aplicado?: boolean;
+          estado?: string;
+          fin?: string | null;
+          id?: number;
+          inicio: string;
+          modulos?: string[];
+          notas?: string | null;
+          registrada_por?: string | null;
+        };
+        Update: {
+          creada_en?: string;
+          credito_aplicado?: boolean;
+          estado?: string;
+          fin?: string | null;
+          id?: number;
+          inicio?: string;
+          modulos?: string[];
+          notas?: string | null;
+          registrada_por?: string | null;
+        };
+        Relationships: [];
+      };
       app_paddle_customers: {
         Row: {
           entorno: string;
@@ -91,7 +166,7 @@ export interface Database {
         Row: {
           id: number | null;
           referencia: string;
-          user_id: string;
+          user_id: string | null;
           modulos: string;
           periodo: string;
           monto_centavos: number;
@@ -106,7 +181,7 @@ export interface Database {
         Insert: {
           id?: number | null;
           referencia: string;
-          user_id: string;
+          user_id?: string | null;
           modulos: string;
           periodo: string;
           monto_centavos: number;
@@ -121,7 +196,7 @@ export interface Database {
         Update: {
           id?: number | null;
           referencia?: string;
-          user_id?: string;
+          user_id?: string | null;
           modulos?: string;
           periodo?: string;
           monto_centavos?: number;
@@ -2555,6 +2630,10 @@ export interface Database {
             precio_anual_centavos: number;
           }
         >;
+      };
+      preparar_eliminacion_cuenta: {
+        Args: { p_uid: string };
+        Returns: unknown;
       };
       quitar_puesto: {
         Args: { p_suscripcion_id: number; p_user_id: string };

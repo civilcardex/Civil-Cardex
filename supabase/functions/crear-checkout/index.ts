@@ -54,6 +54,7 @@ import {
   PADDLE_API_BASE,
   preflight,
 } from '../_shared/payment_utils.ts';
+import { rolDeJwt } from '../_shared/auth.ts';
 import { elegirOrdenAbierta } from './ordenAbierta.ts';
 import { crearTransaccionDeOrden } from './creacionTransaccion.ts';
 import { crearStoreCreacion } from './checkoutStore.ts';
@@ -63,26 +64,6 @@ import { interpretarCuerpoCheckout, type CuerpoCheckout } from './checkoutReques
  *  Ej: base 'https://sandbox-api.paddle.com' → 'sandbox'; cualquier otro valor (producción o sin configurar) → 'production', y paddleConfigurado() lo valida después en el handler antes de usarse. */
 const entornoPaddle: 'sandbox' | 'production' =
   PADDLE_API_BASE === 'https://sandbox-api.paddle.com' ? 'sandbox' : 'production';
-
-/** Lee el rol guardado en un JWT (JSON Web Token, credencial de la cuenta) de Supabase para distinguir una cuenta autenticada de un visitante anónimo, sin decir qué licencias tiene.
- *  El segmento del medio va en base64url (alfabeto '-'/'_' sin relleno), así que se pasa a base64 estándar antes de atob(), que no acepta esos caracteres.
- *  Ej: 'Bearer a.eyJyb2xlIjoiYXV0aGVudGljYXRlZCJ9.b' → 'authenticated'.
- * @param authHeader Encabezado Authorization ('Bearer ...'; sin ese prefijo, el texto tal cual se usa como token).
- * @returns El valor de `role` que traiga el payload, o undefined si falta el segundo segmento, no es JSON válido o no trae `role`. */
-export function rolDeJwt(authHeader: string): string | undefined {
-  const seg = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : authHeader;
-  const payloadSeg = seg.split('.')[1];
-  if (!payloadSeg) return undefined;
-  try {
-    const b64 = payloadSeg.replace(/-/g, '+').replace(/_/g, '/');
-    const payload = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))) as {
-      role?: string;
-    };
-    return payload.role;
-  } catch {
-    return undefined;
-  }
-}
 
 Deno.serve(async (req: Request) => {
   // Preflight CORS (permiso previo entre orígenes): functions.invoke manda Authorization/apikey ⇒ el navegador

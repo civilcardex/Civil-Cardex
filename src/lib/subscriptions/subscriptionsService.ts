@@ -55,12 +55,6 @@ export function estaActiva(
   return new Date(s.fecha_fin).getTime() > ahora.getTime();
 }
 
-/** Días completos que faltan para llegar a una fecha (reloj del cliente, igual que estaActiva). Sale negativo si la fecha ya pasó; 0 si falta o pasó menos de un día. Ej: fecha_fin en 3,1 días -> 3; hace 2 horas -> 0. */
-export function diasHasta(fecha: string, ahora: Date = new Date()): number {
-  const ms = new Date(fecha).getTime() - ahora.getTime();
-  return ms >= 0 ? Math.floor(ms / 86_400_000) : Math.ceil(ms / 86_400_000);
-}
-
 /** ¿Caen dos fechas en el mismo día del calendario local? Evita decir «hoy» cuando la fecha mostrada es de mañana. */
 function mismoDiaLocal(a: Date, b: Date): boolean {
   return (
@@ -68,11 +62,6 @@ function mismoDiaLocal(a: Date, b: Date): boolean {
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate()
   );
-}
-
-/** Días para la fecha de fin más próxima entre varias suscripciones. Ej: flow vence en 20 días y manage en 3 -> 3. */
-export function diasParaVencer(fechasFin: string[], ahora: Date = new Date()): number {
-  return Math.min(...fechasFin.map((f) => diasHasta(f, ahora)));
 }
 
 // Zona de referencia del NEGOCIO para vencimientos (la misma de los correos de suscripción).
