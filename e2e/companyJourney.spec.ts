@@ -43,12 +43,13 @@ test('el titular recupera el equipo, asigna lectura y ve el efecto de la reducci
     p_puede_editar: false,
   });
   await expect(page.getByText(/2 de 3 puestos en uso/)).toBeVisible();
-  const rol = page.getByRole('checkbox', { name: /puede editar/i });
-  await rol.click();
+  const rol = page.getByRole('group', { name: /Permiso de ana@example\.test/ });
+  await rol.getByRole('radio', { name: 'Editor' }).click();
   await expect(page.getByRole('alert')).toContainText(
     'Solo el titular puede administrar este equipo.',
   );
-  await expect(rol).not.toBeChecked();
+  await expect(rol.getByRole('radio', { name: 'Solo lectura' })).toBeChecked();
+  await expect(rol.getByRole('radio', { name: 'Editor' })).not.toBeChecked();
 
   await page.evaluate(() => {
     sessionStorage.setItem('fixture-e2e-cupo', '1');
@@ -69,16 +70,16 @@ test('puede asignar edición y conserva el rol si el servidor rechaza el cambio'
   await page.getByRole('textbox', { name: 'Correo del miembro' }).fill('ana@example.test');
   await page.getByRole('radio', { name: 'Editor' }).click();
   await page.getByRole('button', { name: 'Asignar puesto' }).click();
-  const rol = page.getByRole('checkbox', { name: /puede editar/i });
-  await expect(rol).toBeChecked();
+  const rol = page.getByRole('group', { name: /Permiso de ana@example\.test/ });
+  await expect(rol.getByRole('radio', { name: 'Editor' })).toBeChecked();
   expect(await page.evaluate(() => window.__e2eAsignacionPuesto)).toEqual({
     p_suscripcion_id: 1,
     p_email: 'ana@example.test',
     p_puede_editar: true,
   });
-  await rol.click();
+  await rol.getByRole('radio', { name: 'Solo lectura' }).click();
   await expect(page.getByRole('alert')).toContainText(
     'Solo el titular puede administrar este equipo.',
   );
-  await expect(rol).toBeChecked();
+  await expect(rol.getByRole('radio', { name: 'Editor' })).toBeChecked();
 });
