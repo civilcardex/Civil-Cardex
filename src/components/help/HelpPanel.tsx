@@ -1,87 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { AyudaContexto } from './helpContext.ts';
-import { iconoDeGrupo, type GuiaGrupo, type GuiaItem } from './helpGuideTypes.tsx';
-import type { GUIA_TYPE } from './helpGuideTypes.tsx';
+import type { GuiaGrupo } from './helpGuideTypes.tsx';
 import { docsPath } from '../../seo/routeMeta.ts';
-import { GUIA_FLOW } from './helpGuideFlow.tsx';
-import { GUIA_MANAGER } from './helpGuideManager.tsx';
-import { GUIA_RECORTE } from './helpGuideCrop.tsx';
 import { repetirTour } from '../tour/useTour.tsx';
 import { tourDe } from '../tour/tourSteps.ts';
-import { tutorialDe, type Tutorial } from './helpTutorials.ts';
+import { tutorialDe } from './helpTutorials.ts';
 import { ModalOverlay } from '../shared/ModalShell.tsx';
+import {
+  GUIA,
+  abiertosIniciales,
+  normalizar,
+  persistirAbiertos,
+  resolverClaveGuia,
+} from './helpSections.ts';
+import { VideoTutorial } from './VideoTutorial.tsx';
+import { HelpSectionList } from './HelpSectionList.tsx';
 
-/** Guía fusionada por clave de contexto: flow + manager + recorte (el editor de recorte publica su propia clave 'cf:recorte'). */
-export const GUIA: GUIA_TYPE = {
-  ...GUIA_FLOW,
-  ...GUIA_MANAGER,
-  // El editor de recorte publica su propio contexto (cf:recorte): su Ayuda muestra esta
-  // misma sección colapsable, y el «REPETIR TOUR» del pie lanza el tour del recorte.
-  'cf:recorte': [{ titulo: GUIA_RECORTE.titulo, items: GUIA_RECORTE.items }],
-};
-
-/** Busca la guía por prefijos: si la clave no existe, quita el último segmento ':' hasta encontrar (ej: cf:redes:vent → cf:redes). Devuelve también la clave que sí existió (para el pie contextual). */
-function resolverClaveGuia(key: string): string {
-  let k = key;
-  while (k && !GUIA[k]) {
-    const i = k.lastIndexOf(':');
-    if (i < 0) break;
-    k = k.slice(0, i);
-  }
-  return k;
-}
-
-/** Minúsculas sin acentos para buscar (NFD + marcas combinantes fuera). Ej: 'Ventilación' → 'ventilacion'. */
-function normalizar(texto: string): string {
-  return texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-}
-
-/** Títulos guardados en sessionStorage para la clave (null si no hay nada o el JSON está corrupto). */
-function leerAbiertosGuardados(key: string): string[] | null {
-  try {
-    const raw = sessionStorage.getItem(`ayuda:abiertos:${key}`);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === 'string') : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Persiste los títulos abiertos de la clave (JSON string[]); sin almacenamiento no pasa nada. */
-function persistirAbiertos(keyCtx: string, open: Record<string, boolean>): void {
-  try {
-    const titulos = Object.entries(open)
-      .filter(([, v]) => v)
-      .map(([k]) => k.replace(/^guia:/, ''));
-    sessionStorage.setItem(`ayuda:abiertos:${keyCtx}`, JSON.stringify(titulos));
-  } catch {
-    /* sin almacenamiento: los acordeones solo viven en memoria */
-  }
-}
-
-/** Estado inicial de acordeones: lo guardado manda; si no, el grupo focoGrupo o el primer grupo con título. */
-function abiertosIniciales(
-  keyCtx: string,
-  guia: GuiaGrupo[],
-  focoGrupo?: string,
-): Record<string, boolean> {
-  const guardados = leerAbiertosGuardados(keyCtx);
-  if (guardados) {
-    const rec: Record<string, boolean> = {};
-    guardados.forEach((t) => {
-      rec[`guia:${t}`] = true;
-    });
-    return rec;
-  }
-  const conTitulo = guia.filter((g) => g.titulo);
-  const elegido = (focoGrupo && conTitulo.find((g) => g.titulo === focoGrupo)) || conTitulo[0];
-  return elegido ? { [`guia:${elegido.titulo}`]: true } : {};
-}
+/** Guía de la ayuda: se define en helpSections.ts; se reexporta aquí para no romper la ruta pública. */
+export { GUIA };
 
 /** Ancho de ventana <520px (móvil): la fila nombre/descripción se apila en una columna. */
 function useViewportEstrecho(): boolean {
@@ -132,19 +69,6 @@ function enlaceDelPie(
   return null;
 }
 
-const KBD_STYLE: React.CSSProperties = {
-  fontFamily: 'Geist, monospace',
-  fontSize: 12,
-  fontWeight: 700,
-  background: 'var(--bg3)',
-  border: '1px solid var(--line)',
-  borderBottomWidth: 2,
-  borderRadius: 4,
-  padding: '0 5px',
-  margin: '0 1px',
-  whiteSpace: 'nowrap',
-};
-
 /** Texto de botón plano del pie/barra (mono 12px, sin fondo): mismo gesto que REPETIR TOUR. */
 const BOTON_PLANO_STYLE: React.CSSProperties = {
   fontSize: 12,
@@ -187,119 +111,6 @@ const BODY_STYLE: React.CSSProperties = {
 interface Props {
   ctx: AyudaContexto;
   onClose: () => void;
-}
-
-/** Envuelve atajos (`(S)`, `(Enter)`, `Ctrl+Z`) en chips <kbd> — el texto guía trae varios. */
-function conKbd(texto: string): React.JSX.Element {
-  const partes = texto.split(/(\((?:Enter|Escape|Supr|Delete|Tab|[A-Za-z])\)|Ctrl\+[A-Za-z])/g);
-  if (partes.length === 1) return <>{texto}</>;
-  return (
-    <>
-      {partes.map((p, i) =>
-        /^(\((?:Enter|Escape|Supr|Delete|Tab|[A-Za-z])\)|Ctrl\+[A-Za-z])$/.test(p) ? (
-          <kbd key={i} style={KBD_STYLE}>
-            {p}
-          </kbd>
-        ) : (
-          <span key={i}>{p}</span>
-        ),
-      )}
-    </>
-  );
-}
-
-/** Fila nombre → descripción de un ítem de guía (compartida por acordeón y lista plana). En móvil (<520px) el nombre va sobre la desc. */
-function FilaItem({ it, estrecho }: { it: GuiaItem; estrecho: boolean }): React.JSX.Element {
-  return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: estrecho ? '1fr' : 'minmax(130px, 40%) 1fr',
-        gap: estrecho ? 2 : 10,
-        alignItems: 'start',
-        padding: '5px 6px',
-        borderRadius: 6,
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.background = 'rgba(255,255,255,.025)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.background = 'transparent';
-      }}
-    >
-      <span
-        style={{
-          fontSize: 13,
-          fontWeight: 700,
-          color: 'var(--txt)',
-          fontFamily: 'var(--mono, monospace)',
-          lineHeight: 1.4,
-        }}
-      >
-        {conKbd(it.nombre)}
-      </span>
-      <span style={{ fontSize: 13, color: 'var(--txt2)', lineHeight: 1.55 }}>
-        {conKbd(it.desc)}
-        {it.atajos && it.atajos.length > 0 ? (
-          <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
-            {it.atajos.map((a) => (
-              <kbd key={a} style={KBD_STYLE}>
-                {a}
-              </kbd>
-            ))}
-          </span>
-        ) : null}
-      </span>
-    </div>
-  );
-}
-
-/** Reproductor del tutorial de la sección (mapa TUTORIALES en helpTutorials.ts).
- *  Embebido YouTube-nocookie/Vimeo — frame-src ya los permite (index.html + vercel.json). */
-function VideoTutorial({ t }: { t: Tutorial }) {
-  // Saneo antes de interpolar en la URL del iframe: solo [A-Za-z0-9_-] de 6-20 caracteres.
-  const idSeguro = (id?: string) => (id && /^[\w-]{6,20}$/.test(id) ? id : null);
-  const yt = idSeguro(t.yt);
-  const vimeo = idSeguro(t.vimeo);
-  const src = yt
-    ? `https://www.youtube-nocookie.com/embed/${yt}`
-    : vimeo
-      ? `https://player.vimeo.com/video/${vimeo}`
-      : null;
-  if (!src) return null;
-  return (
-    <div style={{ marginTop: 10, padding: '10px 14px 14px', borderTop: '1px solid var(--line)' }}>
-      <div
-        style={{
-          fontSize: 11,
-          fontWeight: 700,
-          letterSpacing: 0.5,
-          textTransform: 'uppercase',
-          color: 'var(--txt3)',
-          fontFamily: 'Geist, monospace',
-          marginBottom: 8,
-        }}
-      >
-        Video tutorial{t.titulo ? ` · ${t.titulo}` : ''}
-      </div>
-      {/* title dinámico abajo satisface jsx-a11y/iframe-has-title */}
-      <iframe
-        src={src}
-        title={t.titulo || 'Video tutorial de la sección'}
-        loading="lazy"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-        allowFullScreen
-        style={{
-          width: '100%',
-          aspectRatio: '16 / 9',
-          border: '1px solid var(--line)',
-          borderRadius: 6,
-          background: 'var(--bg2)',
-          display: 'block',
-        }}
-      />
-    </div>
-  );
 }
 
 /** Modal de AYUDA contextual: intro de la pestaña activa + guía (grupos colapsables de elementos) + botón REPETIR TOUR. Ej: en Sanitaria lista las herramientas de la tab sanitaria. */
@@ -495,116 +306,13 @@ function AyudaPanel({ ctx, onClose }: Props): React.JSX.Element {
               Sin coincidencias
             </div>
           )}
-          {visibles.map(({ g, idx, items }) => {
-            const key = `guia:${g.titulo}`;
-            const isOpen = buscando || (open[key] ?? false);
-            const panelId = `ayuda-${idx}-${
-              normalizar(g.titulo)
-                .replace(/[^a-z0-9]+/g, '-')
-                .replace(/^-+|-+$/g, '') || 'grupo'
-            }`;
-            // Grupo SIN título → lista plana sin acordeón (isometría: sin «Redes/Aparatos/…»).
-            if (!g.titulo) {
-              return (
-                <div
-                  key={`${key}:${idx}`}
-                  style={{
-                    border: '1px solid var(--line)',
-                    borderRadius: 'var(--r2, 8px)',
-                    background: 'var(--bg2)',
-                    padding: '6px 10px',
-                    marginBottom: 8,
-                    display: 'grid',
-                    gap: 4,
-                  }}
-                >
-                  {items.map((it) => (
-                    <FilaItem key={it.nombre} it={it} estrecho={estrecho} />
-                  ))}
-                </div>
-              );
-            }
-            return (
-              <div
-                key={`${key}:${idx}`}
-                style={{
-                  border: '1px solid var(--line)',
-                  borderLeft: `3px solid ${isOpen ? 'var(--acc2)' : 'var(--line)'}`,
-                  borderRadius: 'var(--r2, 8px)',
-                  background: 'var(--bg2)',
-                  overflow: 'hidden',
-                  marginBottom: 8,
-                  transition: 'border-color .15s',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => toggle(key)}
-                  aria-expanded={isOpen}
-                  aria-controls={panelId}
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '10px 14px',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                  }}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="material-symbols-outlined"
-                    style={{
-                      fontSize: 18,
-                      color: 'var(--acc2)',
-                      transform: isOpen ? 'rotate(90deg)' : 'none',
-                      transition: 'transform .15s',
-                    }}
-                  >
-                    chevron_right
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className="material-symbols-outlined"
-                    style={{ fontSize: 20, color: isOpen ? 'var(--acc2)' : 'var(--txt3)' }}
-                  >
-                    {iconoDeGrupo(g.titulo)}
-                  </span>
-                  <span
-                    style={{
-                      flex: 1,
-                      fontSize: 14,
-                      fontWeight: 700,
-                      color: 'var(--txt)',
-                      fontFamily: 'var(--body, sans-serif)',
-                    }}
-                  >
-                    {g.titulo}
-                  </span>
-                </button>
-                {isOpen && (
-                  <div
-                    id={panelId}
-                    role="region"
-                    aria-label={g.titulo}
-                    style={{
-                      padding: '4px 14px 12px',
-                      borderTop: '1px solid var(--line)',
-                      display: 'grid',
-                      gap: 4,
-                    }}
-                  >
-                    {items.map((it) => (
-                      <FilaItem key={it.nombre} it={it} estrecho={estrecho} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          <HelpSectionList
+            visibles={visibles}
+            buscando={buscando}
+            open={open}
+            estrecho={estrecho}
+            onToggle={toggle}
+          />
           {guia.length === 0 && (
             <div style={{ color: 'var(--txt3)', fontSize: 13, textAlign: 'center', padding: 40 }}>
               Aún no hay contenido de ayuda para esta pestaña.
