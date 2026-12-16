@@ -14,6 +14,17 @@ import {
   migrationRunner,
   replaySubscriptionBase,
 } from './subscriptionFixtures.mjs';
+import {
+  escenarioFase10EntornoSandbox,
+  escenarioFase11VentaManual,
+  escenarioFase12KillSwitch,
+  escenarioFase13CompatLegado,
+} from './subscriptionEnvironmentScenarios.mjs';
+import {
+  escenarioFase7TitularOcupaPuesto,
+  escenarioFase8CarreraUltimoPuesto,
+  escenarioFase9AsientosCupo,
+} from './seatScenarios.mjs';
 
 
 test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo y entorno', async () => {
@@ -371,244 +382,25 @@ test('Tramos de vigencia: compra, renovación, ampliación, cambio de plan, cupo
     };
     await escenarioFase6CambioPlan();
 
-    const escenarioFase7TitularOcupaPuesto = async () => {
-    // ══ Fase 7: el TITULAR ocupa 1 puesto ════════════════════════════════════════════
-    await db.exec(`
-      insert into public.app_pagos
-        (referencia, user_id, modulos, periodo, monto_centavos, estado, txn_id,
-         puestos_por_modulo, paddle_entorno)
-      values ('ref-6', '${seats}', array['manage'], 'mensual', 2500, 'pendiente', 'txn_6',
-              '{"manage":1}'::jsonb, 'production');
-    `);
-    await db.query("select public.activar_suscripciones('ref-6', 'txn_6')");
-    await db.exec('set role authenticated');
-    as = (id) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
-    await as(seats);
-    suscripcionSeats = (
-      await filas('select id from public.app_suscripciones where user_id = $1 and modulo = $2', [seats, 'manage'])
-    )[0].id;
-    asignar = (emailDestino) =>
-      db.query('select public.asignar_puesto($1, $2) as m', [suscripcionSeats, emailDestino]);
-    await rechaza(
-      asignar(email(memberA)),
-      /sin_puestos_disponibles/,
-      // Compra de 1 → el titular agota el cupo: 0 asignables.
-    );
-    // Compra 2 (renovación al alza del cupo) → 1 asignable.
-    await db.exec('reset role');
-    await db.exec(`
-      insert into public.app_pagos
-        (referencia, user_id, modulos, periodo, monto_centavos, estado, txn_id,
-         puestos_por_modulo, paddle_entorno)
-      values ('ref-7', '${seats}', array['manage'], 'mensual', 2500, 'pendiente', 'txn_7',
-              '{"manage":2}'::jsonb, 'production');
-    `);
-    await db.query("select public.activar_suscripciones('ref-7', 'txn_7')");
-    assert.equal(await cupo(seats, 'manage'), 2, 'el tramo base más reciente manda el cupo');
-    await db.exec('set role authenticated');
-    await as(seats);
-    const asignado = (await asignar(email(memberA))).rows[0].m;
-    assert.equal(asignado.puede_editar, true, 'puede_editar nace true (R4 lo cambia, no esta ronda)');
-    await rechaza(asignar(email(memberB)), /sin_puestos_disponibles/, 'cupos 2 → titular + 1');
-    };
-    await escenarioFase7TitularOcupaPuesto();
+    ({ as, suscripcionSeats, asignar } = await escenarioFase7TitularOcupaPuesto({
+      db, filas, cupo, rechaza, email, seats, memberA, memberB,
+    }));
 
-    const escenarioFase8CarreraUltimoPuesto = async () => {
-    // ══ Fase 8: carrera al último puesto — el invariante count <= asignables ═════════
-    // PGlite es de una sola conexión: las dos llamadas se ejecutan serializadas, que es
-    // exactamente lo que el FOR UPDATE de la fila de app_suscripciones provoca en
-    // producción (la segunda transacción espera, re-cuenta y choca con sin_puestos).
-    await db.exec('reset role');
-    await db.exec(`
-      insert into public.app_pagos
-        (referencia, user_id, modulos, periodo, monto_centavos, estado, txn_id,
-         puestos_por_modulo, paddle_entorno)
-      values ('ref-8', '${seats}', array['manage'], 'mensual', 4500, 'pendiente', 'txn_8',
-              '{"manage":3}'::jsonb, 'production');
-    `);
-    await db.query("select public.activar_suscripciones('ref-8', 'txn_8')");
-    await db.exec('set role authenticated');
-    await as(seats);
-    const carrera = await Promise.allSettled([asignar(email(memberB)), asignar(email(memberC))]);
-    const okCarrera = carrera.filter((r) => r.status === 'fulfilled');
-    const falloCarrera = carrera.filter(
-      (r) => r.status === 'rejected' && /sin_puestos_disponibles/.test(String(r.reason?.message ?? r.reason)),
-    );
-    assert.equal(okCarrera.length, 1, 'solo una asignación entra al último puesto');
-    assert.equal(falloCarrera.length, 1, 'la otra choca con sin_puestos_disponibles');
-    assert.equal(
-      await entero('select count(*) as n from public.app_suscripciones_miembros where suscripcion_id = $1', [
-        suscripcionSeats,
-      ]),
-      2,
-      'invariante: miembros (2) <= asignables (2)',
-    );
-    };
-    await escenarioFase8CarreraUltimoPuesto();
+    await escenarioFase8CarreraUltimoPuesto({
+      db, entero, email, seats, memberB, memberC, as, suscripcionSeats, asignar,
+    });
 
-    const escenarioFase9AsientosCupo = async () => {
-    // ══ Fase 9: asientos por cupo en empresa_lectura / empresa_escritura ═════════════
-    // El 3º miembro (asignación MÁS NUEVA) queda fuera del cupo de 3 (titular + 2).
-    await db.exec('reset role');
-    await db.exec(`
-      insert into public.app_suscripciones_miembros
-        (suscripcion_id, user_id, asignado_por, puede_editar, created_at)
-      values (${suscripcionSeats}, '${memberC}', '${seats}', true, now() + interval '1 minute');
-    `);
-    await db.exec('set role authenticated');
-    await as(memberA);
-    assert.equal(
-      (await filas('select public.empresa_lectura($1, $2) as l', [seats, 'manage']))[0].l,
-      true,
-    );
-    assert.equal(
-      (await filas('select public.empresa_escritura($1, $2) as e', [seats, 'manage']))[0].e,
-      true,
-    );
-    await as(memberB);
-    assert.equal((await filas('select public.empresa_lectura($1, $2) as l', [seats, 'manage']))[0].l, true);
-    await as(memberC);
-    assert.equal(
-      (await filas('select public.empresa_lectura($1, $2) as l', [seats, 'manage']))[0].l,
-      false,
-      'el 3º miembro pierde el asiento (cupos 3: titular + 2)',
-    );
-    assert.equal(
-      (await filas('select public.empresa_escritura($1, $2) as e', [seats, 'manage']))[0].e,
-      false,
-    );
-    assert.equal((await filas('select public.acceso_modulo($1, $2) as a', [memberC, 'manage']))[0].a, false);
-    // Ampliación +1 → el 3º miembro RECUPERA el asiento sin tocar nada más.
-    await db.exec('reset role');
-    await db.query(
-      "select public.activar_modulo_tramos($1, 'manage', 'ampliacion', 1, 'mensual', null, 'production')",
-      [seats],
-    );
-    await db.exec('set role authenticated');
-    await as(memberC);
-    assert.equal(
-      (await filas('select public.empresa_lectura($1, $2) as l', [seats, 'manage']))[0].l,
-      true,
-      'cupos 4 → titular + 3: el 3º miembro vuelve a tener asiento',
-    );
-    };
-    await escenarioFase9AsientosCupo();
+    await escenarioFase9AsientosCupo({
+      db, filas, seats, memberA, memberB, memberC, as, suscripcionSeats,
+    });
 
-    const escenarioFase10EntornoSandbox = async () => {
-    // ══ Fase 10: entorno — un tramo sandbox NO da acceso con config production ═══════
-    await db.exec('reset role');
-    await db.exec(`
-      insert into public.app_pagos
-        (referencia, user_id, modulos, periodo, monto_centavos, estado, txn_id,
-         puestos_por_modulo, paddle_entorno)
-      values ('ref-sbx', '${sandboxUser}', array['flow'], 'mensual', 2500, 'pendiente',
-              'txn_sbx', '{"flow":2}'::jsonb, 'sandbox');
-    `);
-    await db.query("select public.activar_suscripciones('ref-sbx', 'txn_sbx')");
-    const tramoSbx = (
-      await filas(
-        `select cupo, entorno from public.app_vigencia_tramos
-          where user_id = '${sandboxUser}' and modulo = 'flow' and estado = 'vigente'`,
-      )
-    )[0];
-    assert.deepEqual([tramoSbx.cupo, tramoSbx.entorno], [2, 'sandbox']);
-    assert.equal(
-      (await filas('select public.acceso_modulo($1, $2) as a', [sandboxUser, 'flow']))[0].a,
-      false,
-      'sandbox no da acceso con entorno_pagos=production',
-    );
-    assert.equal(
-      await entero("select count(*) as n from public.app_suscripciones where user_id = $1", [sandboxUser]),
-      0,
-      'la proyección NO se crea para un pago de otro entorno',
-    );
-    assert.equal(await cupo(sandboxUser, 'flow'), 0, 'sin cupo del entorno ajeno');
-    // Apuntando la base a sandbox, el MISMO tramo da acceso (la clave manda).
-    await db.exec("update public.app_config set valor_texto = 'sandbox' where clave = 'entorno_pagos'");
-    assert.equal((await filas('select public.acceso_modulo($1, $2) as a', [sandboxUser, 'flow']))[0].a, true);
-    assert.equal(await cupo(sandboxUser, 'flow'), 2);
-    await db.exec("update public.app_config set valor_texto = 'production' where clave = 'entorno_pagos'");
-    assert.equal((await filas('select public.acceso_modulo($1, $2) as a', [sandboxUser, 'flow']))[0].a, false);
-    };
-    await escenarioFase10EntornoSandbox();
+    await escenarioFase10EntornoSandbox({ db, filas, entero, cupo, sandboxUser });
 
-    const escenarioFase11VentaManual = async () => {
-    // ══ Fase 11: venta manual de 25 puestos — cuenta SIEMPRE, en cualquier entorno ══
-    const refManual = (
-      await filas(
-        "select public.registrar_venta_manual($1, array['flow'], 'anual', '{\"flow\":25}'::jsonb, 'nota-manual-25') as r",
-        [sandboxUser],
-      )
-    )[0].r;
-    assert.equal(refManual, 'nota-manual-25');
-    const ordenManual = (
-      await filas(
-        `select estado, txn_id, modo, monto_centavos from public.app_pagos where referencia = 'nota-manual-25'`,
-      )
-    )[0];
-    assert.deepEqual([ordenManual.estado, ordenManual.txn_id, ordenManual.modo, Number(ordenManual.monto_centavos)],
-      ['aprobado', null, 'empresarial', 0]);
-    const tramoManual = (
-      await filas(
-        `select tipo_compra, cupo, extract(epoch from (fin - now())) as fin_delta
-          from public.app_vigencia_tramos where user_id = $1 and pago_id = (select id from public.app_pagos where referencia = 'nota-manual-25')`,
-        [sandboxUser],
-      )
-    )[0];
-    assert.deepEqual([tramoManual.tipo_compra, tramoManual.cupo], ['venta_manual', 25]);
-    assert.ok(tramoManual.fin_delta > 364 * 86400 && tramoManual.fin_delta < 366 * 86400);
-    assert.equal(
-      (await filas('select public.acceso_modulo($1, $2) as a', [sandboxUser, 'flow']))[0].a,
-      true,
-      'la venta manual da acceso aunque el resto del usuario sea sandbox',
-    );
-    assert.equal(await cupo(sandboxUser, 'flow'), 25);
-    const proyeccionManual = (
-      await filas(
-        `select puestos, periodo from public.app_suscripciones where user_id = $1 and modulo = 'flow'`,
-        [sandboxUser],
-      )
-    )[0];
-    assert.deepEqual([proyeccionManual.puestos, proyeccionManual.periodo], [25, 'anual']);
-    // Segunda venta manual con la misma nota → referencia única protegida.
-    await rechaza(
-      db.query(
-        "select public.registrar_venta_manual($1, array['flow'], 'anual', '{\"flow\":25}'::jsonb, 'nota-manual-25')",
-        [sandboxUser],
-      ),
-      /referencia_duplicada/,
-    );
-    };
-    await escenarioFase11VentaManual();
+    await escenarioFase11VentaManual({ db, filas, cupo, rechaza, sandboxUser });
 
-    const escenarioFase12KillSwitch = async () => {
-    // ══ Fase 12: kill-switch — flag apagado → acceso on (patrón vigenciaEscritura) ══
-    await db.exec(`
-      update public.app_config set valor = false where clave = 'suscripciones_activas';
-    `);
-    assert.equal((await filas('select public.acceso_modulo($1, $2) as a', [memberB, 'flow']))[0].a, true,
-      'memberB no tiene nada propio y aun así pasa con el flag apagado');
-    await db.exec(`
-      update public.app_config set valor = true where clave = 'suscripciones_activas';
-    `);
-    assert.equal((await filas('select public.acceso_modulo($1, $2) as a', [memberB, 'flow']))[0].a, false);
-    };
-    await escenarioFase12KillSwitch();
+    await escenarioFase12KillSwitch({ db, filas, memberB });
 
-    const escenarioFase13CompatLegado = async () => {
-    // ══ Fase 13: compatibilidad legado — fila de proyección SIN tramos sigue entrando ══
-    await db.exec(`
-      insert into public.app_suscripciones (user_id, modulo, periodo, fecha_fin)
-        values ('${memberB}', 'flow', 'mensual', now() + interval '1 week');
-    `);
-    assert.equal(
-      (await filas('select public.acceso_modulo($1, $2) as a', [memberB, 'flow']))[0].a,
-      true,
-      'brazo legado: proyección vigente sin tramos (usuarios históricos del backfill)',
-    );
-    assert.equal(await cupo(memberB, 'flow'), 1, 'cupo legado leído de la proyección');
-    };
-    await escenarioFase13CompatLegado();
+    await escenarioFase13CompatLegado({ db, filas, cupo, memberB });
 
 
     console.log('Contratos de tramos: compra/renovación/ampliación/cambio de plan, cupo, titular, entorno, venta manual OK');
