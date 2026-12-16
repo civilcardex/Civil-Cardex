@@ -8,6 +8,7 @@ import {
   type ArticuloMeta,
   type RouteMeta,
 } from '../../seo/routeMeta.ts';
+import { enlaceEntreHosts } from '../../lib/siteOrigins.ts';
 
 /** Fecha ISO (YYYY-MM-DD) a texto legible en español con mes largo. Ej: '2026-11-11' -> '11 de noviembre de 2026'.
  *  El 'T00:00:00' fuerza medianoche LOCAL: sin él, JS lee la fecha como UTC y en Colombia (UTC-5) muestra el día anterior. */
@@ -50,7 +51,10 @@ export default function LearnIndexPage() {
               Guías de diseño para proyectos en América Latina: redes hidrosanitarias, agua
               caliente, gas, contra incendio, equipos de presión, presupuestos y normativa por país,
               con ejemplos numéricos. Consulta la{' '}
-              <Link to={docsPath('normas_pais')} className="text-primary underline">
+              <Link
+                to={enlaceEntreHosts('docs', docsPath('normas_pais'))}
+                className="text-primary underline"
+              >
                 normativa por país
               </Link>{' '}
               antes de aplicar un criterio a tu proyecto.
