@@ -49,17 +49,35 @@ describe('rociador: visibilidad SOLO rci en el dropdown de accesorios', () => {
     const ids = getAccessoryOptions('rci').map((o) => o.value);
     for (const id of RCI_NUEVOS) expect(ids).toContain(id);
   });
-  it("getAccessoryOptions('rci') ofrece los típicos del modal y NO válvulas genéricas (Fase 4)", () => {
-    const ids = getAccessoryOptions('rci').map((o) => o.value);
-    for (const id of ['codo45rc', 'codo90rc', 'codo90rm', 'codo90rl', 'teeDirecto'])
-      expect(ids).toContain(id);
-    expect(ids).not.toContain('valvCompuerta');
+  it("getAccessoryOptions('rci') ofrece los 7 estáticos del modal NFPA 13 con las mismas etiquetas", () => {
+    const ops = getAccessoryOptions('rci');
+    for (const op of [
+      { value: 'codo45rc', label: 'Codo 45°' },
+      { value: 'codo90rc', label: 'Codo 90°' },
+      { value: 'codo90rl', label: 'Codo 90° radio largo' },
+      { value: 'teeDirecto', label: 'Tee' },
+      { value: 'valvMariposa', label: 'Válvula mariposa' },
+      { value: 'valvCompuerta', label: 'Válvula compuerta' },
+      { value: 'valvCheque', label: 'Válvula retención' },
+    ])
+      expect(ops).toContainEqual(op);
+    const ids = ops.map((o) => o.value);
+    expect(ids).not.toContain('teeLado');
+    expect(ids).not.toContain('teeLlaveTerminal');
+    expect(ids).not.toContain('codo90rm');
   });
-  it("getAccessoryOptions('rci', catEsp) suma los especiales de Entradas", () => {
+  it("getAccessoryOptions('rci', catEsp) suma los especiales de Entradas con etiqueta «Nombre (COD)» del modal", () => {
     const ops = getAccessoryOptions('rci', [
       { cod: 'VA', nombre: 'Válvula de alarma', modo: 'LD', valor: 50, qref: '' },
+      { cod: 'xx7', nombre: 'Válvula rara', modo: 'Leq', valor: 3, qref: '' },
     ]);
-    expect(ops).toContainEqual({ value: 'VA', label: 'Válvula de alarma' });
+    expect(ops).toContainEqual({ value: 'VA', label: 'Válvula de alarma (VA)' });
+    expect(ops).toContainEqual({ value: 'XX7', label: 'Válvula rara (XX7)' });
+  });
+  it("getAccessoryOptions('rci') sin catEsp cae a los especiales por defecto (ESP_DEF), como el modal", () => {
+    const labels = getAccessoryOptions('rci').map((o) => o.label);
+    expect(labels).toContain('Válvula de alarma (VA)');
+    expect(labels).toContain('Filtro en Y (FY)');
   });
   it.each(['af', 'ac', 'rec', 'gas', 'san', 'll', 'vent'])(
     "getAccessoryOptions('%s') NO ofrece rociadores ni riostras rci",
@@ -133,6 +151,7 @@ describe('rociador: glifo círculo + X en la familia de válvulas', () => {
   it('las válvulas existentes siguen dibujando (sin regresión)', () => {
     expect(drawValveSymbols({ ...baseArgs, accType: 'valvCompuerta' })).toBe(true);
     expect(drawValveSymbols({ ...baseArgs, accType: 'valvCheque' })).toBe(true);
+    expect(drawValveSymbols({ ...baseArgs, accType: 'valvMariposa' })).toBe(true);
   });
   it("tipos de otra familia ('teeSube') no los dibuja esta familia (false)", () => {
     expect(drawValveSymbols({ ...baseArgs, accType: 'teeSube' })).toBe(false);

@@ -32,8 +32,10 @@ const FIT_INFO: {
 ];
 
 /** Etiqueta corta de los especiales del catálogo por defecto;
- *  los códigos fuera de esta lista usan el nombre del catálogo en minúscula o el código. */
-const ESP_CORTOS: Record<string, string> = {
+ *  los códigos fuera de esta lista usan el nombre del catálogo en minúscula o el código.
+ *  Exportada: el dropdown de cuerpo de ramal (accessoryOptions) titula los especiales
+ *  igual que el modal de accesorios. */
+export const ESP_CORTOS: Record<string, string> = {
   VA: 'válvula de alarma',
   DF: 'detector de flujo',
   CW: 'cheque wafer',

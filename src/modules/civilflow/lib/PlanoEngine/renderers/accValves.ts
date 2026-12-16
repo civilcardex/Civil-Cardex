@@ -309,5 +309,37 @@ export function drawValveSymbols(a: AccSimboloArgs): boolean {
     ctx.stroke();
     return true;
   }
+  if (accType === 'valvMariposa') {
+    // Válvula mariposa (estático del modal NFPA 13, dropdown de cuerpo rci): dos triángulos
+    // base contra base a lo largo del trazo + vástago perpendicular con palanca. Misma
+    // geometría que el glifo provisional del ramal final (accDerivacion.ts).
+    const semi = rad * 0.85;
+    const baseW = rad * 0.5;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 0.35 * engine.zoom * (engine.lineWidthScale || 1);
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(c.x - dx * semi, c.y - dy * semi);
+    ctx.lineTo(c.x + px * baseW, c.y + py * baseW);
+    ctx.lineTo(c.x - px * baseW, c.y - py * baseW);
+    ctx.closePath();
+    ctx.moveTo(c.x + dx * semi, c.y + dy * semi);
+    ctx.lineTo(c.x + px * baseW, c.y + py * baseW);
+    ctx.lineTo(c.x - px * baseW, c.y - py * baseW);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    const stem = rad * 1.4;
+    const capW = rad * 0.55;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.lineTo(c.x + px * stem, c.y + py * stem);
+    ctx.moveTo(c.x + px * stem - dx * capW, c.y + py * stem - dy * capW);
+    ctx.lineTo(c.x + px * stem + dx * capW, c.y + py * stem + dy * capW);
+    ctx.stroke();
+    return true;
+  }
   return false;
 }

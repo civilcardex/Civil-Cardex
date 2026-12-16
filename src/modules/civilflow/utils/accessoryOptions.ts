@@ -1,5 +1,6 @@
 import { ACCESORIOS_HIDRO, SAN_ACCESORIOS, GAS_ACCESORIOS } from '../constants';
-import type { EspAcc } from '../lib/rci/tables.ts';
+import { ESP_DEF, type EspAcc } from '../lib/rci/tables.ts';
+import { ESP_CORTOS } from './rci/rowsModel/brazoAccessories.ts';
 
 /**
  * Accesorios EXCLUSIVOS de rci (Red Contra Incendio): los 5 rociadores (colgante, montante,
@@ -57,36 +58,37 @@ export function getAccessoryOptions(netId: string, catEsp?: EspAcc[]) {
     }));
   }
   if (netId === 'rci') {
-    /* RCI en cuerpo de ramal (ped. usuario): SOLO los accesorios típicos del modal de
-     * accesorios del brazo (codo 45°, codo 90° corto/medio/largo y tee), los rociadores y
-     * riostras propios, y los especiales del catálogo del proyecto (Entradas). Fuera:
-     * válvulas de agua, reducciones y el resto del catálogo HIDRO genérico. */
-    const TIPICOS_RCI = new Set([
-      'codo45rc',
-      'codo90rc',
-      'codo90rm',
-      'codo90rl',
-      'teeDirecto',
-      'teeLado',
-      'teeLlaveTerminal',
-    ]);
-    const porId = new Map(ACCESORIOS_HIDRO.map((a) => [a.id, a]));
+    /* RCI en cuerpo de ramal (ped. usuario): MISMA lista que el modal de accesorios del
+     * brazo (NFPA 13 · longitudes equivalentes): primero los 7 estáticos (FIT_INFO en
+     * brazoAccessories.ts), después los especiales del catálogo del proyecto (Entradas,
+     * dinámicos; sin catEsp explícito, los de ESP_DEF como hace el modal) con la misma
+     * etiqueta «Nombre (COD)», y al final los rociadores y riostras propios de rci, que
+     * solo existen en el dibujo. Fuera: el resto del catálogo HIDRO genérico y las
+     * variantes teeLado/teeLlaveTerminal/codo90rm (siguen contando si ya están puestas). */
+    const ESTATICOS_RCI: { value: string; label: string }[] = [
+      { value: 'codo45rc', label: 'Codo 45°' },
+      { value: 'codo90rc', label: 'Codo 90°' },
+      { value: 'codo90rl', label: 'Codo 90° radio largo' },
+      { value: 'teeDirecto', label: 'Tee' },
+      { value: 'valvMariposa', label: 'Válvula mariposa' },
+      { value: 'valvCompuerta', label: 'Válvula compuerta' },
+      { value: 'valvCheque', label: 'Válvula retención' },
+    ];
     const base: { value: string; label: string }[] = [];
     const agregar = (value: string, label: string): void => {
       if (!base.some((o) => o.value === value)) base.push({ value, label });
     };
-    for (const id of TIPICOS_RCI) {
-      const a = porId.get(id);
-      if (a) agregar(a.id, a.id === 'codo90rm' ? 'Codo medio 90°' : a.nombre);
-    }
-    for (const a of ACCESORIOS_HIDRO.filter((x) => RCI_ACCESORIOS.has(x.id)))
-      agregar(a.id, a.nombre);
-    for (const e of catEsp ?? []) {
+    for (const o of ESTATICOS_RCI) agregar(o.value, o.label);
+    for (const e of catEsp ?? ESP_DEF()) {
       const cod = String(e.cod ?? '')
         .trim()
         .toUpperCase();
-      if (cod) agregar(cod, String(e.nombre ?? '').trim() || cod);
+      if (!cod) continue;
+      const nombre = ESP_CORTOS[cod] || String(e.nombre ?? '').trim() || cod;
+      agregar(cod, `${nombre.charAt(0).toUpperCase()}${nombre.slice(1)} (${cod})`);
     }
+    for (const a of ACCESORIOS_HIDRO.filter((x) => RCI_ACCESORIOS.has(x.id)))
+      agregar(a.id, a.nombre);
     return base;
   }
   if (['af', 'ac', 'rec'].includes(netId)) {

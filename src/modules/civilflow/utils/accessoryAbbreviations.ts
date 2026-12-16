@@ -8,6 +8,7 @@ export const ACC_ABBR: Record<string, string> = {
   codoBaja: 'CBAJ',
   codoReventilado: 'CREV',
   valvCompuerta: 'VCOM',
+  valvMariposa: 'VMAR',
   valvGlobo: 'VGLO',
   valvCheque: 'VCHE',
   valvAngulo: 'VANG',
