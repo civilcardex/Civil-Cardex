@@ -1,15 +1,14 @@
 /** Vista isométrica del edificio: proyecta los ramales/bajantes de TODAS las redes y pisos a un lienzo isométrico (cada piso a la altura de su nivel), con navegación, sidebar de redes y exportación PDF/PNG.
  * Ej: activar solo san (Sanitaria) apila los bajantes sanitarios de todos los pisos para ver el edificio completo de un vistazo. */
-import { splitPtr } from '../../utils/keys.ts';
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { NETS } from '../../lib/PlanoEngine/PlanoState.ts';
-import { TRAZOS_PREFIX, ISO_COLLAPSED_KEY } from '../../constants/storage-keys.ts';
-import { loadFromStorage } from '../../services/storageService.ts';
+import { ISO_COLLAPSED_KEY } from '../../constants/storage-keys.ts';
 import { prefetchAllTrazos } from '../../utils/prefetchStrokes.ts';
-import { readDrawingAll, loadPlanImage, type ProjPt, project } from './isometry/geometry';
+import { readDrawingAll, loadPlanImage } from './isometry/geometry';
 import { buildTramoTree } from './isometry/tramoTree.ts';
 import { buildIsometryDataMaps } from './isometry/isometryDataMaps.ts';
-import { bajanteVisible } from './isometry/painters/networks.ts';
+import { getIsoCoords as isoCoordsPuro, getZPix, computeFitView } from './isometry/viewFit.ts';
+import { useIsometryVisibility } from './isometry/useIsometryVisibility.ts';
 import { useIsometriaRender } from './isometry/useIsometryRender.ts';
 import { useIsometriaInteraction } from './isometry/useIsometryInteraction.ts';
 import { exportPdf, exportPng } from './isometry/export.ts';
@@ -32,46 +31,10 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Redes visibles en la isometría = las REDES ACTIVAS del proyecto (las mismas de la barra
-  // de redes/InfoTab) — no todas las que tengan datos ni una preferencia global de navegador
-  // (la clave ISO_ACTIVE_NETS_KEY era compartida entre proyectos y quedaba stale). Fallback:
-  // redes con datos en caché si el proyecto aún no definió redes activas. El on/off es de
-  // sesión (visual), no se persiste.
-  const [activeNets, setActiveNets] = useState<Set<string>>(() => {
-    if (redes && redes.size > 0) return new Set(redes);
-    if (!plans) return new Set();
-    const withData: string[] = [];
-    for (const n of NETS) {
-      for (const plan of plans) {
-        // Hay que pasar por el accessor con prefijo civilflow_ con el que todo escribe
-        // (storageService.ts) — un localStorage.getItem directo aquí no tenía ese prefijo y
-        // siempre leía una clave que nadie escribe.
-        const data = loadFromStorage<{
-          ramales?: { net: string }[];
-          bajantes?: { net: string }[];
-        } | null>(TRAZOS_PREFIX + plan.id, null);
-        if (data) {
-          if (
-            (data.ramales || []).some((r) => r.net === n.id) ||
-            (data.bajantes || []).some((b) => b.net === n.id)
-          ) {
-            withData.push(n.id);
-            break;
-          }
-        }
-      }
-    }
-    return new Set(withData);
-  });
-
-  const toggleNet = useCallback((netId: string) => {
-    setActiveNets((prev) => {
-      const next = new Set(prev);
-      if (next.has(netId)) next.delete(netId);
-      else next.add(netId);
-      return next;
-    });
-  }, []);
+  // Visibilidad de redes/pisos (isometry/useIsometryVisibility.ts): redes activas del
+  // proyecto con fallback a caché, y pisos visibles (null = todos). Solo sesión (visual).
+  const { activeNets, toggleNet, sortedNets, pisosVisibles, setPisosVisibles } =
+    useIsometryVisibility({ redes, plans });
 
   const [rotX, setRotX] = useState(-45);
   const [rotZ, setRotZ] = useState(45);
@@ -126,13 +89,6 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
     };
   }, [plans]);
 
-  // Pisos visibles (orig. usuario): null = todos. Con selección, el render dibuja SOLO los
-  // pisos chequeados + las piezas con asociación entre pisos cuyo otro extremo sigue visible
-  // (bajante con descarga/origen en un piso activo, fantasmas XFG). Solo sesión (visual).
-  // El popover de la toolbar maneja el toggle/Todos/Ninguno.
-  const [pisosVisibles, setPisosVisibles] = useState<Set<number> | null>(null);
-
-  const sortedNets = useMemo(() => [...activeNets].toSorted(), [activeNets]);
   const result = useMemo(
     () => readDrawingAll(plans || [], sortedNets),
     // trazosPrefetchTick no se lee dentro del callback — es solo una señal de que el efecto de
@@ -144,8 +100,9 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
   );
   // Armaje puro de datos (isometry/isometryDataMaps.ts): niveles (nptMap), profundidades
   // por red (profByNet, con vent←san) y los mapas de la lectura (dataByNet y escalas). El
-  // lienzo, la cámara y los gestos siguen siendo de este componente; getIsoCoords/getZPix
-  // permanecen como única ruta de coordenadas para fitView y el dibujo. Cada mapa va en su
+  // lienzo, la cámara y los gestos siguen siendo de este componente; la conversión de
+  // coordenadas vive en isometry/viewFit.ts y aquí solo se envuelve con las entradas vivas.
+  // Cada mapa va en su
   // propio memo con las dependencias que de verdad lee al construirse (la lectura solo
   // `result`, los niveles solo `pisos`, las profundidades solo `profs`): filtrar redes
   // cambia `result` sin reconstruir nptMap/profByNet ni romper su identidad aguas abajo.
@@ -212,47 +169,18 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
     [plans],
   );
 
-  /** Convierte px de plano a unidades iso: resta el origen (px) del piso, pasa a metros con scaleM (escala metros por pixel) y multiplica por 150 (1 m = 150 unidades iso, ISO_SCALE).
-   * Ej: 96 px desde el origen con scaleM 0.01 m/px -> 0.0254 m -> 3.81 unidades iso. Única ruta de coordenadas de fitView, pintor y selección. */
+  // Conversión a iso (isometry/viewFit.ts, pura): aquí solo se le pasan las entradas vivas;
+  // planImagesRef se lee en cada llamada, como antes, y getZPix se usa tal cual viene importado.
   const getIsoCoords = useCallback(
-    (px: number, py: number, nivel: number) => {
-      const plan = confirmedPlanos.find(
-        (p) => p.nivel !== null && String(p.nivel) === String(nivel),
-      );
-      const scaleM = (plan?.scale ? plan.scale / 100 : null) || readScaleMap?.[nivel] || 0.5;
-      const planData = plan ? planImagesRef.current.get(plan.id) : null;
-      const scale = 1.5;
-      let pageW = 842;
-      let pageH = 595;
-      if (planData) {
-        pageW = planData.w / scale;
-        pageH = planData.h / scale;
-      } else {
-        for (const [, pd] of planImagesRef.current) {
-          pageW = pd.w / scale;
-          pageH = pd.h / scale;
-          break;
-        }
-      }
-      const ox = plan?.origen?.x_px ?? readOrigenMap?.[nivel]?.x_px ?? pageW / 2;
-      const oy = plan?.origen?.y_px ?? readOrigenMap?.[nivel]?.y_px ?? pageH / 2;
-
-      const x_m = (px - ox) * ((2.54 * scaleM) / 96);
-      const y_m = (py - oy) * ((2.54 * scaleM) / 96);
-      const isoScale = 150;
-      return {
-        x: x_m * isoScale,
-        y: y_m * isoScale,
-      };
-    },
+    (px: number, py: number, nivel: number) =>
+      isoCoordsPuro(px, py, nivel, {
+        confirmedPlanos,
+        readScaleMap,
+        readOrigenMap,
+        planImages: planImagesRef.current,
+      }),
     [confirmedPlanos, readScaleMap, readOrigenMap],
   );
-
-  const getZPix = useCallback((zMm: number, _nivel?: number) => {
-    const zMeters = zMm / 1000;
-    const isoScale = 150;
-    return zMeters * isoScale;
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -288,130 +216,34 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
     };
   }, [confirmedPlanos]);
 
-  /** Encuadra lo visible (redes activas y pisos visibles, como el pintor: ramales, bajantes y esquinas de lámina) ajustando zoom (0.1–10) y desplazamiento con 60 px de margen; sin puntos no mueve nada y devuelve false.
+  /** Encuadra lo visible aplicando UNA vez la cámara de computeFitView (isometry/viewFit.ts); sin puntos no mueve nada y devuelve false.
    * Ej: proyecto sin trazos visibles -> fitView() = false y la cámara queda como estaba. */
   const fitView = useCallback(() => {
-    const W = size.w,
-      H = size.h;
-    if (W < 10 || H < 10) return;
-    const cx = W / 2,
-      cy = H / 2;
-    const pts: ProjPt[] = [];
-
-    for (const [netId, netData] of Object.entries(dataByNet)) {
-      if (!activeNets.has(netId)) continue;
-      const prof = profByNet[netId] ?? 0;
-      for (const r of netData.ramales) {
-        // Mismo filtro que el pintor: encuadrar no debe incluir pisos ocultos.
-        if (pisosVisibles && !pisosVisibles.has(r.planNivel)) continue;
-        // `prof` (Parámetros de Diseño > Materiales por red > "Profundidad de instalación
-        // respecto a NPT") se guarda NEGATIVO bajo losa (p. ej. sanitaria -0.70). En esta
-        // proyección un z MÁS POSITIVO se renderiza MÁS ABAJO en pantalla (ver project() en
-        // geometry.ts: y2 crece con z en el rotX=-45° por defecto), así que la profundidad
-        // negativa debe RESTARSE para empujar el trazo hacia abajo — sumarla (comportamiento
-        // anterior) lo empujaba hacia arriba.
-        const z = (nptMap[r.planNivel] || 0) - prof * 1000;
-        const z_pix = getZPix(z, r.planNivel);
-        for (const p of r.pts) {
-          const iso = getIsoCoords(p[0], p[1], r.planNivel);
-          pts.push(project(iso.x, iso.y, z_pix, rotZ, rotX, scaleZ, zoom, offX, offY, cx, cy));
-        }
-      }
-      for (const b of netData.bajantes) {
-        if (!bajanteVisible(b, pisosVisibles, confirmedPlanos)) continue;
-        const prof2 = profByNet[b.net] ?? 0;
-        // npt YA viene en mm (lo mismo que nptMap): NO se multiplica por 1000. Con el
-        // factor de más, un bajante con npt=2700 quedaba a 2 700 000 (400 km por encima
-        // de sus propios ramales) y se dibujaba fuera del lienzo. La profundidad está en
-        // m: se convierte a mm restándola (signo NEGATIVO bajo losa, igual que el ramal).
-        let baseZ = (b.nptBase || 0) - prof2 * 1000;
-        let cimaZ = (b.nptCima || 0) - prof2 * 1000;
-        const currentZ = nptMap[b.planNivel] || 0;
-        let targetZ = currentZ;
-        if (b.descargaEnId) {
-          const parts = splitPtr(b.descargaEnId, b.planId);
-          const targetPlanId = parts[0];
-          const targetId = parts[1];
-          const targetRamal = netData.ramales.find(
-            (rr) => rr.id === targetId && String(rr.planId) === String(targetPlanId),
-          );
-          if (targetRamal) {
-            targetZ = nptMap[targetRamal.planNivel] || 0;
-          } else {
-            // "Destino" también puede ser otra bajante en un piso inferior, no solo un ramal.
-            const targetBajante = netData.bajantes.find(
-              (bb) => bb.id === targetId && String(bb.planId) === String(targetPlanId),
-            );
-            if (targetBajante) targetZ = nptMap[targetBajante.planNivel] || 0;
-          }
-        }
-        if (baseZ === 0 && cimaZ === 0) {
-          if (targetZ < currentZ) {
-            cimaZ = currentZ;
-            baseZ = targetZ;
-          } else if (targetZ > currentZ) {
-            baseZ = currentZ;
-            cimaZ = targetZ;
-          } else {
-            baseZ = currentZ;
-            cimaZ = currentZ + 1000;
-          }
-        }
-        const baseZ_pix = getZPix(baseZ, b.planNivel);
-        const cimaZ_pix = getZPix(cimaZ, b.planNivel);
-        const iso = getIsoCoords(b.x, b.y, b.planNivel);
-        pts.push(project(iso.x, iso.y, baseZ_pix, rotZ, rotX, scaleZ, zoom, offX, offY, cx, cy));
-        pts.push(project(iso.x, iso.y, cimaZ_pix, rotZ, rotX, scaleZ, zoom, offX, offY, cx, cy));
-      }
-    }
-
-    if (planImagesRef.current.size > 0) {
-      for (const [planId, planData] of planImagesRef.current) {
-        const plan = confirmedPlanos.find((p) => p.id === planId);
-        if (!plan || plan.nivel == null) continue;
-        if (pisosVisibles && !pisosVisibles.has(Number(plan.nivel))) continue;
-        const z = nptMap[plan.nivel] || 0;
-        const z_pix = getZPix(z, plan.nivel);
-        const imgW = planData.w;
-        const imgH = planData.h;
-        const scale = 1.5;
-        const pageW = imgW / scale;
-        const pageH = imgH / scale;
-        const tl_iso = getIsoCoords(0, 0, plan.nivel);
-        const tr_iso = getIsoCoords(pageW, 0, plan.nivel);
-        const bl_iso = getIsoCoords(0, pageH, plan.nivel);
-        const br_iso = getIsoCoords(pageW, pageH, plan.nivel);
-        pts.push(project(tl_iso.x, tl_iso.y, z_pix, rotZ, rotX, scaleZ, zoom, offX, offY, cx, cy));
-        pts.push(project(tr_iso.x, tr_iso.y, z_pix, rotZ, rotX, scaleZ, zoom, offX, offY, cx, cy));
-        pts.push(project(bl_iso.x, bl_iso.y, z_pix, rotZ, rotX, scaleZ, zoom, offX, offY, cx, cy));
-        pts.push(project(br_iso.x, br_iso.y, z_pix, rotZ, rotX, scaleZ, zoom, offX, offY, cx, cy));
-      }
-    }
-
-    if (pts.length === 0) return false;
-    let minX = Infinity,
-      maxX = -Infinity,
-      minY = Infinity,
-      maxY = -Infinity;
-    for (const p of pts) {
-      if (p.sx < minX) minX = p.sx;
-      if (p.sx > maxX) maxX = p.sx;
-      if (p.sy < minY) minY = p.sy;
-      if (p.sy > maxY) maxY = p.sy;
-    }
-    const bw = maxX - minX || 1,
-      bh = maxY - minY || 1;
-    const pad = 60;
-    const newZoom = Math.min((W - pad * 2) / bw, (H - pad * 2) / bh) * zoom;
-    const cx_screen = (minX + maxX) / 2;
-    const cy_screen = (minY + maxY) / 2;
-    const cx_unzoomed = (cx_screen - offX - W / 2) / zoom;
-    const cy_unzoomed = (cy_screen - offY - H / 2) / zoom;
-    const newOffX = -cx_unzoomed * newZoom;
-    const newOffY = -cy_unzoomed * newZoom;
-    setZoom(Math.max(0.1, Math.min(10, newZoom)));
-    setOffX(newOffX);
-    setOffY(newOffY);
+    const fit = computeFitView({
+      dataByNet,
+      activeNets,
+      profByNet,
+      nptMap,
+      pisosVisibles,
+      confirmedPlanos,
+      coords: {
+        confirmedPlanos,
+        readScaleMap,
+        readOrigenMap,
+        planImages: planImagesRef.current,
+      },
+      rotZ,
+      rotX,
+      scaleZ,
+      zoom,
+      offX,
+      offY,
+      size,
+    });
+    if (!fit) return false;
+    setZoom(fit.zoom);
+    setOffX(fit.offX);
+    setOffY(fit.offY);
     return true;
   }, [
     dataByNet,
@@ -427,8 +259,8 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
     size,
     confirmedPlanos,
     pisosVisibles,
-    getIsoCoords,
-    getZPix,
+    readScaleMap,
+    readOrigenMap,
   ]);
 
   const totals = useMemo(() => {

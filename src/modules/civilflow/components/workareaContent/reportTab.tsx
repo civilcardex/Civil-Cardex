@@ -2,81 +2,17 @@
  * planos de red), todo cancelable. Ej: "Memorias finales" en Excel arma un libro con las tablas de cada red activa
  * y chequeada. */
 import { useMemo, useState, useRef } from 'react';
-import {
-  generateMemoriaExcel,
-  generateMemoriaDocx,
-  generateMemoriaPdf,
-  ExportCancelada,
-  type MemoriaData,
-} from '../../utils/exportReportFinal.ts';
-import { getPdfjs } from '../../utils/lazyPdfjs';
-import { downloadPlanosPdf } from '../../utils/exportPlans.ts';
+import { ExportCancelada } from '../../utils/exportReportFinal.ts';
+import { downloadAnexoPdf } from './reportAnnex.ts';
+import { downloadMemoriaFinal, downloadPlanosRed } from './useReportDownloads.ts';
 import type { useWorkAreaState } from '../useWorkAreaState.ts';
 import { useInfTablas } from './useReportTables.ts';
 import { REDES } from '../../constants/uiConfig';
 import { NormativeInfo } from '../shared/NormativeInfo.tsx';
-import {
-  calcularRedesOcultasExport,
-  construirTablaNormativa,
-  opcionesRedesPdf,
-  seleccionarTablasMemoria,
-} from './reportSelection.ts';
+import { calcularRedesOcultasExport, opcionesRedesPdf } from './reportSelection.ts';
 import { REGLAS_NORMATIVAS } from '../../lib/normative/rules.ts';
 import { NormativeEvidenceEditor } from './NormativeEvidenceEditor.tsx';
 import { getActiveProyectoId } from '../../services/storageService.ts';
-
-const ANEXO_PDF_URL = '/docs/detalle-instalacion-aparatos-hsg.pdf';
-// Altura, en puntos PDF (espacio de página, independiente de la escala de renderizado), del
-// rótulo inferior (PROYECTO/CONTIENE/OBSERVACIONES/FECHA/PLANO No) de la hoja de origen. Medida
-// directamente sobre ese activo fijo: el bloque del rótulo va de ~174pt sobre el borde inferior
-// hasta el borde inferior en una página de 1701×2551pt, con un margen vacío grande encima —
-// seguro recortar con una constante en vez de buscarlo por texto (la fuente embebida de este PDF
-// tiene el mapa de glifos roto, así que el texto extraído como "PROYECTO" sale corrupto como
-// "PRO<ECTO" y no se puede buscar de forma fiable; además, palabras como "ESCALA" se reutilizan
-// en otras partes del dibujo).
-const ANEXO_ROTULO_HEIGHT_PT = 185;
-
-/** Descarga el anexo de aparatos: baja el PDF fijo (recurso externo, cancelable por AbortSignal), lo rasteriza con
- * lado mayor ≤2200 px (escala ≤2.5) y recorta el rótulo inferior de la hoja (constante de 185 pt: la fuente
- * embebida corrompe el texto extraído, no se puede buscar por palabra) antes de incrustarlo en un PDF a medida en
- * px. Ej: hoja 1701×2551 pt -> el PDF final sale sin la franja del rótulo y sin depender del texto del PDF. */
-async function downloadAnexoPdf(signal?: AbortSignal): Promise<void> {
-  const r = await fetch(ANEXO_PDF_URL, { signal });
-  if (!r.ok) throw new Error('No se encontró el anexo.');
-  const buf = await r.arrayBuffer();
-  const pdfjsLib = await getPdfjs();
-  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
-  const page = await pdf.getPage(1);
-
-  const baseVp = page.getViewport({ scale: 1 });
-  const targetLongSide = 2200;
-  const scale = Math.min(2.5, targetLongSide / Math.max(baseVp.width, baseVp.height));
-  const vp = page.getViewport({ scale });
-
-  const cropY = Math.max(1, Math.round(vp.height - ANEXO_ROTULO_HEIGHT_PT * scale));
-
-  const fullCanvas = document.createElement('canvas');
-  fullCanvas.width = Math.floor(vp.width);
-  fullCanvas.height = Math.floor(vp.height);
-  await page.render({ canvas: fullCanvas, viewport: vp }).promise;
-
-  const cropH = cropY < fullCanvas.height ? cropY : fullCanvas.height;
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = fullCanvas.width;
-  outCanvas.height = cropH;
-  const ctx = outCanvas.getContext('2d');
-  if (ctx) ctx.drawImage(fullCanvas, 0, 0);
-
-  const dataUrl = outCanvas.toDataURL('image/png');
-  const { jsPDF } = await import('jspdf');
-  const doc = new jsPDF({
-    orientation: outCanvas.width >= outCanvas.height ? 'landscape' : 'portrait',
-    unit: 'px',
-    format: [outCanvas.width, outCanvas.height],
-  });
-  doc.addImage(dataUrl, 'PNG', 0, 0, outCanvas.width, outCanvas.height);
-  doc.save('Detalle instalacion aparatos.pdf');
-}
 
 type WorkAreaState = ReturnType<typeof useWorkAreaState>;
 
@@ -130,6 +66,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
   // Cancelar (orig. usuario): cada descarga en curso muestra su botón; los generadores
   // consultan el flag entre unidades de trabajo (tabla/hoja/lámina) y abortan con
   // ExportCancelada, que el handler traga en silencio. El anexo aborta el fetch (AbortController).
+  // Las tres referencias son independientes: cancelar una operación no bloquea las otras.
   const cancelMemoriaRef = useRef(false);
   const cancelPlanosRef = useRef(false);
   const cancelAnexoRef = useRef<AbortController | null>(null);
@@ -145,42 +82,13 @@ export function InfTab({ state }: { state: WorkAreaState }) {
     [netsExcluidasPdf, state.redes],
   );
   const tables = useInfTablas(state);
-  const proy = tables.proy;
-  const plans = tables.plans;
-  const pisos = tables.pisos;
   const confirmedPlanos = tables.confirmedPlanos;
-  const ucSanTable = tables.ucSanTable;
-  const bajVentSanTable = tables.bajVentSanTable;
-  const sanAccTable = tables.sanAccTable;
-  const tuberiasSanTable = tables.tuberiasSanTable;
-  const tuberiasLlTable = tables.tuberiasLlTable;
-  const tuberiasAfTable = tables.tuberiasAfTable;
-  const tuberiasAcTable = tables.tuberiasAcTable;
-  const sanTable = tables.sanTable;
-  const llTable = tables.llTable;
-  const llBajTable = tables.llBajTable;
-  const llCanalTable = tables.llCanalTable;
-  const ucAfTable = tables.ucAfTable;
-  const accAfTable = tables.accAfTable;
-  const accAfDiamTable = tables.accAfDiamTable;
-  const afTable = tables.afTable;
-  const buildAcometidaTables = tables.buildAcometidaTables;
-  const ucAcTable = tables.ucAcTable;
-  const heaterTables = tables.heaterTables;
-  const accAcTable = tables.accAcTable;
-  const accAcDiamTable = tables.accAcDiamTable;
-  const acTable = tables.acTable;
-  const gasTable = tables.gasTable;
-  const rciTable = tables.rciTable;
-  const rciZonasTable = tables.rciZonasTable;
   const hasCheckedNet = tables.hasCheckedNet;
   const allOk = tables.allOk;
   const items = tables.items;
   const estadoLabel = tables.estadoLabel;
   const estadoColor = tables.estadoColor;
   const normChecks = tables.normChecks;
-  const buildBombaTables = tables.buildBombaTables;
-  const buildEpTables = tables.buildEpTables;
   /** Genera la memoria final en el formato elegido con las tablas de las redes activas Y chequeadas: el mismo
    * selector "Redes a descargar" gobierna memorias y planos (las no activas nunca entran); Cancelar aborta entre
    * tablas vía ExportCancelada y se traga en silencio. */
@@ -188,33 +96,12 @@ export function InfTab({ state }: { state: WorkAreaState }) {
     setMemoriaBusy(true);
     cancelMemoriaRef.current = false;
     try {
-      const tables = seleccionarTablasMemoria({
-        san: [ucSanTable, sanTable, bajVentSanTable, sanAccTable, tuberiasSanTable],
-        ll: [llTable, llBajTable, llCanalTable, tuberiasLlTable],
-        af: [ucAfTable, afTable, accAfTable, accAfDiamTable, tuberiasAfTable],
-        aco: buildAcometidaTables(),
-        ac: [ucAcTable, acTable, ...heaterTables, accAcTable, accAcDiamTable, tuberiasAcTable],
-        gas: [gasTable],
-        bom: buildBombaTables(),
-        ep: buildEpTables(),
-        rci: [rciTable, rciZonasTable],
-        normativa: construirTablaNormativa(normChecks),
+      await downloadMemoriaFinal({
+        tablas: tables,
+        formato: memoriaFmt,
         ocultas: ocultasExport,
+        cancelada: () => cancelMemoriaRef.current,
       });
-      if (tables.length === 0) {
-        throw new Error(
-          'No hay tablas para generar. Asegúrate de que las redes tengan datos dibujados.',
-        );
-      }
-      const data: MemoriaData = {
-        proyNombre: proy.nombre,
-        rows: items.slice(0, 5).map(([k, v]) => [k, v] as [string, string]),
-        tables,
-      };
-      const cancelada = () => cancelMemoriaRef.current;
-      if (memoriaFmt === 'xlsx') await generateMemoriaExcel(data, cancelada);
-      else if (memoriaFmt === 'pdf') await generateMemoriaPdf(data, cancelada);
-      else await generateMemoriaDocx(data, cancelada);
     } catch (e) {
       // Cancelar (orig. usuario): aborto intencional — sin alerta, el usuario lo pidió.
       if (!(e instanceof ExportCancelada))
@@ -242,7 +129,12 @@ export function InfTab({ state }: { state: WorkAreaState }) {
     setPlanosBusy(true);
     cancelPlanosRef.current = false;
     try {
-      await downloadPlanosPdf(plans, pisos, ocultasExport, () => cancelPlanosRef.current);
+      await downloadPlanosRed({
+        plans: tables.plans,
+        pisos: tables.pisos,
+        ocultas: ocultasExport,
+        cancelada: () => cancelPlanosRef.current,
+      });
     } catch (e) {
       if (!(e instanceof ExportCancelada))
         alert(`Error descargando planos: ${e instanceof Error ? e.message : 'Error desconocido'}`);

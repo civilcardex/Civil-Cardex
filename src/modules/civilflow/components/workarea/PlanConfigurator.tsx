@@ -4,18 +4,12 @@ import ModalPrimeraCalibracion from './ModalFirstCalibration';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
 import { usePlanFileLoader } from './usePlanFileLoader.ts';
-import { escalaDePapel } from '../../utils/planScale.ts';
-import { TOAST_BG, PlanoConfigurator_S1, PlanoConfigurator_S2 } from './PlanConfigurator.styles.ts';
+import { TOAST_BG, PlanoConfigurator_S1 } from './PlanConfigurator.styles.ts';
 import { useCalibration } from './useCalibration';
-import {
-  cursorCss,
-  decidirMouseDown,
-  offsetTrasArrastrar,
-  previewPorEje,
-  zoomAnclado,
-} from './usePlanCalibrationGesture.ts';
+import { cursorCss, decidirMouseDown, previewPorEje } from './usePlanCalibrationGesture.ts';
 import { dibujaOverlayCalibracion } from './calibrationOverlay.ts';
-import { PanelCalibracion } from './CalibrationPanel';
+import { usePlanViewport } from './usePlanViewport.ts';
+import { PlanCalibrationControls } from './PlanCalibrationControls.tsx';
 
 interface PlanoConfiguratorProps {
   planFile: File;
@@ -71,8 +65,23 @@ function PlanoConfiguratorBase({
   onUpdateNivel,
   esPrimeraCalibracion,
 }: PlanoConfiguratorProps) {
-  const [zoom, setZoom] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  // useCalibration convierte el puntero con el zoom/el offset de este hook y la rueda del hook lo necesita:
+  // el padre publica aquí la última conversión tras cada render (ref, sin segundo estado de zoom/desplazamiento).
+  const getCursorPosRef = useRef<
+    ((e: React.MouseEvent | MouseEvent) => { x: number; y: number }) | null
+  >(null);
+  const {
+    zoom,
+    offset,
+    overlayContRef,
+    pageWRef,
+    pageHRef,
+    fitView,
+    panning,
+    startPan,
+    applyPan,
+    endPan,
+  } = usePlanViewport({ getCursorPosRef });
 
   const [showProtocolo, setShowProtocolo] = useState(false);
   const [confirmFirstCal, setConfirmFirstCal] = useState(false);
@@ -82,13 +91,7 @@ function PlanoConfiguratorBase({
 
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
 
-  const [panning, setPanning] = useState(false);
-  const panStartRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
-
-  const overlayContRef = useRef<HTMLDivElement | null>(null);
   const canvRef = useRef<HTMLCanvasElement | null>(null);
-  const pageWRef = useRef(0);
-  const pageHRef = useRef(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -107,19 +110,6 @@ function PlanoConfiguratorBase({
       setToast(null);
       toastTimerRef.current = null;
     }, 8000);
-  }, []);
-
-  const fitView = useCallback(() => {
-    const cw = overlayContRef.current;
-    if (!cw || !pageWRef.current || !pageHRef.current) return;
-    const w = cw.clientWidth;
-    const h = cw.clientHeight;
-    const z = Math.min(w / pageWRef.current, h / pageHRef.current, 1.5);
-    setZoom(z);
-    setOffset({
-      x: Math.max(0, (w - pageWRef.current * z) / 2),
-      y: Math.max(0, (h - pageHRef.current * z) / 2),
-    });
   }, []);
 
   const { isPdf, loading, imgLoaded, pdfCanvRef } = usePlanFileLoader({
@@ -163,6 +153,11 @@ function PlanoConfiguratorBase({
     activarModoCalY,
     getCursorPos,
   } = useCalibration({ zoom, offset, overlayContRef, isPdf, existingCal, showToast });
+
+  // Publica la conversión evento→px vigente para la rueda del viewport (ver getCursorPosRef arriba).
+  useEffect(() => {
+    getCursorPosRef.current = getCursorPos;
+  });
 
   // Flujo "Asignar piso" (origen sin marcar): el paso 2 abre directo en modo marcado de
   // origen — el siguiente clic sobre la lámina es el punto físico. El usuario puede salirse
@@ -225,6 +220,8 @@ function PlanoConfiguratorBase({
     lenY,
     isPdf,
     preScaleM,
+    pageWRef,
+    pageHRef,
   ]);
 
   /** Precedencia al presionar (con la imagen ya cargada): botón central o Shift desplaza; modo origen fija el punto; en calibración X/Y el segundo clic cierra la medida (recorrido <5 px se cancela); sin modo, desplaza.
@@ -252,8 +249,7 @@ function PlanoConfiguratorBase({
       case 'ignorar':
         return;
       case 'pan':
-        setPanning(true);
-        panStartRef.current = decision.inicioArraste;
+        startPan(decision.inicioArraste);
         return;
       case 'fijar-origen':
         setOrigen(decision.origen);
@@ -294,40 +290,15 @@ function PlanoConfiguratorBase({
     const { x, y } = getCursorPos(e);
     const pp = canvasToPlane(x, y);
     setCursorPos(pp);
-    if (panning && panStartRef.current) {
-      setOffset(offsetTrasArrastrar(panStartRef.current, { x, y }));
-      return;
-    }
+    if (applyPan({ x, y })) return;
     const preview = previewPorEje(pp, calStart, modoCalX, modoCalY);
     if (preview) setCalPreview(preview);
   };
 
   const onMouseUp = () => {
-    if (panning) {
-      setPanning(false);
-      panStartRef.current = null;
-    }
+    endPan();
     setCursorPos(null);
   };
-
-  const onWheel = (e: WheelEvent) => {
-    e.preventDefault();
-    const cursor = getCursorPos(e);
-    const { zoom: nz } = zoomAnclado(zoom, offset, cursor, e.deltaY);
-    // El offset se ancla sobre el estado más reciente (updater), como antes.
-    setOffset((o) => zoomAnclado(zoom, o, cursor, e.deltaY).offset);
-    setZoom(nz);
-  };
-
-  // Wheel NATIVO no-pasivo (React onWheel es passive → preventDefault avisaba en consola).
-  // Sin deps: se re-registra en cada render para leer zoom/setOffset frescos por closure.
-  useEffect(() => {
-    const el = overlayContRef.current;
-    if (!el) return;
-    const handler = (e: WheelEvent) => onWheel(e);
-    el.addEventListener('wheel', handler, { passive: false });
-    return () => el.removeEventListener('wheel', handler);
-  });
 
   /** Puerta del guardado: exige nivel asignado, origen marcado y al menos un eje calibrado, y bloquea si |factorX−factorY|/scaleM (escala metros por pixel) supera 5 % (posible distorsión);
    * si es la primera calibración del proyecto pide confirmación antes de ejecutarGuardado. */
@@ -395,8 +366,6 @@ function PlanoConfiguratorBase({
     }, 2500);
   };
 
-  const diffPct = factorX && factorY && scaleM ? (Math.abs(factorX - factorY) / scaleM) * 100 : 0;
-
   return (
     <div
       className="fu"
@@ -427,65 +396,45 @@ function PlanoConfiguratorBase({
         </div>
       )}
 
-      {/* Barra de estado */}
-      <div style={PlanoConfigurator_S2}>
-        <span
-          style={{
-            fontSize: 14,
-            fontWeight: 700,
-            color: 'var(--txt)',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            maxWidth: 230,
-          }}
-        >
-          {planName}
-        </span>
-        {scaleM && (
-          <>
-            <span style={{ fontSize: 13, color: 'var(--txt2)', fontFamily: 'monospace' }}>
-              ✓ 1 cm ={' '}
-              <strong style={{ color: 'var(--acc)' }}>
-                {escalaDePapel(scaleM, isPdf).toFixed(4)} m
-              </strong>
-            </span>
-            {factorX && factorY && (
-              <span
-                style={{
-                  fontSize: 13,
-                  fontWeight: 600,
-                  fontFamily: 'monospace',
-                  color: diffPct > 5 ? '#f59e0b' : 'var(--ok)',
-                }}
-              >
-                Δ {diffPct.toFixed(1)}% {diffPct <= 5 ? '✓' : '⚠'}
-              </span>
-            )}
-          </>
-        )}
-        <div style={{ flex: 1 }} />
-        <span style={{ fontSize: 12, color: 'var(--txt4)' }}>{Math.round(zoom * 100)}%</span>
-        <button
-          type="button"
-          onClick={fitView}
-          title="Ajustar vista"
-          style={{
-            padding: '2px 8px',
-            background: 'var(--bg3)',
-            border: '1px solid var(--line)',
-            borderRadius: 3,
-            color: 'var(--txt3)',
-            cursor: 'pointer',
-            fontSize: 12,
-          }}
-        >
-          ⊞ Ajustar
-        </button>
-      </div>
-
-      {/* Área principal: visor + panel de configuración */}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
+      <PlanCalibrationControls
+        planName={planName}
+        zoom={zoom}
+        onFitView={fitView}
+        cal={{
+          origen,
+          modoOrigen,
+          modoCalX,
+          modoCalY,
+          lenX,
+          lenY,
+          factorX,
+          factorY,
+          scaleM,
+          definedScale,
+          preScaleM,
+        }}
+        planNivel={planNivel}
+        planId={planId}
+        pisos={pisos}
+        plans={plans}
+        isPdf={isPdf}
+        saved={saved}
+        hasSaved={hasSaved}
+        onUpdateNivel={onUpdateNivel}
+        onSetDefinedScale={setDefinedScale}
+        onSetPreScale={setPreScaleM}
+        onActivarOrigen={activarModoOrigen}
+        onSetLenX={setLenX}
+        onSetLenY={setLenY}
+        onActivarCalX={activarModoCalX}
+        onActivarCalY={activarModoCalY}
+        onGuardar={guardarConfig}
+        onMarcarModificado={() => setHasSaved(false)}
+        onSetOrigen={setOrigen}
+        onSetFactorX={setFactorX}
+        onSetFactorY={setFactorY}
+        onSetScaleM={setScaleM}
+      >
         {/* Izquierda: visor interactivo */}
         {/* Superficie de dibujo CAD: interacciones de pointer (drag/pan) inherentes al lienzo; la
             alternativa de teclado es el modelo de interacción completo del editor, fuera de alcance. */}
@@ -536,69 +485,7 @@ function PlanoConfiguratorBase({
             />
           </div>
         </div>
-
-        {/* Derecha: panel de configuración - compacto */}
-        <PanelCalibracion
-          cal={{
-            origen,
-            modoOrigen,
-            modoCalX,
-            modoCalY,
-            lenX,
-            lenY,
-            factorX,
-            factorY,
-            scaleM,
-            definedScale,
-            preScaleM,
-          }}
-          planNivel={planNivel}
-          planId={planId}
-          pisos={pisos}
-          plans={plans}
-          isPdf={isPdf}
-          saved={saved}
-          hasSaved={hasSaved}
-          onUpdateNivel={onUpdateNivel}
-          onSetDefinedScale={setDefinedScale}
-          onSetPreScale={setPreScaleM}
-          onActivarOrigen={activarModoOrigen}
-          onQuitarOrigen={() => {
-            setOrigen(null);
-            setHasSaved(false);
-          }}
-          onSetLenX={setLenX}
-          onSetLenY={setLenY}
-          onActivarCalX={activarModoCalX}
-          onActivarCalY={activarModoCalY}
-          onQuitarFactorX={() => {
-            setFactorX(null);
-            setLenX('');
-            if (factorY) {
-              setScaleM(factorY);
-              setDefinedScale(escalaDePapel(factorY, isPdf));
-            } else {
-              setScaleM(null);
-              setDefinedScale(null);
-            }
-            setHasSaved(false);
-          }}
-          onQuitarFactorY={() => {
-            setFactorY(null);
-            setLenY('');
-            if (factorX) {
-              setScaleM(factorX);
-              setDefinedScale(escalaDePapel(factorX, isPdf));
-            } else {
-              setScaleM(null);
-              setDefinedScale(null);
-            }
-            setHasSaved(false);
-          }}
-          onGuardar={guardarConfig}
-          onMarcarModificado={() => setHasSaved(false)}
-        />
-      </div>
+      </PlanCalibrationControls>
     </div>
   );
 }
