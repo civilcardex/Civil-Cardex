@@ -40,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let subscription: { unsubscribe: () => void } | null = null;
+    let cancelled = false;
 
     // La carga inicial NUNCA puede dejar `loading` en true: si getUser() lanza (red caída,
     // initializePromise rechazado) y no hay try/finally, `setLoading(false)` no corre y
@@ -54,35 +55,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           data: { user },
           error,
         } = await supabase.auth.getUser();
+        if (cancelled) return;
         if (error) devError('initAuth:', error.message);
         setUser(user as User | null);
       } catch (e) {
         devError('initAuth exception:', e);
-        setUser(null);
+        if (!cancelled) setUser(null);
       } finally {
-        setLoading(false);
-        subscription = supabase.auth.onAuthStateChange((event, session) => {
-          // Cierre de sesión (manual, por timeout o por otra pestaña): se borra el
-          // workspace local para que el proyecto anterior no quede legible en el
-          // navegador del equipo compartido.
-          if (event === 'SIGNED_OUT') {
-            try {
+        if (!cancelled) {
+          setLoading(false);
+          subscription = supabase.auth.onAuthStateChange((event, session) => {
+            // Cierre de sesión (manual, por timeout o por otra pestaña): se borra el
+            // workspace local para que el proyecto anterior no quede legible en el
+            // navegador del equipo compartido.
+            if (event === 'SIGNED_OUT') {
               // Import dinámico: clearLocalWorkspace arrastra projectDataService (medio MB
               // de contexto al entry) y SOLO corre al cerrar sesión.
-              void import('../modules/civilflow/services/workspaceReset.ts').then((m) =>
-                m.clearLocalWorkspace(),
-              );
-              // H-07: la bodega de PDFs también se vacía — una descarga en vuelo no puede
-              // repoblarla después (PlansContext re-verifica sesión antes de cachear).
-              void import('../modules/civilflow/services/idbStorage.ts').then((m) =>
-                m.clearAllPDFs(),
-              );
-            } catch {
-              /* storage bloqueado: ignorar */
+              // Ambas limpiezas se intentan siempre: un import/clear rechazado no omite la
+              // otra ni queda como rechazo sin manejar (allSettled captura cada fallo).
+              void Promise.allSettled([
+                import('../modules/civilflow/services/workspaceReset.ts').then((m) =>
+                  m.clearLocalWorkspace(),
+                ),
+                // H-07: la bodega de PDFs también se vacía — una descarga en vuelo no puede
+                // repoblarla después (PlansContext re-verifica sesión antes de cachear).
+                import('../modules/civilflow/services/idbStorage.ts').then((m) => m.clearAllPDFs()),
+              ]).then((results) => {
+                for (const r of results) {
+                  if (r.status === 'rejected') devError('SIGNED_OUT cleanup:', r.reason);
+                }
+              });
             }
-          }
-          setUser(session?.user as User | null);
-        }).data.subscription;
+            setUser(session?.user as User | null);
+          }).data.subscription;
+        }
       }
     };
 
@@ -109,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('pagehide', cerrarSiNoRecordar);
 
     return () => {
+      cancelled = true;
       subscription?.unsubscribe();
       window.removeEventListener('pagehide', cerrarSiNoRecordar);
     };
