@@ -55,7 +55,7 @@
     (isEvalSupported) y degrada solo si eval no existe -> no necesita 'unsafe-eval'.
   - En DESARROLLO el server de Vite inyecta scripts y etiquetas style inline (HMR / React
     Refresh): la CSP la relaja vite.config.js (transformIndexHtml), no el index.html de producción.
-  - va.vercel-scripts.com: scripts de Vercel Analytics/Speed Insights (cargan desde ahí también en producción) — inyectados por <script defer src="/_vercel/insights/script.js"> (el paquete @vercel/analytics se retiró: el script nativo hace lo mismo)
+  - va.vercel-scripts.com: scripts de Vercel Analytics/Speed Insights (cargan desde ahí también en producción) — inyectados por /scripts/vercel-insights.js, que crea el <script defer src="/_vercel/insights/script.js"> (el paquete @vercel/analytics se retiró: el script nativo hace lo mismo)
   - frame-ancestors NO va aquí: los navegadores lo ignoran en <meta>; lo aplica el header HTTP de vercel.json
   - SRI (integrity) on Google Fonts not feasible — URLs are dynamically generated. crossorigin="anonymous" is set instead.
 -->
@@ -100,7 +100,9 @@
     <!-- CSS crítico del primer paint: archivo externo para que style-src 'self' lo permita. -->
     <link rel="stylesheet" href="/styles/critical.css" />
     <!-- El prerender reemplaza el contenido inicial del body. Vercel sirve este archivo. -->
-    <script defer fetchpriority="low" src="/_vercel/insights/script.js" vite-ignore></script>
+    <!-- Vercel Insights solo fuera de localhost (la comprobación va dentro del archivo;
+         en dev ese script daría 404 en consola). Archivo externo: la CSP sin 'unsafe-inline' bloquea el inline. -->
+    <script src="/scripts/vercel-insights.js"></script>
   </head>
   <body>
     <div id="root">
