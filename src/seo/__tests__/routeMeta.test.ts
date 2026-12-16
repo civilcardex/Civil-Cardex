@@ -60,8 +60,10 @@ describe('ROUTE_META', () => {
     }
   });
 
-  it('/docs usa exactamente «Documentación» como título', () => {
-    expect(metaDeRuta('/docs')).toMatchObject({ title: 'Documentación', titleOnly: true });
+  it('/docs usa su título completo con marca como título', () => {
+    expect(metaDeRuta('/docs')).toMatchObject({
+      title: 'Documentación de Civil Flow y Civil Manager',
+    });
   });
 
   it('/aprender existe como índice: SIN articulo (no es un artículo)', () => {

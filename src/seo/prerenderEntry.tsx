@@ -22,14 +22,30 @@ import PressureEquipmentPage from '../pages/learn/PressureEquipmentPage.tsx';
 import ApuCostPage from '../pages/learn/ApuCostPage.tsx';
 import CountryStandardPage from '../pages/learn/CountryStandardPage.tsx';
 import LearnIndexPage from '../pages/learn/LearnIndexPage.tsx';
-import { DOC_CATEGORIES, docsPath } from './routeMeta.ts';
+import { DOC_CATEGORIES, ROUTE_META, docsPath } from './routeMeta.ts';
 
 /** Páginas públicas prerenderizables — las mismas rutas de ROUTE_META (src/seo/routeMeta.ts).
  *  Import DIRECTO (no lazy): renderToString de un lazy renderiza el fallback vacío. */
+/** Índice /docs en el prerender: h1 propio «Documentación» + enlaces a cada guía. DocsPage
+ *  por defecto abre la primera guía (su h1 contradecía el title del índice); la app en
+ *  cliente no cambia — esto es solo la foto que indexa el crawler. */
+const DocsIndexPrerender = () => (
+  <main>
+    <h1>Documentación</h1>
+    <p>{ROUTE_META.find((m) => m.path === '/docs')?.description}</p>
+    <ul>
+      {DOC_CATEGORIES.map((c) => (
+        <li key={c.id}>
+          <a href={docsPath(c.id)}>{c.title}</a>
+        </li>
+      ))}
+    </ul>
+  </main>
+);
 const PAGES: Record<string, React.ReactNode> = {
   '/': <LandingPage />,
   '/pricing': <PricingPage />,
-  '/docs': <DocsPage />,
+  '/docs': <DocsIndexPrerender />,
   ...Object.fromEntries(DOC_CATEGORIES.map(({ id }) => [docsPath(id), <DocsPage />])),
   '/civilflow': <ModulePage moduleId="flow" />,
   '/civilstructure': <ModulePage moduleId="structure" />,

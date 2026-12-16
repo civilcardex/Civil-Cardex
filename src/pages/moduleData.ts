@@ -58,7 +58,7 @@ export const MODULES_DATA: Record<string, ModuleConfig> = {
     logo: '/logos/civilFlowlogo.webp',
     badgeLabel: 'Módulo Principal',
     headline: 'Diseño hidrosanitario con revisión técnica por tramo',
-    description: `Diseñe redes hidrosanitarias, de gas y contra incendio sobre planos en ${PAISES_PROYECTO_TEXTO}. Revise criterios por tramo según el país del proyecto.`,
+    description: `Diseñe redes hidrosanitarias, de gas y contra incendio sobre planos en ${PAISES_PROYECTO_TEXTO}.`,
     features: [
       {
         icon: 'design_services',

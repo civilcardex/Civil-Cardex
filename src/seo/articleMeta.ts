@@ -6,7 +6,7 @@ import type { RouteMeta } from './routeMeta.ts';
 export const ARTICULOS_META: RouteMeta[] = [
   {
     path: '/aprender/metodo-hunter',
-    title: 'Método Hunter: caudal probable y cambio en 240 UC',
+    title: 'Método Hunter: caudal probable desde 240 UC',
     description:
       'Cómo Civil Flow convierte unidades de consumo en caudal probable mediante una curva de dos tramos. Ejemplo numérico y límites de aplicación.',
     changefreq: 'monthly',
@@ -22,7 +22,7 @@ export const ARTICULOS_META: RouteMeta[] = [
   },
   {
     path: '/aprender/fuerza-tractiva-sanitaria',
-    title: 'Fuerza tractiva en redes sanitarias: autolimpieza',
+    title: 'Fuerza tractiva sanitaria y autolimpieza',
     description:
       'Qué es la fuerza tractiva (τ = ρ·g·Rh·S), cómo influye en la autolimpieza de una red sanitaria y cómo interpretar un ejemplo de cálculo.',
     changefreq: 'monthly',
@@ -38,9 +38,9 @@ export const ARTICULOS_META: RouteMeta[] = [
   },
   {
     path: '/aprender/perdidas-hazen-williams',
-    title: 'Pérdidas Hazen-Williams: del caudal probable a la presión del aparato',
+    title: 'Hazen-Williams: pérdida de carga y presión',
     description:
-      'Cómo la fórmula de Hazen-Williams convierte caudal, longitud, coeficiente C y diámetro interior en pérdida de carga, y por qué el aparato más desfavorable manda.',
+      'Cómo Hazen-Williams convierte caudal, longitud, coeficiente C y diámetro en pérdida de carga hasta el aparato más desfavorable.',
     changefreq: 'monthly',
     priority: '0.6',
     lastmod: '2026-12-12',
@@ -54,9 +54,9 @@ export const ARTICULOS_META: RouteMeta[] = [
   },
   {
     path: '/aprender/ud-vs-uc',
-    title: 'UC vs UD: suministro y desagüe usan tablas distintas',
+    title: 'UC vs UD: dos tablas distintas',
     description:
-      'Las UC (Unidades de Consumo) dimensionan el suministro a presión y las UD (Unidades de Desagüe) el desagüe por gravedad. Tabla comparativa del catálogo y ejemplo de un baño.',
+      'UC (Unidades de Consumo) dimensionan el suministro y UD (Unidades de Desagüe) el desagüe: tabla comparativa y ejemplo de un baño.',
     changefreq: 'monthly',
     priority: '0.6',
     lastmod: '2026-12-12',
@@ -70,7 +70,7 @@ export const ARTICULOS_META: RouteMeta[] = [
   },
   {
     path: '/aprender/manning-flujo-parcial',
-    title: 'Manning en flujo parcial: tirante, velocidad y Froude',
+    title: 'Manning en flujo parcial y número de Froude',
     description:
       'La red sanitaria fluye parcialmente llena: cómo Manning y la geometría del círculo dan el tirante y/D, la velocidad real y el régimen de cada tramo.',
     changefreq: 'monthly',
@@ -86,9 +86,9 @@ export const ARTICULOS_META: RouteMeta[] = [
   },
   {
     path: '/aprender/metodo-racional-lluvias',
-    title: 'Método racional en aguas lluvias: Q = C·I·A',
+    title: 'Método racional: Q = C·I·A en lluvias',
     description:
-      'Cómo el método racional estima el caudal de una cubierta con coeficiente de escorrentía, intensidad local de lluvia y área aportante, con chequeo de bajante.',
+      'Cómo el método racional estima el caudal de una cubierta con coeficiente de escorrentía, intensidad local de lluvia y área aportante.',
     changefreq: 'monthly',
     priority: '0.6',
     lastmod: '2026-12-12',
@@ -102,9 +102,9 @@ export const ARTICULOS_META: RouteMeta[] = [
   },
   {
     path: '/aprender/agua-caliente',
-    title: 'Agua caliente: demanda simultánea y recirculación',
+    title: 'Agua caliente: demanda y recirculación',
     description:
-      'La red de agua caliente usa la misma curva de Hunter que la fría, pero la presión de entrada la fija el calentador. Pérdidas de calor y caudal de recirculación con ejemplo.',
+      'La red de agua caliente usa la curva de Hunter, pero manda la presión del calentador: pérdidas de calor y recirculación con ejemplo.',
     changefreq: 'monthly',
     priority: '0.6',
     lastmod: '2026-12-12',
@@ -120,7 +120,7 @@ export const ARTICULOS_META: RouteMeta[] = [
     path: '/aprender/metodo-renouard-gas',
     title: 'Gas: método de Renouard y presión residual',
     description:
-      'Cómo el método de Renouard dimensiona redes de gas a baja presión: caída ΔP por tramo, simultaneidad de aparatos y presión residual en el aparato más lejano.',
+      'Cómo el método de Renouard dimensiona redes de gas a baja presión: caída ΔP por tramo, simultaneidad de aparatos.',
     changefreq: 'monthly',
     priority: '0.6',
     lastmod: '2026-12-12',
@@ -134,7 +134,7 @@ export const ARTICULOS_META: RouteMeta[] = [
   },
   {
     path: '/aprender/rociadores-densidad-area',
-    title: 'Rociadores: densidad/área, separación S y L (NFPA 13)',
+    title: 'Rociadores: densidad/área (NFPA 13)',
     description:
       'Qué significan S y L en el diseño de rociadores, cómo la densidad/área por riesgo define el caudal y los requeridos, y qué es la DMR.',
     changefreq: 'monthly',
@@ -168,7 +168,7 @@ export const ARTICULOS_META: RouteMeta[] = [
     path: '/aprender/apu-costo-directo',
     title: 'APU: costo directo, rendimiento e imprevistos',
     description:
-      'Cómo se compone un análisis de precios unitarios en Civil Manager: costo directo por recursos, rendimiento de cuadrilla, desperdicio sin duplicar e imprevistos del presupuesto.',
+      'Cómo se compone un APU en Civil Manager: costo directo por recursos, rendimiento de cuadrilla, desperdicio e imprevistos del presupuesto.',
     changefreq: 'monthly',
     priority: '0.6',
     lastmod: '2026-12-12',
@@ -182,7 +182,7 @@ export const ARTICULOS_META: RouteMeta[] = [
   },
   {
     path: '/aprender/verificar-norma-por-pais',
-    title: 'Cómo verificar la norma de tu país antes de diseñar',
+    title: 'Cómo verificar la norma de tu país',
     description:
       'Recorrido en 5 pasos para identificar la jurisdicción, la norma citada y el perfil de país que usa Civil Flow antes de aplicar un criterio a tu proyecto.',
     changefreq: 'monthly',

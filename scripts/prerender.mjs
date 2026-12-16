@@ -206,6 +206,39 @@ async function main() {
     '</urlset>\n';
   writeFileSync(join(ROOT, 'dist', 'sitemap.xml'), sitemap, 'utf8');
 
+  // 5b) Shells de rutas privadas: el fallback SPA serviría dist/index.html con las metas de
+  // la home (title/description/canonical de '/'). Estas rutas ya llevan X-Robots-Tag noindex,
+  // pero su HTML debe ser honesto por sí solo: título propio, sin description/canonical
+  // heredados y con robots noindex en el meta. public/_redirects los sirve antes del fallback.
+  const PRIVADAS = [
+    ['login', 'Iniciar sesión'],
+    ['register', 'Crear cuenta'],
+    ['restablecer', 'Restablecer contraseña'],
+    ['perfil', 'Tu perfil'],
+    ['empresa', 'Tu empresa'],
+    ['welcome', 'Bienvenido a Civil Cardex'],
+    ['dashboard', 'Panel'],
+    ['planos', 'Planos'],
+    ['catalogomaestro', 'Catálogo maestro'],
+    ['visor', 'Visor de planos'],
+    ['dibujoRedes', 'Dibujo de redes'],
+    ['civilflowareatrabajo', 'Área de trabajo de Civil Flow'],
+    ['civilmanagerareatrabajo', 'Área de trabajo de Civil Manager'],
+  ];
+  for (const [slug, nombre] of PRIVADAS) {
+    const out = template
+      .replace(/<title>[\s\S]*?<\/title>/s, `<title>${nombre} | Civil Cardex</title>`)
+      .replace(/<meta name="description"[^>]*>/, '')
+      .replace(/<meta property="og:description"[^>]*>/, '')
+      .replace(/<meta property="og:url"[^>]*>/, '')
+      .replace(/<meta name="twitter:description"[^>]*>/, '')
+      .replace(/<link rel="canonical"[^>]*>/, '')
+      .replace(/<link rel="alternate" hreflang="(?:es|x-default)"[^>]*>/g, '')
+      .replace(/<meta name="robots" content="[^"]*"/, '<meta name="robots" content="noindex, nofollow"');
+    writeFileSync(join(DIST, `${slug}.html`), out, 'utf8');
+  }
+  console.log(`[prerender] ${PRIVADAS.length} shells de rutas privadas ✓`);
+
   if (fallos.length) {
     console.warn(
       `[prerender] ${fallos.length}/${ROUTE_META.length} rutas fallaron (dist intacto para el resto):`,

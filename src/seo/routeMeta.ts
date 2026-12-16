@@ -148,14 +148,14 @@ export const DOC_CATEGORIES = [
   {
     id: 'manager-budgets',
     slug: 'manager-presupuestos-y-entregables',
-    title: 'Presupuestos de Civil Manager',
+    title: 'Presupuestos y entregables',
     description:
       'Guía de presupuestos de Civil Manager: proyectos, ítems, resumen AIU, importación de formularios y entregables.',
   },
   {
     id: 'manager-config',
     slug: 'manager-configuracion-y-criterios',
-    title: 'Configuración de Civil Manager',
+    title: 'Configuración y criterios',
     description:
       'Configura el perfil de país, factores prestacionales, unidades y parámetros económicos de Civil Manager antes de cotizar.',
   },
@@ -173,7 +173,7 @@ export const ROUTE_META: RouteMeta[] = [
   {
     path: '/',
     title: 'Diseño hidrosanitario y presupuestos para América Latina',
-    browserTitle: 'Civil Cardex',
+    browserTitle: 'Civil Cardex | Diseño hidrosanitario y presupuestos',
     description: `Civil Flow y Civil Manager para proyectos de diseño de redes y presupuestos de obra en ${PAISES_PROYECTO_TEXTO}.`,
     changefreq: 'monthly',
     priority: '1.0',
@@ -189,8 +189,7 @@ export const ROUTE_META: RouteMeta[] = [
   },
   {
     path: '/docs',
-    title: 'Documentación',
-    titleOnly: true,
+    title: 'Documentación de Civil Flow y Civil Manager',
     description:
       'Guías de Civil Flow para redes hidrosanitarias y de Civil Manager para catálogos, análisis de precios unitarios y presupuestos de obra.',
     changefreq: 'weekly',
@@ -249,7 +248,7 @@ export const ROUTE_META: RouteMeta[] = [
     path: '/terminos',
     title: 'Términos y Condiciones',
     description:
-      'Términos y condiciones de uso de CivilCardex: cuenta de usuario, suscripciones por módulo con renovación manual, propiedad intelectual, datos personales y ley aplicable colombiana.',
+      'Términos de uso de CivilCardex: cuenta, suscripciones por módulo con renovación manual, propiedad intelectual, datos personales y ley aplicable.',
     changefreq: 'yearly',
     priority: '0.3',
     lastmod: '2026-12-12',
@@ -285,7 +284,7 @@ export const ROUTE_META: RouteMeta[] = [
     path: '/aprender',
     title: 'Aprende: métodos de diseño hidrosanitario',
     description:
-      'Artículos técnicos con ejemplos numéricos de diseño: redes hidrosanitarias (Hunter, Hazen-Williams, UC vs UD, Manning, fuerza tractiva, lluvias), agua caliente, gas Renouard, rociadores, equipos de presión, APU y normativa por país. Verifique la norma local aplicable.',
+      'Métodos de diseño hidrosanitario con ejemplos numéricos: Hunter, Manning, Hazen-Williams, UC vs UD, lluvias, gas, rociadores, equipos y APU por país.',
     changefreq: 'monthly',
     priority: '0.5',
     lastmod: '2026-12-12',
