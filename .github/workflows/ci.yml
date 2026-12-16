@@ -143,6 +143,11 @@ jobs:
       # El gate y el build comparten el destino (Supabase del frontend desplegado).
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      # Horneadas en el bundle de Pages: sin ellas el checkout de Paddle lanza
+      # error al montar y el cliente de suscripciones queda apagado.
+      VITE_PADDLE_CLIENT_TOKEN: ${{ secrets.VITE_PADDLE_CLIENT_TOKEN }}
+      VITE_PADDLE_ENVIRONMENT: ${{ secrets.VITE_PADDLE_ENVIRONMENT }}
+      VITE_SUSCRIPCIONES: ${{ secrets.VITE_SUSCRIPCIONES }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5

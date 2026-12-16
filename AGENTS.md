@@ -170,6 +170,7 @@ Si falta uno, el job correspondiente muere (fail-closed) o el deploy no publica:
 | Secret | Consumidor |
 |---|---|
 | `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | job `ci` (nivel job — las suites que importan la cadena storageService→supabase lanzan al importar sin env; el anon key es público por diseño) y job `e2e` |
+| `VITE_PADDLE_CLIENT_TOKEN` / `VITE_PADDLE_ENVIRONMENT` / `VITE_SUSCRIPCIONES` | job `deploy` (entorno del build que se publica en Pages: quedan horneadas en el bundle; sin ellas `paddleCheckout` lanza error y `SUSCRIPCIONES_ACTIVAS` queda en false). Ojo: NO están en el `.env` local — su única copia era el proyecto de Vercel |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | job `deploy` (Wrangler → Cloudflare Pages `civilcardex`; token mínimo Pages Edit + DNS Edit + Zone Read, expira — renovarlo antes de caducar o el deploy muere). Los `VERCEL_*` quedan hasta retirar Vercel (2026-12-23) |
 | `E2E_EMAIL` / `E2E_PASS` | job `e2e` (OPCIONALES — sin ellas `auth.spec` salta limpio) |
 
