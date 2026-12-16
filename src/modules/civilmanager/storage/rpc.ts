@@ -183,11 +183,12 @@ export function superponerPresupuestos(
   alcance: { editados: string[]; eliminados: string[] },
 ): CivilManagerState {
   const eliminados = new Set(alcance.eliminados);
+  const editados = new Set(alcance.editados);
   const baseRows = (base.presupuestos as unknown as Record<string, unknown>[]).filter(
-    (p) => !eliminados.has(String(p.id)) && !alcance.editados.includes(String(p.id)),
+    (p) => !eliminados.has(String(p.id)) && !editados.has(String(p.id)),
   );
   const actualizados = (draft.presupuestos as unknown as Record<string, unknown>[]).filter((p) =>
-    alcance.editados.includes(String(p.id)),
+    editados.has(String(p.id)),
   );
   return {
     ...base,
@@ -278,15 +279,38 @@ export function fijarBaseCm(scope: CmStorageScope, state: CivilManagerState | nu
 
 /**
  * Devuelve qué claves de `CLAVES_CM` difieren todavía de la base confirmada para guardar el alcance del borrador en IDB (IndexedDB).
- * Sin base devuelve todas las claves; tras un guardado aceptado sin cambios nuevos devuelve `[]`. Ej: editar salario base → `['config']`.
+ * Sin base pero con alcance recuperado conserva ese alcance y suma solo lo que cambió contra la base recuperada; sin ambas devuelve todas las claves. Tras un guardado aceptado sin cambios nuevos devuelve `[]`. Ej: editar salario base → `['config']`.
  */
 export function cmPendientesDe(scope: CmStorageScope, state: CivilManagerState): string[] {
   const key = cmScopeKey(scope);
   const base = key ? basesConfirmadas.get(key) : undefined;
-  if (!base) return [...CLAVES_CM]; // sin base: nada confirmado en el servidor
+  if (!base) {
+    // Recarga offline (la base en memoria se perdió): el alcance recuperado —marcado desde
+    // el `scope` del borrador en IDB al cargar sin remoto— es la única verdad de lo editado.
+    // Se conserva y se le suma lo que cambió desde entonces; presupuestos por ID no se toca
+    // aquí (su comparación contra la base recuperada vive en la conciliación del guardado).
+    const rec = key ? alcanceRecuperadoDe(scope) : null;
+    if (!rec || (rec.claves.length === 0 && !rec.presupuestos)) return [...CLAVES_CM];
+    const claves = new Set(rec.claves);
+    const actual = state as unknown as Record<string, unknown>;
+    const recBase = rec.base as unknown as Record<string, unknown>;
+    for (const k of CLAVES_CM) {
+      if (k === 'presupuestos') continue;
+      if (JSON.stringify(actual[k]) !== JSON.stringify(recBase[k])) claves.add(k);
+    }
+    return [...claves];
+  }
   const full = payloadCmDeEstado(state, scope.userId, scope.proyectoId);
   const baseFull = payloadCmDeEstado(base, scope.userId, scope.proyectoId);
-  return CLAVES_CM.filter((k) => JSON.stringify(full[k]) !== JSON.stringify(baseFull[k]));
+  return CLAVES_CM.filter((k) => {
+    if (k !== 'presupuestos') return JSON.stringify(full[k]) !== JSON.stringify(baseFull[k]);
+    // Reordenar no es pendiente: manda la comparación por ID que ya usa el guardado.
+    const patch = cmPatchDePresupuestos(
+      full.presupuestos as Record<string, unknown>[],
+      baseFull.presupuestos as Record<string, unknown>[],
+    );
+    return patch.upserts.length > 0 || patch.deleteIds.length > 0;
+  });
 }
 
 /**
@@ -360,13 +384,14 @@ export async function saveToSupabase(
       // Confirmación por ID: la base recuerda los upserts y olvida los borrados enviados.
       const actuales = [...((previa.presupuestos ?? []) as unknown as Record<string, unknown>[])];
       const porId = new Map(actuales.map((p) => [String(p.id), p]));
+      const idsPrevios = new Set(actuales.map((p) => String(p.id)));
       for (const u of patch.upserts) porId.set(String(u.id), u);
       const borrados = new Set(patch.deleteIds);
       avanzada.presupuestos = [
         ...actuales
           .filter((p) => !borrados.has(String(p.id)))
           .map((p) => porId.get(String(p.id)) ?? p),
-        ...patch.upserts.filter((u) => !actuales.some((p) => String(p.id) === String(u.id))),
+        ...patch.upserts.filter((u) => !idsPrevios.has(String(u.id))),
       ];
     }
     basesConfirmadas.set(key, avanzada as unknown as CivilManagerState);

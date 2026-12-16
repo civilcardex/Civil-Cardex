@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   civilManagerLoad,
   civilManagerSave,
+  cmDraftPendiente,
   defaultState,
   guardarCmSalida,
   saveCmDraft,
 } from '../storage.ts';
 import type { CivilManagerState } from '../types.ts';
+import { fijarBaseCm, limpiarAlcanceRecuperado } from '../storage/rpc.ts';
 import {
   cmTestMocks,
   cmTestScope as scope,
@@ -254,6 +256,95 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     expect(Object.keys(enviado!)).toContain('equipos');
   });
 
+  it('borrador sin base: una edición durante la relectura diferida viaja y conserva lo ajeno', async () => {
+    const local = defaultState();
+    local.config.salario_base += 321;
+    await saveCmDraft(scope, local);
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'sin conexión' } });
+    expect(await civilManagerLoad(scope)).toEqual(local);
+
+    // La relectura del servidor al guardar queda en vuelo; durante la espera llega otra edición.
+    let soltarLectura!: (result: { data: unknown; error: null }) => void;
+    rpc.mockResolvedValue({ data: null, error: null });
+    rpc.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          soltarLectura = resolve;
+        }),
+    );
+    const saving = civilManagerSave(local, scope);
+    await vi.waitFor(() => expect(soltarLectura).toBeTypeOf('function'));
+    const durante = structuredClone(local);
+    durante.insumos = [
+      {
+        id: 'iB',
+        codigo: 'IN-B',
+        nombre: 'Cemento de B',
+        unidad: 'KG',
+        origen: 'Local',
+        categoria: '',
+        subcategoria: '',
+        marca_referencia: '',
+        costo_unitario: 90,
+        fecha_cotizacion: '',
+        apu_basico_id: '',
+        proveedor_id: '',
+      },
+    ] as unknown as CivilManagerState['insumos'];
+    await saveCmDraft(scope, durante);
+    soltarLectura({
+      data: remotoCon([
+        {
+          id: 'eAjeno',
+          codigo: 'EQ-AJENO',
+          nombre: 'Equipo ajeno',
+          tipo: '',
+          unidad: 'h',
+          costo_hora: 50,
+        },
+      ]),
+      error: null,
+    });
+    await saving;
+
+    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
+      .p_state as Record<string, unknown> | undefined;
+    expect(Object.keys(enviado!)).toContain('config');
+    expect(Object.keys(enviado!)).toContain('insumos'); // la edición de durante la espera no se pierde
+    expect(Object.keys(enviado!)).not.toContain('equipos');
+    const guardado = drafts.get(key(scope))?.state;
+    expect(guardado?.insumos.map((i) => i.id)).toEqual(['iB']);
+    expect(guardado?.equipos.map((e) => e.id)).toEqual(['eAjeno']); // lo ajeno del remoto sobrevive
+    expect(guardado?.config.salario_base).toBe(durante.config.salario_base);
+  });
+
+  it('borrador sin base: si la relectura diferida falla, el borrador más reciente no se pisa', async () => {
+    const local = defaultState();
+    local.config.salario_base += 321;
+    await saveCmDraft(scope, local);
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'sin conexión' } });
+    expect(await civilManagerLoad(scope)).toEqual(local);
+
+    let soltarLectura!: (result: { data: null; error: { message: string } }) => void;
+    rpc.mockResolvedValue({ data: null, error: null });
+    rpc.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          soltarLectura = resolve;
+        }),
+    );
+    const saving = civilManagerSave(local, scope);
+    await vi.waitFor(() => expect(soltarLectura).toBeTypeOf('function'));
+    const durante = structuredClone(local);
+    durante.config.salario_base += 999;
+    await saveCmDraft(scope, durante);
+    soltarLectura({ data: null, error: { message: 'sin conexión' } });
+    await saving;
+
+    expect(cmDraftPendiente(scope)).toBe(durante);
+    expect(drafts.get(key(scope))?.state).toBe(durante);
+  });
+
   it('H-01 guarda: alcance por ID de presupuestos VACÍO cae al comportamiento por colecciones', async () => {
     // B edita solo proveedores: el alcance fino de presupuestos sale vacío y la recuperación
     // queda idéntica a la por colecciones pura — presupuestos íntegros del remoto.
@@ -290,5 +381,67 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     rpc.mockResolvedValueOnce({ data: remotoCon([]), error: null });
     const cargado = await civilManagerLoad(scope);
     expect(cargado).toBe(legado); // nada pendiente ni por colecciones ni por ID: estado entero
+  });
+
+  it('F1: editar desde el estado conciliado devuelto no borra los equipos remotos recuperados', async () => {
+    const local = defaultState();
+    local.config.salario_base += 321;
+    await saveCmDraft(scope, local);
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'sin conexión' } });
+    expect(await civilManagerLoad(scope)).toEqual(local);
+    // Al reconectar, el remoto trae un equipo que el estado local nunca tuvo.
+    rpc.mockResolvedValueOnce({
+      data: remotoCon([
+        {
+          id: 'eAjeno',
+          codigo: 'EQ-AJENO',
+          nombre: 'Equipo ajeno',
+          tipo: '',
+          unidad: 'h',
+          costo_hora: 50,
+        },
+      ]),
+      error: null,
+    });
+    rpc.mockResolvedValue({ data: null, error: null });
+    const conciliado = await civilManagerSave(local, scope);
+    expect(conciliado?.equipos.map((e) => e.id)).toEqual(['eAjeno']);
+    // Edición posterior SOLO de config, aplicada sobre el estado DEVUELTO por el guardado:
+    // equipos viaja con su valor recuperado, no como [] desde la copia vieja del caller.
+    const editado = {
+      ...conciliado!,
+      config: { ...conciliado!.config, salario_base: conciliado!.config.salario_base + 1 },
+    };
+    await saveCmDraft(scope, editado);
+    await civilManagerSave(editado, scope);
+    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
+      .p_state as Record<string, unknown> | undefined;
+    expect(Object.keys(enviado!)).toContain('config');
+    expect(Object.keys(enviado!)).not.toContain('equipos');
+  });
+
+  it('F2: tras recargar sin base en memoria, editar solo config conserva el alcance [config]', async () => {
+    const semilla = defaultState();
+    rpc.mockResolvedValue({ data: null, error: null });
+    await civilManagerSave(semilla, scope);
+    const borrador = {
+      ...semilla,
+      config: { ...semilla.config, salario_base: semilla.config.salario_base + 10 },
+    };
+    await saveCmDraft(scope, borrador);
+    expect(drafts.get(key(scope))?.scope).toEqual(['config']);
+    // Recarga simulada: base y alcance en memoria se pierden; queda el borrador en IDB.
+    fijarBaseCm(scope, null);
+    limpiarAlcanceRecuperado(scope);
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'sin conexión' } });
+    const recuperado = await civilManagerLoad(scope);
+    expect(recuperado).toEqual(borrador);
+    const editado = {
+      ...recuperado!,
+      config: { ...recuperado!.config, salario_base: recuperado!.config.salario_base + 1 },
+    };
+    await saveCmDraft(scope, editado);
+    // Sin base confirmada NO vuelven las 11 claves: manda el alcance recuperado + el diff real.
+    expect(drafts.get(key(scope))?.scope).toEqual(['config']);
   });
 });

@@ -24,7 +24,7 @@ import {
 
 export { defaultState, migrateState } from './storage/serialize.ts';
 
-const saveQueues = new Map<string, Promise<void>>();
+const saveQueues = new Map<string, Promise<CivilManagerState | null>>();
 const latestDrafts = new Map<string, CivilManagerState>();
 
 /** Deja el borrador en disco antes del guardado diferido. Registra su ALCANCE (H-01): las
@@ -129,13 +129,15 @@ export function cmDraftPendiente(scope: CmStorageScope): CivilManagerState | nul
 }
 
 /** Encola el guardado con el proyecto capturado al editar, incluso si cambia la ruta.
- *  El delta parcial se calcula contra la base confirmada AL EJECUTAR (H-01, dentro del RPC). */
+ *  El delta parcial se calcula contra la base confirmada AL EJECUTAR (H-01, dentro del RPC).
+ *  Devuelve el estado conciliado contra el servidor (con lo remoto recuperado) para que el
+ *  llamador lo adopte; `null` si no hubo conciliación o llegó una edición posterior. */
 export async function civilManagerSave(
   state: CivilManagerState,
   capturedScope?: CmStorageScope,
-): Promise<void> {
+): Promise<CivilManagerState | null> {
   const scope = capturedScope ?? (await captureCmScope());
-  if (!scope) return;
+  if (!scope) return null;
   const acceso: WorkspaceWriteScope = { modulo: 'manage', ...scope };
   const key = cmScopeKey(scope);
   const job = (saveQueues.get(key) ?? Promise.resolve())
@@ -144,6 +146,7 @@ export async function civilManagerSave(
       // LWW (ped. usuario 2026-11-24): sin reloj — el borrador local SIEMPRE pisa la nube.
       let enVuelo = latestDrafts.get(key) ?? state;
       let aGuardar = state;
+      let conciliado: CivilManagerState | null = null;
       const alcance = alcanceRecuperadoDe(scope);
       if (alcance) {
         // Borrador recuperado sin remoto: releer la base y superponer lo editado. El alcance
@@ -155,6 +158,9 @@ export async function civilManagerSave(
         } catch {
           remoto = null;
         }
+        // saveCmDraft pudo llegar durante la espera: se concilia contra el ÚLTIMO borrador,
+        // también si la relectura falló (si no, A pisa B en memoria y, al conciliar, en IDB).
+        enVuelo = latestDrafts.get(key) ?? enVuelo;
         const claves = new Set(alcance.claves);
         for (const k of CLAVES_CM) {
           if (k === 'presupuestos') continue;
@@ -186,11 +192,11 @@ export async function civilManagerSave(
         if (!remoto || (claves.size === 0 && !hayPresupuestos)) {
           latestDrafts.set(key, enVuelo); // sigue visible como pendiente
           reportWorkspaceSave(acceso, 'manager', 'draft');
-          return;
+          return null;
         }
         if (hayPresupuestos) claves.delete('presupuestos'); // manda la capa por ID
         fijarBaseCm(scope, remoto.state);
-        let conciliado = superponerColecciones(remoto.state, enVuelo, [...claves]);
+        conciliado = superponerColecciones(remoto.state, enVuelo, [...claves]);
         if (hayPresupuestos)
           conciliado = superponerPresupuestos(conciliado, enVuelo, presupuestos!);
         enVuelo = conciliado;
@@ -213,7 +219,7 @@ export async function civilManagerSave(
             'El guardado en la nube está pausado y no se pudo conservar el borrador en este dispositivo.',
           );
         }
-        return;
+        return conciliado && latestDrafts.get(key) === conciliado ? conciliado : null;
       }
       await saveToSupabase(aGuardar, scope).catch((error) => {
         reportWorkspaceSave(acceso, 'manager', local ? 'draft' : 'draft-failed');
@@ -239,10 +245,13 @@ export async function civilManagerSave(
         pendientes.length === 0 ? 'saved' : finalLocal ? 'draft' : 'draft-failed',
       );
       if (latest === state && latestDrafts.get(key) === state) latestDrafts.delete(key);
+      // Solo se devuelve el conciliado si sigue siendo el borrador vigente: si llegó una
+      // edición posterior (latestDrafts ya es otro estado), el llamador NO debe pisarla.
+      return conciliado && latestDrafts.get(key) === conciliado ? conciliado : null;
     });
   saveQueues.set(key, job);
   try {
-    await job;
+    return await job;
   } finally {
     if (saveQueues.get(key) === job) saveQueues.delete(key);
   }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cmPatchDePresupuestos,
+  cmPendientesDe,
   fijarBaseCm,
   saveToSupabase,
   superponerPresupuestos,
@@ -100,6 +101,21 @@ describe('parche de presupuestos por ID (ronda 1)', () => {
         base.presupuestos as unknown as Record<string, unknown>[],
       ),
     ).toMatchObject({ upserts: [], deleteIds: [] });
+  });
+
+  it('reordenar presupuestos no marca pendiente fantasma y un cambio real sí marca presupuestos', () => {
+    const base = estadoCon(3);
+    fijarBaseCm(scope, base);
+
+    const reordenado = structuredClone(base);
+    reordenado.presupuestos = [
+      ...reordenado.presupuestos,
+    ].reverse() as unknown as CivilManagerState['presupuestos'];
+    expect(cmPendientesDe(scope, reordenado)).toEqual([]);
+
+    const conCambio = structuredClone(base);
+    conCambio.presupuestos[0].items[0].cantidad = 99;
+    expect(cmPendientesDe(scope, conCambio)).toEqual(['presupuestos']);
   });
 
   it('guarda por RPC de parche: p_state NO trae presupuestos y la base avanza solo por ID', async () => {

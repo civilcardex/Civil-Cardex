@@ -79,19 +79,42 @@ export function CivilManagerProvider({ children }: { children?: ReactNode }) {
   const scopeRef = useRef<CmStorageScope | null>(null);
   const hydratedState = useRef<CivilManagerState | null>(null);
   const hadDataRef = useRef(false);
+  /* Último estado visto (flush al salir y guarda de conciliación): se actualiza en el
+   * efecto de guardado (fuera del render). */
+  const ultimoEstado = useRef(state);
 
-  const reanudarBorrador = useCallback((scope: CmStorageScope) => {
-    const permiso = { modulo: 'manage', ...scope } as const;
-    if (getWorkspaceWriteAccess(permiso) !== 'allowed') return;
-    const estado = getWorkspaceSaveStatus(permiso);
-    if (estado !== 'draft') return;
-    const borrador = cmDraftPendiente(scope);
-    if (!borrador) return;
-    civilManagerSave(borrador, scope).catch((e) => {
-      devError('CivilManagerContext reanudar borrador:', e);
-      emitErrorGuardado('civilmanager', e instanceof Error ? e.message : String(e));
-    });
-  }, []);
+  /** Adopta el estado conciliado contra el servidor SOLO si el estado activo sigue siendo
+   *  el que disparó el guardado: una edición posterior ya creó otro objeto y no se pisa.
+   *  Ej: el remoto trajo `equipos` que el estado viejo no tenía — sin esto, editar desde
+   *  el estado viejo enviaría `equipos: []` y borraría lo recuperado. */
+  const sincronizarConciliado = useCallback(
+    (devuelto: CivilManagerState | null, desde: CivilManagerState, scope: CmStorageScope) => {
+      if (!devuelto || devuelto === desde || ultimoEstado.current !== desde) return;
+      if (scopeRef.current !== scope) return;
+      hydratedState.current = devuelto;
+      ultimoEstado.current = devuelto;
+      dispatch({ type: 'LOAD', state: devuelto });
+    },
+    [],
+  );
+
+  const reanudarBorrador = useCallback(
+    (scope: CmStorageScope) => {
+      const permiso = { modulo: 'manage', ...scope } as const;
+      if (getWorkspaceWriteAccess(permiso) !== 'allowed') return;
+      const estado = getWorkspaceSaveStatus(permiso);
+      if (estado !== 'draft') return;
+      const borrador = cmDraftPendiente(scope);
+      if (!borrador) return;
+      civilManagerSave(borrador, scope)
+        .then((devuelto) => sincronizarConciliado(devuelto, borrador, scope))
+        .catch((e) => {
+          devError('CivilManagerContext reanudar borrador:', e);
+          emitErrorGuardado('civilmanager', e instanceof Error ? e.message : String(e));
+        });
+    },
+    [sincronizarConciliado],
+  );
 
   // Un solo símbolo de moneda para todo el módulo (fmtMoneda): se actualiza
   // al cargar y ante cualquier cambio de config.moneda.
@@ -135,10 +158,6 @@ export function CivilManagerProvider({ children }: { children?: ReactNode }) {
       cancelled = true;
     };
   }, []);
-
-  /* Último estado visto (para el flush al salir): el ref se actualiza en el efecto de
-   * guardado (fuera del render). */
-  const ultimoEstado = useRef(state);
 
   /* FLUSH al salir (H-02): desmontar y pagehide comparten UNA escritura idempotente por
    * estado; el borrador solo se marca pendiente si quedan colecciones sin confirmar contra
@@ -220,13 +239,15 @@ export function CivilManagerProvider({ children }: { children?: ReactNode }) {
         return;
       }
       // El aviso global queda visible aunque se cierre esta sección mientras guarda.
-      civilManagerSave(state, scope).catch((e) => {
-        devError('CivilManagerContext save:', e);
-        emitErrorGuardado('civilmanager', e instanceof Error ? e.message : String(e));
-      });
+      civilManagerSave(state, scope)
+        .then((devuelto) => sincronizarConciliado(devuelto, state, scope))
+        .catch((e) => {
+          devError('CivilManagerContext save:', e);
+          emitErrorGuardado('civilmanager', e instanceof Error ? e.message : String(e));
+        });
     }, 300);
     return () => clearTimeout(t);
-  }, [state]);
+  }, [state, sincronizarConciliado]);
 
   /** Cierra el aviso del respaldo legado (el registro IDB NO se toca). */
   const descartarAvisoLegado = useCallback((): void => setAvisoLegado(false), []);
