@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build && vite build --ssr src/seo/prerenderEntry.tsx --outDir dist-ssr",
+    "build": "node scripts/separateArtefacts.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -21,7 +21,6 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css,json}\"",
     "check": "tsc --noEmit && vitest run && npm run build",
     "prepare": "simple-git-hooks",
-    "postbuild": "node scripts/prerender.mjs",
     "bundle:budget": "node scripts/bundleBudget.mjs"
   },
   "simple-git-hooks": {

@@ -49,10 +49,11 @@ for (const ruta of RUTAS) {
     await prepararColector(page);
     await inyectarCsp(page);
 
-    await page.goto(ruta);
-    // La navbar existe en todas las rutas públicas; espera a que la página monte.
-    // Timeout de 15s: en dev el server compila el grafo por ruta bajo demanda (docs es enorme).
-    await expect(page.locator('nav').first()).toBeVisible({ timeout: 15000 });
+    await page.goto(ruta, { waitUntil: 'commit' });
+    // El índice antiguo cambia de origen antes de montar la barra de navegación.
+    if (ruta === '/docs')
+      await expect(page).toHaveURL('http://localhost:5202/', { timeout: 60_000 });
+    await expect(page.locator('nav').first()).toBeVisible({ timeout: 60_000 });
     // Margen para que los chunks lazy monten sus componentes.
     await page.waitForTimeout(600);
 

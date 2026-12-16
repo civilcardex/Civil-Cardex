@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+
+test.use({ baseURL: 'http://localhost:5201' });
 import { aceptarBannerCookies } from './helpers';
 
 /**

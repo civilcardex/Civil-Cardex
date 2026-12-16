@@ -14,7 +14,11 @@ test.skip(
 );
 
 test('login con credenciales reales llega al perfil y cierra sesión', async ({ page }) => {
-  await page.goto('/login');
+  await page.goto('/login', { waitUntil: 'commit' });
+  await expect(page).toHaveURL('http://localhost:5201/login', { timeout: 60_000 });
+  await expect(page.getByLabel('CORREO ELECTRÓNICO', { exact: true })).toBeVisible({
+    timeout: 60_000,
+  });
   await aceptarBannerCookies(page);
 
   // El formulario de LoginPage: labels asociados con htmlFor → getByLabel los encuentra.
@@ -23,11 +27,7 @@ test('login con credenciales reales llega al perfil y cierra sesión', async ({ 
   await page.getByLabel('CONTRASEÑA', { exact: true }).fill(process.env.E2E_PASS!);
   await page.getByRole('button', { name: /iniciar sesión/i }).click();
 
-  // LoginPage navega a location.state.from ?? '/perfil' — el default SIEMPRE es /perfil
-  // (el state.from solo lo manda ModulePage al pedir login desde una ficha de módulo).
-  // Esperamos salir de /login en vez de asumir el destino exacto: si mañana el default
-  // cambia a un workarea, este test sigue describiendo el mismo camino crítico.
-  await page.waitForURL(({ pathname }) => !pathname.startsWith('/login'), { timeout: 30_000 });
+  await expect(page).toHaveURL('http://localhost:5201/proyectos', { timeout: 30_000 });
 
   // Elemento propio del perfil: la tarjeta "Información Personal" (h2 con id en ProfilePage).
   await expect(page.getByRole('heading', { name: 'Información Personal' })).toBeVisible();
@@ -43,7 +43,7 @@ test('login con credenciales reales llega al perfil y cierra sesión', async ({ 
       .getByRole('dialog')
       .getByRole('button', { name: /cerrar sesión/i })
       .click();
-    // Tras signOut, ProfilePage navega a la landing.
-    await expect(page).toHaveURL(/\/$/);
+    // La raíz de app sin sesión vuelve al login.
+    await expect(page).toHaveURL('http://localhost:5201/login');
   }
 });

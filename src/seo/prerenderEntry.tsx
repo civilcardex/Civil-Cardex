@@ -23,6 +23,7 @@ import ApuCostPage from '../pages/learn/ApuCostPage.tsx';
 import CountryStandardPage from '../pages/learn/CountryStandardPage.tsx';
 import LearnIndexPage from '../pages/learn/LearnIndexPage.tsx';
 import { DOC_CATEGORIES, ROUTE_META, docsPath } from './routeMeta.ts';
+import { SITE_TARGET } from '../lib/siteOrigins.ts';
 
 /** Páginas públicas prerenderizables — las mismas rutas de ROUTE_META (src/seo/routeMeta.ts).
  *  Import DIRECTO (no lazy): renderToString de un lazy renderiza el fallback vacío. */
@@ -43,7 +44,9 @@ const DocsIndexPrerender = () => (
   </main>
 );
 const PAGES: Record<string, React.ReactNode> = {
-  '/': <LandingPage />,
+  // '/' por artefacto: www = landing comercial; docs = DocsPage (índice en la raíz del host,
+  // ROUTE_META_DOCS[0] con canónica docs). El resto de páginas www no se piden en docs.
+  '/': SITE_TARGET === 'docs' ? <DocsPage /> : <LandingPage />,
   '/pricing': <PricingPage />,
   '/docs': <DocsIndexPrerender />,
   ...Object.fromEntries(DOC_CATEGORIES.map(({ id }) => [docsPath(id), <DocsPage />])),
@@ -83,5 +86,6 @@ export function renderPage(url: string): string {
   );
 }
 
-/** Re-export para que scripts/prerender.mjs lea las metas del MISMO bundle que renderiza (una sola fuente, servidor y HTML no divergen). */
-export { ROUTE_META, SITE_URL } from './routeMeta.ts';
+/** Re-export para que scripts/prerender.mjs lea las metas del MISMO bundle que renderiza (una sola fuente, servidor y HTML no divergen).
+ *  ROUTE_META_DOCS/SITE_URL_DOCS: el sitemap/canónica propios de docs (raíz + 17 categorías). */
+export { ROUTE_META, ROUTE_META_DOCS, SITE_URL, SITE_URL_DOCS } from './routeMeta.ts';

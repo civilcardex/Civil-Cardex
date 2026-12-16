@@ -6,6 +6,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig(({ isSsrBuild }) => ({
+  cacheDir: process.env.VITE_E2E_LOCAL === 'true' ? `node_modules/.vite-${process.env.VITE_SITE_TARGET}` : undefined,
   server: {
     hmr: {
       overlay: true,

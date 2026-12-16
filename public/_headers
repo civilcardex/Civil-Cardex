@@ -13,6 +13,8 @@
   X-Robots-Tag: noindex, nofollow
 /welcome
   X-Robots-Tag: noindex, nofollow
+/recuperacion-local
+  X-Robots-Tag: noindex, nofollow
 /dashboard
   X-Robots-Tag: noindex, nofollow
 /planos

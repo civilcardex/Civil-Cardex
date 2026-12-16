@@ -61,7 +61,11 @@ async function sinScrollHorizontal(page: Page): Promise<boolean> {
 
 for (const { ruta, clave } of RUTAS) {
   test(`ruta pública ${ruta} carga sin scroll horizontal`, async ({ page }) => {
-    await page.goto(ruta);
+    await page.goto(ruta, { waitUntil: 'commit' });
+    if (ruta === '/login')
+      await expect(page).toHaveURL('http://localhost:5201/login', { timeout: 60_000 });
+    if (ruta === '/docs')
+      await expect(page).toHaveURL('http://localhost:5202/', { timeout: 60_000 });
 
     // 1) La página llegó: la primera compilación lazy de Vite puede tardar más de 5 s.
     await expect(clave(page)).toBeVisible({ timeout: 60_000 });
@@ -72,7 +76,11 @@ for (const { ruta, clave } of RUTAS) {
 }
 
 test('las 17 subpestañas de /docs tienen URL en español y guía práctica', async ({ page }) => {
-  await page.goto('/docs/flow-manual-de-usuario');
+  await page.goto('/docs/flow-manual-de-usuario', { waitUntil: 'commit' });
+  await expect(page).toHaveURL('http://localhost:5202/flow/manual', { timeout: 60_000 });
+  await expect(page.getByRole('region', { name: 'Consentimiento de cookies' })).toBeVisible({
+    timeout: 60_000,
+  });
   await aceptarBannerCookies(page);
   const nav = page.getByRole('navigation', { name: 'Categorías de documentación' });
   await nav.getByRole('button', { name: /Civil Manager/ }).click();
@@ -85,9 +93,9 @@ test('las 17 subpestañas de /docs tienen URL en español y guía práctica', as
   for (const id of ids) {
     const link = nav.locator(`ul a[data-cat="${id}"]`);
     const href = await link.getAttribute('href');
-    expect(href).toMatch(/^\/docs\/(flow|manager)-[a-z0-9-]+$/);
+    expect(href).toMatch(/^\/(flow|manager)\/[a-z0-9-]+$/);
     await link.click();
-    await expect(page).toHaveURL(new RegExp(`${href}$`));
+    await expect(page).toHaveURL(`http://localhost:5202${href}`);
     const practical = page.locator('main .docs-section').last();
     await practical.getByRole('button', { name: /En la práctica/ }).click();
     await expect(practical.getByRole('heading', { name: 'Antes de empezar' })).toBeVisible();
@@ -107,7 +115,7 @@ test('las 17 subpestañas de /docs tienen URL en español y guía práctica', as
     await expect(practical.getByText('AL TERMINAR')).toBeVisible();
     await expect(practical.getByRole('link')).toHaveAttribute(
       'href',
-      /^\/docs\/(flow|manager)-[a-z0-9-]+$/,
+      /^\/(flow|manager)\/[a-z0-9-]+$/,
     );
     const cardStyles = await practical
       .locator('.docs-practical-grid .docs-practical-card')
@@ -135,7 +143,7 @@ test('las 17 subpestañas de /docs tienen URL en español y guía práctica', as
   const guide = page.locator('main .docs-section').last();
   await guide.getByRole('button', { name: /En la práctica/ }).click();
   await guide.getByRole('link', { name: 'Tablas y verificaciones' }).click();
-  await expect(page).toHaveURL(/\/docs\/flow-tablas-y-verificaciones$/);
+  await expect(page).toHaveURL('http://localhost:5202/flow/tablas');
   await expect(page.getByRole('heading', { name: 'Tablas y verificaciones' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Tablas y verificaciones' })).toBeFocused();
   await expect(search).toHaveValue('');
@@ -143,17 +151,55 @@ test('las 17 subpestañas de /docs tienen URL en español y guía práctica', as
   await expect(page.getByRole('heading', { name: 'Manual de usuario' })).toBeVisible();
 });
 
+// Round-trip mínimo de la unificación ponytail Fase 1 (2026-12): cada dirección que emite el
+// builder (base, solo-pestaña, UUID, UUID+pestaña/sección/catálogo) es reconocida por el guard
+// de app — sin sesión redirige al login, nunca al banner de enlace inválido ni al 404.
+// Ej: http://localhost:5201/manager/catalogos/insumos → /login (esa ruta existe en el grafo).
+for (const ruta of [
+  '/flow',
+  '/flow/planos',
+  '/flow/316b6fcc-57de-4e7c-a1d2-edf0a53e5fb5/planos',
+  '/flow/316b6fcc-57de-4e7c-a1d2-edf0a53e5fb5',
+  '/manager',
+  '/manager/catalogos/insumos',
+  '/manager/316b6fcc-57de-4e7c-a1d2-edf0a53e5fb5/catalogos/equipos',
+  '/manager/316b6fcc-57de-4e7c-a1d2-edf0a53e5fb5/apus',
+]) {
+  test(`app reconoce la dirección generada ${ruta} (sin sesión va al login)`, async ({ page }) => {
+    await page.goto(`http://localhost:5201${ruta}`, { waitUntil: 'commit' });
+    await expect(page).toHaveURL('http://localhost:5201/login', { timeout: 60_000 });
+    await expect(page.getByText(/enlace no es válido/i)).toHaveCount(0);
+  });
+}
+
+test('la raíz de app sin sesión abre el login local', async ({ page }) => {
+  await page.goto('http://localhost:5201/', { waitUntil: 'commit' });
+  await expect(page).toHaveURL('http://localhost:5201/login', { timeout: 60_000 });
+  await expect(page.getByRole('button', { name: /iniciar sesión/i })).toBeVisible();
+});
+
+for (const entrada of ['http://localhost:5202/', 'http://localhost:5201/docs']) {
+  test(`la entrada ${entrada} muestra el índice de documentación`, async ({ page }) => {
+    await page.goto(entrada, { waitUntil: 'commit' });
+    await expect(page).toHaveURL('http://localhost:5202/', { timeout: 60_000 });
+    await expect(page.getByRole('textbox', { name: 'Buscar documentación' })).toBeVisible({
+      timeout: 60_000,
+    });
+  });
+}
+
 test('/docs muestra el título completo con marca en la pestaña', async ({ page }) => {
-  await page.goto('/docs');
+  await page.goto('/docs', { waitUntil: 'commit' });
+  await expect(page).toHaveURL('http://localhost:5202/', { timeout: 60_000 });
   await expect(page).toHaveTitle('Documentación de Civil Flow y Civil Manager | Civil Cardex');
 });
 
 test('los enlaces antiguos de documentación abren su nueva URL', async ({ page }) => {
-  await page.goto('/docs/gas');
-  await expect(page).toHaveURL(/\/docs\/flow-red-de-gas$/);
+  await page.goto('/docs/gas', { waitUntil: 'commit' });
+  await expect(page).toHaveURL('http://localhost:5202/flow/gas');
   await expect(page.getByRole('heading', { name: 'Red de gas' })).toBeVisible();
 
-  await page.goto('/docs#manager');
-  await expect(page).toHaveURL(/\/docs\/manager-informacion-general$/);
+  await page.goto('/docs#manager', { waitUntil: 'commit' });
+  await expect(page).toHaveURL('http://localhost:5202/manager/general');
   await expect(page.getByRole('heading', { name: 'Información general' })).toBeVisible();
 });
