@@ -158,8 +158,7 @@ el dominio, los enlaces indexados, las sesiones y el correo, con una vuelta ensa
   GitHub y autorización de commit/push para activarlo.
 - Pendiente del usuario: enviar/recibir correo Zoho y login + PDF + 3D en `www`.
 - No retirar Vercel antes del **2026-12-23** (7 días de observación).
-- Plan de retirada completa de Vercel: `docs/plan-vercel-retirement.md`
-  (inventario archivo por archivo; borrar el proyecto es el paso final).
+- Retirada de Vercel: tras la observación de 7 días, borrando el proyecto al final.
 
 ## Referencias oficiales
 

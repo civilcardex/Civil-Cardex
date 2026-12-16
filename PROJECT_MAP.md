@@ -16,7 +16,6 @@ Persistencia: **Supabase** (Postgres con RLS + RPCs SECURITY DEFINER + Edge Func
 
 ## Raíz — configuración
 
-- `docs/` — [Ocho planes de modularización](docs/README.md) con controles de regresión para los 63 archivos del inventario.
 
 | Archivo | Propósito |
 |---|---|
