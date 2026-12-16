@@ -19,7 +19,9 @@ export function useProfileLogout(navigate: (to: string) => void) {
     // Se borra el WORKSPACE local (dibujo completo del plano, conteos, hidros,
     // proyecto activo): sin esto, el proyecto anterior queda legible en el
     // navegador para el siguiente usuario que inicie sesión en este equipo.
-    clearLocalWorkspace();
+    // limpiarCuentaYPagos: el logout también borra la marca de login y los pagos
+    // pendientes (contrato de siempre); abrir un proyecto nunca los toca.
+    clearLocalWorkspace({ limpiarCuentaYPagos: true });
     try {
       await supabase.auth.signOut();
     } finally {

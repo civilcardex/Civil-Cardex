@@ -116,4 +116,40 @@ describe('clearLocalWorkspace', () => {
 
     expect(leerDocDePlan('404')).not.toBeNull();
   });
+
+  it('abrir proyecto (A -> B) NO borra login ni pagos: solo el workspace viaja', () => {
+    seedTrazos('101', { ts: 1, ramales: [{ id: 'DE-A' }] });
+    seedTrazos('202', { ts: 2, ramales: [{ id: 'DE-B' }] });
+    localStorage.setItem('civilflow_no_recordar', '1');
+    localStorage.setItem('civilflow_pedido_pendiente', JSON.stringify({ modulos: ['flow'] }));
+    localStorage.setItem('civilflow_pago_pendiente', JSON.stringify({ referencia: 'REF1' }));
+    localStorage.setItem('civilflow_pago_pendiente_u1', JSON.stringify({ referencia: 'REF2' }));
+
+    clearLocalWorkspace({ planosVigentes: [202], conservarRescates: true });
+
+    // Login y recuperación de compra sobreviven al cambio de proyecto.
+    expect(lsGet('civilflow_no_recordar')).toBe('1');
+    expect(lsGet('civilflow_pedido_pendiente')).toBe(JSON.stringify({ modulos: ['flow'] }));
+    expect(lsGet('civilflow_pago_pendiente')).toBe(JSON.stringify({ referencia: 'REF1' }));
+    expect(lsGet('civilflow_pago_pendiente_u1')).toBe(JSON.stringify({ referencia: 'REF2' }));
+    // Reabrir B nunca muestra trazos de A: la copia de A muere, la de B queda.
+    expect(lsGet('civilflow_trazos_101')).toBeNull();
+    expect(trazosDe('202').ramales).toEqual([{ id: 'DE-B' }]);
+  });
+
+  it('logout (limpiarCuentaYPagos) sí borra login y pagos pendientes', () => {
+    localStorage.setItem('civilflow_no_recordar', '1');
+    localStorage.setItem('civilflow_pedido_pendiente', JSON.stringify({ modulos: ['flow'] }));
+    localStorage.setItem('civilflow_pago_pendiente', JSON.stringify({ referencia: 'REF1' }));
+    localStorage.setItem('civilflow_pago_pendiente_u1', JSON.stringify({ referencia: 'REF2' }));
+    seedTrazos('101', { ts: 1, ramales: [{ id: 'DE-A' }] });
+
+    clearLocalWorkspace({ limpiarCuentaYPagos: true });
+
+    expect(lsGet('civilflow_no_recordar')).toBeNull();
+    expect(lsGet('civilflow_pedido_pendiente')).toBeNull();
+    expect(lsGet('civilflow_pago_pendiente')).toBeNull();
+    expect(lsGet('civilflow_pago_pendiente_u1')).toBeNull();
+    expect(lsGet('civilflow_trazos_101')).toBeNull();
+  });
 });

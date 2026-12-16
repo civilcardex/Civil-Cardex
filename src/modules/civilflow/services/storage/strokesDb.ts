@@ -238,7 +238,16 @@ function cachedSupabaseUser(): Promise<{ id: string } | null> {
   if (!_cachedUserPromise) {
     _cachedUserPromise = supabase.auth
       .getUser()
-      .then(({ data: { user } }) => user || null)
+      // getUser() NUNCA rechaza: un error de auth llega RESUELTO en el valor `error` (con
+      // user null). Sin esta inspección, ese null quedaba cacheado para siempre y todos los
+      // guardados caían en sin-sesion hasta recargar (el .catch solo limpia en throw).
+      .then(({ data: { user }, error }) => {
+        if (error) {
+          _cachedUserPromise = null; // un fallo transitorio no queda cacheado
+          return null;
+        }
+        return user || null;
+      })
       .catch((e) => {
         _cachedUserPromise = null; // un fallo transitorio no queda cacheado
         throw e;

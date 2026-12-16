@@ -8,6 +8,19 @@ const PREFIJOS_PREFERENCIAS = [
   'civilflow_net_',
 ];
 
+/* Claves de CUENTA y PAGO que comparten el prefijo `civilflow_` (coincidencia con
+ *  suscripciones por diseño): la preferencia «no recordar sesión» del login y la recuperación
+ *  de compra (`civilflow_pago_pendiente` y su variante con sufijo `_<userId>` por cuenta). El
+ *  reset del workspace es solo del PROYECTO: abrir/cambiar de proyecto nunca las toca; el
+ *  logout (`limpiarCuentaYPagos`) sigue borrándolas, como antes.
+ *  Ej: al abrir otro proyecto, `civilflow_no_recordar='1'` y el borrador de compra
+ *  `civilflow_pedido_pendiente` sobreviven intactos. */
+const PREFIJOS_CUENTA_PAGO = [
+  'civilflow_no_recordar',
+  'civilflow_pedido_pendiente',
+  'civilflow_pago_pendiente',
+];
+
 /* Libros de CONTEOS de aparatos/accesorios (ped. usuario 2026-11-25: «al restaurar, todos
  *  los aparatos asignados se resetean»). La apertura del proyecto los borraba con TODO el
  *  workspace; la restauración dependía de que cada fila de BD llevara fixtures — si el
@@ -35,6 +48,7 @@ import { PROY_DEFAULTS, type Proyecto } from '../context/ProjectContext.tsx';
 import type { Piso, PlanMeta } from '../lib/shared/projectTypes.ts';
 import { marcarNavInterna } from '../../../utils/internalNavigation.ts';
 import { devError } from '../../../utils/devError.ts';
+import { rutaPerfil } from '../../../lib/workspaceRoutes.ts';
 
 export interface ClearLocalWorkspaceOptions {
   /** Los borradores de rescate están aislados por usuario y plano; se conservan al navegar. */
@@ -45,6 +59,10 @@ export interface ClearLocalWorkspaceOptions {
   /** Proyecto cuya lectura de apertura YA está cacheada y debe sobrevivir al reset (se usa
    *  al abrir uno nuevo: la lectura se hace antes de destruir el workspace). */
   conservarLecturaDe?: string | number;
+  /** Solo el logout (cierre de sesión) lo pone en `true`: además del proyecto borra la
+   *  preferencia de login (`civilflow_no_recordar`) y la recuperación de pagos pendientes.
+   *  Abrir/cambiar de proyecto lo deja en `false` (los deja intactos). */
+  limpiarCuentaYPagos?: boolean;
 }
 
 /** Deja el workspace local en blanco (proyecto, pisos, planos, conteos…). */
@@ -56,6 +74,8 @@ export function clearLocalWorkspace(opts: ClearLocalWorkspaceOptions = {}): void
   const lsKeys: string[] = [];
   for (const k of listRawKeys('civilflow_')) {
     if (PREFIJOS_PREFERENCIAS.some((p) => k.startsWith(p))) continue;
+    // Cuenta/pagos: nunca los toca el reset de proyecto; solo el logout (flag explícito).
+    if (!opts.limpiarCuentaYPagos && PREFIJOS_CUENTA_PAGO.some((p) => k.startsWith(p))) continue;
     if (opts.conservarRescates && k.startsWith('civilflow_plano_borrador_rescate_')) continue;
     if (vigentes && PREFIJOS_CONTEOS.some((p) => k.startsWith(p))) continue;
     if (vigentes && k.startsWith(TRAZOS_PLAN_PREFIX)) {
@@ -98,7 +118,7 @@ export async function abrirProyectoDesdeUrl(opts: {
   resetear: () => void;
   /** setActiveProyectoId del provider (puntero de proyecto activo). */
   activar: (id: number | string) => void;
-  /** Ruta de recarga con el proyecto nuevo; en fallo se recarga `rutaBase` (o /perfil). */
+  /** Ruta de recarga con el proyecto nuevo; en fallo se recarga `rutaBase` (o el perfil). */
   rutaConId: string;
   rutaBase: string;
 }): Promise<void> {
@@ -153,6 +173,6 @@ export async function abrirProyectoDesdeUrl(opts: {
     // los providers se re-nacen con la recarga, un resume in situ dejaría workspace vacío.
     if (idAnterior) activar(idAnterior);
     marcarNavInterna();
-    window.location.replace(idAnterior ? rutaBase : '/perfil');
+    window.location.replace(idAnterior ? rutaBase : rutaPerfil());
   }
 }
