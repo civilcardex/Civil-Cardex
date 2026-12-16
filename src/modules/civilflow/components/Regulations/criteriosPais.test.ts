@@ -65,7 +65,7 @@ describe('normativa por país', () => {
     for (const pais of ['Colombia', 'Perú', 'Ecuador', 'Chile', 'Argentina', 'Bolivia']) {
       const filas = criteriosPais(perfilDe(pais), perfilRciDe(pais));
       expect(filas.length).toBeGreaterThan(15);
-      expect(filas.every((f) => !!f.norma && !!f.fuente)).toBe(true);
+      expect(filas.every((f) => !!f.norma && !!f.fuente && !!f.clase)).toBe(true);
     }
   });
 });

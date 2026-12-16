@@ -157,13 +157,20 @@ export function useInfTablas(state: WorkAreaState) {
   };
   // La cita no basta: cada regla aplicable debe tener su verificación resuelta en la tabla.
   // Las reglas aún sin entrada de proyecto quedan PENDIENTE y bloquean la memoria final.
+  const entradasPresionAparato: EntradaRegla[] = tramosAfJ
+    .filter((t) => t.tipo !== 'montante')
+    .map((t) => ({ valor: t.pFin && t.pFin > 0 ? t.pFin : null, tramo: t._key || t.id }));
   const entradasNorma: Record<string, EntradaRegla[]> = {
-    'PE-AF-VMAX': filasVelAf,
-    'BO-AF-VMAX': filasVelAf,
+    // Velocidad de AF/AC: la misma fila de diseño alimenta la regla de cada país; país del
+    // proyecto decide cuál se evalúa (las demás no se consultan).
+    ...Object.fromEntries(
+      ['PE-AF-VMAX', 'BO-AF-VMAX', 'CO-AF-VMAX', 'CL-AF-VMAX', 'EC-AF-VMAX', 'AR-AF-VMAX'].map(
+        (id) => [id, filasVelAf],
+      ),
+    ),
     'PE-AF-PRED': [{ valor: Number(proy.p_red) > 0 ? Number(proy.p_red) : null }],
-    'PE-AF-PAPARATO': tramosAfJ
-      .filter((t) => t.tipo !== 'montante')
-      .map((t) => ({ valor: t.pFin && t.pFin > 0 ? t.pFin : null, tramo: t._key || t.id })),
+    'PE-AF-PAPARATO': entradasPresionAparato,
+    'CO-AF-PAPARATO': entradasPresionAparato,
     ...entradasSanPendiente(sanRowsCalc),
     'BO-LL-PEND': [
       ...(llRowsCalc ?? []).map((r) => ({

@@ -64,7 +64,10 @@ describe('normasPais: matriz completa y honesta', () => {
     expect(pe.af.pMinAparato).toBe(2);
     expect(pe.af.vMin).toBe(0.6);
     expect(pe.norma.gas).toContain('EM.040');
-    expect(pe.ref).toBe(true);
+    // Clasificación por comprobación: lo verificado es local, lo supuesto se declara criterio.
+    expect(pe.clase.afVel).toBe('local');
+    expect(pe.clase.sanFt).toBe('criterio');
+    expect(pe.clase.rci).toBe('revision_manual');
   });
 
   it('EC usa sus valores NEC-11 (v 0,6–2,0, p nudo ≤50, umbral 15)', () => {
@@ -73,7 +76,8 @@ describe('normasPais: matriz completa y honesta', () => {
     expect(ec.af.pMax).toBe(50);
     expect(ec.af.pMinRed).toBe(15);
     expect(ec.norma.gas).toContain('INEN 2295');
-    expect(ec.ref).toBe(true);
+    expect(ec.clase.afVel).toBe('criterio');
+    expect(ec.clase.ll).toBe('pendiente');
   });
 
   it('AR usa Guía ERAS solo en su ámbito y NAG-200 vigente (caída ≤1 mbar)', () => {
@@ -84,7 +88,8 @@ describe('normasPais: matriz completa y honesta', () => {
     expect(ar.norma.af).not.toContain('ENRE');
     expect(ar.gas.dpMax).toBeCloseTo(1.0, 2);
     expect(ar.norma.gas).toContain('NAG-200');
-    expect(ar.ref).toBe(true);
+    expect(ar.clase.afVel).toBe('criterio');
+    expect(ar.clase.gas).toBe('local');
   });
 
   it('BO usa RENISDA en interior (v por DN, 2/40 m.c.a.) y NB 689 solo en red pública', () => {
@@ -94,7 +99,7 @@ describe('normasPais: matriz completa y honesta', () => {
     expect(bo.af.pMinRed).toBe(10);
     expect(bo.af.pMinAparato).toBe(2);
     expect(bo.refPmin).toContain('RENISDA');
-    expect(bo.ref).toBe(true);
+    expect(bo.clase.afVel).toBe('local');
   });
 
   it('CL separa 14 tras medidor de 4 en aparato y cita DS 66/2007 en gas', () => {
@@ -103,7 +108,8 @@ describe('normasPais: matriz completa y honesta', () => {
     expect(cl.af.pMinAparato).toBe(4);
     expect(cl.norma.gas).toContain('DS 66/2007');
     expect(cl.norma.gas).not.toContain('NCh 4');
-    expect(cl.ref).toBe(true);
+    expect(cl.clase.afPresion).toBe('local');
+    expect(cl.clase.sanVel).toBe('referencial');
   });
 
   it('México eliminado: sin perfil propio cae en CO (vuelve cuando tenga matriz)', () => {
@@ -125,11 +131,15 @@ describe('normasPais: perfilDe y helpers', () => {
     expect(perfilDe('mexico').id).toBe('CO'); // eliminado → fallback Colombia
   });
 
-  it('helpers citan la norma vigente y marcan valores sin artículo como referencia', () => {
+  it('helpers citan la norma vigente y declaran la clase de CADA valor', () => {
     expect(rangoAfTxt('CO')).toContain('NTC 1500:2023');
-    expect(rangoAfTxt('PE')).toContain('(ref. RNE IS.010');
+    // Velocidad de Perú verificada (IS.010 2.3.f) → sin marca de «en verificación».
+    expect(rangoAfTxt('PE')).toContain('(RNE IS.010');
+    expect(rangoAfTxt('PE')).not.toContain('criterio');
     expect(rangoSanTxt('CL')).toContain('NCh 1105');
+    // Los límites de FT de Ecuador son supuesto → se declara como criterio.
     expect(ftTxt('EC')).toContain('NEC-11 Cap.16 desagüe');
+    expect(ftTxt('EC')).toContain('criterio');
     expect(gasTxt('CO')).toContain('Res. 90902/2013');
     expect(gasTxt('CO')).not.toContain('NTC 3728');
     expect(gasTxt('CL')).toContain('DS 66/2007');

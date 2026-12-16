@@ -15,6 +15,26 @@ export interface FuenteNorma {
   rci: string;
 }
 
+/** Respaldo de UNA comprobación (no del país entero): 'local' = numeral nacional verificado;
+ *  'referencial' = norma técnica internacional de referencia; 'criterio' = supuesto de diseño de
+ *  la app o del proyectista; 'pendiente' = sin numeral local cotejado; 'revision_manual' =
+ *  depende de la jurisdicción, el municipio o el prestador. */
+export type ClaseNorma = 'local' | 'referencial' | 'criterio' | 'pendiente' | 'revision_manual';
+
+/** Clasificación por comprobación del perfil: cada límite declara SU respaldo en vez de heredar
+ *  una marca global del país (antes `ref: true` marcaba «norma en verificación» incluso cifras
+ *  con artículo verificado, p. ej. la velocidad por DN de Perú en IS.010 2.3.f). */
+export interface ClasesNorma {
+  afVel: ClaseNorma;
+  afPresion: ClaseNorma;
+  sanVel: ClaseNorma;
+  sanFt: ClaseNorma;
+  sanPend: ClaseNorma;
+  ll: ClaseNorma;
+  gas: ClaseNorma;
+  rci: ClaseNorma;
+}
+
 export interface PerfNormas {
   id: string;
   nombre: string;
@@ -41,17 +61,24 @@ export interface PerfNormas {
   refPmax: string;
   /** Fuente verificable por red (artículo + URL + fecha). 'pendiente' = valor heredado sin artículo. */
   fuente: FuenteNorma;
-  /** true = matriz incompleta (algún parámetro sin artículo nacional): los valores pendientes
-   *  se declaran como criterio de verificación de la app en 'fuente', nunca se copian en
-   *  silencio. Solo Colombia tiene matriz completa. */
-  ref?: boolean;
+  /** Respaldo de cada comprobación; gobierna la cita de los tooltips y las tablas. */
+  clase: ClasesNorma;
 }
 
 const CO: PerfNormas = {
   id: 'CO',
   nombre: 'Colombia',
   /* Hay valores sin artículo verificado: se marcan como criterio de la app, nunca como norma. */
-  ref: true,
+  clase: {
+    afVel: 'criterio', // V máx 2,5 sin cifra en el texto de la NTC 1500
+    afPresion: 'local', // NTC 1500:2023 Tab. 7.4.3 / 7.4.8
+    sanVel: 'criterio', // 0,45–4,0 m/s: criterio hasta verificar artículo
+    sanFt: 'criterio', // 0,10 / 0,15 kg/m²: criterio de la app
+    sanPend: 'local', // NTC 1500:2023 8.3 (tabla de pendientes)
+    ll: 'local', // NTC 1500:2023 13.3
+    gas: 'local', // Res. 90902/2013
+    rci: 'local', // NSR-10 Título J
+  },
   af: { vMin: 0.5, vMax: 2.5, pMinRed: 5, pMinAparato: 3, pMax: 50 },
   san: { vMin: 0.45, vMax: 4.0, ydMax: 0.75, ftMin: 0.1, ftRec: 0.15 },
   sanPendMin: { '1.5': 2.0, '2': 2.0, '3': 1.0, '4': 1.0, '6': 0.5, '8': 0.3 },
@@ -80,7 +107,17 @@ export const NORMAS_PAIS: PerfNormas[] = [
     ...CO,
     id: 'PE',
     nombre: 'Perú',
-    ref: true,
+    clase: {
+      ...CO.clase,
+      afVel: 'local', // IS.010 2.3.f (tabla por DN)
+      afPresion: 'local', // IS.010 2.3.c/d + OS.050 4.8
+      sanVel: 'local', // IS.010 6.2
+      sanFt: 'criterio', // FT sin artículo en IS.010
+      sanPend: 'local', // IS.010 6.2.c
+      ll: 'pendiente', // IS.010 7 sin tabla numérica
+      gas: 'criterio', // EM.040 local, ΔP/v sin numeral verificado
+      rci: 'revision_manual', // A.130 obliga por ocupación
+    },
     af: {
       vMin: 0.6,
       vMax: 3.0,
@@ -112,7 +149,17 @@ export const NORMAS_PAIS: PerfNormas[] = [
     ...CO,
     id: 'EC',
     nombre: 'Ecuador',
-    ref: true,
+    clase: {
+      ...CO.clase,
+      afVel: 'criterio', // NEC-11 (2011) sin reemplazo vigente publicado
+      afPresion: 'criterio', // memorias de Quito 2024, no regla nacional
+      sanVel: 'criterio',
+      sanFt: 'criterio',
+      sanPend: 'criterio', // pendiente 1 % por memorias locales
+      ll: 'pendiente', // sin capítulo oficial vigente
+      gas: 'criterio', // NEC-SB-IG local; límites de la app
+      rci: 'revision_manual', // NEC-HS-CI + visto bueno municipal
+    },
     af: { vMin: 0.6, vMax: 2.0, pMinRed: 15, pMinAparato: 5, pMax: 50 },
     san: { vMin: 0.6, vMax: 4.0, ydMax: 0.75, ftMin: 0.1, ftRec: 0.15 },
     sanPendMin: { '2': 1.0, '3': 1.0, '4': 1.0, '6': 1.0, '8': 1.0 },
@@ -137,7 +184,17 @@ export const NORMAS_PAIS: PerfNormas[] = [
     ...CO,
     id: 'CL',
     nombre: 'Chile',
-    ref: true,
+    clase: {
+      ...CO.clase,
+      afVel: 'local', // RIDAA DS 50/2003 art. 52
+      afPresion: 'local', // RIDAA 52.f + NCh 2485
+      sanVel: 'referencial', // NCh 1105 como referencia
+      sanFt: 'criterio',
+      sanPend: 'pendiente', // artículo exacto de RIDAA pendiente
+      ll: 'criterio', // intensidad supuesta
+      gas: 'local', // DS 66/2007
+      rci: 'local', // OGUC 4.3.9
+    },
     af: {
       vMin: 0.6,
       vMax: 2.0, // red interior; 2,5 solo exterior/distribución principal (RIDAA art. 52)
@@ -170,7 +227,19 @@ export const NORMAS_PAIS: PerfNormas[] = [
     ...CO,
     id: 'AR',
     nombre: 'Argentina',
-    ref: true,
+    clase: {
+      ...CO.clase,
+      // La Guía ERAS solo rige en el ámbito de AySA: fuera depende de municipio/prestador,
+      // así que se aplica como criterio documentado hasta que exista norma local verificada.
+      afVel: 'criterio',
+      afPresion: 'criterio',
+      sanVel: 'criterio',
+      sanFt: 'criterio',
+      sanPend: 'criterio',
+      ll: 'criterio',
+      gas: 'local', // NAG-200 / NAG-201
+      rci: 'revision_manual', // normativa territorial
+    },
     af: { vMin: 1.0, vMax: 3.0, pMinRed: 10, pMinAparato: 10, pMax: 40 },
     norma: {
       af: 'Guía ERAS/AySA Res. 641/2023 (ámbito AySA)',
@@ -194,7 +263,17 @@ export const NORMAS_PAIS: PerfNormas[] = [
     ...CO,
     id: 'BO',
     nombre: 'Bolivia',
-    ref: true,
+    clase: {
+      ...CO.clase,
+      afVel: 'local', // RENISDA 1.10 Tab. 1.5
+      afPresion: 'local', // RENISDA 1.11
+      sanVel: 'local', // RENISDA desagüe
+      sanFt: 'criterio',
+      sanPend: 'local',
+      ll: 'local',
+      gas: 'local', // ANH Anexo 5
+      rci: 'local', // DS 2995
+    },
     /* H sanPendMin propio (plan 2026-12-01): RENISDA §descarga 2 % para DN 75 y 1 % para
      *  DN ≥ 100. DN menores SIN fila local → chequeo PENDIENTE (no heredar CO en silencio). */
     sanPendMin: { '3': 2.0, '4': 1.0 },
@@ -261,34 +340,51 @@ export function perfilDe(pais: string | undefined): PerfNormas {
   return NORMAS_PAIS.find((p) => p.nombre.toLowerCase() === n || p.id.toLowerCase() === n) ?? CO;
 }
 
-/** Cita de la norma con marca de referencia: si el país no tiene matriz verificada, el tooltip
- *  lo dice en vez de fingir norma local. Ej: Perú → '(ref. RNE IS.010 — norma en verificación)'. */
-function cita(p: PerfNormas, norma: string): string {
-  return p.ref ? `(ref. ${norma} — norma en verificación)` : `(${norma})`;
+/** Etiqueta corta de la clase de una comprobación (para tablas y tooltips). */
+export function etiquetaClase(clase: ClaseNorma): string {
+  switch (clase) {
+    case 'local':
+      return 'norma local';
+    case 'referencial':
+      return 'referencia técnica';
+    case 'criterio':
+      return 'criterio de diseño';
+    case 'pendiente':
+      return 'pendiente de numeral local';
+    case 'revision_manual':
+      return 'revisión manual';
+  }
 }
 
-/** Velocidad permitida en af (Agua Fria)/ac (Agua Caliente) con la cita del país, para los tooltips. Ej: Colombia → '0,5 – 2,5 m/s (NTC 1500 / RAS 2000)'. */
+/** Cita de la norma CON la clase de esa comprobación: solo declara el límite la cifra que lo
+ *  tiene; una referencia o un supuesto nunca se presentan como norma local.
+ *  Ej: Perú velocidad → '(RNE IS.010 ...)'; Perú FT → '(criterio: RNE IS.010 ...)'. */
+function cita(norma: string, clase: ClaseNorma): string {
+  return clase === 'local' ? `(${norma})` : `(${etiquetaClase(clase)}: ${norma})`;
+}
+
+/** Velocidad permitida en af (Agua Fria)/ac (Agua Caliente) con la cita del país, para los tooltips. Ej: Colombia → '0,5 – 2,5 m/s (criterio: NTC 1500:2023 …)'. */
 export function rangoAfTxt(pais: string | undefined): string {
   const p = perfilDe(pais);
-  return `${p.af.vMin.toFixed(2).replace('.', ',')}–${p.af.vMax.toFixed(2).replace('.', ',')} m/s ${cita(p, p.norma.af)}`;
+  return `${p.af.vMin.toFixed(2).replace('.', ',')}–${p.af.vMax.toFixed(2).replace('.', ',')} m/s ${cita(p.norma.af, p.clase.afVel)}`;
 }
 
-/** Rango de velocidad sanitaria + cita normativa del país — para tooltips. Ej: '0,45 – 4 m/s (RAS 2000 · NTC 1500)'. */
+/** Rango de velocidad sanitaria + cita normativa del país — para tooltips. Ej: '0,45 – 4 m/s (NTC 1500:2023 …)'. */
 export function rangoSanTxt(pais: string | undefined): string {
   const p = perfilDe(pais);
-  return `${p.san.vMin.toFixed(2).replace('.', ',')}–${p.san.vMax.toFixed(2).replace('.', ',')} m/s ${cita(p, p.norma.san)}`;
+  return `${p.san.vMin.toFixed(2).replace('.', ',')}–${p.san.vMax.toFixed(2).replace('.', ',')} m/s ${cita(p.norma.san, p.clase.sanVel)}`;
 }
 
-/** Fuerza tractiva mínima en sanitaria (kg/m²): si el agua llega con menos, los sólidos se estancan. Ej: '0,15 kg/m² (RAS 2000 · NTC 1500)'. */
+/** Fuerza tractiva mínima en sanitaria (kg/m²): si el agua llega con menos, los sólidos se estancan. Ej: '0,10 kg/m² (criterio: NTC 1500:2023 …)'. */
 export function ftTxt(pais: string | undefined): string {
   const p = perfilDe(pais);
-  return `${p.san.ftMin.toFixed(2).replace('.', ',')} kg/m² ${cita(p, p.norma.san)}`;
+  return `${p.san.ftMin.toFixed(2).replace('.', ',')} kg/m² ${cita(p.norma.san, p.clase.sanFt)}`;
 }
 
-/** Límites de gas del país (velocidad y pérdida de presión acumulada) + la norma local. Ej: 'V ≤ 10 m/s · ΔP acumulada ≤ 9,81 mbar (NTC 3728)'. */
+/** Límites de gas del país (velocidad y pérdida de presión acumulada) + la norma local. Ej: 'V ≤ 10 m/s · ΔP acumulada ≤ 9,81 mbar (Res. 90902/2013)'. */
 export function gasTxt(pais: string | undefined): string {
   const p = perfilDe(pais);
-  return `V ≤ ${p.gas.vMax} m/s · ΔP acumulada ≤ ${String(p.gas.dpMax).replace('.', ',')} mbar ${cita(p, p.norma.gas)}`;
+  return `V ≤ ${p.gas.vMax} m/s · ΔP acumulada ≤ ${String(p.gas.dpMax).replace('.', ',')} mbar ${cita(p.norma.gas, p.clase.gas)}`;
 }
 
 /** Estados de un chequeo contra norma: O.K. / NO CUMPLE / PENDIENTE (sin fila o sin dato). */

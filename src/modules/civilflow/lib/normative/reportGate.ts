@@ -70,7 +70,9 @@ export interface GateNormativo {
 }
 
 /** Prioridad del resumen: incumplimiento > revisión requerida > pendiente > sin calcular.
- *  Una referencia internacional jamás cierra el gate, aunque todas las cifras concuerden. */
+ *  Bloquean lo que exige acción del usuario (incumplir, revisar, completar datos). Un
+ *  CRITERIO de diseño o una REFERENCIA técnica son supuestos documentados: se informan y
+ *  viajan a la memoria, pero no bloquean una descarga que no tiene nada pendiente. */
 export function gateNormativo(checks: ChequeoNormativo[]): GateNormativo {
   const pendientes = checks.filter((c) => c.estado === 'PENDIENTE').map((c) => c.reglaId);
   const revisiones = checks.filter((c) => c.estado === 'REVISION').map((c) => c.reglaId);
@@ -84,9 +86,7 @@ export function gateNormativo(checks: ChequeoNormativo[]): GateNormativo {
     pendientes.length === 0 &&
     revisiones.length === 0 &&
     incumplimientos.length === 0 &&
-    sinCalcular.length === 0 &&
-    referenciales.length === 0 &&
-    criterios.length === 0;
+    sinCalcular.length === 0;
   const label = incumplimientos.length
     ? '✗ Revisar requisitos incumplidos'
     : revisiones.length
@@ -94,9 +94,9 @@ export function gateNormativo(checks: ChequeoNormativo[]): GateNormativo {
       : pendientes.length || sinCalcular.length
         ? '◌ Requisitos pendientes'
         : referenciales.length || criterios.length
-          ? '◌ Resultados referenciales / supuestos'
+          ? '✓ Listo · con criterios y referencias documentados'
           : sinCobertura.length
-            ? '◌ Sin cobertura normativa local; revisar antes de emitir'
+            ? '✓ Listo · sin cobertura local en alguna red'
             : checks.length === 0
               ? '◌ Sin redes para comprobar'
               : '✓ Listo para descargar';

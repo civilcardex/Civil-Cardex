@@ -2,13 +2,13 @@
  *  del perfil y el marco legal RCI. Se pintan DENTRO del acordeón normal (mismo componente que
  *  NTC/RAS en Colombia), no como una tarjeta separada. Ej: pestaña «RNE IS.010» → velocidades
  *  y presiones de agua fría/caliente con su artículo fuente. */
-import type { PerfNormas } from '../../constants/countryStandards.ts';
+import { etiquetaClase, type PerfNormas } from '../../constants/countryStandards.ts';
 import type { NormaRciPais } from '../../constants/rciCountryStandards.ts';
 import { criteriosPais } from './CountryCriteria.tsx';
 import { RegTable } from './shared.tsx';
 
 /** Columnas compartidas por las tablas de criterios del país. */
-const CABECERA = ['Parámetro', 'Valor', 'Unidad', 'Fuente / artículo'] as const;
+const CABECERA = ['Parámetro', 'Valor', 'Unidad', 'Respaldo', 'Fuente / artículo'] as const;
 
 function TablaCriterios({
   perfil,
@@ -21,7 +21,7 @@ function TablaCriterios({
 }) {
   const filas = criteriosPais(perfil, rci)
     .filter((c) => c.red === red)
-    .map((c) => [c.param, c.valor, c.uni, c.fuente]);
+    .map((c) => [c.param, c.valor, c.uni, etiquetaClase(c.clase), c.fuente]);
   return (
     <RegTable
       caption={`Criterios de ${red} del perfil de ${perfil.nombre}`}

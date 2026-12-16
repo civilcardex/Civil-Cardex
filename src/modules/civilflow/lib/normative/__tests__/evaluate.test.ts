@@ -75,4 +75,21 @@ describe('reglas por país', () => {
   it('país pendiente no devuelve reglas: no se aplica la matriz de otro país', () => {
     expect(reglasPorPaisRed(null, 'af')).toEqual([]);
   });
+
+  it('los seis países tienen regla de agua fría, así que ninguno queda sin cobertura en AF', () => {
+    for (const pais of ['CO', 'PE', 'EC', 'CL', 'AR', 'BO'] as const) {
+      expect(reglasPorPaisRed(pais, 'af').length, pais).toBeGreaterThan(0);
+    }
+  });
+
+  it('un criterio conserva el límite aplicado pero no se aprueba ni se rechaza', () => {
+    const c = evaluarRegla(regla('CO-AF-VMAX'), { valor: 2.4, dn: '1' });
+    expect(c.estado).toBe('CRITERIO');
+    expect(c.limite).toBe(2.5);
+  });
+
+  it('Colombia evalúa la pendiente sanitaria por diámetro (NTC 1500 8.3)', () => {
+    expect(evaluarRegla(regla('CO-SAN-PEND'), { valor: 2, dn: '2' }).estado).toBe('CUMPLE');
+    expect(evaluarRegla(regla('CO-SAN-PEND'), { valor: 0.4, dn: '6' }).estado).toBe('NO CUMPLE');
+  });
 });

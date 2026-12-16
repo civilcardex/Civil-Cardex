@@ -84,7 +84,20 @@ export function evaluarRegla(regla: ReglaNormativa, entrada: EntradaRegla = {}):
       ? { ...base, estado: 'REVISION', faltan: ['motivo documentado de no aplicación'] }
       : { ...base, estado: 'NO APLICA' };
   if (regla.clase === 'referencial') return { ...base, estado: 'REFERENCIAL' };
-  if (regla.clase === 'criterio') return { ...base, estado: 'CRITERIO' };
+  if (regla.clase === 'criterio') {
+    // El supuesto no se aprueba ni se rechaza, pero la tabla muestra QUÉ límite se aplicó.
+    const mag = regla.magnitud;
+    const limite = mag
+      ? mag.porDn
+        ? (mag.porDn[
+            String(entrada.dn ?? '')
+              .trim()
+              .toLowerCase()
+          ] ?? null)
+        : (mag.valor ?? null)
+      : null;
+    return { ...base, estado: 'CRITERIO', limite };
+  }
   if (regla.clase === 'pendiente')
     return { ...base, estado: 'PENDIENTE', faltan: ['cotejo del numeral local'] };
   if (regla.clase === 'revision_manual')

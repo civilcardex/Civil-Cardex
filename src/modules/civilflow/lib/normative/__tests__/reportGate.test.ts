@@ -22,14 +22,15 @@ describe('puerta normativa del informe', () => {
     expect(checksDelProyecto('BO', ['gas']).some((c) => c.reglaId === 'BO-SAN-PEND')).toBe(false);
   });
 
-  it('referencia internacional y supuestos no cierran el gate', () => {
+  it('criterios y referencias se informan sin bloquear: no son requisitos pendientes', () => {
     const checks = checksDelProyecto('CL', ['ll', 'rci']);
     const gate = gateNormativo(checks);
-    expect(
-      gate.referenciales.length + gate.pendientes.length + gate.criterios.length,
-    ).toBeGreaterThan(0);
-    expect(gate.ok).toBe(false);
-    expect(gate.label).not.toBe('✓ Listo para descargar');
+    expect(gate.criterios).toContain('CL-LL-INTENSIDAD');
+    expect(gate.pendientes).toHaveLength(0);
+    expect(gate.incumplimientos).toHaveLength(0);
+    expect(gate.ok).toBe(true);
+    // Se informa que el resultado descansa en supuestos documentados, no se calla.
+    expect(gate.label).toBe('✓ Listo · con criterios y referencias documentados');
   });
 
   it('con datos reales de los tres requisitos de agua fría peruana abre la memoria', () => {
@@ -55,9 +56,9 @@ describe('puerta normativa del informe', () => {
   });
 
   it('una red sin regla local informa la falta de cobertura sin fingir cumplimiento', () => {
-    const gate = gateNormativo(checksDelProyecto('EC', ['af']));
-    expect(gate.sinCobertura).toContain('EC-AF-SIN-COBERTURA');
-    expect(gate.label).toContain('Sin cobertura');
+    const gate = gateNormativo(checksDelProyecto('EC', ['ll']));
+    expect(gate.sinCobertura).toContain('EC-LL-SIN-COBERTURA');
+    expect(gate.label).toContain('sin cobertura');
   });
 
   it('una lista vacía no demuestra requisitos resueltos', () => {

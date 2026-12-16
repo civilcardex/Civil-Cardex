@@ -19,7 +19,7 @@ export function textoAyuda(c: ChequeoNormativo): string {
     case 'REFERENCIAL':
       return `Para este campo se toma como referencia técnica ${c.cita} para predimensionamiento. Validación reglamentaria local pendiente.`;
     case 'CRITERIO':
-      return `${c.cita}: valor provisional / supuesto editable. ${c.nota ?? ''}`.trim();
+      return `${c.cita}: valor provisional / supuesto editable.${c.limite !== null ? ` Límite aplicado ${c.limite} ${c.unidad}.` : ''} ${c.nota ?? ''}`.trim();
     case 'REVISION':
       return `Revisión manual requerida · ${c.cita}. Falta: ${c.faltan.join(', ')}.`;
     case 'PENDIENTE':

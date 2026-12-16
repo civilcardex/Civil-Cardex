@@ -5,7 +5,11 @@ import { fmt, sectorDe } from '../../utils/formatUtils.ts';
 import { parseDecimalInput } from '../../utils/parseDecimal.ts';
 import { computeDesignRow } from '../../utils/waterRows/rowPhysics.ts';
 import { chequeoPresionAparato } from '../../utils/waterRowsShared.ts';
-import { chequeoVelocidadProyecto, perfilDe } from '../../constants/countryStandards';
+import {
+  chequeoVelocidadProyecto,
+  etiquetaClase,
+  perfilDe,
+} from '../../constants/countryStandards';
 import { leerHeredadosPresion } from '../../utils/propagation';
 import { LazyDecimalInput } from '../shared/LazyDecimalInput.tsx';
 import ChipList from '../shared/ChipList.tsx';
@@ -151,9 +155,11 @@ export function DesignTableRow({
   // Chequeo de presión en el aparato conectado (catálogo NTC 1500: pmin ≤ P ≤ pmax en el
   // extremo). Sin catálogo por país todavía: si el país es referencia, el tooltip lo dice.
   const chkP = chequeoPresionAparato(t.ini, t.fin, Pin, Pfin);
-  const chkPCita = perfilDe(pais).ref
-    ? 'Catálogo NTC 1500 (ref. — sin catálogo nacional verificado)'
-    : 'Catálogo NTC 1500';
+  const clasePresion = perfilDe(pais).clase.afPresion;
+  const chkPCita =
+    clasePresion === 'local'
+      ? 'Catálogo NTC 1500'
+      : `Catálogo NTC 1500 (${etiquetaClase(clasePresion)}; sin catálogo nacional por aparato)`;
   return (
     <tr>
       <td className="c" style={{ padding: '0 1px' }}>
