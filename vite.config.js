@@ -37,6 +37,20 @@ export default defineConfig(({ isSsrBuild }) => ({
   ],
   build: {
     chunkSizeWarningLimit: 900,
+    // Presupuesto de bundle (scripts/bundleBudget.mjs): con las VITE_* reales del build, el
+    // SDK de Supabase dentro del entry lo empujaba a ~700 KB. Chunk propio = entry bajo el
+    // tope y caché estable entre despliegues (el SDK cambia menos que la app).
+    ...(isSsrBuild
+      ? {}
+      : {
+          rolldownOptions: {
+            output: {
+              codeSplitting: {
+                groups: [{ name: 'vendor-supabase', test: /node_modules[\\/]@supabase[\\/]/ }],
+              },
+            },
+          },
+        }),
     // El bundle SSR (Server-Side Rendering, src/seo/prerenderEntry.tsx) solo se EJECUTA en Node para producir el HTML
     // de las 13 rutas: copiarle `public/` (67 MB de PDFs de ejemplo y fuentes) al `dist-ssr` es
     // peso muerto en cada build. El bundle del cliente sigue copiando `public/` como siempre.
