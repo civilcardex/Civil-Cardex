@@ -1,4 +1,5 @@
 import { ACCESORIOS_HIDRO, SAN_ACCESORIOS, GAS_ACCESORIOS } from '../constants';
+import type { EspAcc } from '../lib/rci/tables.ts';
 
 /**
  * Accesorios EXCLUSIVOS de rci (Red Contra Incendio): los 5 rociadores (colgante, montante,
@@ -23,7 +24,7 @@ export const RCI_ACCESORIOS = new Set<string>([
  * @param netId código de red (af, ac, san, ll, gas, vent, rci...).
  * @returns lista `{value, label}` para el selector; vacía si la red no admite cuerpos.
  */
-export function getAccessoryOptions(netId: string) {
+export function getAccessoryOptions(netId: string, catEsp?: EspAcc[]) {
   if (netId === 'san') {
     return SAN_ACCESORIOS.filter(
       (a) =>
@@ -55,7 +56,40 @@ export function getAccessoryOptions(netId: string) {
       label: a.nombre,
     }));
   }
-  if (['af', 'ac', 'rci', 'rec'].includes(netId)) {
+  if (netId === 'rci') {
+    /* RCI en cuerpo de ramal (ped. usuario): SOLO los accesorios típicos del modal de
+     * accesorios del brazo (codo 45°, codo 90° corto/medio/largo y tee), los rociadores y
+     * riostras propios, y los especiales del catálogo del proyecto (Entradas). Fuera:
+     * válvulas de agua, reducciones y el resto del catálogo HIDRO genérico. */
+    const TIPICOS_RCI = new Set([
+      'codo45rc',
+      'codo90rc',
+      'codo90rm',
+      'codo90rl',
+      'teeDirecto',
+      'teeLado',
+      'teeLlaveTerminal',
+    ]);
+    const porId = new Map(ACCESORIOS_HIDRO.map((a) => [a.id, a]));
+    const base: { value: string; label: string }[] = [];
+    const agregar = (value: string, label: string): void => {
+      if (!base.some((o) => o.value === value)) base.push({ value, label });
+    };
+    for (const id of TIPICOS_RCI) {
+      const a = porId.get(id);
+      if (a) agregar(a.id, a.id === 'codo90rm' ? 'Codo medio 90°' : a.nombre);
+    }
+    for (const a of ACCESORIOS_HIDRO.filter((x) => RCI_ACCESORIOS.has(x.id)))
+      agregar(a.id, a.nombre);
+    for (const e of catEsp ?? []) {
+      const cod = String(e.cod ?? '')
+        .trim()
+        .toUpperCase();
+      if (cod) agregar(cod, String(e.nombre ?? '').trim() || cod);
+    }
+    return base;
+  }
+  if (['af', 'ac', 'rec'].includes(netId)) {
     // AF/AC (cuerpos, ped. usuario 2026-10-29): SIN reducción/ampliación/otros (cat 'Otros'),
     // SIN llave terminal pelada (solo teeLlaveTerminal). Los codos sube/baja SÍ se ofrecen en
     // cuerpo (la polaridad la resuelve el pase geométrico) — igual que teeSube/teeBaja.

@@ -8,7 +8,6 @@ import { EV_PLAN_LOADED } from '../utils/fixtureEvents.ts';
 import { NETS } from '../lib/PlanoEngine/PlanoState.ts';
 import { usePlans } from '../context/PlansContext.tsx';
 import { useApparatus } from '../context/ApparatusContext.tsx';
-import FixtureGrid from './fixtures/FixtureGrid.tsx';
 import { SecGabinetes, SecMontantes } from './fixtures/montantesSection';
 import { usePanelStorageSync } from './fixtures/usePanelStorageSync.ts';
 import {
@@ -23,13 +22,10 @@ import {
   type SelectableTarget,
   salidasDeBajante,
 } from './fixturesStorage.ts';
-import { hidroDeClave, totalDeUnidades, ownTotalDe, esPropioDe } from './fixturesStorage.ts';
-import { useFixtureAccMutations } from './fixtures/useFixtureAccMutations.ts';
-import { useFixtureMirrors } from './fixtures/useFixtureMirrors.ts';
-import { useFixtureMutations } from './fixtures/useFixtureMutations.ts';
-import { useFixtureTarget } from './fixtures/useFixtureTarget.ts';
 import { LlAssociationsPanel } from './fixtures/LlAssociationsPanel';
-import { FIXTURES_NOTA, containerStyle, gridWrapperStyle } from './fixtures/panelStyles.ts';
+import { containerStyle } from './fixtures/panelStyles.ts';
+import FixtureQuantityRows from './FixtureQuantityRows.tsx';
+import { useFixtureQuantities } from './useFixtureQuantities.ts';
 import {
   PanelAccesoriosAfAc,
   PanelAccesoriosGas,
@@ -41,7 +37,6 @@ import {
 } from './fixtures/FixtureRows.tsx';
 import {
   agregadoBajanteDe,
-  esEspejoDeBajante,
   esTramoPropagado,
   leerRamalesDePlan,
 } from './fixtures/useFixturePanelModel.ts';
@@ -50,7 +45,6 @@ import {
   resolverConectividadSanitaria,
   resolverDestino,
   resolverRedEfectiva,
-  resolverTargetContable,
 } from './fixtures/fixtureSourceTree.ts';
 
 import type PlanoEngine from '../lib/PlanoEngine/PlanoEngine.ts';
@@ -152,19 +146,15 @@ const AparatosPanel = memo(function AparatosPanel_({
     [netId, tramosPiso, plans, items],
   );
 
-  // Referencia del destino estable mientras no cambie la selección (mismo criterio que HEAD):
-  // solo depende del elemento y del área de rejillas, no de la red ni del plano.
-  const target = useMemo(
-    () => resolverTargetContable(selElement, rejillasArea),
-    [selElement, rejillasArea],
+  // Destino contable (clave `<red>_<id>_<plano>`): UNA sola resolución — `resolverDestino`
+  // ya aplica `resolverTargetContable` adentro; el memo conserva la referencia del destino
+  // mientras no cambien elemento, red, plano ni etiqueta de nivel.
+  const nivelLbl = engineRef.current?.nivelActual?.label || undefined;
+  const destino = useMemo(
+    () => resolverDestino({ selElement, rejillasArea, netId, planId, nivelLbl }),
+    [selElement, rejillasArea, netId, planId, nivelLbl],
   );
-  const { targetId, gasTargetKey, targetLbl, storageKey } = resolverDestino({
-    selElement,
-    rejillasArea,
-    netId,
-    planId,
-    nivelLbl: engineRef.current?.nivelActual?.label || undefined,
-  });
+  const { target, targetId, gasTargetKey, targetLbl, storageKey } = destino;
 
   // Auto-limpieza (orig. usuario): la propagación es idempotente — re-correrla aplica el
   // delta y retira herencias que la dirección de flujo ya no justifica. Corre AL MONTAR y en
@@ -263,115 +253,50 @@ const AparatosPanel = memo(function AparatosPanel_({
     [counts, netId, planId, sanConnectivity, tramosPiso, exitsDeBajante, engineRef],
   );
 
-  // Cluster de espejos/herencia (rediseño): sanado de sifones + propagación + espejos
-  // cross-floor — ver fixtures/useFixtureMirrors.ts.
-  useFixtureMirrors({
-    engineRef,
-    loadingPlanRef,
+  // Cantidades del elemento+plano actuales (lectura + único escritor): espejos/herencia,
+  // mapa visible, totales y mutaciones viven en useFixtureQuantities.ts.
+  const {
+    currentMap,
+    curHidro,
+    totalStr,
+    ownTotal,
+    esEspejoBajante,
+    gasAccMap,
+    inc,
+    dec,
+    incAcc,
+    decAcc,
+    incAccGas,
+    decAccGas,
+  } = useFixtureQuantities({
     netId,
     planId,
+    selElement,
+    setSelElement,
+    engineRef,
+    loadingPlanRef,
     plans,
-    planLoadedTick,
+    items,
+    unitKey,
+    target,
     targetId,
+    gasTargetKey,
+    storageKey,
+    mergeKeys,
+    isBajanteSan,
+    esPropagado,
+    rejillasArea,
     counts,
     setCounts,
     hidroData,
     setHidroData,
+    gasAcc,
+    setGasAcc,
+    planLoadedTick,
+    librosTick,
     agregadoBajante,
     exitsDeBajante,
     onLibrosChange: () => setLibrosTick((t) => t + 1),
-  });
-
-  const currentMap = useFixtureTarget({
-    netId,
-    librosTick,
-    storageKey,
-    targetId,
-    mergeKeys,
-    isBajanteSan,
-    planId,
-    selElement,
-    counts,
-    hidroData,
-    plans,
-    engineRef,
-    agregadoBajante,
-    exitsDeBajante,
-  });
-
-  const curHidro = useMemo(() => hidroDeClave(hidroData, storageKey), [hidroData, storageKey]);
-
-  const total = useMemo(
-    () => totalDeUnidades(items, currentMap, unitKey, storageKey),
-    [items, currentMap, unitKey, storageKey],
-  );
-
-  // Total de unidades MANUALES propias de este tramo: carga de la clave MENOS el libro
-  // de herencia (auditoría #4 — antes sumaba la carga completa y un tramo con solo
-  // heredado bloqueaba su primer manual). El cap del ítem 6 aplica solo sobre lo propio.
-  const ownTotal = useMemo(() => ownTotalDe(counts, storageKey), [counts, storageKey]);
-  const esPropio = (apId: string): boolean => esPropioDe(counts, storageKey, apId);
-
-  const totalStr = useMemo(() => {
-    if (Number.isInteger(total)) return String(total);
-    return total.toFixed(2);
-  }, [total]);
-
-  // Asignación automática (orig. usuario): los ramales que SALEN de un bajante deben tener
-  // las MISMAS UDs que el bajante. "Sale" = cola de la flecha de flujo del lado del bajante
-  // (exitsDeBajante, geométrico); el valor copiado es el MISMO agregado que muestra el panel
-  // del bajante (agregadoBajante, compartido con currentMap). Recorre TODOS los bajantes de
-  // la red activa en cada cambio de conteos o selección: editar un ramal que drena en BAN1
-  // actualiza su ramal de salida al momento, sin depender de qué tramo está seleccionado.
-
-  // Ramal de salida de un bajante (espejo): sus UDs las manda el bajante — panel en modo
-  // opaco/solo lectura, igual que el panel de bajante. Criterio completo (montantes
-  // asociados, LD_, origenId/bombaEnId, salidas) en useFixturePanelModel.esEspejoDeBajante.
-  const esEspejoBajante = useMemo(
-    () =>
-      esEspejoDeBajante({
-        targetId,
-        netId,
-        selElement,
-        engineRef,
-        exitsDeBajante,
-      }),
-    [targetId, netId, selElement, exitsDeBajante, engineRef],
-  );
-
-  // Mutaciones de aparatos (en fixtures/useFixtureMutations.ts): el ctx viaja como objeto;
-  // mutarInc/mutarDec son pinnables sin harness de React.
-  const { inc, dec } = useFixtureMutations({
-    netId,
-    storageKey,
-    target,
-    mergeKeys,
-    esEspejoBajante,
-    esPropagado,
-    rejillasArea,
-    ownTotal,
-    counts,
-    setCounts,
-    engineRef,
-    selElement,
-    setSelElement,
-    esPropio,
-  });
-
-  // Escritura directa (write-through): cada handler guarda en disco al mutar. El antiguo
-  // efecto de re-guardado ciego (`saveAll(counts)` ante cualquier cambio) pisaba escrituras
-  // externas del menú contextual con estado React viejo entre el save y el reload del evento
-  // → el primer clic "no hacía nada" de forma intermitente. Ya no existe ese efecto.
-  const gasAccMap = useMemo(() => {
-    if (!targetId) return {};
-    return gasAcc[targetId] || {};
-  }, [gasAcc, targetId]);
-
-  const { incAcc, decAcc, incAccGas, decAccGas } = useFixtureAccMutations({
-    storageKey,
-    gasTargetKey,
-    setHidroData,
-    setGasAcc,
   });
 
   // Ítem: las orientaciones del codo 90° medio se fusionan en UNA sola fila de la sidebar —
@@ -459,35 +384,23 @@ const AparatosPanel = memo(function AparatosPanel_({
               <PanelSinSeleccion rejillasArea={rejillasArea} isGas={isGas} />
             )}
 
-            <div style={gridWrapperStyle(!!targetId, esPropagado)}>
-              {selElement?.tipo === 'contador' ? (
-                <div style={FIXTURES_NOTA}>La sección de aparatos no aplica para el contador.</div>
-              ) : (
-                <>
-                  <FixtureGrid
-                    items={items}
-                    currentMap={currentMap}
-                    unitKey={unitKey}
-                    unidadLbl={unidadLbl}
-                    inc={inc}
-                    dec={dec}
-                    targetId={targetId}
-                    accent={accent}
-                    disabled={
-                      isBajanteSan || esEspejoBajante || esPropagado
-                        ? true
-                        : !!mergeKeys && netId === 'gas' && ownTotal <= 0
-                    }
-                  />
-
-                  {items.length === 0 && (
-                    <div style={FIXTURES_NOTA}>
-                      No hay aparatos en esta red. Dibuje ramales en el visor para agregarlos.
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+            <FixtureQuantityRows
+              esContador={selElement?.tipo === 'contador'}
+              items={items}
+              currentMap={currentMap}
+              unitKey={unitKey}
+              unidadLbl={unidadLbl}
+              inc={inc}
+              dec={dec}
+              targetId={targetId}
+              accent={accent}
+              esPropagado={esPropagado}
+              disabled={
+                isBajanteSan || esEspejoBajante || esPropagado
+                  ? true
+                  : !!mergeKeys && netId === 'gas' && ownTotal <= 0
+              }
+            />
           </PanelCuerpo>
         )}
 

@@ -1,6 +1,5 @@
-﻿import { writeBajantePropToDrawing } from './writeDiameterToDrawing.ts';
 import { splitPtr } from './keys.ts';
-import { bajanteDePisoEn, bajanteLocalDe, bajanteLocalQueCumple } from './bajanteLocal.ts';
+import { bajanteDePisoEn, bajanteLocalDe } from './bajanteLocal.ts';
 import { pisoLbl } from '../constants';
 import { aplicarEnDocDePlan } from './writePlanDoc.ts';
 import { writeSanDrawingSync, writeHydroDrawingSync } from './drawingSync.ts';
@@ -10,11 +9,9 @@ import {
   removeCrossFloorGhost,
   removeCrossFloorLdesvioRamal,
 } from './associateBajanteAcrossFloors';
-import {
-  locateBajanteClearLink,
-  decideBajantePointerCleanup,
-  pointerStillBelongsToLink,
-} from './bajanteAssociationClearDecision.ts';
+import { locateBajanteClearLink } from './bajanteAssociationClearDecision.ts';
+import { retirarPunterosReciprocos, retirarPunterosEnMotorVivo } from './bajanteLinkCleanup.ts';
+import { retirarAnilloDelEnlace, limpiarDesplazamientosDelAnillo } from './displacementCleanup.ts';
 import { loadFromStorage, saveToStorage, saveTrazosToDB } from '../services/storageService.ts';
 import { APARATOS_PROPIO_KEY } from '../constants/storage-keys.ts';
 import {
@@ -24,40 +21,12 @@ import {
 } from '../constants/storage-keys.ts';
 import {
   resolveLinkRoles,
-  readBajanteLink,
   estamparAsocsClearedTs,
   desasociarLdesvioDeBajante,
   GEO_TOL_BAJANTE,
 } from './bajanteAssoc/index.ts';
-import type {
-  StoredBajanteDesp,
-  InheritPoolRamal,
-  InheritPoolBajante,
-} from './bajanteAssoc/index.ts';
+import type { InheritPoolRamal, InheritPoolBajante } from './bajanteAssoc/index.ts';
 import { emitAparatosClear, emitSanSync, EV_STORAGE } from './fixtureEvents.ts';
-
-/** Anula un puntero de asociación (origenId / descargaEnId) del doc del piso SOLO si al
- *  momento de escribir sigue apuntando a ESTE enlace (`esperado`): si el piso está abierto
- *  se toca su estado VIVO (nunca se pisa lo dibujado hace un momento); si está cerrado, se
- *  lee del storage y se escribe. Ej: reasociado a otro piso → su puntero nuevo queda. */
-function limpiarPunteroEnStorage(
-  eng: IPlanoEngineCore | null,
-  planId: string,
-  bajanteId: string,
-  prop: 'origenId' | 'descargaEnId',
-  esperado: string,
-): void {
-  try {
-    aplicarEnDocDePlan(eng, planId, (doc) => {
-      const b = (doc.bajantes || []).find((x) => (x as { id?: string }).id === bajanteId) as
-        Record<string, unknown> | undefined;
-      if (!b || !pointerStillBelongsToLink(b[prop] as string | null, esperado)) return;
-      b[prop] = null;
-    });
-  } catch {
-    /* best-effort: la desasociación sigue valiendo en el motor */
-  }
-}
 
 /** Deshace la asociación ENTRE PISOS: anula los dos punteros (origenId/descargaEnId), borra fantasma XFG, LDesvio y anillo de desplazamientos, y limpia los libros de herencia del piso destino. */
 export function clearBajanteAssociation(
@@ -125,42 +94,7 @@ export function clearBajanteAssociation(
         eng.updateElementById(vivo.id, { recibeDeIds: recibe, asocManual: manual });
       }
     }
-    // El ANILLO del fantasma (desplazamientos/ghostData del bajante destino — el montante
-    // fantasma dibujado en el piso inferior) muere con el enlace: sin esto quedaba el
-    // fantasma flotando aunque el Ldesvio y el marcador XFG ya no existieran
-    // (orig. usuario: al desasociar "solo se borra el Ldesvio").
-    const sinAnillo = (b: Record<string, unknown>): boolean => {
-      const desp = b.desplazamientos as Record<string, { Ldesvio?: string }> | undefined;
-      if (!desp) return false;
-      let toco = false;
-      for (const lvl of Object.keys(desp)) {
-        if (desp[lvl]?.Ldesvio === exactLd) {
-          delete desp[lvl];
-          if (b.ghostData) delete (b.ghostData as Record<string, unknown>)[lvl];
-          toco = true;
-        }
-      }
-      return toco;
-    };
-    try {
-      aplicarEnDocDePlan(eng, roles.lowerPlanId, (doc) => {
-        const bAnillo = (doc.bajantes || []).find(
-          (x) => (x as { id?: string }).id === roles.lowerId,
-        ) as Record<string, unknown> | undefined;
-        // El helper persiste (estado vivo si el piso está abierto, storage si está cerrado).
-        if (bAnillo) sinAnillo(bAnillo);
-      });
-    } catch {
-      /* best-effort */
-    }
-    const vivoAnillo = bajanteLocalDe(eng, roles.lowerId) as
-      (Record<string, unknown> & { id: string }) | undefined;
-    if (vivoAnillo && sinAnillo(vivoAnillo)) {
-      eng.updateElementById(vivoAnillo.id, {
-        desplazamientos: vivoAnillo.desplazamientos,
-        ghostData: vivoAnillo.ghostData,
-      });
-    }
+    retirarAnilloDelEnlace(eng, roles, exactLd);
   } else {
     // Último recurso (sin ghost ni npts): barrido amplio legacy, en el orden de siempre.
     for (const retiro of decision.retirosGhost) {
@@ -170,58 +104,15 @@ export function clearBajanteAssociation(
       removeCrossFloorLdesvioRamal(retiro.planId, retiro.sourceBajanteId);
     }
   }
-  // Punteros: solo se anulan si aún apuntan a ESTE enlace (un puntero a otro enlace es de
-  // otro par y no se toca — p. ej. el origenId de una cadena de 3 pisos). La foto se decide
-  // aquí, pero la identidad se RECOMPRUEBA justo antes de cada escritura: una reasociación
-  // posterior a la decisión no se borra (copia atrasada ≠ enlace nuevo).
-  const punteros = decideBajantePointerCleanup({
-    origenEsperado: decision.punteroOrigenEsperado,
-    descargaEsperada: decision.punteroDescargaEsperado,
-    fuente: readBajanteLink(eng, sourcePlanId, sourceBajanteId),
-    destino: readBajanteLink(eng, targetPlanId, targetBajanteId),
-  });
-  if (
-    punteros.limpiarOrigenDestino &&
-    pointerStillBelongsToLink(
-      readBajanteLink(eng, targetPlanId, targetBajanteId).origenId,
-      punteros.origenEsperado,
-    )
-  ) {
-    writeBajantePropToDrawing(
-      `${targetBajanteId}-${targetPlanId}`,
-      sourceNet,
-      'origenId',
-      null,
-      plans,
-    );
-  }
-  if (
-    punteros.limpiarDescargaFuente &&
-    pointerStillBelongsToLink(
-      readBajanteLink(eng, sourcePlanId, sourceBajanteId).descargaEnId,
-      punteros.descargaEsperada,
-    )
-  ) {
-    writeBajantePropToDrawing(
-      `${sourceBajanteId}-${sourcePlanId}`,
-      sourceNet,
-      'descargaEnId',
-      null,
-      plans,
-    );
-  }
-  // Los punteros también directo al storage de cada piso: `writeBajantePropToDrawing` solo
-  // recorre los planes CONFIRMADOS que le pasan, y desde el motor no hay lista de planes —
-  // sin esta pasada el origenId del piso vecino sobrevivía y el desplegable de origen seguía
-  // apuntando a un enlace ya deshecho (orig. usuario: al borrar el fantasma, "sin origen").
-  // El mutador re-comprueba la identidad al escribir: solo limpia ESTE enlace.
-  limpiarPunteroEnStorage(eng, targetPlanId, targetBajanteId, 'origenId', punteros.origenEsperado);
-  limpiarPunteroEnStorage(
+  retirarPunterosReciprocos(
     eng,
     sourcePlanId,
     sourceBajanteId,
-    'descargaEnId',
-    punteros.descargaEsperada,
+    targetPlanId,
+    targetBajanteId,
+    sourceNet,
+    decision,
+    plans,
   );
 
   // Fantasma en el motor vivo: el piso abierto lo renderiza (punteada + cuarto de círculo)
@@ -241,98 +132,19 @@ export function clearBajanteAssociation(
         ),
     );
   }
-  if (loadedPlanId === targetPlanId) {
-    const t = bajanteLocalDe(eng, targetBajanteId);
-    if (t && pointerStillBelongsToLink(t.origenId, reverseValue))
-      eng.updateElementById(t.id, { origenId: null });
-  }
-  if (loadedPlanId === sourcePlanId) {
-    const s = bajanteLocalDe(eng, sourceBajanteId);
-    if (s && pointerStillBelongsToLink(s.descargaEnId, `${targetPlanId}|${targetBajanteId}`))
-      eng.updateElementById(s.id, { descargaEnId: null });
-  }
+  retirarPunterosEnMotorVivo(
+    eng,
+    loadedPlanId,
+    sourcePlanId,
+    sourceBajanteId,
+    targetPlanId,
+    targetBajanteId,
+    reverseValue,
+  );
   // El Ldesvio (ramal autogenerado) de ESTE enlace se borra del motor vivo por id exacto —
   // el filtro amplio por ambos ids borraba el LD de un enlace cruzado en el mismo piso.
   if (exactLd) eng.ramales = eng.ramales.filter((r) => r.id !== exactLd);
-  // Anillo (desplazamientos) que referencia el LD exacto — en el bajante inferior (nuevo) o
-  // en el superior (legado): buscar por id exacto, nunca por familia de ids.
-  const limpiarDespExacto = (planId: string) => {
-    if (!exactLd) return;
-    aplicarEnDocDePlan(eng, planId, (doc) => {
-      for (const raw of doc.bajantes || []) {
-        const b = raw as StoredBajanteDesp & { id?: string };
-        if (!b.desplazamientos) continue;
-        const desp = { ...b.desplazamientos };
-        const gd = b.ghostData ? { ...b.ghostData } : undefined;
-        for (const lvl of Object.keys(desp)) {
-          if (desp[lvl]?.Ldesvio === exactLd) {
-            delete desp[lvl];
-            if (gd) delete gd[lvl];
-          }
-        }
-        b.desplazamientos = desp;
-        if (gd) b.ghostData = gd;
-      }
-    });
-  };
-  const ringPlans = decision.anillo.planIds;
-  const ringIds = new Set(decision.anillo.ldIds);
-  for (const pid of ringPlans) {
-    if (loadedPlanId === pid) {
-      const ids = decision.anillo.bajanteIdsVivos;
-      const bajL = bajanteLocalQueCumple(eng, (b) => ids.includes(b.id));
-      if (!bajL) continue;
-      const desp = { ...(bajL.desplazamientos || {}) };
-      for (const lvl of Object.keys(desp)) {
-        const ldRef = desp[lvl]?.Ldesvio;
-        if (ldRef && ringIds.has(ldRef)) {
-          delete desp[lvl];
-        }
-      }
-      const gd = bajL.ghostData ? { ...bajL.ghostData } : undefined;
-      if (gd) {
-        for (const lvl of Object.keys(gd)) {
-          if (!desp[lvl]) delete gd[lvl];
-        }
-      }
-      eng.updateElementById(bajL.id, {
-        desplazamientos: desp,
-        ...(gd ? { ghostData: gd } : {}),
-      });
-    } else {
-      if (!exactLd) {
-        // Legacy sin id exacto: barrido amplio solo como último recurso (comportamiento previo).
-        const raw = loadFromStorage<{ bajantes?: StoredBajanteDesp[] } | null>(
-          TRAZOS_PREFIX + pid,
-          null,
-        );
-        if (raw?.bajantes) {
-          let changed = false;
-          for (const b of raw.bajantes) {
-            if (!b.desplazamientos) continue;
-            const desp = { ...b.desplazamientos };
-            const gd = b.ghostData ? { ...b.ghostData } : undefined;
-            for (const lvl of Object.keys(desp)) {
-              if (desp[lvl]?.Ldesvio && ringIds.has(desp[lvl]!.Ldesvio!)) {
-                delete desp[lvl];
-                if (gd) delete gd[lvl];
-                changed = true;
-              }
-            }
-            b.desplazamientos = desp;
-            if (gd) b.ghostData = gd;
-          }
-          if (changed) {
-            (raw as { ts?: number }).ts = Date.now();
-            saveToStorage(TRAZOS_PREFIX + pid, raw);
-            saveTrazosToDB(pid, raw);
-          }
-        }
-      } else {
-        limpiarDespExacto(pid);
-      }
-    }
-  }
+  limpiarDesplazamientosDelAnillo(eng, loadedPlanId, exactLd, decision);
 
   // Revertir la herencia de UC/UD (orig. usuario): al asociar se SUMÓ el agregado del bajante
   // superior a los ramales del inferior (y a su Ldesvio + ucAcum). Al desasociar se RESTA esa
