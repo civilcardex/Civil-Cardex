@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 
 // Banner de consentimiento de cookies (orig. usuario: "lo típico"). CivilCardex no usa
 // cookies de rastreo ni publicidad: Supabase Auth guarda tokens en localStorage (esencial),
-// Vercel Analytics es sin cookies y las demás claves son preferencias de UI. El banner
+// La medición de visitas prevista es sin cookies y las demás claves son preferencias de UI. El banner
 // documenta y obtiene el consentimiento; el rechazo no desactiva nada esencial.
 // Clave FUERA del namespace civilflow_: workspaceReset borra todas las civilflow_* y el
 // banner reaparecía (orig. usuario: una vez clickado, nunca más).

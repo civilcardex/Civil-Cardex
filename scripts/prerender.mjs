@@ -1,7 +1,7 @@
-// Prerender post-build: escribe dist/<ruta>/index.html para las rutas públicas usando el
+// Prerender post-build: escribe dist/<ruta>.html para las rutas públicas usando el
 // bundle SSR (Server-Side Rendering, renderizado en el servidor; dist-ssr/prerenderEntry.js,
 // generado con `vite build --ssr`).
-// Fallo = exit 1 (build rojo en Vercel); el dist preexistente no se corrompe — solo se
+// Fallo = exit 1 (build rojo); el dist preexistente no se corrompe — solo se
 // sobreescribe lo prerenderizado con éxito.
 // Ej: `npm run build` (postbuild) imprime `[prerender] N/N rutas prerenderizadas ✓`; si una
 // ruta falla lista `  - <ruta>: <motivo>` y el build sale rojo aunque el resto quedó escrito.
@@ -47,7 +47,7 @@ globalThis.__CIVILCARDEX_PRERENDER__ = true;
 
 /**
  * Renderiza cada ruta de ROUTE_META, reemplaza el #root y el head de la plantilla, y escribe
- * dist/<ruta>/index.html más dist/sitemap.xml; junta los fallos por ruta y sigue con el resto
+ * dist/<ruta>.html más dist/sitemap.xml; junta los fallos por ruta y sigue con el resto
  * (lo ya escrito no se revierte: el cierre convierte cualquier fallo en exit 1).
  * Ej: una ruta que renderiza <200 B cuenta como fallo `render vacío o sospechoso`.
  */
@@ -182,10 +182,13 @@ async function main() {
         });
         out = out.replace('</body>', `<script type="application/ld+json">${crumb}</script></body>`);
       }
-      // 5) destino: '/' sobrescribe dist/index.html; resto dist/<ruta>/index.html
-      const destino = meta.path === '/' ? DIST : join(DIST, meta.path);
-      mkdirSync(destino, { recursive: true });
-      writeFileSync(join(destino, 'index.html'), out);
+      // 5) destino plano: '/' sobrescribe dist/index.html; resto dist/<ruta>.html
+      // (archivo plano y no carpeta: Cloudflare Pages sirve /ruta desde ruta.html sin
+      // redirigir a /ruta/, conservando la URL canónica sin barra final; Pages igual.)
+      const destino =
+        meta.path === '/' ? join(DIST, 'index.html') : join(DIST, `${meta.path}.html`);
+      mkdirSync(dirname(destino), { recursive: true });
+      writeFileSync(destino, out);
       ok++;
     } catch (e) {
       fallos.push(`${meta.path}: ${e instanceof Error ? e.message : String(e)}`);
@@ -216,7 +219,7 @@ async function main() {
 
 main()
   .then(({ fallos, total }) => {
-    // Exit code honesto (A-1): prerender roto = build rojo (visible en Vercel),
+    // Exit code honesto (A-1): prerender roto = build rojo (visible en CI),
     // sin corromper el dist preexistente.
     if (fallos.length) {
       console.error(`[prerender] FALLÓ en ${fallos.length}/${total} rutas — build rojo`);

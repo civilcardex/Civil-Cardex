@@ -1,5 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import vercel from '../../../vercel.json';
+
+/** Redirects permanentes servidos por Pages (public/_redirects): origen -> {destino, estado}. */
+const REDIRECTS = new Map(
+  readFileSync(join(process.cwd(), 'public', '_redirects'), 'utf8')
+    .split(/\r?\n/)
+    .filter((l) => l.trim() && !l.trim().startsWith('#'))
+    .map((l) => {
+      const [source, destination, status] = l.trim().split(/\s+/);
+      return [source, { destination, status }] as const;
+    }),
+);
 import { docData } from '../../modules/civilflow/pages/docs/data/index.ts';
 import { DOC_CATEGORIES, ROUTE_META, SITE_URL, docsPath, metaDeRuta } from '../routeMeta.ts';
 
@@ -30,13 +42,11 @@ describe('ROUTE_META', () => {
     expect(ROUTE_META).toHaveLength(25 + DOC_CATEGORIES.length);
     expect(SITE_URL).toBe('https://www.civilcardex.com');
     expect(DOC_CATEGORIES.map(({ id }) => id).sort()).toEqual(Object.keys(docData).sort());
-    const redirects = new Map(
-      vercel.redirects.map(({ source, destination }) => [source, destination]),
-    );
+    const redirects = new Map([...REDIRECTS].map(([s, r]) => [s, r.destination]));
     for (const category of DOC_CATEGORIES) {
       // Slug esperado re-derivado a mano (NFD sin diacríticos, minúsculas, guiones): si
       // routeMeta.ts cambia un slug literal, este cruce contra docData y los redirects
-      // de vercel.json tiene que fallar — por eso NO se importa ninguna regla de slug.
+      // de public/_redirects tiene que fallar — por eso NO se importa ninguna regla de slug.
       const nombre = docData[category.id].name
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -85,20 +95,11 @@ describe('ROUTE_META', () => {
     expect(ROUTE_META.find((m) => m.path === '/aprender/metodo-hunter')?.articulo).toBeTruthy();
     expect(metaDeRuta('/aprende/metodo-hunter')).toBeNull();
     expect(ROUTE_META.some((m) => m.path.startsWith('/aprende/'))).toBe(false);
-    const redirects = new Map(
-      vercel.redirects.map(({ source, destination, permanent }) => [
-        source,
-        { destination, permanent },
-      ]),
-    );
-    expect(redirects.get('/aprende')).toEqual({ destination: '/aprender', permanent: true });
-    expect(redirects.get('/aprende/:slug*')).toEqual({
-      destination: '/aprender/:slug*',
-      permanent: true,
-    });
-    expect(redirects.get('/aprender/hunter-ntc-1500')).toEqual({
+    expect(REDIRECTS.get('/aprende')).toEqual({ destination: '/aprender', status: '301' });
+    expect(REDIRECTS.get('/aprende/*')).toEqual({ destination: '/aprender/:splat', status: '301' });
+    expect(REDIRECTS.get('/aprender/hunter-ntc-1500')).toEqual({
       destination: '/aprender/metodo-hunter',
-      permanent: true,
+      status: '301',
     });
   });
 

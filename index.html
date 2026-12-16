@@ -34,12 +34,12 @@
     <meta name="robots" content="index, follow" />
     <!--
   CSP Notes:
-  - vercel.json is the single source of truth for the CSP; the meta tag below is kept in sync
-    with it manually (frame-ancestors is included for documentation but is a no-op via meta —
-    browsers only honor frame-ancestors from the HTTP header, which vercel.json sets).
-  - frame-ancestors directive must be set as HTTP header (nginx/Cloudflare/Netlify/Vercel)
-  - Strict-Transport-Security (HSTS) must be set as HTTP header (see vercel.json)
-  - X-Frame-Options: DENY is set as an HTTP header in vercel.json; browsers ignore it via meta tag.
+  - public/_headers is the single source of truth for the CSP; the meta tag below is kept in sync
+    with it manually (frame-ancestors is a no-op via meta — browsers only honor it from the
+    HTTP header, which _headers sets).
+  - frame-ancestors directive must be set as HTTP header (nginx/Cloudflare/Netlify)
+  - Strict-Transport-Security (HSTS) must be set as HTTP header (see public/_headers)
+  - X-Frame-Options: DENY is set as an HTTP header in public/_headers; browsers ignore it via meta tag.
 
   Additional CSP rationale:
   - script-src NO lleva 'unsafe-inline': los scripts de arranque (fixer de canonical/og:url y
@@ -49,17 +49,17 @@
     HTML prerenderizado no trae style="..." (pase de estilos CSP-safe, 2026-11).
     React aplica los style={{...}} de runtime por CSSOM, que la CSP no bloquea.
   - Los hashes SHA-256 de estilos corresponden a los valores que Paddle.js inserta para
-    el checkout superpuesto. Mantener la misma lista en vercel.json.
+    el checkout superpuesto. Mantener la misma lista en public/_headers.
   - 'wasm-unsafe-eval' (no 'unsafe-eval'): pdfjs-dist compila WebAssembly para algunos
     decodificadores de imagen. pdf.js solo usa `new Function` como TEST de disponibilidad
     (isEvalSupported) y degrada solo si eval no existe -> no necesita 'unsafe-eval'.
   - En DESARROLLO el server de Vite inyecta scripts y etiquetas style inline (HMR / React
     Refresh): la CSP la relaja vite.config.js (transformIndexHtml), no el index.html de producción.
-  - va.vercel-scripts.com: scripts de Vercel Analytics/Speed Insights (cargan desde ahí también en producción) — inyectados por /scripts/vercel-insights.js, que crea el <script defer src="/_vercel/insights/script.js"> (el paquete @vercel/analytics se retiró: el script nativo hace lo mismo)
-  - frame-ancestors NO va aquí: los navegadores lo ignoran en <meta>; lo aplica el header HTTP de vercel.json
+  - Sin analítica de terceros por ahora: /scripts/analytics.js es no-op (beacon de Cloudflare Web Analytics pendiente de token); ningún origen externo de analítica figura en la CSP.
+  - frame-ancestors NO va aquí: los navegadores lo ignoran en <meta>; lo aplica el header HTTP de public/_headers
   - SRI (integrity) on Google Fonts not feasible — URLs are dynamically generated. crossorigin="anonymous" is set instead.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://va.vercel-scripts.com https://cdn.paddle.com; style-src 'self'; style-src-elem 'self' https://cdn.paddle.com https://sandbox-cdn.paddle.com 'sha256-DZJGI9GW1KarnkjWFGQEtAWrfY4TQZwE9gIsAtq6sTk='; style-src-attr 'unsafe-hashes' 'sha256-G1uQ2TdzPadBgZhbO2zOTrRdlDoq9BGEKzWJvICVQLo=' 'sha256-Z29WkVafffk4H/87Pln052+Z9XSPafMCUJvrH0WSxpM=' 'sha256-BKJzP3dU1V1cVZwOs23ngG9tPG4LdgjCR+1pJQmpx+U=' 'sha256-ET0BUt5sEVpoIgG1qTt57VnxpJOfKa7aXm9/pkiVoto=' 'sha256-2XqHna/5LR6kvJPWE5Kxz59WO1bCXlc8efuSqN5Ue0M='; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://va.vercel-scripts.com https://api.paddle.com https://sandbox-api.paddle.com https://buy.paddle.com https://sandbox-buy.paddle.com https://create-checkout.paddle.com https://sandbox-create-checkout.paddle.com; worker-src 'self' blob:; frame-src 'self' blob: https://www.youtube-nocookie.com https://player.vimeo.com https://buy.paddle.com https://sandbox-buy.paddle.com; object-src 'self' blob:; base-uri 'self'; form-action 'self';" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.paddle.com; style-src 'self'; style-src-elem 'self' https://cdn.paddle.com https://sandbox-cdn.paddle.com 'sha256-DZJGI9GW1KarnkjWFGQEtAWrfY4TQZwE9gIsAtq6sTk='; style-src-attr 'unsafe-hashes' 'sha256-G1uQ2TdzPadBgZhbO2zOTrRdlDoq9BGEKzWJvICVQLo=' 'sha256-Z29WkVafffk4H/87Pln052+Z9XSPafMCUJvrH0WSxpM=' 'sha256-BKJzP3dU1V1cVZwOs23ngG9tPG4LdgjCR+1pJQmpx+U=' 'sha256-ET0BUt5sEVpoIgG1qTt57VnxpJOfKa7aXm9/pkiVoto=' 'sha256-2XqHna/5LR6kvJPWE5Kxz59WO1bCXlc8efuSqN5Ue0M='; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.paddle.com https://sandbox-api.paddle.com https://buy.paddle.com https://sandbox-buy.paddle.com https://create-checkout.paddle.com https://sandbox-create-checkout.paddle.com; worker-src 'self' blob:; frame-src 'self' blob: https://www.youtube-nocookie.com https://player.vimeo.com https://buy.paddle.com https://sandbox-buy.paddle.com; object-src 'self' blob:; base-uri 'self'; form-action 'self';" />
     <meta http-equiv="X-Content-Type-Options" content="nosniff" />
     <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin" />
     <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()" />
@@ -99,10 +99,11 @@
     <link rel="preload" as="image" href="/logos/civilCardexlogo-v2.webp" fetchpriority="high" />
     <!-- CSS crítico del primer paint: archivo externo para que style-src 'self' lo permita. -->
     <link rel="stylesheet" href="/styles/critical.css" />
-    <!-- El prerender reemplaza el contenido inicial del body. Vercel sirve este archivo. -->
-    <!-- Vercel Insights solo fuera de localhost (la comprobación va dentro del archivo;
-         en dev ese script daría 404 en consola). Archivo externo: la CSP sin 'unsafe-inline' bloquea el inline. -->
-    <script src="/scripts/vercel-insights.js"></script>
+    <!-- El prerender reemplaza el contenido inicial del body. -->
+    <!-- Analytics: /scripts/analytics.js es no-op hasta tener el beacon de Cloudflare
+         Web Analytics (token de dashboard); el loader anterior daba 404 en Pages.
+         Archivo externo: la CSP sin 'unsafe-inline' bloquea el inline. -->
+    <script src="/scripts/analytics.js"></script>
   </head>
   <body>
     <div id="root">

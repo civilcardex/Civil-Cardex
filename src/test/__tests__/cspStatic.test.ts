@@ -11,9 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
 const HTML = readFileSync(join(ROOT, 'index.html'), 'utf8');
-const VERCEL = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')) as {
-  headers: { source: string; headers: { key: string; value: string }[] }[];
-};
+const HEADERS = readFileSync(join(ROOT, 'public', '_headers'), 'utf8');
 
 /** Contenido de la CSP del <meta http-equiv> de index.html. */
 function cspMeta(): string {
@@ -22,12 +20,11 @@ function cspMeta(): string {
   return m![1];
 }
 
-/** CSP del header HTTP de vercel.json (la que manda en producción). */
+/** CSP del header HTTP de public/_headers (la que manda en producción Pages). */
 function cspHeader(): string {
-  const global = VERCEL.headers.find((h) => h.source === '/(.*)');
-  const csp = global?.headers.find((h) => h.key === 'Content-Security-Policy');
-  expect(csp, 'vercel.json debe declarar Content-Security-Policy').toBeTruthy();
-  return csp!.value;
+  const m = HEADERS.match(/Content-Security-Policy:\s*(.+)/);
+  expect(m, 'public/_headers debe declarar Content-Security-Policy').toBeTruthy();
+  return m![1].trim();
 }
 
 /** Directiva style-src de una política CSP. */
@@ -41,7 +38,7 @@ function styleSrc(csp: string): string {
 }
 
 describe('CSP estricta de estilos', () => {
-  it("index.html y vercel.json usan style-src 'self' sin 'unsafe-inline'", () => {
+  it("index.html y _headers usan style-src 'self' sin 'unsafe-inline'", () => {
     for (const csp of [cspMeta(), cspHeader()]) {
       expect(styleSrc(csp)).toBe("style-src 'self'");
     }

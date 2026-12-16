@@ -39,7 +39,7 @@ export function paddleConfigurado(): boolean {
 export const SITE_URL = Deno.env.get('SITE_URL') ?? 'https://civilcardex.com';
 
 /** Orígenes extra permitidos además de SITE_URL (secret opcional CORS_DEV_ORIGINS,
- *  separados por coma). Ej: `http://localhost:5173,https://mi-preview.vercel.app`. */
+ *  separados por coma). Ej: `http://localhost:5173,https://civilcardex.pages.dev`. */
 const DEV_ORIGINS = (Deno.env.get('CORS_DEV_ORIGINS') ?? '')
   .split(',')
   .map((o) => o.trim())

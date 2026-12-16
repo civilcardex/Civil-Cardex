@@ -13,7 +13,7 @@
 | BD | Supabase Postgres: RLS (42 tablas, 222 policies) + RPCs SECURITY DEFINER + Edge Functions |
 | Cliente BD | supabase-js con espejo IndexedDB (offline-first por proyecto) |
 | 3D / docs | three (lazy) con parser GLB propio · pdfjs · jsPDF · docx — todos `await import` bajo demanda |
-| Deploy | Vercel (integración git apagada; CI sube por CLI) |
+| Deploy | Cloudflare Pages (direct upload por Wrangler desde CI; sin build integrado) |
 
 ## Capas y regla de dependencia
 
@@ -94,7 +94,7 @@ Doble kill-switch (cliente `VITE_SUSCRIPCIONES` + BD `app_config('suscripciones_
 
 - RLS como primera línea: policies por `user_id` recreadas con `or empresa_*` (DO dinámico); INSERTs de miembros sellados por trigger `trg_sellar_owner`.
 - RPCs de escritura: wrappers con candado de uso (`acceso_modulo`) + `_impl` con revoke, guards de propiedad internos. Desde 20261203000002 el candado de vigencia cubre también al dueño en TODAS las escrituras (guard DESPUÉS del de propiedad: un ajeno conserva su error de hoy).
-- CSP estricta sin `unsafe-inline`/`unsafe-eval` (`wasm-unsafe-eval` solo por pdfjs), sincronizada entre `index.html` y `vercel.json`; `frame-ancestors`/HSTS/XFO por header.
+- CSP estricta sin `unsafe-inline`/`unsafe-eval` (`wasm-unsafe-eval` solo por pdfjs), sincronizada entre `index.html` y `public/_headers`; `frame-ancestors`/HSTS/XFO por header.
 - Riesgos conocidos y aceptados (JWT en localStorage, xlsx-republish): documentados en AGENTS.md §Security.
 
 ## CI/CD y calidad
@@ -102,10 +102,10 @@ Doble kill-switch (cliente `VITE_SUSCRIPCIONES` + BD `app_config('suscripciones_
 ```
 push a main ─▶ ci: typecheck → lint (0 warnings) → tests SUITE COMPLETA + coverage (ratchet 42/35/33)
                  → build + prerender → bundle:budget → npm audit → sizeReport
-             ─▶ e2e (Playwright)  ─▶ deploy Vercel (needs ci + e2e)
+             ─▶ e2e (Playwright)  ─▶ deploy Pages (needs ci + e2e)
 PR          ─▶ ídem, pero solo vitest related de los archivos tocados (rápido para iterar)
 ```
-Deploy: CLI de Vercel FIJADA; `vercel pull` + `vercel build` con la configuración de producción, presupuesto de bundle sobre ese artefacto y `vercel deploy --prebuilt` del MISMO artefacto (se registran el commit y la huella SHA-256). Antes Vercel compilaba en remoto un build distinto del validado.
+Deploy: Wrangler FIJADO (versión pineada en el workflow); `npm run build` en CI con las `VITE_*` de producción, presupuesto de bundle sobre ese artefacto y `wrangler pages deploy dist` del MISMO artefacto (se registran el commit y la huella SHA-256). Sin build integrado en Pages: nunca se recompila en remoto un artefacto distinto del validado.
 Gates locales por cambio: los de la tabla de AGENTS.md §Verificaciones locales y CI (durante la tarea, pruebas dirigidas de lo que se cambia; lint, typecheck y build al preparar el commit según el alcance). Suite completa reservada para pre-release/auditorías — en la práctica la corre el CI en main.
 
 ## SEO / render público

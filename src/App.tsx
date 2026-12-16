@@ -50,7 +50,7 @@ function Guarded({ children }: { children: ReactNode }) {
 }
 
 /** Redirige la sección legacy /aprende/<slug> a /aprender/<slug> conservando query y hash.
- *  Ej: /aprende/ud-vs-uc?x=1 -> /aprender/ud-vs-uc?x=1. En producción lo hace vercel.json. */
+ *  Ej: /aprende/ud-vs-uc?x=1 -> /aprender/ud-vs-uc?x=1. En producción lo hace public/_redirects. */
 function LegacyLearnRedirect() {
   const { pathname, search, hash } = useLocation();
   const resto = pathname.slice('/aprende'.length);

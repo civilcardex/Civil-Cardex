@@ -12,7 +12,7 @@ SPA React 19 + Vite con **dos productos** en un solo repo:
 | `src/modules/civilflow` | Diseño hidrosanitario tipo CAD sobre planos (agua, sanitaria, lluvias, gas, RCI, EP) + cálculo normativo + visores 3D | 1324 archivos |
 | `src/modules/civilmanager` | Presupuestos y APU (Análisis de Precios Unitarios) de obra civil | 79 archivos |
 
-Persistencia: **Supabase** (Postgres con RLS + RPCs SECURITY DEFINER + Edge Functions) con espejo **IndexedDB**. Deploy: **Vercel** con prerender SSR de las rutas públicas (`seo/routeMeta.ts`). Total: 1560 archivos `.ts/.tsx` (481 son tests).
+Persistencia: **Supabase** (Postgres con RLS + RPCs SECURITY DEFINER + Edge Functions) con espejo **IndexedDB**. Deploy: **Cloudflare Pages** (Wrangler desde CI) con prerender SSR de las rutas públicas (`seo/routeMeta.ts`). Total: 1560 archivos `.ts/.tsx` (481 son tests).
 
 ## Raíz — configuración
 
@@ -26,11 +26,11 @@ Persistencia: **Supabase** (Postgres con RLS + RPCs SECURITY DEFINER + Edge Func
 | `vitest.setup.ts` | Setup global de tests |
 | `eslint.config.js` | ESLint 9 flat: typescript-eslint + jsx-a11y en `error` + react-hooks + prettier; `--max-warnings 0` |
 | `playwright.config.ts` | e2e en puerto 5200, Chromium, 90 s/test |
-| `vercel.json` | CSP estricta de producción + cache inmutable de assets (header, no meta) |
+| `public/_headers` + `public/_redirects` | CSP estricta, cache inmutable y redirects permanentes de Pages (fuente única) |
 | `tsconfig.json` | strict, bundler mode, noEmit |
 | `postcss.config.js` | Tailwind 4 vía `@tailwindcss/postcss` |
 | `index.html` | Entrada con CSP de producción inline |
-| `.github/workflows/ci.yml` | CI: typecheck → lint → tests → build → budget → axe → sizeReport → e2e → deploy Vercel |
+| `.github/workflows/ci.yml` | CI: typecheck → lint → tests → build → budget → axe → sizeReport → e2e → deploy Pages (Wrangler) |
 | `.nvmrc` | Node 22 pineado |
 
 ## `src/` — primer nivel

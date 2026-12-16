@@ -11,7 +11,7 @@ export default defineConfig(({ isSsrBuild }) => ({
       overlay: true,
     },
   },
-  // La CSP de PRODUCCIÓN (index.html + vercel.json) va sin 'unsafe-inline' ni 'unsafe-eval'.
+  // La CSP de PRODUCCIÓN (index.html + _headers) va sin 'unsafe-inline' ni 'unsafe-eval'.
   // El server de DEV necesita 'unsafe-inline' (React Refresh / HMR inyectan scripts y <style>
   // inline) y 'unsafe-eval': se relaja SOLO en desarrollo, sin tocar el HTML de producción.
   plugins: [

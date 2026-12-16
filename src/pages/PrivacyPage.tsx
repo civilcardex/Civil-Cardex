@@ -73,11 +73,10 @@ function PrivacyPage() {
       <p className="legal-p">
         El Responsable utiliza proveedores tecnológicos que procesan datos en su nombre bajo
         contratos de encargo que les prohíben usar los datos para fines propios: Supabase (base de
-        datos, autenticación y almacenamiento), Paddle Billing (pagos), Vercel (publicación del
-        sitio; su analítica registra visitas agregadas —página, dispositivo/navegador aproximados—
-        sin identificar directamente a la persona) y Resend (correos transaccionales). La
-        información se almacena y procesa con medidas de seguridad técnicas y administrativas
-        razonables. Consulta el detalle de lo que se guarda en su navegador en la{' '}
+        datos, autenticación y almacenamiento), Paddle Billing (pagos), Cloudflare (publicación del
+        sitio y DNS) y Resend (correos transaccionales). La información se almacena y procesa con
+        medidas de seguridad técnicas y administrativas razonables. Consulta el detalle de lo que se
+        guarda en su navegador en la{' '}
         <Link to="/cookies" className="legal-link hover:underline">
           Política de Cookies
         </Link>

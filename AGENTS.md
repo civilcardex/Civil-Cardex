@@ -103,7 +103,7 @@ Apagado en DOS niveles — con ambos off, la app se comporta exactamente como an
 3. Deployar las 3 edge functions (YA ESCRITAS en `supabase/functions/`): `supabase functions deploy crear-checkout verificar-pago paddle-webhook` (bloques `verify_jwt` ya en `config.toml`). Configurar webhook en el panel Paddle (Developer tools → Notifications): `<SUPABASE_URL>/functions/v1/paddle-webhook` — suscribir a `transaction.paid` y `transaction.completed`.
 4. Aplicar en SQL Editor: `20261004000000_suscripciones_empresa.sql` → `20261005000000_empresa_escritura.sql` (el DO de cirugía ABORTA si un guard vivo no matchea) → `20261023000000_pago_en_revision.sql`.
 5. Probar en el SANDBOX de Paddle (tarjetas de prueba) antes de producción: el secreto de webhook del sandbox es DISTINTO al de producción — no reutilizarlos. Nota: la API de transacciones no admite success_url; tras pagar, Paddle muestra su confirmación genérica y la activación llega por el webhook (el banner "Pago aprobado" de /pricing solo se ve si el usuario vuelve manualmente).
-6. `VITE_SUSCRIPCIONES=true` en Vercel + redeploy.
+6. `VITE_SUSCRIPCIONES=true` en el build de CI y redeploy a Cloudflare Pages.
 7. `update public.app_config set valor = true where clave = 'suscripciones_activas';`
 
 Consecuencia conocida (decisión del usuario): al activar NO existe plan gratis — todos los usuarios quedan bloqueados hasta pagar.
@@ -126,32 +126,31 @@ Consecuencia conocida (decisión del usuario): al activar NO existe plan gratis 
   - XSS via dependency compromise could exfiltrate tokens from localStorage.
   - No token encryption at rest.
   - ProtectedRoute.tsx explicitly reads `sb-*-auth-token` from localStorage as an optimistic cache check (lines 9-21).
-  - **Mitigation**: The CSP (kept in sync between the `index.html` meta tag and the `vercel.json` HTTP header) restricts `object-src` to `'self' blob:`, restricts `script-src`, and sets `frame-src 'self' blob:` (the `blob:` is required for in-app PDF rendering), reducing injection vectors. For production, consider migrating to a BFF pattern or Supabase SSR.
+  - **Mitigation**: The CSP (kept in sync between the `index.html` meta tag and the `public/_headers` HTTP header) restricts `object-src` to `'self' blob:`, restricts `script-src`, and sets `frame-src 'self' blob:` (the `blob:` is required for in-app PDF rendering), reducing injection vectors. For production, consider migrating to a BFF pattern or Supabase SSR.
 
 - **Sensitive app data in localStorage**: Application state (plan selections, trazo data, network configuration) is stored under `civilflow_*` keys and in sessionStorage. Not encrypted but does not contain secrets.
 
 - **No CSRF token**: This SPA uses Supabase JWT bearer tokens in the `Authorization` header, providing inherent CSRF protection. No additional CSRF mechanism is needed.
 
 ### Security Headers (Deployment Note)
-- The CSP `frame-ancestors` directive and `Strict-Transport-Security` (HSTS) must be set at the CDN/reverse proxy level (nginx, Cloudflare, Netlify, Vercel) â€” they do not work via `<meta>` tags. Both are configured in `vercel.json`.
-- `X-Frame-Options: DENY` is set via the `vercel.json` HTTP header only â€” there is no `<meta>` tag for it in `index.html` (browsers ignore `X-Frame-Options` delivered via `<meta>` anyway, so this is correct as-is).
+- The CSP `frame-ancestors` directive and `Strict-Transport-Security` (HSTS) must be set at the CDN/reverse proxy level (nginx, Cloudflare, Netlify) â€” they do not work via `<meta>` tags. Both are configured in `public/_headers`.
+- `X-Frame-Options: DENY` is set via the `public/_headers` HTTP header only â€” there is no `<meta>` tag for it in `index.html` (browsers ignore `X-Frame-Options` delivered via `<meta>` anyway, so this is correct as-is).
 - `.env` is git-ignored. Supabase anon key is public by design. `VITE_` prefix correctly marks client-exposed env vars.
 
 ### Deployment Headers (Required at CDN/Reverse Proxy)
 
-These security headers cannot be set via `<meta>` tags and MUST be configured at the deployment layer. All three are configured in `vercel.json`:
+These security headers cannot be set via `<meta>` tags and MUST be configured at the deployment layer. All three are configured in `public/_headers`:
 
 | Header | Value | Origin |
 |--------|-------|--------|
-| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | vercel.json HTTP header |
-| `X-Frame-Options` | `DENY` | vercel.json HTTP header |
-| `Content-Security-Policy: frame-ancestors` | `'none'` | vercel.json HTTP header |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | public/_headers HTTP header |
+| `X-Frame-Options` | `DENY` | public/_headers HTTP header |
+| `Content-Security-Policy: frame-ancestors` | `'none'` | public/_headers HTTP header |
 
 Configure these in:
 - **Nginx**: Add to `server {}` block
-- **Cloudflare**: Add via "HTTP Response Headers" rule
+- **Cloudflare Pages**: Add via `public/_headers` file (this repo)
 - **Netlify**: Add via `_headers` file or `netlify.toml`
-- **Vercel**: Add via `vercel.json` `headers` config
 
 ### Supabase RLS — ownership por user_id en TODO el contenido
 La tabla `plano_trazos` de las notas históricas **ya NO existe**: los trazos/ramales viven como
@@ -171,7 +170,7 @@ Si falta uno, el job correspondiente muere (fail-closed) o el deploy no publica:
 | Secret | Consumidor |
 |---|---|
 | `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | job `ci` (nivel job — las suites que importan la cadena storageService→supabase lanzan al importar sin env; el anon key es público por diseño) y job `e2e` |
-| `VERCEL_TOKEN` / `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` | job `deploy` (CLI de Vercel — la integración Git está apagada, `github.enabled false` en vercel.json) |
+| `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | job `deploy` (Wrangler → Cloudflare Pages `civilcardex`; token mínimo Pages Edit + DNS Edit + Zone Read, expira — renovarlo antes de caducar o el deploy muere). Los `VERCEL_*` quedan hasta retirar Vercel (2026-12-23) |
 | `E2E_EMAIL` / `E2E_PASS` | job `e2e` (OPCIONALES — sin ellas `auth.spec` salta limpio) |
 
 ## Accesibilidad de modales (regla del repo)

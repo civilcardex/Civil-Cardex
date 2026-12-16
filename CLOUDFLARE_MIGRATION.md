@@ -135,6 +135,32 @@ el dominio, los enlaces indexados, las sesiones y el correo, con una vuelta ensa
   tokens y callbacks temporales. Revisar facturación y retirar el proyecto anterior solo
   cuando ya no sea necesario para volver atrás. Mantener el registro en Hostinger.
 
+## Estado al 2026-12-16 (cutover ejecutado)
+
+- Zona `civilcardex.com` **active** en Cloudflare; NS en Hostinger =
+  `alexandra.ns.cloudflare.com` + `stanley.ns.cloudflare.com`. Los 12 registros
+  espejados responden desde CF (MX Zoho, SPF/DMARC/DKIM, verificación Google).
+  Sin registro DS en la raíz (DNSSEC no estaba publicado; reactivarlo es opcional).
+- Dominios Pages `www.civilcardex.com` y `civilcardex.com` **active**; ambos
+  apuntan proxied a `civilcardex.pages.dev`. www sirve el artefacto desplegado
+  por Wrangler (direct upload), apex redirige al canónico. Minutos tras el cambio
+  DNS hubo 522 intermitentes hasta que la verificación del dominio quedó `active`;
+  se resolvió sin tocar nada.
+- **Rollback exacto** (en Cloudflare DNS, sin tocar nameservers): `www` CNAME →
+  `1fc019829d62a567.vercel-dns-017.com`; raíz A `216.198.79.1`. Desvincular antes
+  los dominios personalizados en Pages si el cambio no propaga.
+- Analytics: el loader de `/_vercel/insights/script.js` salió (404 en Pages);
+  `public/scripts/analytics.js` quedó no-op. El token de Web Analytics no se pudo
+  crear por API (token sin permiso Analytics → 404); pendiente crearlo en el
+  dashboard y sumar `static.cloudflareinsights.com` al CSP.
+- CI: el job `deploy` ya es Wrangler (`wrangler@3.114.3 pages deploy dist`) en el
+  working tree. Falta: secrets `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` en
+  GitHub y autorización de commit/push para activarlo.
+- Pendiente del usuario: enviar/recibir correo Zoho y login + PDF + 3D en `www`.
+- No retirar Vercel antes del **2026-12-23** (7 días de observación).
+- Plan de retirada completa de Vercel: `docs/plan-vercel-retirement.md`
+  (inventario archivo por archivo; borrar el proyecto es el paso final).
+
 ## Referencias oficiales
 
 - [Hostinger · servidores de nombres](https://www.hostinger.com/support/1696789-how-to-change-nameservers-at-hostinger/)

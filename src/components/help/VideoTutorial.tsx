@@ -1,7 +1,7 @@
 import type { Tutorial } from './helpTutorials.ts';
 
 /** Reproductor del tutorial de la sección (mapa TUTORIALES en helpTutorials.ts).
- *  Embebido YouTube-nocookie/Vimeo — frame-src ya los permite (index.html + vercel.json).
+ *  Embebido YouTube-nocookie/Vimeo — frame-src ya los permite (index.html + _headers).
  *  Al cerrar el panel el componente se desmonta y el iframe desaparece: el vídeo se detiene. */
 export function VideoTutorial({ t }: { t: Tutorial }) {
   // Saneo antes de interpolar en la URL del iframe: solo [A-Za-z0-9_-] de 6-20 caracteres.

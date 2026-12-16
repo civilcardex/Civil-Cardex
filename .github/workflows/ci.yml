@@ -128,21 +128,19 @@ jobs:
         run: npm audit --audit-level=high
 
   # Deploy producción: SOLO si el job ci (typecheck+lint+tests+build+budget) Y el job e2e
-  # salieron verdes. La integración Git de Vercel está apagada (github.enabled false en
-  # vercel.json) — este CLI es el único camino a prod.
-  # El artefacto se construye AQUÍ con la configuración de producción, se verifica
-  # (presupuesto de bundle + huella) y se publica EXACTAMENTE ese artefacto (--prebuilt):
-  # antes se subía el código y Vercel compilaba en remoto un build distinto del validado.
+  # salieron verdes. Publica a Cloudflare Pages con Wrangler (direct upload del artefacto;
+  # sin build integrado en Pages para no duplicar secrets VITE_* ni saltar el schema gate).
+  # El artefacto se construye AQUÍ, se verifica (presupuesto de bundle + huella) y se publica
+  # EXACTAMENTE ese dist/: el mismo artefacto validado, nunca un rebuild remoto distinto.
   deploy:
     name: Deploy producción (ci + e2e verdes)
     needs: [ci, e2e]
     if: success() && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      # El gate y el build comparten el destino. Vercel pull trae placeholders para valores sensibles.
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # El gate y el build comparten el destino (Supabase del frontend desplegado).
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
     steps:
@@ -162,21 +160,20 @@ jobs:
         run: |
           test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY"
           node scripts/schemaGate.mjs --remote "$VITE_SUPABASE_URL" "$VITE_SUPABASE_ANON_KEY"
-      # CLI FIJADA (no @latest): el artefacto que se publica es el que se construyó y validó.
+      # Build local = el artefacto que se publica (npm run build incluye el prerender vía postbuild).
       - name: Build the artifact to publish
-        run: |
-          npx --yes vercel@68.6.0 pull --yes --environment=production --token "$VERCEL_TOKEN"
-          npx --yes vercel@68.6.0 build --prod --yes --token "$VERCEL_TOKEN"
+        run: npm run build
       - name: Verify the artifact (bundle budget + fingerprint)
         run: |
           npm run bundle:budget
-          test -d .vercel/output/static
+          test -d dist
           {
             echo "commit: $(git rev-parse HEAD)"
-            echo "artifact: $(find .vercel/output/static -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
+            echo "artifact: $(find dist -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Deploy the SAME artifact (prebuilt)
-        run: npx --yes vercel@68.6.0 deploy --prebuilt --prod --yes --token "$VERCEL_TOKEN"
+      # Wrangler FIJADO (no @latest): mismo CLI que desplegó el cutover validado a mano.
+      - name: Deploy the SAME artifact (Cloudflare Pages direct upload)
+        run: npx --yes wrangler@3.114.3 pages deploy dist --project-name civilcardex --branch main --commit-dirty=true
 
   # E2E de caminos críticos (rutas públicas, pricing interactivo, login opcional).
   # Job SEPARADO: corre en PARALELO al job ci (sin needs) — no lo bloquea ni lo retrasa.

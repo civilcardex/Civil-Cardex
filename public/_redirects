@@ -1,0 +1,23 @@
+# Redirects permanentes servidos por Pages (fuente única; los vigila routeMeta.test).
+# El fallback SPA va AL FINAL: las rutas prerenderizadas y los assets se sirven primero.
+/aprende /aprender 301
+/aprende/* /aprender/:splat 301
+/aprender/hunter-ntc-1500 /aprender/metodo-hunter 301
+/docs/hidraulica /docs/flow-principios-de-hidraulica 301
+/docs/manual /docs/flow-manual-de-usuario 301
+/docs/sanitarias /docs/flow-redes-sanitarias 301
+/docs/lluvias /docs/flow-aguas-lluvias 301
+/docs/agua_fria /docs/flow-agua-fria 301
+/docs/agua_caliente /docs/flow-agua-caliente 301
+/docs/gas /docs/flow-red-de-gas 301
+/docs/rci /docs/flow-contra-incendios 301
+/docs/equipos /docs/flow-bombas-tanques-y-equipos 301
+/docs/normas_pais /docs/flow-normativa-por-pais 301
+/docs/tablas /docs/flow-tablas-y-verificaciones 301
+/docs/formulas /docs/flow-formulas-del-sistema 301
+/docs/manager /docs/manager-informacion-general 301
+/docs/manager-catalogs /docs/manager-catalogos-de-recursos 301
+/docs/manager-apu /docs/manager-analisis-de-precios-unitarios 301
+/docs/manager-budgets /docs/manager-presupuestos-y-entregables 301
+/docs/manager-config /docs/manager-configuracion-y-criterios 301
+/* /index.html 200

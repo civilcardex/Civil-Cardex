@@ -41,14 +41,14 @@ function CookiesPage() {
 
       <h2 className="legal-h2">2. Analítica</h2>
       <p className="legal-p">
-        Usamos Vercel Analytics, que <strong>no utiliza cookies</strong> ni almacena datos
-        personales identificables: solo métricas agregadas de visitas y rendimiento.
+        Este sitio <strong>no utiliza cookies de rastreo</strong> ni almacena datos personales
+        identificables con fines de análisis.
       </p>
 
       <h2 className="legal-h2">3. Terceros</h2>
       <p className="legal-p">
         La infraestructura de autenticación y base de datos es <strong>Supabase</strong> y el
-        alojamiento es <strong>Vercel</strong>. Ninguno de los dos recibe cookies de rastreo
+        alojamiento es <strong>Cloudflare</strong>. Ninguno de los dos recibe cookies de rastreo
         nuestras. Durante el pago, además, el checkout lo sirve <strong>Paddle</strong> desde su
         propio dominio (<code>cdn.paddle.com</code>): en ese momento puede utilizar su propio
         almacenamiento estrictamente necesario para procesar la transacción, según su política.
