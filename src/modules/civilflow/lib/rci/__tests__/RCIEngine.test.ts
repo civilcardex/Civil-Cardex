@@ -97,6 +97,19 @@ describe('rciEngine · contrato con el ejemplo de verificación del HTML', () =>
     expect((A.gov as { x: { nombre: string } }).x.nombre).toBe('R1');
   });
 
+  it('Ø digitado diminuto: aviso de velocidad absurda nombrando el ramal (derivación disparada)', () => {
+    const st2 = ejemploVerificacion();
+    const r1 = st2.redes.A.ramales.find((r) => r.nombre === 'R1')!;
+    r1.dn = '1/2"';
+    const R2 = compute(st2, clasificar(st2));
+    const aviso = (R2.red?.avisos ?? []).find((a) => a.includes('velocidad'));
+    expect(aviso).toBeTruthy();
+    expect(aviso).toContain('R1');
+    expect(aviso).toContain('Auto');
+    /* Y la presión de derivación se dispara vs el ejemplo (45,08 psi): el aviso explica por qué. */
+    expect(R2.red!.rt!.P!).toBeGreaterThan(500);
+  });
+
   it('tramos hasta la derivación C: T2 suma 4.72 m (1.92 planta + 2.80 bajada) y 2 codos; C = 311.17 gpm @ 45.08 psi', () => {
     const [t1, t2] = R.red!.tramos;
     /* T1 (A→B): 3.87 m + tee 2.44 m con 192.70 gpm → 7.19 psi; B queda en 26.89 psi */

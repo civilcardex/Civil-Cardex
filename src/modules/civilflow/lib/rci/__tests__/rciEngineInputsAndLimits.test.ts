@@ -98,21 +98,21 @@ describe('rciEngine · succión fuera del catálogo PIPES → verificaciones PEN
 });
 
 describe('rciEngine · geometría REAL del dibujo entre rociadores (posDib)', () => {
-  it('el walk usa las distancias del dibujo (posDib/posConDib) cuadrando Lr', () => {
+  it('con posDib el walk ignora la geometría: S parejo y brazo = Lr − (n−1)·S (fórmula HTML v1.7.82)', () => {
     const st2 = ejemploVerificacion();
     const key = Object.keys(st2.redes)[0];
     const r0 = st2.redes[key].ramales[0];
-    // Fixture CUADRADO con Lr: 4 separaciones de 4.3675 + brazo 1.2 = 18.67 = Lr de R2.
-    // (El fixture anterior ponía posConDib 9.2 con Lr 18.67 — incoherente, ocultaba H-01.)
+    // posDib presente pero el walk NO lo usa (ped. usuario 2026-12-15): segmentos a S=4,30
+    // y brazo = 18,67 − 4·4,30 = 1,47.
     r0.posDib = [0, 4.3675, 8.735, 13.1025, 17.47];
     r0.posConDib = 18.67;
     const R2 = compute(st2, clasificar(st2));
     const ram = (R2.red as { rams: Array<{ rows: Array<{ L: unknown }>; brazo: number | null }> })
       .rams[0];
     expect(ram.rows.map((o) => Number(o.L).toFixed(2))).toEqual(
-      ['4.37', '4.37', '4.37', '4.37'].concat('1.20'),
+      ['4.30', '4.30', '4.30', '4.30'].concat('1.47'),
     );
-    expect(ram.brazo).toBeCloseTo(1.2);
+    expect(ram.brazo).toBeCloseTo(1.47);
   });
 
   it('sin posDib (ramal manual/proyecto viejo) el walk sigue usando S/brazo', () => {

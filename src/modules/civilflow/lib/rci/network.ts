@@ -6,6 +6,7 @@
  */
 import { canonicalRciPipeMaterial, NOM, PIPES, RCI_MATERIAL_DEFECTO } from './tables';
 import { num, route, suggestDn } from './hydraulics';
+import { fmtEs } from './fmtEs';
 import type {
   CalcCtx,
   Criterios,
@@ -22,8 +23,9 @@ import { recorrerTramos } from './networkTraversal';
 export { recorrerTramos };
 
 /** Calcula un ramal: rociadores con q = K·√P y todos los accesorios del ramal en el brazo.
- *  La L entre rociadores sale del DIBUJO (posDib/posConDib, ped. usuario 2026-11-20); sin
- *  geometría dibujada (ramal manual/proyecto viejo) cae a S parejo y brazo = Lr − (n−1)·S.
+ *  Fórmula del archivo CIVILFLOW_RCI_v1.7.82 (tooltip «El brazo se calcula: L ramal −
+ *  (fluyen − 1)·S»): segmentos intermedios a S parejo y último segmento = brazo. Sin
+ *  geometría real del dibujo en el walk (posDib ya no participa; ped. usuario 2026-12-15).
  *  Devuelve las filas y la ruta con su Keq. */
 export function calcRamal(
   x: RamalCalc,
@@ -40,26 +42,20 @@ export function calcRamal(
   const zr = num(r.zr) || 0,
     zc = num(r.zc) ?? zr;
   /* Brazo = L del ramal (punta → conexión) − (fluyen − 1)·S. Proyectos antiguos traen el brazo directo. */
-  const Lr = num(r.Lr),
-    brazo = Lr !== null ? Lr - (n - 1) * S : num(r.brazo);
-  /* Geometría REAL del dibujo: posición de arco (m) de cada rociador que fluye desde la punta
-   *  y del punto de conexión. Los L del walk = diferencias entre posiciones consecutivas. */
+  const Lr = num(r.Lr);
+  /* Posiciones dibujadas (solo conducción pura y arranque de entrada; el walk va a S parejo). */
   const posDib = Array.isArray((x.rEff || x.r).posDib)
     ? ((x.rEff || x.r).posDib as number[])
     : null;
+  /* Arranque de entrada (nudoEntrada → primer rociador que fluye): su fila ya lleva esa
+   *  longitud dibujada; el brazo de fórmula HTML se mide desde ese primer rociador para
+   *  no contarla dos veces en la ruta. */
+  const entradaStretch =
+    entrada && posDib && posDib.length > 0 && Number.isFinite(posDib[0]) ? posDib[0] : 0;
+  const brazo = Lr !== null ? Lr - entradaStretch - (n - 1) * S : num(r.brazo);
   const posConDib = (x.rEff || x.r).posConDib;
-  /* dibOk exige geometría FINITA y coherente: finita ≥ 0, ascendente, y la conexión al pie
-   *  (posConDib ≥ última posición). Datos inválidos → fallback S/brazo — Math.max(0,…) ya no
-   *  tapa incoherencias (convertirlas en tramos L=0 era un error silencioso). */
-  const dibOk =
-    !!posDib &&
-    posDib.length === n &&
-    n > 0 &&
-    posDib.every((v, i) => Number.isFinite(v) && v >= 0 && (i === 0 || v >= posDib[i - 1])) &&
-    typeof posConDib === 'number' &&
-    Number.isFinite(posConDib) &&
-    (posConDib as number) >= (posDib as number[])[n - 1];
-  const brazoDib = dibOk ? (posConDib as number) - (posDib as number[])[n - 1] : 0;
+  /* Sin walk por posDib (fórmula HTML): segmentos a S parejo; posDib solo alimenta la
+   *  conducción pura (n = 0) y el arranque de entrada. */
   /* Conducción pura (sin rociadores que fluyen, n = 0): el ramal eslabona dos nudos y su única
    *  fila lleva la longitud completa — posConDib (posición de la conexión en el dibujo) si la
    *  geometría es coherente (sin posiciones de rociador) y, si no, la Lr (longitud del ramal
@@ -80,7 +76,7 @@ export function calcRamal(
         : Lr !== null && Lr >= 0
           ? Lr
           : (num(r.brazo) ?? '');
-  x.brazo = dibOk ? brazoDib : n === 0 && lonPura !== '' ? lonPura : brazo;
+  x.brazo = n === 0 && lonPura !== '' ? lonPura : brazo;
   /* Sin nudo de conexión: el detalle muestra un guion (mismo vacío que las tablas), no «?» (ped. usuario 2026-12-09). */
   const con = String(r.con || '').trim() || '—';
   const build = (dn: string) => {
@@ -96,7 +92,7 @@ export function calcRamal(
               roc: true,
               mat,
               dn,
-              L: dibOk ? brazoDib : brazo === null ? '' : brazo,
+              L: brazo === null ? '' : brazo,
               c45: r.c45,
               c90: r.c90,
               clr: r.clr,
@@ -117,7 +113,7 @@ export function calcRamal(
               roc: true,
               mat,
               dn,
-              L: dibOk ? Math.max(0, (posDib as number[])[j + 1] - (posDib as number[])[j]) : S,
+              L: S,
               zi: zr,
               zf: zr,
             },
@@ -151,7 +147,7 @@ export function calcRamal(
         nf: String(x.n0),
         mat,
         dn,
-        L: dibOk ? posDib[0] : 0,
+        L: entradaStretch,
         zi: entrada.z,
         zf: zr,
       });
@@ -400,6 +396,29 @@ export function computeRed(
     });
   };
   if (rt && rt.solved) push(rt, rt.P!);
+  /* Ø digitado diminuto: la velocidad absurda no invalida el cálculo, pero explica presiones
+   * y caudales equilibrados disparados aguas arriba (ped. usuario: derivación a 6523 psi por
+   * un ramal gobernante con Ø forzado). Se avisa NOMBRANDO al culpable. */
+  for (const x of rams) {
+    const res = x.res;
+    if (
+      res?.valid &&
+      res.Vmax !== undefined &&
+      res.Vmax > 2 * ctx.Vmax &&
+      x.r.dn &&
+      x.r.dn !== 'auto'
+    )
+      avisos.push(
+        `${nombreVisibleDe(x)}: velocidad ${fmtEs(res.Vmax)} m/s con Ø ${res.dn} digitado (criterio ${fmtEs(ctx.Vmax)} m/s): déjelo en Auto o suba el diámetro — dispara la presión equilibrada de su nudo y de la derivación.`,
+      );
+  }
+  for (const y of tramos) {
+    const v0 = (y.res?.rows?.[0] as { V?: number } | undefined)?.V;
+    if (y.res?.valid && v0 !== undefined && v0 > 2 * ctx.Vmax && y.t.dn && y.t.dn !== 'auto')
+      avisos.push(
+        `Tramo ${y.t.nombre || `T${y.i + 1}`}: velocidad ${fmtEs(v0)} m/s con Ø ${y.t.dn} digitado (criterio ${fmtEs(ctx.Vmax)} m/s): déjelo en Auto o suba el diámetro — dispara la presión de la derivación.`,
+      );
+  }
   const conn = rams.filter((x) => x.res && x.Qeq !== undefined);
   return {
     rams,

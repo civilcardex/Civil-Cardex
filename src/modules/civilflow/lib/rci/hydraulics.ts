@@ -3,6 +3,7 @@
  * equivalentes y el ruteo fila a fila. Ej: pipeRow de una tee de 4" con 500 gpm suma 6.10 m
  * equivalentes (LEQ) corregidos por el diámetro interno real del material.
  */
+import { parseNumEs } from './fmtEs';
 import {
   cOf,
   canonicalRciPipeMaterial,
@@ -19,11 +20,10 @@ import {
 export { cOf } from './tables';
 import type { CalcCtx, FilaRoute, PipeRowRes, RouteResult, TuberiaRow } from './types';
 
-/** Convierte un campo de entrada ("", null, número) en número; null si no es usable.
- *  Ej: num("4.72") = 4.72, num("") = null. */
-export function num(v: unknown): number | null {
-  return v === '' || v === null || v === undefined || isNaN(+v) ? null : +v;
-}
+/** Parser de campos numéricos de entrada; la definición vive en fmtEs.ts (hoja sin imports,
+ *  así hydraulics y fmtEntradaNum comparten una sola interpretación sin ciclos).
+ *  Ej: num('1.066,20') = 1066,2; num('3.5,2') = null. */
+export const num = parseNumEs;
 
 /** ¿El valor de entrada es "Sí"? Los selectores del HTML guardan "Sí"/"No". */
 export const isSi = (v: unknown): boolean => v === 'Sí' || v === true || v === 'Si';

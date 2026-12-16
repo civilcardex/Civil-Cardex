@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import {
   AUTO_SI_NO,
   CONSTR_OPCIONES,
@@ -10,6 +10,8 @@ import {
 import { RIESGOS_BAJO_MINIMO_ALMACENAMIENTO } from '../../lib/rci/tables.ts';
 import type { PisoRow } from '../../lib/rci/types.ts';
 import { celdaEditable } from './RCIEditableCell.tsx';
+import { num } from '../../lib/rci/hydraulics.ts';
+import { fmtEs, fmtEntradaNum } from '../../lib/rci/fmtEs.ts';
 
 export type RciFloorCellError = { i: number; k: string; msg: string };
 
@@ -58,6 +60,67 @@ export function RciFloorDesignCells({
   numCel,
 }: DesignCellsProps) {
   const conAlmacenDe = (fila: FilaTipologia) => String(fila.almacen) === 'Sí';
+  /* Campos obligatorios de la tabla (ped. usuario): vacío se marca en rojo y no se guarda. */
+  const vacio = (v: unknown): boolean => v === undefined || v === null || String(v).trim() === '';
+  /* Numéricos con coma a 2 decimales (ped. usuario): crudo solo mientras se teclea el campo;
+   * al salir se normaliza lo guardado a coma/2 decimales. */
+  const [focoCampo, setFocoCampo] = useState<string | null>(null);
+  /* Borrador inválido visible mientras se teclea (no se persiste); válido se guarda crudo. */
+  const [borrador, setBorrador] = useState<{ k: string; val: string } | null>(null);
+  /* Último tecleo válido por campo en la sesión de foco: el blur solo normaliza si hubo edición. */
+  const editadaRef = useRef<Record<string, string>>({});
+  const valorNum = (k: string, v: unknown): string => {
+    if (borrador && borrador.k === k) return borrador.val;
+    const s = String(v ?? '');
+    return focoCampo === k ? s : fmtEntradaNum(s);
+  };
+  const MSG_VACIO: Record<'htecho' | 'K' | 'Pmin', string> = {
+    htecho: 'Campo obligatorio: digite la altura de techo del piso (m).',
+    K: 'Campo obligatorio: digite el factor K del piso.',
+    Pmin: 'Campo obligatorio: digite la presión mínima del piso.',
+  };
+  const MSG_INVALIDO: Record<'htecho' | 'K' | 'Pmin', string> = {
+    htecho:
+      'Valor inválido: digite un número válido para la altura de techo del piso (m) — no se guarda.',
+    K: 'Valor inválido: digite un número válido para el factor K del piso — no se guarda.',
+    Pmin: 'Valor inválido: digite un número válido para la presión mínima del piso — no se guarda.',
+  };
+  const alCambiarNum = (k: 'htecho' | 'K' | 'Pmin', v: string): void => {
+    if (!edit) return;
+    if (v === '') {
+      delete editadaRef.current[k];
+      setBorrador({ k, val: v });
+      setErr({ i: f.i, k, msg: MSG_VACIO[k] });
+      return;
+    }
+    const n = num(v);
+    if (n === null || !Number.isFinite(n)) {
+      delete editadaRef.current[k];
+      setBorrador({ k, val: v });
+      setErr({ i: f.i, k, msg: MSG_INVALIDO[k] });
+      return;
+    }
+    editadaRef.current[k] = v;
+    setBorrador(null);
+    setErr(null);
+    setPiso(f.i, k)(v);
+  };
+  const alEntrarNum = (k: 'htecho' | 'K' | 'Pmin'): void => {
+    if (!edit) return;
+    delete editadaRef.current[k];
+    setFocoCampo(k);
+  };
+  const alSalirNum = (k: 'htecho' | 'K' | 'Pmin'): void => {
+    setFocoCampo(null);
+    const editada = editadaRef.current[k];
+    delete editadaRef.current[k];
+    setBorrador(null);
+    if (err?.i === f.i && err?.k === k) setErr(null);
+    /* H-03: sin edición (o en solo lectura) el blur no normaliza lo guardado. */
+    if (!edit || editada === undefined) return;
+    const n = num(editada);
+    if (n !== null && Number.isFinite(n)) setPiso(f.i, k)(fmtEs(n));
+  };
   return (
     <>
       <td className="ds-td-13 c">
@@ -66,6 +129,14 @@ export function RciFloorDesignCells({
           <select
             value={f.riesgo}
             onChange={(e) => {
+              if (e.target.value === '') {
+                setErr({
+                  i: f.i,
+                  k: 'riesgo',
+                  msg: 'Campo obligatorio: seleccione el riesgo del piso.',
+                });
+                return;
+              }
               // Rechaza riesgos inferiores a G2 y mantiene visible el error en la celda.
               if (conAlmacenDe(f) && RIESGOS_BAJO_MINIMO_ALMACENAMIENTO.has(e.target.value)) {
                 setErr({
@@ -79,7 +150,7 @@ export function RciFloorDesignCells({
               setPiso(f.i, 'riesgo')(e.target.value);
             }}
             className={`ds-celda12 ds-px-144${
-              err && err.i === f.i && err.k === 'riesgo'
+              (err && err.i === f.i && err.k === 'riesgo') || vacio(f.riesgo)
                 ? ' ds-err-border'
                 : conAlmacenDe(f) && RIESGOS_BAJO_MINIMO_ALMACENAMIENTO.has(f.riesgo)
                   ? ' ds-err-border'
@@ -88,11 +159,13 @@ export function RciFloorDesignCells({
             title={
               err && err.i === f.i && err.k === 'riesgo'
                 ? err.msg
-                : conAlmacenDe(f) && RIESGOS_BAJO_MINIMO_ALMACENAMIENTO.has(f.riesgo)
-                  ? 'Con almacenamiento el riesgo mínimo es Riesgo ordinario G2: cambie este piso a G2 o a un riesgo superior.'
-                  : conAlmacenDe(f)
-                    ? 'Riesgo NFPA 13 — con almacenamiento se exige Riesgo ordinario G2 como mínimo.'
-                    : undefined
+                : vacio(f.riesgo)
+                  ? 'Campo obligatorio: seleccione el riesgo del piso.'
+                  : conAlmacenDe(f) && RIESGOS_BAJO_MINIMO_ALMACENAMIENTO.has(f.riesgo)
+                    ? 'Con almacenamiento el riesgo mínimo es Riesgo ordinario G2: cambie este piso a G2 o a un riesgo superior.'
+                    : conAlmacenDe(f)
+                      ? 'Riesgo NFPA 13 — con almacenamiento se exige Riesgo ordinario G2 como mínimo.'
+                      : undefined
             }
           >
             <option value="">—</option>
@@ -128,13 +201,21 @@ export function RciFloorDesignCells({
         {celdaEditable(
           edit,
           <input
-            type="number"
-            step="any"
-            min={0}
-            value={f.htecho}
-            onChange={(e) => setPiso(f.i, 'htecho')(e.target.value)}
+            type="text"
+            inputMode="decimal"
+            value={valorNum('htecho', f.htecho)}
+            onFocus={() => alEntrarNum('htecho')}
+            onBlur={() => alSalirNum('htecho')}
+            onChange={(e) => alCambiarNum('htecho', e.target.value)}
             aria-label="Altura de techo del piso"
-            className="ds-celda12 ds-px-60"
+            title={
+              err && err.i === f.i && err.k === 'htecho'
+                ? err.msg
+                : vacio(f.htecho)
+                  ? 'Campo obligatorio: digite la altura de techo del piso (m).'
+                  : undefined
+            }
+            className={`ds-celda12 ds-px-60${(err && err.i === f.i && err.k === 'htecho') || vacio(f.htecho) ? ' ds-err-border' : ''}`}
           />,
         )}
       </td>
@@ -191,8 +272,26 @@ export function RciFloorDesignCells({
           edit,
           <select
             value={f.qr}
-            onChange={(e) => setPiso(f.i, 'qr')(e.target.value)}
-            className="ds-celda12 ds-px-58 ds-qr-sel"
+            onChange={(e) => {
+              if (e.target.value === '') {
+                setErr({
+                  i: f.i,
+                  k: 'qr',
+                  msg: 'Campo obligatorio: seleccione Sí o No (respuesta rápida).',
+                });
+                return;
+              }
+              setErr(null);
+              setPiso(f.i, 'qr')(e.target.value);
+            }}
+            title={
+              err && err.i === f.i && err.k === 'qr'
+                ? err.msg
+                : vacio(f.qr)
+                  ? 'Campo obligatorio: seleccione Sí o No (respuesta rápida).'
+                  : undefined
+            }
+            className={`ds-celda12 ds-px-58 ds-qr-sel${(err && err.i === f.i && err.k === 'qr') || vacio(f.qr) ? ' ds-err-border' : ''}`}
           >
             {['', ...SINO].map((o) => (
               <option key={o || 'pd'} value={o}>
@@ -206,11 +305,20 @@ export function RciFloorDesignCells({
         {celdaEditable(
           edit,
           <input
-            type="number"
-            step="any"
-            value={f.K}
-            onChange={(e) => setPiso(f.i, 'K')(e.target.value)}
-            className="ds-celda12 ds-px-60"
+            type="text"
+            inputMode="decimal"
+            value={valorNum('K', f.K)}
+            onFocus={() => alEntrarNum('K')}
+            onBlur={() => alSalirNum('K')}
+            onChange={(e) => alCambiarNum('K', e.target.value)}
+            title={
+              err && err.i === f.i && err.k === 'K'
+                ? err.msg
+                : vacio(f.K)
+                  ? 'Campo obligatorio: digite el factor K del piso.'
+                  : undefined
+            }
+            className={`ds-celda12 ds-px-60${(err && err.i === f.i && err.k === 'K') || vacio(f.K) ? ' ds-err-border' : ''}`}
           />,
         )}
       </td>
@@ -218,13 +326,22 @@ export function RciFloorDesignCells({
         {celdaEditable(
           edit,
           <input
-            type="number"
-            step="any"
-            value={f.Pmin ?? ''}
+            type="text"
+            inputMode="decimal"
+            value={valorNum('Pmin', f.Pmin)}
+            onFocus={() => alEntrarNum('Pmin')}
+            onBlur={() => alSalirNum('Pmin')}
             placeholder={sProy('Pmin') || ''}
-            onChange={(e) => setPiso(f.i, 'Pmin')(e.target.value)}
+            onChange={(e) => alCambiarNum('Pmin', e.target.value)}
             aria-label="Presión mínima del piso"
-            className="ds-celda12 ds-px-60"
+            title={
+              err && err.i === f.i && err.k === 'Pmin'
+                ? err.msg
+                : vacio(f.Pmin)
+                  ? 'Campo obligatorio: digite la presión mínima del piso.'
+                  : undefined
+            }
+            className={`ds-celda12 ds-px-60${(err && err.i === f.i && err.k === 'Pmin') || vacio(f.Pmin) ? ' ds-err-border' : ''}`}
           />,
         )}
       </td>

@@ -104,7 +104,7 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
   /* La línea de 100 psi de la reguladora 1½" solo existe con montantes que llevan gabinete. */
   const spLinea = estado.local.exigeSP === 'Sí' && estado.sp.clase !== 'Clase I';
 
-  return (
+  const cuerpoGrafico = (
     <>
       <ResumenRci items={items} />
       <SubTabsRci
@@ -112,34 +112,63 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
         sub={activa}
         setSub={(id) => navPerf.irA('perfil', id)}
         ancho={210}
+        llena={activa === 'grafico'}
       >
         {activa === 'grafico' ? (
-          <SecRci id="perfil" titulo="Gráfico del perfil" icono="/iconos/grafico_perfil.webp">
+          <SecRci id="perfil" titulo="Gráfico del perfil" icono="/iconos/grafico_perfil.webp" llena>
+            {/* Sin scroll vertical (ped. usuario): el bloque llena exactamente el alto del
+             * sheet (100cqh = contenedor .cf-network-sheet) y el SVG se escala para caber. */}
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(0, 1fr) 300px',
-                gap: 14,
-                alignItems: 'start',
+                /* Lateral más estrecho (300 → 260): el SVG escala por ancho, así que el
+                 * dibujo crece ~10% sin scroll (ped. usuario: «ligeramente más grande»). */
+                gridTemplateColumns: 'minmax(0, 1fr) 260px',
+                gridTemplateRows: 'minmax(0, 1fr)',
+                gap: 10,
+                flex: 1,
+                minHeight: 0,
               }}
             >
-              <PerfilSvg edif={edif} bomba={b} tips={tips} sp={spLinea} />
-              <aside style={{ fontSize: 12, color: 'var(--txt2)', lineHeight: 1.5, minWidth: 0 }}>
-                <h4 style={{ margin: '0 0 4px', fontSize: 12, color: 'var(--txt2)' }}>
+              <div
+                style={{
+                  minWidth: 0,
+                  minHeight: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                <PerfilSvg edif={edif} bomba={b} tips={tips} sp={spLinea} />
+              </div>
+              <aside
+                style={{
+                  fontSize: 10.5,
+                  color: 'var(--txt2)',
+                  lineHeight: 1.25,
+                  minWidth: 0,
+                  height: '100%',
+                  minHeight: 0,
+                  overflowY: 'auto',
+                  scrollbarWidth: 'none',
+                }}
+              >
+                <h4 style={{ margin: '0 0 2px', fontSize: 11, color: 'var(--txt2)' }}>
                   Para qué sirve
                 </h4>
-                <ul style={{ margin: '0 0 10px', paddingLeft: 18 }}>
+                <ul style={{ margin: '0 0 6px', paddingLeft: 15 }}>
                   {PERFIL_SIDE_INFO(Pc).map((nn) => (
                     <li key={nn.t}>
                       <b>{nn.t}</b> {nn.d}
                     </li>
                   ))}
                 </ul>
-                <h4 style={{ margin: '0 0 4px', fontSize: 12, color: 'var(--txt2)' }}>Qué hacer</h4>
+                <h4 style={{ margin: '0 0 2px', fontSize: 11, color: 'var(--txt2)' }}>Qué hacer</h4>
                 {ladoFilas.length ? (
-                  <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  <ul style={{ margin: 0, paddingLeft: 15 }}>
                     {ladoFilas.map((f, i) => (
-                      <li key={`${f.piso}-${i}`} style={{ marginBottom: 3 }}>
+                      <li key={`${f.piso}-${i}`} style={{ marginBottom: 2 }}>
                         <ChipAccion c={f.st} /> <b>{f.piso}</b>: {f.txt}
                       </li>
                     ))}
@@ -150,13 +179,13 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                     límites.
                   </p>
                 )}
-                <details style={{ marginTop: 10 }}>
-                  <summary style={{ fontSize: 11.5, cursor: 'pointer', color: 'var(--txt2)' }}>
+                <details style={{ marginTop: 6 }}>
+                  <summary style={{ fontSize: 10.5, cursor: 'pointer', color: 'var(--txt2)' }}>
                     Notas técnicas
                   </summary>
-                  <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 11.5 }}>
+                  <ul style={{ margin: '4px 0 0', paddingLeft: 15, fontSize: 10.5 }}>
                     {PF_NOTAS(Pc).map((nn) => (
-                      <li key={nn.t} style={{ marginBottom: 4 }}>
+                      <li key={nn.t} style={{ marginBottom: 3 }}>
                         <b>{nn.t}:</b> {nn.d}
                       </li>
                     ))}
@@ -362,5 +391,23 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
         ) : null}
       </SubTabsRci>
     </>
+  );
+  /* En el gráfico el bloque ocupa exactamente el alto del sheet (100cqh) para que no
+   * aparezca scroll vertical ni dentro del lateral ni en la página. */
+  return activa === 'grafico' ? (
+    <div
+      style={{
+        height: '100cqh',
+        maxHeight: '100cqh',
+        display: 'flex',
+        flexDirection: 'column',
+        minHeight: 0,
+        overflow: 'hidden',
+      }}
+    >
+      {cuerpoGrafico}
+    </div>
+  ) : (
+    cuerpoGrafico
   );
 }

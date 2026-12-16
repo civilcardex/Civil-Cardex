@@ -11,6 +11,7 @@ import { CELDA12 } from './RCIEditableCell.tsx';
 import { pisosFueraDeAlcance } from '../../lib/rci/storageZones.ts';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import type { PisoRow, TipCalc, Tipologia, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
+import { fmtEs } from '../../lib/rci/fmtEs.ts';
 /** Chip del estado de la red de una tipología (patrón .tchip del HTML). */
 const TCHIP: CSSProperties = {
   fontSize: 11,
@@ -71,12 +72,22 @@ function ChipRed({
     );
   if (!t) return <span style={{ ...CHIP, color: 'var(--txt3)' }}>—</span>;
   const st = t.ok ? 'CUMPLE' : t.pend ? 'REVISAR' : 'NO CUMPLE';
+  /* Por qué «Sin red» / «Incompleta» (ped. usuario: pararse sobre el chip lo explica):
+   * sin red = la planta del representativo no tiene trazos; incompleta = errores del cálculo. */
+  const errsRed = (t.rd?.errs ?? []).filter((e) => !!e);
+  const tituloRed = t.pend
+    ? `${nombresPisos}: sin red todavía — la planta del piso representativo no tiene trazos RCI dibujados. Dibuje los ramales para calcular la tipología.`
+    : t.ok
+      ? undefined
+      : errsRed.length
+        ? `${nombresPisos}: red incompleta — ${errsRed.slice(0, 3).join(' · ')}${errsRed.length > 3 ? ` … (+${errsRed.length - 3} más)` : ''}`
+        : `${nombresPisos}: red incompleta — la red cerró con errores; revise los avisos de Hidráulica del piso representativo.`;
   return (
     <ChipEstado
       st={st}
       label={t.ok ? 'Calculada' : t.pend ? 'Sin red' : 'Incompleta'}
       /* Sin el planId interno (ped. usuario): los NOMBRES de los pisos de la tipología. */
-      title={t.pend ? `${nombresPisos} sin red todavía` : undefined}
+      title={tituloRed}
     />
   );
 }
@@ -144,10 +155,10 @@ function TablaTipologias({
               const nptRep = rows[g.rep] ? Number(rows[g.rep].npt) : null;
               // Cobertura EFECTIVA (máx(S o L, 2·Dmuro)): es la que usan Nreq y Q1. Solo se
               // añade cuando difiere del par crudo, para no ensuciar la celda normal.
-              const sTxt = `${Number(o.S).toFixed(2)} × ${Number(o.L).toFixed(2)}`;
+              const sTxt = `${fmtEs(Number(o.S))} × ${fmtEs(Number(o.L))}`;
               const efTxt =
                 o.Sef !== o.S || o.Lef !== o.L
-                  ? ` (ef. ${Number(o.Sef).toFixed(2)} × ${Number(o.Lef).toFixed(2)})`
+                  ? ` (ef. ${fmtEs(Number(o.Sef))} × ${fmtEs(Number(o.Lef))})`
                   : '';
               return (
                 <tr key={g.id}>
@@ -171,16 +182,16 @@ function TablaTipologias({
                     {Number(o.S) ? sTxt + efTxt : '—'}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
-                    {o.hz.d ? o.hz.d.toFixed(2) : '—'}
+                    {o.hz.d ? fmtEs(o.hz.d) : '—'}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
-                    {o.Adis ? (o.Adis * 0.092903).toFixed(1) : '—'}
+                    {o.Adis ? fmtEs(o.Adis * 0.092903) : '—'}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
                     {o.Nreq || '—'}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
-                    {o.Qteo ? o.Qteo.toFixed(0) : '—'}
+                    {o.Qteo ? fmtEs(o.Qteo, 0) : '—'}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
                     {g.tipo ? (
@@ -214,7 +225,7 @@ function TablaTipologias({
                     )}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
-                    {nptRep !== null && !isNaN(nptRep) ? nptRep.toFixed(2) : '—'}
+                    {fmtEs(nptRep)}
                   </td>
                   <td className="c" style={{ ...TD, fontSize: 13 }}>
                     <ChipRed

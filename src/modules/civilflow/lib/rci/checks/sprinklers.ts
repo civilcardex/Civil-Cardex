@@ -208,7 +208,7 @@ export function verificarTecho(ctx: ChecksCtx): void {
   addT(
     'Techo ≤ 9,14 m (30 ft) para criterios estándar',
     'NFPA 13 (edición según jurisdicción) cap. 19',
-    ['entradas', 'clas.htecho'],
+    ['tipologias', 'pisos'],
     (t) => {
       const h = t.ro.HtFt / 3.28084;
       /* Sin altura de techo del piso no se verifica; por encima de 9,14 m el módulo no modela

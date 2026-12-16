@@ -28,6 +28,7 @@ function montarTabla(
   filas: ReturnType<typeof filasTipologias>,
   asignar: (i: number, v: string) => void,
   renombrar: (viejo: string, nuevo: string) => string | null,
+  setPisoSpy?: (i: number, k: string) => (v: string) => void,
 ) {
   return renderEnJsdom(
     <TablaPisos
@@ -38,7 +39,7 @@ function montarTabla(
       asignar={asignar}
       renombrar={renombrar}
       globalEstado={ctx.estado}
-      setPiso={() => () => {}}
+      setPiso={(setPisoSpy ?? (() => () => {})) as never}
     />,
   );
 }
@@ -255,7 +256,7 @@ it('la columna «H techo (m)» vuelve entre Sistema y Techo y edita piso.htecho 
     );
     expect(
       r.container.querySelector<HTMLInputElement>('[data-campo="piso:0:htecho"] input')?.value,
-    ).toBe('5.3');
+    ).toBe('5,30');
   } finally {
     await r.unmount();
   }
@@ -286,6 +287,209 @@ it('tooltips de columna: InfoPopover compartido (sin title nativo blanco en los 
       ),
     ).toBe(true);
     expect(r.container.textContent).toContain('Nivel de Piso Terminado. Necesario para el perfil');
+  } finally {
+    await r.unmount();
+  }
+});
+
+/* «Listo» con puerta (ped. usuario): con un campo obligatorio vacío (excepto Zonas) no se
+ * sale de la edición y sale el aviso con el detalle; completo sí sale. */
+it('LISTO bloqueado si falta un obligatorio (H techo); completo sale', async () => {
+  const st = ejemploVerificacion();
+  const completo = {
+    uso: 'Oficinas',
+    almacen: 'No',
+    riesgo: 'Riesgo leve',
+    sistema: 'Húmedo',
+    htecho: '5.3',
+    constr: 'No combustible / no obstruida',
+    techoIncl: 'No',
+    ocultoComb: 'No',
+    qr: 'Sí',
+    K: '5.6',
+    Pmin: '7',
+    S: '3',
+    L: '3',
+    salida: 'Ninguna',
+    vreg: 'Auto',
+    vrp: 'Auto',
+  };
+  const boton = (raiz: ParentNode, texto: string) =>
+    Array.from(raiz.querySelectorAll('button')).find((b) => b.textContent?.trim() === texto);
+
+  const filasIncompletas = filasTipologias(st, clasificar(st)).map((f) => ({
+    ...f,
+    ...completo,
+    pisoTipo: '',
+    htecho: '',
+  }));
+  const r1 = await montarTabla(ctxStub(st), filasIncompletas, vi.fn(), () => null);
+  try {
+    boton(r1.container, 'EDITAR')!.click();
+    await r1.flush();
+    boton(r1.container, 'LISTO')!.click();
+    await r1.flush();
+    /* Sigue en edición y el aviso nombra el faltante. */
+    expect(boton(r1.container, 'LISTO')).toBeTruthy();
+    expect(r1.container.textContent).toContain('No se puede guardar');
+    expect(r1.container.textContent).toContain('H techo (m)');
+  } finally {
+    await r1.unmount();
+  }
+
+  const filasCompletas = filasTipologias(st, clasificar(st)).map((f) => ({
+    ...f,
+    ...completo,
+    pisoTipo: '',
+  }));
+  const r2 = await montarTabla(ctxStub(st), filasCompletas, vi.fn(), () => null);
+  try {
+    boton(r2.container, 'EDITAR')!.click();
+    await r2.flush();
+    boton(r2.container, 'LISTO')!.click();
+    await r2.flush();
+    expect(boton(r2.container, 'EDITAR')).toBeTruthy();
+  } finally {
+    await r2.unmount();
+  }
+});
+
+/* Foco en numérico (ped. usuario: «no se pueden editar ni poner decimales ni coma»):
+ * `celdaEditable` pisaba el onFocus del campo y el valor formateado (5,60) nunca pasaba
+ * a crudo — al teclear, el formato se imponía tecla a tecla. Ahora compone handlers:
+ * enfocado se muestra el crudo guardado y se puede teclear coma/decimales. */
+it('foco en K muestra el crudo y acepta coma decimal al teclear', async () => {
+  const st = ejemploVerificacion();
+  const filas = filasTipologias(st, clasificar(st)).map((f) => ({ ...f, K: '5.6' }));
+  const escritos: string[] = [];
+  const setPisoSpy = (_i: number, k: string) => (v: string) => {
+    if (k === 'K') escritos.push(v);
+  };
+  const r = await montarTabla(ctxStub(st), filas, vi.fn(), () => null, setPisoSpy);
+  try {
+    Array.from(r.container.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'EDITAR')!
+      .click();
+    await r.flush();
+    const input = Array.from(r.container.querySelectorAll<HTMLInputElement>('tbody input')).find(
+      (el) => el.value === '5,60',
+    )!;
+    expect(input, 'K se muestra con coma a 2 decimales sin foco').toBeTruthy();
+    input.focus();
+    await r.flush();
+    expect(input.value).toBe('5.6');
+    escribir(input, '5,8');
+    await r.flush();
+    /* El tecleo con coma llega a setPiso tal cual (num() lo parsea al calcular). */
+    expect(escritos).toContain('5,8');
+    salir(input);
+    await r.flush();
+    expect(input.value).toBe('5,60');
+  } finally {
+    await r.unmount();
+  }
+});
+
+/* H-01/H-03: interpretación COMPLETA con num() en S (rango leve: 1,8–4,6). */
+const botonEditar = (raiz: ParentNode): HTMLButtonElement =>
+  Array.from(raiz.querySelectorAll('button')).find(
+    (b) => b.textContent?.trim() === 'EDITAR',
+  ) as HTMLButtonElement;
+const celdaS = (raiz: ParentNode): HTMLInputElement =>
+  raiz.querySelectorAll<HTMLInputElement>('tbody input.ds-px-40')[0];
+
+it('H-01: «3abc»/«3,2,1»/«3.5,2» no persisten en S; «3,50» sí y el blur normaliza lo editado', async () => {
+  const st = ejemploVerificacion();
+  const filas = filasTipologias(st, clasificar(st))
+    .slice(0, 1)
+    .map((f) => ({ ...f, S: '3.456' }));
+  const escritos: string[] = [];
+  const setPisoSpy = (_i: number, k: string) => (v: string) => {
+    if (k === 'S') escritos.push(v);
+  };
+  const r = await montarTabla(ctxStub(st), filas, vi.fn(), () => null, setPisoSpy);
+  try {
+    botonEditar(r.container).click();
+    await r.flush();
+    const input = celdaS(r.container);
+    input.focus();
+    await r.flush();
+    for (const invalido of ['3abc', '3,2,1', '3.5,2']) {
+      escribir(input, invalido);
+      await r.flush();
+      expect(escritos, `"${invalido}" no debe persistir`).toEqual([]);
+      expect(input.value).toBe(invalido); // borrador visible, sin guardar
+      expect(r.container.textContent).toContain('Fuera de rango');
+    }
+    escribir(input, '3,50');
+    await r.flush();
+    expect(escritos).toEqual(['3,50']);
+    escribir(input, '3,5');
+    await r.flush();
+    salir(input);
+    await r.flush();
+    expect(escritos).toEqual(['3,50', '3,5', '3,50']); // blur normaliza lo tecleado
+  } finally {
+    await r.unmount();
+  }
+});
+
+it('H-03: clic+blur sin teclear no modifica el «3.456» guardado (solo lectura ni en edición)', async () => {
+  const st = ejemploVerificacion();
+  const filas = filasTipologias(st, clasificar(st))
+    .slice(0, 1)
+    .map((f) => ({ ...f, S: '3.456' }));
+  const escritos: string[] = [];
+  const setPisoSpy = (_i: number, k: string) => (v: string) => {
+    if (k === 'S') escritos.push(v);
+  };
+  const r = await montarTabla(ctxStub(st), filas, vi.fn(), () => null, setPisoSpy);
+  try {
+    const input = celdaS(r.container);
+    input.focus();
+    salir(input);
+    await r.flush();
+    expect(escritos).toEqual([]); // jamás «3,46»: precisión guardada intacta
+    botonEditar(r.container).click();
+    await r.flush();
+    const inputEd = celdaS(r.container);
+    inputEd.focus();
+    await r.flush();
+    salir(inputEd);
+    await r.flush();
+    expect(escritos).toEqual([]); // clic+blur sin teclear, tampoco en edición
+  } finally {
+    await r.unmount();
+  }
+});
+
+it('H-01: K inválido queda como borrador sin persistir; válido persiste y el blur normaliza', async () => {
+  const st = ejemploVerificacion();
+  const filas = filasTipologias(st, clasificar(st))
+    .slice(0, 1)
+    .map((f) => ({ ...f, K: '5.6' }));
+  const escritos: string[] = [];
+  const setPisoSpy = (_i: number, k: string) => (v: string) => {
+    if (k === 'K') escritos.push(v);
+  };
+  const r = await montarTabla(ctxStub(st), filas, vi.fn(), () => null, setPisoSpy);
+  try {
+    botonEditar(r.container).click();
+    await r.flush();
+    const input = Array.from(r.container.querySelectorAll<HTMLInputElement>('tbody input')).find(
+      (el) => el.value === '5,60',
+    )!;
+    input.focus();
+    await r.flush();
+    escribir(input, '5abc');
+    await r.flush();
+    expect(escritos).toEqual([]);
+    expect(input.value).toBe('5abc'); // borrador visible
+    escribir(input, '5,8');
+    await r.flush();
+    salir(input);
+    await r.flush();
+    expect(escritos).toEqual(['5,8', '5,80']); // tecleo válido + blur normaliza lo editado
   } finally {
     await r.unmount();
   }

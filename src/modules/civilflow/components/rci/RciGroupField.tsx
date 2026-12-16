@@ -1,8 +1,10 @@
 /** Controles de valor de los campos del grupo RCI (Red Contra Incendio) y su conversión con
  *  rango: cada campo se pinta según su naturaleza (desplegable o entrada tecleada) y solo se
  *  guarda lo válido. */
-import type { CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { celdaEditable } from './RCIEditableCell.tsx';
+import { num } from '../../lib/rci/hydraulics.ts';
+import { fmtEs, fmtEntradaNum } from '../../lib/rci/fmtEs.ts';
 import type { DefCampo } from './RCIGroupTable.tsx';
 import type { RciResult, RciState } from '../../lib/rci/types.ts';
 
@@ -28,20 +30,25 @@ export function convertirNumero(
   R: RciResult,
 ): ConversionNumerica {
   const rg = d.rango?.(estado, R) ?? null;
-  const normalized = v.trim().replace(',', '.');
-  if (rg && v !== '') {
-    const n = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized) ? Number(normalized) : NaN;
-    const fuera =
-      isNaN(n) || (rg.min !== undefined && n < rg.min) || (rg.max !== undefined && n > rg.max);
-    if (fuera) {
-      return {
-        valido: false,
-        borrador: v,
-        mensaje: `Fuera de rango: ${txtRango(rg)} — no se guarda.`,
-      };
-    }
+  if (v === '') return { valido: true, valor: '' };
+  const n = num(v);
+  if (
+    n === null ||
+    (rg?.min !== undefined && n < rg.min) ||
+    (rg?.max !== undefined && n > rg.max)
+  ) {
+    return {
+      valido: false,
+      borrador: v,
+      mensaje: `Fuera de rango: ${txtRango(rg ?? {})} — no se guarda.`,
+    };
   }
-  return { valido: true, valor: normalized };
+  // Conserva el separador final y los ceros mientras se escribe, por ejemplo «2,0».
+  const texto = v.trim().replace('−', '-');
+  return {
+    valido: true,
+    valor: texto.includes(',') ? texto.replace(/\./g, '').replace(',', '.') : texto,
+  };
 }
 
 interface PropsRciGroupField {
@@ -78,6 +85,15 @@ export function RciGroupField({
   alCambiarNumero: onChangeNum,
   alSalirNumero: blurNum,
 }: PropsRciGroupField) {
+  /* Numéricos con coma a 2 decimales (ped. usuario): crudo solo con foco o borrador inválido;
+   * al salir se normaliza lo persistido (coma en pantalla, parseo tolerante en num()). */
+  const [foco, setFoco] = useState(false);
+  /* Numérico SIN rango: borrador inválido local visible (borde de error) que no se persiste. */
+  const [borradorLocal, setBorradorLocal] = useState<string | null>(null);
+  /* Último tecleo en esta sesión de foco: el blur solo normaliza si hubo edición efectiva. */
+  const editadaRef = useRef<string | null>(null);
+  const mostrado = borradorLocal !== null ? borradorLocal : valorMostrado;
+  const conErrVisible = conError || borradorLocal !== null;
   /* Opciones [valor, etiqueta]: los pares tal cual, o cada opción simple como su
    * propia etiqueta. Ej: clas.constr guarda el value corto y muestra el largo. */
   const pares: readonly (readonly [string, string])[] =
@@ -94,7 +110,10 @@ export function RciGroupField({
         data-campo={d.path}
         aria-label={d.lbl}
         value={v}
-        onChange={(e) => set?.(e.target.value)}
+        onChange={(e) => {
+          if (!editable) return;
+          set?.(e.target.value);
+        }}
         style={{ ...ctrlS, width: anchoCtl }}
       >
         {v && !pares.some(([value]) => value === v) ? (
@@ -112,21 +131,80 @@ export function RciGroupField({
       <input
         data-campo={d.path}
         aria-label={d.lbl}
-        /* Con rango: type="text" + inputMode decimal (misma vía que el
-         * modal de dibujo automático) — el number nativo en locale en
-         * devuelve '' para «2,5» (coma) y el valor inválido burlaba el
-         * gate a mitad de tecleo. El parseo coma→punto lo hace
-         * onChangeNum. Sin rango: number nativo como siempre. */
-        type={d.num && !d.rango ? 'number' : 'text'}
-        inputMode={d.rango ? 'decimal' : undefined}
-        step="any"
-        value={valorMostrado}
-        onChange={(e) => (d.rango ? onChangeNum(d, e.target.value) : set?.(e.target.value))}
-        onBlur={d.rango ? blurNum : undefined}
+        /* Numéricos: siempre texto con teclado decimal — el number nativo no acepta coma
+         * («2,5» → '') y burlaba la validación; el parseo coma→punto lo hacen onChangeNum
+         * (con rango) o num() (sin rango, ya tolerante a coma). */
+        type="text"
+        inputMode={d.num ? 'decimal' : undefined}
+        value={d.num && !foco && !conErrVisible ? fmtEntradaNum(mostrado) : mostrado}
+        onFocus={
+          d.num
+            ? () => {
+                if (!editable) return;
+                editadaRef.current = null;
+                setFoco(true);
+              }
+            : undefined
+        }
+        onChange={(e) => {
+          if (!editable) return;
+          const val = e.target.value;
+          if (!d.num) {
+            set?.(val);
+            return;
+          }
+          if (d.rango) {
+            editadaRef.current = val;
+            setBorradorLocal(null);
+            onChangeNum(d, val);
+            return;
+          }
+          /* Sin rango: cadena completa con num(); inválido = borrador local, sin persistir.
+           * Vacío conserva el comportamiento actual de Grupo (campo opcional que se limpia). */
+          if (val === '') {
+            editadaRef.current = null;
+            setBorradorLocal(null);
+            set?.(val);
+            return;
+          }
+          const n = num(val);
+          if (n === null || !Number.isFinite(n)) {
+            editadaRef.current = null;
+            setBorradorLocal(val);
+            return;
+          }
+          editadaRef.current = val;
+          setBorradorLocal(null);
+          set?.(val);
+        }}
+        onBlur={
+          d.num
+            ? () => {
+                setFoco(false);
+                /* H-03: en solo lectura el blur no escribe ni normaliza (ni alCambiarNumero). */
+                if (!editable) return;
+                const editada = editadaRef.current;
+                const habiaError = conError;
+                editadaRef.current = null;
+                setBorradorLocal(null);
+                if (d.rango) {
+                  blurNum();
+                  /* Solo si el tecleo fue válido (sin error del padre) se normaliza lo editado. */
+                  if (editada === null || habiaError) return;
+                  const n = num(editada);
+                  if (n !== null && Number.isFinite(n)) onChangeNum(d, fmtEs(n));
+                } else {
+                  if (editada === null) return;
+                  const n = num(editada);
+                  if (n !== null && Number.isFinite(n)) set?.(fmtEs(n));
+                }
+              }
+            : undefined
+        }
         style={{
           ...ctrlS,
           width: anchoCtl,
-          ...(conError ? { borderColor: 'var(--err, #F04545)' } : {}),
+          ...(conErrVisible ? { borderColor: 'var(--err, #F04545)' } : {}),
         }}
       />
     ),

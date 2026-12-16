@@ -55,7 +55,7 @@ describe('RCIInputDefs — caracterización', () => {
     const counts = Object.fromEntries(CATEGORIAS.map((k) => [k, GRUPOS[k].length]));
     expect(counts).toEqual({
       normativa: 15,
-      clasificacion: 5,
+      clasificacion: 4,
       tuberia: 5,
       montantes: 11,
       siamesa: 14,
@@ -65,7 +65,7 @@ describe('RCIInputDefs — caracterización', () => {
       tanque: 2,
     });
     const total = Object.values(counts).reduce((a: number, b: number) => a + b, 0);
-    expect(total).toBe(75);
+    expect(total).toBe(74);
   });
 
   it('Ø de siamesa y de montante sin opciones menores a 4″ (ped. usuario 2026-12-10)', () => {

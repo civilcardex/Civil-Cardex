@@ -5,6 +5,7 @@ import type { DefCampo } from '../RCIGroupTable.tsx';
 import { NOM } from '../../../lib/rci/tables.ts';
 import { MATERIALES } from '../../../utils/rci/RCIRowsModel.ts';
 import { num } from '../../../lib/rci/hydraulics.ts';
+import { fmtEs } from '../../../lib/rci/fmtEs.ts';
 
 export const GRUPO_SELECCION: DefCampo[] = [
   {
@@ -139,8 +140,7 @@ export const GRUPO_SUCCION: DefCampo[] = [
     lbl: 'Presión atmosférica',
     num: true,
     uni: 'm.c.a.',
-    ayu: (_r, e) =>
-      `Vacío = ${(10.33 - (num(e.bomba.altitud) || 0) / 900).toFixed(2)} m (10,33 − h/900)`,
+    ayu: (_r, e) => `Vacío = ${fmtEs(10.33 - (num(e.bomba.altitud) || 0) / 900)} m (10,33 − h/900)`,
   },
   {
     path: 'bomba.tagua',

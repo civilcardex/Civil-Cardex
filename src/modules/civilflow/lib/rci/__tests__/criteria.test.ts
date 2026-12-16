@@ -64,3 +64,82 @@ it('la cobertura efectiva usa max(separación, 2·Dmuro) sin cambiar el N de ram
   expect(sinMuro.Sef).toBe(3);
   expect(sinMuro.Areal).toBeCloseTo(9 / 0.092903, 5);
 });
+
+/* Golden de la imagen NFPA 13 (adjunta por el usuario): reducción QR con área base leve
+ * 1500 ft² y techo en m. y = 55 − 1,5·H (%) entre 10 y 20 ft; piso de 768 ft² no se alcanza
+ * con las áreas HZ actuales (mínimo reducido: 1500·0,6 = 900). */
+it.each([
+  { hM: 3.0, desc: '≤10 ft', red: 0.4, adis: 900 },
+  { hM: 4.0, desc: '14 ft', red: 0.35315, adis: 970.28 },
+  { hM: 5.3, desc: '17,39 ft (el ejemplo)', red: 0.28917, adis: 1066.25 },
+  { hM: 6.0, desc: '19,69 ft', red: 0.25472, adis: 1117.9 },
+  { hM: 6.5, desc: '>20 ft sin reducción', red: 0, adis: 1500 },
+])('QR imagen NFPA: techo $hM m ($desc) → Adis $adis ft²', ({ hM, red, adis }) => {
+  const r = criterios(
+    {
+      riesgo: 'Riesgo leve',
+      sistema: 'Húmedo',
+      htecho: hM,
+      qr: 'Sí',
+      constr: '',
+      techoIncl: 'No',
+      ocultoComb: 'No',
+    },
+    { K: 5.6, Pmin: 7, S: 3, L: 3, Dmuro: 0 },
+  );
+  expect(r.RedQR).toBeCloseTo(red, 4);
+  expect(r.Adis).toBeCloseTo(adis, 1);
+});
+
+it('QR bordes exactos: H=10 ft → 40 %; H=20 ft → 25 % (1500→1125)', () => {
+  const base = { K: 5.6, Pmin: 7, S: 3, L: 3, Dmuro: 0 };
+  const c = (htecho: number) =>
+    criterios(
+      {
+        riesgo: 'Riesgo leve',
+        sistema: 'Húmedo',
+        htecho,
+        qr: 'Sí',
+        constr: '',
+        techoIncl: 'No',
+        ocultoComb: 'No',
+      },
+      base,
+    );
+  expect(c(10 / 3.28084).RedQR).toBeCloseTo(0.4, 4);
+  const b20 = c(20 / 3.28084);
+  expect(b20.RedQR).toBeCloseTo(0.25, 4);
+  expect(b20.Adis).toBeCloseTo(1125, 1);
+});
+
+it('QR excluido: riesgo extra (hz.qr=false) y sin QR no reducen aunque haya techo bajo', () => {
+  const geo = { K: 5.6, Pmin: 7, S: 3, L: 3, Dmuro: 0 };
+  const extra = criterios(
+    {
+      riesgo: 'Riesgo extra G1',
+      sistema: 'Húmedo',
+      htecho: 3,
+      qr: 'Sí',
+      constr: '',
+      techoIncl: 'No',
+      ocultoComb: 'No',
+    },
+    geo,
+  );
+  expect(extra.RedQR).toBe(0);
+  expect(extra.Adis).toBe(2500);
+  const sinQr = criterios(
+    {
+      riesgo: 'Riesgo leve',
+      sistema: 'Húmedo',
+      htecho: 3,
+      qr: 'No',
+      constr: '',
+      techoIncl: 'No',
+      ocultoComb: 'No',
+    },
+    geo,
+  );
+  expect(sinQr.RedQR).toBe(0);
+  expect(sinQr.Adis).toBe(1500);
+});

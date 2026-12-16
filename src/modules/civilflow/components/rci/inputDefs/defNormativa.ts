@@ -5,6 +5,7 @@ import type { DefCampo } from '../RCIGroupTable.tsx';
 import { perfilRciDe } from '../../../constants/rciCountryStandards.ts';
 import { SINO, ZONAS_SIS } from '../../../utils/rci/RCIRowsModel.ts';
 import { zonaSis } from '../../../lib/rci/index.ts';
+import { fmtEs } from '../../../lib/rci/fmtEs.ts';
 
 export const GRUPO_NORMATIVA: DefCampo[] = [
   {
@@ -100,7 +101,7 @@ export const GRUPO_NORMATIVA: DefCampo[] = [
       const p = perfilRciDe(e.meta.pais);
       const z = zonaSis(e);
       if (z.auto)
-        return `Auto con NSR-10: zona ${z.z} (mayor de Aa y Av = ${z.a?.toFixed(2)}). Elija otra solo si la autoridad lo indica`;
+        return `Auto con NSR-10: zona ${z.z} (mayor de Aa y Av = ${fmtEs(z.a)}). Elija otra solo si la autoridad lo indica`;
       if (e.meta.pais === 'Colombia' && !e.local.zonaSis)
         return 'Con NSR-10 se calcula sola al escribir Aa y Av en el parámetro sísmico';
       return `Según la norma sísmica del país (${p.normSis || 'norma local'}). ${

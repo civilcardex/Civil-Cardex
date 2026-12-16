@@ -80,7 +80,7 @@ it('celda S × L muestra el par efectivo cuando Dmuro lo amplía', async () => {
     />,
   );
   try {
-    expect(r.container.textContent).toContain('3.20 × 3.00 (ef. 3.40 × 3.40)');
+    expect(r.container.textContent).toContain('3,20 × 3,00 (ef. 3,40 × 3,40)');
   } finally {
     r.unmount();
   }

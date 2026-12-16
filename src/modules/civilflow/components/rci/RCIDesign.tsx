@@ -7,7 +7,6 @@ import { focusRciInput } from './RCIInputTableScroll.tsx';
 import { usePlans } from '../../context/PlansContext.tsx';
 import { useProject } from '../../context/ProjectContext.tsx';
 import { saveToStorage, getActiveProyectoId } from '../../services/storageService.ts';
-import { leerDocDePlan } from '../../utils/readPlanDrawing.ts';
 import { loadRciDatos, saveRciDatos } from '../../services/projectDataService.ts';
 import { RCI_ESTADO_VIVO_KEY, VISOR_ACTIVE_PLAN_ID_KEY } from '../../constants/storage-keys.ts';
 import {
@@ -18,38 +17,19 @@ import {
 } from '../../utils/fixtureEvents.ts';
 import { extraerGris, mezclarOverrides } from '../../utils/rci/extract.ts';
 import { TECHO_DEF } from '../../utils/rci/ExtractNetwork.ts';
-import type { PisoRciFuente } from '../../utils/rci/extract.ts';
-import {
-  nuevoAcumulador,
-  registrarEvento,
-  seleccionarFuentes,
-  consumir,
-  type EntradaFuenteRci,
-} from '../../utils/rci/fuentesRci.ts';
+import { registrarEvento, consumir } from '../../utils/rci/fuentesRci.ts';
 import { sembrarRci } from '../../utils/rci/RCIRowsModel.ts';
 import { inicializarZonasDeTipo } from '../../utils/rci/rciTypes.ts';
 import { SUBS_POR_TAB } from '../../utils/rci/RCIRowsModelExtras.ts';
 import { clasificar, compute, num } from '../../lib/rci/index.ts';
-import type { CentroRociador, DibujoPiso } from '../../lib/rci/checks.ts';
 import type { RciState, TipCalc } from '../../lib/rci/types.ts';
-import { escalaDeDoc } from '../../utils/planScale.ts';
-import { factorMPorPx } from '../../lib/PlanoEngine/planoCoords.ts';
-import { puntoEnORectangulo } from '../../lib/shared/geometry.ts';
-import { rociadorFluye } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
-import type { DrawingData } from '../../utils/drawingSyncTypes.ts';
 import { NavRciProvider, TABS_RCI, type RciCtx, type TabRci } from './RCIUI.tsx';
 import { RciActiveFloorRow, RciDesignTopBar } from './RCIDesignHeader.tsx';
 import { RciDesignPanels } from './RCIDesignPanels.tsx';
 import { aplicarPerfilPais } from './countryDesignProfile.ts';
 import RciGuiaModal from './RCIGuideModal.tsx';
-
-/** Índice por plano (ronda 4B): la fuente ya leída se reutiliza mientras su firma no cambie,
- *  así un EV_TRAZOS_SAVED de UN plano no re-lee el trazo de todos. La firma lleva proyecto,
- *  piso y nombre: cambia cualquiera de ellos y la entrada se re-lee (nunca queda rancio). */
-const cacheFuentes = new Map<string, EntradaFuenteRci>();
-/** Eventos EV_TRAZOS_SAVED agrupados entre renders (ver fuentesRci.ts): qué planos re-leer —
- *  acumula VARIOS eventos (la marca escalar anterior pisaba a los anteriores del grupo). */
-const acumuladorTrazos = nuevoAcumulador();
+import { acumuladorTrazosFuentes, useRciFloorSources } from './rciFloorSources.ts';
+import { useRciDrawingSync } from './useRciDrawingSync.ts';
 
 /** Rótulo legible de un huérfano del merge (dato digitado cuyo dibujo dejó de existir). */
 const TIPO_HUERFANO: Record<string, string> = {
@@ -95,7 +75,8 @@ function RciDesign() {
       // devuelve false y no tocamos el tick). Sin detalle (emisor antiguo) acumula la
       // invalidación amplia, como antes. Varios eventos ANTES del render se ACUMULAN: todos
       // re-leen (antes la marca escalar solo recordaba al último del grupo).
-      if (!registrarEvento(acumuladorTrazos, detalle, String(getActiveProyectoId() ?? ''))) return;
+      if (!registrarEvento(acumuladorTrazosFuentes, detalle, String(getActiveProyectoId() ?? '')))
+        return;
       setTrazosTick((t) => t + 1);
     };
     window.addEventListener(EV_TRAZOS_SAVED, h);
@@ -106,30 +87,13 @@ function RciDesign() {
      para re-leer solo los planos tocados y el resto del estado queda como estaba. Sin esto,
      un remontaje podría reusar marcas viejas y saltarse una re-lectura. */
   useEffect(() => {
-    consumir(acumuladorTrazos);
+    consumir(acumuladorTrazosFuentes);
   }, [trazosTick]);
 
-  /* El caché y el acumulador son de MÓDULO a propósito: un ref leído en render lo veta el linter
-   * (react-hooks/refs) y sobreviven a re-montajes sin quedar rancios porque la firma incluye
-   * proyecto, piso y nombre. Un EV_TRAZOS_SAVED de UN plano re-lee SOLO ese plano. */
   /** Fuentes por plano confirmado: label y NPT (Nivel de Piso Terminado) del piso + doc de trazos
    *  RCI (Red Contra Incendio); la acumulación/selección/poda vive en fuentesRci.ts. Ej: dos
    *  guardados (planos 3 y 7) → se re-leen 3 y 7; el resto sale de caché si su firma no cambió. */
-  const fuentes = useMemo<PisoRciFuente[]>(() => {
-    const proyecto = String(getActiveProyectoId() ?? '');
-    return seleccionarFuentes(
-      acumuladorTrazos,
-      plans,
-      pisos,
-      cacheFuentes,
-      (planId) => leerDocDePlan<DrawingData>(planId),
-      proyecto,
-    );
-    // trazosTick es la dependencia viva (EV_TRAZOS_SAVED del autosave del visor) — sin él,
-    // los ramales/muros/rociadores dibujados DESPUÉS de montar RCI no llegaban a
-    // «Ramales del piso» ni a las verificaciones (doc rancio, orig. usuario).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plans, pisos, trazosTick]);
+  const fuentes = useRciFloorSources(plans, pisos, trazosTick);
 
   /** Techo (m) con el que se extrae el gris: el de la tipología del piso activo — la misma vía
    *  que RciHidraulica (tip.roc.HtFt/3.28084, que para la tipología ACTIVA es el htecho de
@@ -215,116 +179,7 @@ function RciDesign() {
     window.addEventListener(EV_PLAN_LOADED, sync);
     return () => window.removeEventListener(EV_PLAN_LOADED, sync);
   }, []);
-  /** Geometría del piso activo para las verificaciones de dibujo (muros vs ramales, ped.
-   *  usuario): guías marcadas esMuro + ramales rci (Red Contra Incendio) del doc de trazos, convertidos px→m con la
-   *  escala del doc. Sin piso activo no hay verificación de muros. */
-  const dibujo = useMemo<DibujoPiso | null>(() => {
-    if (!planIdActivo) return null;
-    const doc = leerDocDePlan(planIdActivo) as unknown as {
-      ramales?: Array<{
-        id?: string;
-        net?: string;
-        tipo?: string;
-        pts?: number[][];
-        accesorioInicio?: string;
-        accesorioFin?: string;
-        accMed?: Record<string, string>;
-      }>;
-      guideLines?: Array<{ esMuro?: boolean; pts?: number[][] }>;
-    } | null;
-    if (!doc) return null;
-    const mPorPx = factorMPorPx(escalaDeDoc(planIdActivo) ?? 0.5);
-    const conv = (pts: number[][]): number[][] => pts.map(([x, y]) => [x * mPorPx, y * mPorPx]);
-    /* Centros REALES de los rociadores (inicio/fin/cuerpo, fluyan o no). Los círculos de radio
-       S se trazan sobre estos centros; la verificación de muro mide la perpendicular desde
-       cada centro, no desde el ramal. */
-    const rocPts: CentroRociador[] = [];
-    const tipoDe = (v: string): CentroRociador['tipo'] => {
-      const base = v.split('#')[0].replace(/NF$/, '');
-      if (base === 'rociadorMontante') return 'montante';
-      if (base === 'rociador') return 'colgante';
-      return 'otro';
-    };
-    for (const r of doc.ramales || []) {
-      if (r.net !== 'rci' || r.tipo === 'tributario' || !r.pts) continue;
-      const id = r.id || '';
-      const añadir = (v: string | undefined, pt: number[] | undefined): void => {
-        if (!v || !/rociador/i.test(v) || !pt) return;
-        const [x, y] = conv([pt])[0];
-        rocPts.push({ x, y, tipo: tipoDe(v), fluye: rociadorFluye(v), ramalId: id });
-      };
-      añadir(r.accesorioInicio, r.pts[0]);
-      añadir(r.accesorioFin, r.pts[r.pts.length - 1]);
-      for (const [k, v] of Object.entries(r.accMed || {})) {
-        const m = k.match(/^accMed(\d+)$/);
-        if (m) añadir(v, r.pts[+m[1]]);
-      }
-    }
-    return {
-      planId: planIdActivo,
-      muros: (doc.guideLines || []).filter((g) => g.esMuro).map((g) => conv(g.pts || [])),
-      ramPts: (doc.ramales || [])
-        .filter((r) => r.net === 'rci' && r.tipo === 'ramal')
-        .map((r) => conv(r.pts || [])),
-      rocPts,
-    };
-    // ponytail: trazosTick es la dependencia viva — el doc se re-lee de localStorage por tick.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planIdActivo, trazosTick]);
-  /** Rectángulo de fuego DEFINIDO (área esRectFuego del piso activo) para la sub Rociadores →
-   *  Rectángulo de fuego: polígono/rociadores en m + conteo real de ramales y rociadores
-   *  dentro (ray casting). Presente solo si el usuario lo marcó en el dibujo. */
-  const rectFuego = useMemo<NonNullable<RciCtx['rectFuego']> | null>(() => {
-    if (!planIdActivo) return null;
-    const doc = leerDocDePlan(planIdActivo) as unknown as {
-      ramales?: Array<{
-        id?: string;
-        net?: string;
-        tipo?: string;
-        pts?: number[][];
-        accMed?: Record<string, string>;
-        accesorioInicio?: string;
-        accesorioFin?: string;
-      }>;
-      areas?: Array<{ esRectFuego?: boolean; net?: string; pts?: number[][]; areaM2?: number }>;
-    } | null;
-    if (!doc) return null;
-    const area = (doc.areas || []).find((a) => a.esRectFuego);
-    if (!area || !area.pts || area.pts.length < 3) return null;
-    const mPorPx = factorMPorPx(escalaDeDoc(planIdActivo) ?? 0.5);
-    const conv = (pts: number[][]): number[][] => pts.map(([x, y]) => [x * mPorPx, y * mPorPx]);
-    const ptsM = conv(area.pts);
-    const rocPts: number[][] = [];
-    const ramalesDentro: string[] = [];
-    const ramPtsM: number[][][] = [];
-    for (const r of doc.ramales || []) {
-      if (r.net !== 'rci' || r.tipo === 'tributario' || !r.pts) continue;
-      ramPtsM.push(conv(r.pts));
-      /* Solo los rociadores que FLUYEN cuentan como «en operación». El centro dentro O sobre el
-       * borde del área se considera cubierto (ray casting + tolerancia en el borde). Se incluyen
-       * inicio, fin e intermedios (incluidos los auto-dibujados). */
-      let rociadoresDentro = 0;
-      const posDe = (pt: number[] | undefined): number[] | null => (pt ? conv([pt])[0] : null);
-      const suma = (pt: number[] | null): void => {
-        if (!pt) return;
-        rocPts.push(pt);
-        if (puntoEnORectangulo(pt, ptsM)) rociadoresDentro++;
-      };
-      suma(rociadorFluye(r.accesorioInicio) ? posDe(r.pts[0]) : null);
-      suma(rociadorFluye(r.accesorioFin) ? posDe(r.pts[r.pts.length - 1]) : null);
-      const acc = r.accMed || {};
-      for (const [k, v] of Object.entries(acc)) {
-        if (!rociadorFluye(v)) continue;
-        const m = k.match(/^accMed(\d+)$/);
-        const idx = m ? +m[1] : -1;
-        suma(posDe(r.pts[idx]));
-      }
-      if (rociadoresDentro > 0 && r.id) ramalesDentro.push(r.id);
-    }
-    return { ptsM, areaM2: area.areaM2 ?? 0, rocPts, ramalesDentro, ramPtsM };
-    // ponytail: trazosTick vive — relectura de localStorage por tick (doc fresco).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planIdActivo, trazosTick]);
+  const { dibujo, rectFuego } = useRciDrawingSync(planIdActivo, trazosTick);
   const R = useMemo(
     () => (estado && tips ? compute(estado, tips, dibujo ?? undefined) : null),
     [estado, tips, dibujo],

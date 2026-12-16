@@ -32,7 +32,7 @@ const LEG_ITEM: CSSProperties = {
   display: 'inline-flex',
   gap: 6,
   alignItems: 'center',
-  fontSize: 11,
+  fontSize: 13,
   color: 'var(--txt2)',
 };
 /** Bloque "Corte esquemático": el corte del edificio por tipologías (ElevSvg ya portado) con la

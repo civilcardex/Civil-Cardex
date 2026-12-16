@@ -68,7 +68,12 @@ export function RciFloorRow({
           <input
             value={f.uso}
             onChange={(e) => setPiso(f.i, 'uso')(e.target.value)}
-            className="ds-celda12 ds-px-84"
+            title={
+              String(f.uso ?? '').trim() === ''
+                ? 'Campo obligatorio: digite el uso del piso.'
+                : undefined
+            }
+            className={`ds-celda12 ds-px-84${String(f.uso ?? '').trim() === '' ? ' ds-err-border' : ''}`}
           />,
         )}
       </td>
@@ -117,11 +122,16 @@ export function RciFloorRow({
           <select
             value={f.almacen}
             aria-label={`Almacenamiento de ${f.nombre}`}
+            title={
+              String(f.almacen ?? '').trim() === ''
+                ? 'Campo obligatorio: elija Sí o No (las zonas se registran aparte).'
+                : undefined
+            }
             onChange={(e) => {
               setErr(null);
               setPiso(f.i, 'almacen')(e.target.value);
             }}
-            className="ds-celda12 ds-px-58"
+            className={`ds-celda12 ds-px-58${String(f.almacen ?? '').trim() === '' ? ' ds-err-border' : ''}`}
           >
             <option value="" disabled />
             <option value="No">No</option>

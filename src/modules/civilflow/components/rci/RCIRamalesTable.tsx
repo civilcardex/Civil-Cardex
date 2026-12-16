@@ -126,7 +126,7 @@ export function RciRamalesTable({
   /** Resultado de la red (totales del footer); null = red sin calcular. */
   rd: Pick<RedResult, 'dibTot' | 'flTot'> | null;
   editRam: boolean;
-  setRamal: (fila: FilaRamalRci, k: 'dn' | 'troc') => (v: string) => void;
+  setRamal: (fila: FilaRamalRci, k: string) => (v: string) => void;
   /** Cota de los ramales (placeholder de la cota por ramal). */
   zRamTxt: string;
   /** ¿Los rociadores con flujo igualan lo que exige el área? (color del chip). */
@@ -159,7 +159,7 @@ export function RciRamalesTable({
           <colgroup span={2} />
           <colgroup span={4} />
           <colgroup span={2} />
-          <colgroup span={2} />
+          <colgroup span={3} />
           <colgroup span={10} />
           <thead>
             <tr>
@@ -175,7 +175,7 @@ export function RciRamalesTable({
               <th scope="colgroup" colSpan={2} style={THW}>
                 Tubería del ramal (Ø único)
               </th>
-              <th scope="colgroup" colSpan={2} style={THW}>
+              <th scope="colgroup" colSpan={3} style={THW}>
                 Brazo
               </th>
               <th scope="colgroup" colSpan={10} style={THW}>
@@ -250,23 +250,23 @@ export function RciRamalesTable({
                 </InfoPopover>
               </th>
               <th scope="col" style={THW}>
+                <InfoPopover texto="Brazo del ramal: L ramal − (fluyen − 1) × S, desde el último rociador que fluye hasta la conexión (fórmula del archivo v1.7.82)">
+                  Longitud (m)
+                </InfoPopover>
+              </th>
+              <th scope="col" style={THW}>
                 <InfoPopover texto="Cota de los ramales (m sobre el NPT) — se define en el panel superior (solo lectura)">
                   Cota (m)
                 </InfoPopover>
               </th>
               <th scope="col" style={THW}>
-                <InfoPopover texto="L ramal − (fluyen − 1) × S: desde el último rociador que fluye hasta la conexión. Con geometría del dibujo es la distancia real">
-                  Brazo (m)
+                <InfoPopover texto="Diámetro con el que se calculó (el Auto resuelto por velocidad máxima)">
+                  Ø usado
                 </InfoPopover>
               </th>
               <th scope="col" style={THW}>
                 <InfoPopover texto="Fricción en la tubería del ramal + accesorios del brazo">
                   Pérdidas (psi)
-                </InfoPopover>
-              </th>
-              <th scope="col" style={THW}>
-                <InfoPopover texto="Presión por diferencia de cota entre el ramal y su nudo">
-                  Pe (psi)
                 </InfoPopover>
               </th>
               <th scope="col" style={THW}>
@@ -292,6 +292,11 @@ export function RciRamalesTable({
                 <InfoPopover texto="Presión real del nudo">P equil. (psi)</InfoPopover>
               </th>
               <th scope="col" style={THW}>
+                <InfoPopover texto="Ramal o tramo que exige la mayor presión en el nudo de conexión: Q equil. y P equil. de esta fila se equilibran a esa presión">
+                  Gobierna
+                </InfoPopover>
+              </th>
+              <th scope="col" style={THW}>
                 <InfoPopover texto="Cálculo completo y dentro de límites">Estado</InfoPopover>
               </th>
             </tr>
@@ -310,7 +315,7 @@ export function RciRamalesTable({
             ))}
             {rams.length === 0 && (
               <tr>
-                <td colSpan={21} style={TDC}>
+                <td colSpan={22} style={TDC}>
                   Sin ramales extraídos: dibuje trazos en el plano y confírmelo.
                 </td>
               </tr>
@@ -326,7 +331,7 @@ export function RciRamalesTable({
               <td className="c" style={{ ...TDC, fontWeight: 700 }}>
                 {rd ? rd.flTot : '—'}
               </td>
-              <td colSpan={16} className="c" style={{ ...TDC, color: 'var(--txt2)' }}>
+              <td colSpan={17} className="c" style={{ ...TDC, color: 'var(--txt2)' }}>
                 {rd ? (
                   <>
                     <ChipEstado

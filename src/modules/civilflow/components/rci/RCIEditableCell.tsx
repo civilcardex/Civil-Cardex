@@ -18,6 +18,9 @@ export const IN_CELDA: CSSProperties = {
   textAlignLast: 'center',
   appearance: 'none',
   boxSizing: 'border-box',
+  /* Alto fijo de celda de texto (ped. usuario): ON/OFF casi iguales, sin salto de fila. */
+  height: '16px',
+  lineHeight: '16px',
   margin: 0,
 };
 
@@ -56,7 +59,12 @@ export function anchoValor(v: unknown): string {
  *  readOnly/disabled gateado por `on`. Ej: {celdaEditable(edit && !off, <input ... />)}. */
 export function celdaEditable(on: boolean, control: ReactElement): ReactNode {
   const isSelect = control.type === 'select';
-  const props = control.props as { style?: CSSProperties; disabled?: boolean; readOnly?: boolean };
+  const props = control.props as {
+    style?: CSSProperties;
+    disabled?: boolean;
+    readOnly?: boolean;
+    onFocus?: (e: { target: { select?: () => void; blur: () => void } }) => void;
+  };
   return cloneElement(
     control as ReactElement<{ style?: CSSProperties; disabled?: boolean; readOnly?: boolean }>,
     {
@@ -71,11 +79,17 @@ export function celdaEditable(on: boolean, control: ReactElement): ReactNode {
               ? {
                   // Selección horizontal (ped. usuario 2026-11-20): click en la celda activa
                   // selecciona TODO su contenido de una, listo para sobreescribirlo.
-                  onFocus: (e: { target: { select: () => void } }) => e.target.select(),
+                  onFocus: (e: { target: { select: () => void; blur: () => void } }) => {
+                    props.onFocus?.(e);
+                    e.target.select();
+                  },
                 }
               : {
                   tabIndex: -1,
-                  onFocus: (e: { target: { blur: () => void } }) => e.target.blur(),
+                  onFocus: (e: { target: { blur: () => void } }) => {
+                    props.onFocus?.(e);
+                    e.target.blur();
+                  },
                 }),
             className: ((props as { className?: string }).className ?? '') + ' no-spin',
           }),

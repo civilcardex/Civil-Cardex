@@ -25,13 +25,6 @@ export const GRUPO_CLASIFICACION: DefCampo[] = [
     ayu: 'Seco: área +30 %, C acero 100, sin reducción QR. El tiempo de llegada del agua, el volumen, los equipos y el drenaje del sistema seco se diseñan aparte',
   },
   {
-    path: 'clas.htecho',
-    lbl: 'Altura libre al techo más alto del área',
-    num: true,
-    uni: 'm',
-    ayu: '> 9,14 m: requisitos de techos altos',
-  },
-  {
     path: 'clas.constr',
     lbl: 'Construcción del techo',
     optsPar: CONSTR_PARES,
