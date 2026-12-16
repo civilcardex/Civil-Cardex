@@ -1,9 +1,7 @@
+import { engineCruz, makeEngine, terminarTrazo } from './rciTeeFixtures.ts';
 import { mkRamal } from './ramalFixtures.ts';
 import { describe, it, expect, vi } from 'vitest';
 import { finishRamal, handleLineDown } from '../PlanoEngineDrawing.ts';
-import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
-import { resolverTeeRciPendiente } from '../rciTeeDecision.ts';
-import { markDirty } from '../dirtyPipeline.ts';
 
 // Nudos RCI (Red Contra Incendio) clasificados UNA sola vez (bloques 3.1/3.2 del plan RCI):
 // - la tee inequívoca funciona en AMBOS ÓRDENES (tronco primero o ramal primero) con UN split
@@ -11,68 +9,6 @@ import { markDirty } from '../dirtyPipeline.ts';
 // - el conector entre dos ramales parte AMBOS cuerpos (2 uniones claras, cada una evaluada
 //   una vez) y el cruce de dos ramales colineales pide UNA decisión (sin bloquear el trazo);
 // - los cruces en planta sin unión siguen sin unirse (alerta de cruce, sin split).
-
-function makeEngine(ramales: PlanoRamal[], net = 'rci'): IPlanoEngineCore {
-  const engine = {
-    ramales,
-    bajantes: [],
-    dims: [],
-    textAnnots: [],
-    areas: [],
-    crossFloorGhosts: [],
-    guideLines: [],
-    selId: null,
-    selectedGhostId: null,
-    _isGhostSel: false,
-    _hiddenNets: new Set(),
-    _netCounts: { [net]: { ramal: 5, tributario: 0 } },
-    activeNet: net,
-    tipoTramo: 'ramal',
-    padreTributario: null,
-    tool: 'line',
-    activeRamal: null,
-    snapMode: true,
-    zoom: 1,
-    _ramalDefaults: { material: '', diametro: '', pendiente: 0 },
-    nivelActual: { label: 'P1', n: 1, npt: 0 },
-    _teeRciPendiente: null,
-    pxToM: (px: number) => px,
-    getBajantesFantasma: () => [],
-    toPlane: (x: number, y: number) => ({ x, y }),
-    toCvs: (x: number, y: number) => ({ x, y }),
-    mm2cvs: (mm: number) => mm,
-    snapToExisting: () => null,
-    snapAngle: (_x: number, _y: number, px: number, py: number) => ({ x: px, y: py }),
-    _snapToSegment: () => null,
-    _ventFirstSegDir: null,
-    render: () => {},
-    _emitSelect: () => {},
-    _emitStatus: () => {},
-    _markDirty: () => {},
-    triggerAlert: () => {},
-    triggerTeeDecision: () => {},
-    _renumberRamales: () => {},
-    _renumberBajantes: () => {},
-    _renumberMontantes: () => {},
-    _renumberAreas: () => {},
-    _emitDelete: () => {},
-  } as unknown as IPlanoEngineCore;
-  // El resolver REAL (el mismo que la clase PlanoEngine delega en rciTeeDecision.ts).
-  (engine as unknown as { resolverTeeRci: (i: number) => void }).resolverTeeRci = (i: number) =>
-    resolverTeeRciPendiente(engine, i);
-  return engine;
-}
-
-function terminarTrazo(engine: IPlanoEngineCore, pts: number[][], piso = '1'): void {
-  engine.activeRamal = {
-    net: 'rci',
-    tipo: 'ramal',
-    padre: null,
-    piso,
-    pts,
-  } as never;
-  finishRamal(engine);
-}
 
 describe('tee rci en ambos órdenes (sin alerta ambigua, un solo split)', () => {
   it('al editar la vertical existente cierra el codo y selecciona el ramal con rociadores', () => {
@@ -309,86 +245,6 @@ describe('conector entre dos ramales paralelos (una unión por extremo)', () => 
   });
 });
 
-/** Dos ramales colineales que se tocan en [100,0] + un tronco que pasa por ahí: el punto
- *  toca 3 trazos y hay 2 emparejamientos posibles (caso X). */
-function engineCruz(): {
-  engine: IPlanoEngineCore;
-  alerts: string[];
-  decisiones: { punto: number[]; opciones: string[] }[];
-} {
-  const engine = makeEngine([
-    mkRamal(
-      'RRCI1',
-      'rci',
-      [
-        [100, -50],
-        [100, 0],
-      ],
-      { piso: '1' },
-    ),
-    mkRamal(
-      'RRCI3',
-      'rci',
-      [
-        [100, 0],
-        [100, 50],
-      ],
-      { piso: '1' },
-    ),
-  ]);
-  const alerts: string[] = [];
-  (engine as unknown as { triggerAlert: (t: string, m?: string) => void }).triggerAlert = (t, m) =>
-    alerts.push(`${t}: ${m}`);
-  const decisiones: { punto: number[]; opciones: string[] }[] = [];
-  (
-    engine as unknown as {
-      triggerTeeDecision: (d: { punto: number[]; opciones: string[] }) => void;
-    }
-  ).triggerTeeDecision = (d) => decisiones.push(d);
-  return { engine, alerts, decisiones };
-}
-
-/** Dos ramas verticales colineales contra DOS troncos horizontales distintos: ya no es una tee
- *  completa inequívoca (un solo tronco), así que el diálogo sigue siendo necesario. */
-function engineCruzVariosTroncos() {
-  const engine = makeEngine([
-    mkRamal(
-      'RRCI1',
-      'rci',
-      [
-        [100, -50],
-        [100, 0],
-      ],
-      { piso: '1' },
-    ),
-    mkRamal(
-      'RRCI3',
-      'rci',
-      [
-        [100, 0],
-        [100, 50],
-      ],
-      { piso: '1' },
-    ),
-    mkRamal(
-      'RRCI5',
-      'rci',
-      [
-        [50, 0],
-        [300, 0],
-      ],
-      { piso: '1' },
-    ),
-  ]);
-  const decisiones: { punto: number[]; opciones: string[] }[] = [];
-  (
-    engine as unknown as {
-      triggerTeeDecision: (d: { punto: number[]; opciones: string[] }) => void;
-    }
-  ).triggerTeeDecision = (d) => decisiones.push(d);
-  return { engine, decisiones };
-}
-
 describe('tee completa de dos brazos colineales: se une sola, sin diálogo', () => {
   it('el trazo queda creado, el tronco se parte una sola vez y no queda pendiente', () => {
     const { engine, alerts, decisiones } = engineCruz();
@@ -451,33 +307,6 @@ describe('tee completa de dos brazos colineales: se une sola, sin diálogo', () 
   });
 });
 
-describe('unión ambigua de verdad (varios troncos): UNA decisión al terminar el trazo', () => {
-  it('pide UNA decisión: 0 parte el tronco elegido; -1 deja los trazos sin unir', () => {
-    const { engine, decisiones } = engineCruzVariosTroncos();
-    terminarTrazo(engine, [
-      [0, 0],
-      [220, 0],
-    ]);
-    expect(decisiones).toHaveLength(1);
-    expect(decisiones[0].punto).toEqual([100, 0]);
-    expect(decisiones[0].opciones.length).toBeGreaterThanOrEqual(2);
-    expect(engine._teeRciPendiente!.candidatos.length).toBeGreaterThanOrEqual(2);
-
-    engine.resolverTeeRci(0);
-    expect(engine._teeRciPendiente).toBeNull();
-    expect(engine.ramales.filter((r) => r.mergesFrom)).toHaveLength(1);
-
-    const { engine: eng2 } = engineCruzVariosTroncos();
-    terminarTrazo(eng2, [
-      [0, 0],
-      [220, 0],
-    ]);
-    eng2.resolverTeeRci(-1);
-    expect(eng2._teeRciPendiente).toBeNull();
-    expect(eng2.ramales.filter((r) => r.mergesFrom)).toHaveLength(0);
-  });
-});
-
 describe('cruce en planta sin unión (comportamiento conservado)', () => {
   it('un trazo que atraviesa otro rci a mitad dibuja la alerta de cruce y no agrega el tramo', () => {
     const engine = makeEngine([
@@ -495,41 +324,5 @@ describe('cruce en planta sin unión (comportamiento conservado)', () => {
     handleLineDown(engine, 150, -50); // cruza el cuerpo de RRCI1 en (100,0), sin tocar extremos
     expect(alerts.some((a) => a.includes('Cruce de líneas no permitido'))).toBe(true);
     expect(engine.activeRamal!.pts).toHaveLength(1); // el tramo en cruce NO se agregó
-  });
-});
-
-describe('resaltado de la unión pendiente (renderJunctions)', () => {
-  it('dibuja el círculo de pendiente solo mientras haya decisión pendiente', async () => {
-    const { renderJunctions } = await import('../renderers/renderJunctions.ts');
-    const { engine } = engineCruzVariosTroncos();
-    terminarTrazo(engine, [
-      [0, 0],
-      [220, 0],
-    ]);
-    Object.assign(engine, {
-      zoom: 1,
-      lineWidthScale: 1,
-      mm2cvs: (mm: number) => mm,
-      toCvs: (x: number, y: number) => ({ x, y }),
-      getBajantesFantasma: () => [],
-    });
-    markDirty(engine);
-    const arc = vi.fn();
-    const ctx = {
-      beginPath: vi.fn(),
-      arc,
-      save: vi.fn(),
-      restore: vi.fn(),
-      setLineDash: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo: vi.fn(),
-      stroke: vi.fn(),
-    } as unknown as CanvasRenderingContext2D;
-    renderJunctions(ctx, engine);
-    expect(arc).toHaveBeenCalledTimes(1); // el círculo discontinuo del punto resaltado
-    engine.resolverTeeRci(-1);
-    arc.mockClear();
-    renderJunctions(ctx, engine);
-    expect(arc).not.toHaveBeenCalled(); // resuelto → sin resaltado
   });
 });

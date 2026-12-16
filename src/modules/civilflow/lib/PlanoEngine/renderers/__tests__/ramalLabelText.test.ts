@@ -52,4 +52,24 @@ describe('buildRamalLabelParts (formato por red, Ítem 1)', () => {
     expect(v.pendPart).toBe('');
     expect(v.lblPart).toBe('L=2.00m');
   });
+
+  it('rci en Auto: la etiqueta muestra el Ø RESUELTO marcado (auto), no el digitado vacío', () => {
+    const auto = buildRamalLabelParts(
+      {
+        net: 'rci',
+        diametro: '',
+        _dnAutoUsado: '1 1/2"',
+        material: 'Acero SCH 40',
+        label: 'RRCI1',
+      },
+      null,
+    );
+    expect(auto.dPart).toContain('1');
+    expect(auto.dPart).toContain('(auto)');
+    const digitado = buildRamalLabelParts(
+      { net: 'rci', diametro: '1/2"', _dnAutoUsado: '1 1/2"', label: 'RRCI2' },
+      null,
+    );
+    expect(digitado.dPart).not.toContain('(auto)');
+  });
 });

@@ -1,25 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { chequeoMurosTrazo } from '../RCIAutoDraw.ts';
 import { motorDe, ramalDe } from './rciAutoDrawTestHelpers.ts';
+import { guiaSinMuroHorizontal, muroHorizontal, muroVertical } from './rciWallFixtures.ts';
 
 // Chequeo de muros al terminar el trazo rci (Red Contra Incendio): motorDe([], guías) recibe los muros como guideLines y el trazo va en pts de plano. Ej: muro a 200 px del extremo, con Dmuro = 1,7 m, bloquea a 2,65 m.
+// Aquí quedan distancias perpendiculares y recorridos multisegmento; los muros en ángulo
+// y de esquina (L y salón) viven en rciWallCorners.test.ts. Datos en rciWallFixtures.ts.
 describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
   it('EXTREMOS vs muro perpendicular: se juzga el más cercano aunque esté lejos', () => {
     // Muro vertical a 200 px del extremo del trazo: 2,65 m > Dmuro (1,7) y < 5,1 (3·Dmuro) → bloquea.
-    const cerca = motorDe(
-      [],
-      [
-        {
-          id: 'GL-V',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [600, 0],
-            [600, 500],
-          ],
-        },
-      ],
-    );
+    const cerca = motorDe([], [muroVertical('GL-V', 600, 0, 500)]);
     expect(
       chequeoMurosTrazo(
         cerca,
@@ -32,20 +22,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     ).toContain('2,65 m');
     // El MISMO trazo con el muro a 10,58 m: sin banda de distancia, el más cercano se juzga
     // igual (ped. usuario 2026-12-05: «no importa si el más cercano está a 10 m»).
-    const lejos = motorDe(
-      [],
-      [
-        {
-          id: 'GL-V',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [1200, 0],
-            [1200, 500],
-          ],
-        },
-      ],
-    );
+    const lejos = motorDe([], [muroVertical('GL-V', 1200, 0, 500)]);
     expect(
       chequeoMurosTrazo(
         lejos,
@@ -57,20 +34,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
       ),
     ).toContain('10,58 m');
     // Simétrico: trazo vertical y muro horizontal a 200 px por debajo del extremo.
-    const eng2 = motorDe(
-      [],
-      [
-        {
-          id: 'GL-H',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 1000],
-            [800, 1000],
-          ],
-        },
-      ],
-    );
+    const eng2 = motorDe([], [muroHorizontal('GL-H', 1000, 0, 800)]);
     expect(
       chequeoMurosTrazo(
         eng2,
@@ -93,20 +57,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     ];
     const ramal = ramalDe('RRCI1', pts);
     ramal.accesorioFin = 'rociador';
-    const eng = motorDe(
-      [ramal],
-      [
-        {
-          id: 'GL-V',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [200, 100],
-            [200, 300],
-          ],
-        },
-      ],
-    );
+    const eng = motorDe([ramal], [muroVertical('GL-V', 200, 100, 300)]);
     expect(chequeoMurosTrazo(eng, pts, 2)).toContain('2,65 m');
     expect(chequeoMurosTrazo(eng, pts, 3)).toBeNull();
   });
@@ -121,20 +72,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     ];
     const ramal = ramalDe('RRCI1', pts);
     ramal.accesorioFin = 'rociador';
-    const eng = motorDe(
-      [ramal],
-      [
-        {
-          id: 'GL-H',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [2000, 0],
-          ],
-        },
-      ],
-    );
+    const eng = motorDe([ramal], [muroHorizontal('GL-H', 0, 0, 2000)]);
     expect(chequeoMurosTrazo(eng, pts, 3)).toContain('3,97 m');
   });
 
@@ -145,26 +83,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     // cercano: antes se juzgaban todos los muros del medio y ganaba el máximo (5,95).
     const eng = motorDe(
       [],
-      [
-        {
-          id: 'GL-V1',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [300, 100],
-            [300, 300],
-          ],
-        },
-        {
-          id: 'GL-V2',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [450, 100],
-            [450, 300],
-          ],
-        },
-      ],
+      [muroVertical('GL-V1', 300, 100, 300), muroVertical('GL-V2', 450, 100, 300)],
     );
     const msg = chequeoMurosTrazo(
       eng,
@@ -181,20 +100,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
   it('TODAS LAS DIRECCIONES: muro VERTICAL se juzga aunque el trazo sea horizontal', () => {
     // (ped. usuario 2026-11-27: los muros inmediatamente más cercanos en CUALQUIER dirección
     // se juzgan — antes solo se medían contra los muros PARALELOS a cada tramo.)
-    const eng = motorDe(
-      [],
-      [
-        {
-          id: 'GL-V',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [620, 0],
-            [620, 500],
-          ],
-        },
-      ],
-    );
+    const eng = motorDe([], [muroVertical('GL-V', 620, 0, 500)]);
     // Trazo horizontal a 220 px (2,91 m) del muro vertical > Dmuro 1,7 → bloquea.
     expect(
       chequeoMurosTrazo(
@@ -219,114 +125,10 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     ).toBeNull();
   });
 
-  it('muro en L: se juzga por su arista MÁS CERCANA, no por el extremo lejano', () => {
-    // El muro es UNA polilínea (0,0)→(620,0)→(620,500). El trazo dobla junto a la parte
-    // superior (80 px = 1,06 m ≤ DMR 1,7): el extremo derecho del MISMO muro (240 px = 3,17 m)
-    // no se reporta por separado. Antes cada arista competía sola y bloqueaba.
-    const pts = [
-      [50, 80],
-      [380, 80],
-      [380, 290],
-    ];
-    const eng = motorDe(
-      [
-        ramalDe('RRCI1', [
-          [0, 250],
-          [550, 250],
-        ]),
-      ],
-      [
-        {
-          id: 'GL-L',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [620, 0],
-            [620, 500],
-          ],
-        },
-      ],
-    );
-    expect(chequeoMurosTrazo(eng, pts, 1.7)).toBeNull();
-    // Sin el ramal que atiende ese muro, el trazo sigue pasando: manda la arista superior.
-    expect(
-      chequeoMurosTrazo(
-        motorDe(
-          [],
-          [
-            {
-              id: 'GL-L',
-              net: 'rci',
-              esMuro: true,
-              pts: [
-                [0, 0],
-                [620, 0],
-                [620, 500],
-              ],
-            },
-          ],
-        ),
-        pts,
-        1.7,
-      ),
-    ).toBeNull();
-    // Trazo lejos de TODA la L: la arista más cercana (220 px = 2,91 m) sí bloquea.
-    expect(
-      chequeoMurosTrazo(
-        motorDe(
-          [],
-          [
-            {
-              id: 'GL-L',
-              net: 'rci',
-              esMuro: true,
-              pts: [
-                [0, 0],
-                [620, 0],
-                [620, 500],
-              ],
-            },
-          ],
-        ),
-        [
-          [50, 250],
-          [400, 250],
-          [400, 500],
-        ],
-        1.7,
-      ),
-    ).toContain('2,91 m');
-    // Un trazo que SÍ llega (extremo a 1,19 m ≤ Dmuro del muro vertical) pasa.
-    expect(
-      chequeoMurosTrazo(
-        eng,
-        [
-          [50, 80],
-          [530, 80],
-          [530, 290],
-        ],
-        1.7,
-      ),
-    ).toBeNull();
-  });
   it('muro sin ramal cerca → mensaje con la distancia y el Dmuro', () => {
     // Escala 0.5: 1 m = 75,59 px. Muro en y=0; trazo nuevo en y=200 px (2,65 m). El trazado
     // NO está en engine.ramales: finishRamal corre ANTES del push (como en producción).
-    const eng = motorDe(
-      [],
-      [
-        {
-          id: 'GL1',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [400, 0],
-          ],
-        },
-      ],
-    );
+    const eng = motorDe([], [muroHorizontal('GL1', 0, 0, 400)]);
     const err = chequeoMurosTrazo(
       eng,
       [
@@ -340,95 +142,11 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     expect(err).toContain('(DMR) es de 1,7 m');
   });
 
-  it('SALÓN GRANDE (captura): trazo PEGADO al muro superior → null (proximidad ok)', () => {
-    // Caja trazada como UNA guía: (0,0)→(1000,0)→(1000,600)→(0,600). Trazo pegado al muro
-    // superior (y=100): cada tramo del trazado tiene su muro más cercano a ≤ Dmuro → el
-    // trazado pasa. NO bloquean la vertical derecha ni el inferior (proximidad, ped.
-    // usuario 2026-11-13: solo los muros que el trazado tiene cerca).
-    const eng = motorDe(
-      [
-        ramalDe('RRCI1', [
-          [130, 100],
-          [880, 100],
-        ]),
-      ],
-      [
-        {
-          id: 'GL1',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [1000, 0],
-            [1000, 600],
-            [0, 600],
-          ],
-        },
-      ],
-    );
-    expect(
-      chequeoMurosTrazo(
-        eng,
-        [
-          [130, 100],
-          [880, 100],
-        ],
-        2,
-      ),
-    ).toBeNull();
-  });
-
-  it('SALÓN GRANDE: trazo CENTRAL lejos de todos los muros → bloquea por proximidad', () => {
-    // El trazo está a ~2,17 m de TODOS los muros con Dmuro 2: el muro más cercano a cada
-    // tramo supera la DMR → alerta (doctrina original: el trazado no debe alejarse de los
-    // muros más de S máx/2).
-    const eng = motorDe(
-      [],
-      [
-        {
-          id: 'GL1',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [1000, 0],
-            [1000, 600],
-            [0, 600],
-          ],
-        },
-      ],
-    );
-    const err = chequeoMurosTrazo(
-      eng,
-      [
-        [400, 300],
-        [600, 300],
-      ],
-      2,
-    );
-    expect(err).toBeTruthy();
-    expect(err).toContain('queda a');
-    expect(err).toContain('(DMR) es de 2 m');
-  });
-
   it('MURO MÁS LARGO que la cobertura: el extremo descubierto bloquea aunque el punto más cercano cumpla', () => {
     // Caso del muro inferior (ped. usuario): el trazo solo cubre la MITAD izquierda (x≤200);
     // el punto (400,0) queda a 215 px ≈ 2,85 m del trazo > Dmuro 1,7 → alerta (antes la
     // distancia MÍNIMA 0,84 m validaba el muro entero).
-    const eng = motorDe(
-      [],
-      [
-        {
-          id: 'GL1',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [400, 0],
-          ],
-        },
-      ],
-    );
+    const eng = motorDe([], [muroHorizontal('GL1', 0, 0, 400)]);
     expect(
       chequeoMurosTrazo(
         eng,
@@ -447,24 +165,8 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     const eng = motorDe(
       [],
       [
-        {
-          id: 'GL1',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [400, 0],
-          ],
-        }, // 200 px del trazo
-        {
-          id: 'GL2',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 800],
-            [400, 800],
-          ],
-        }, // ~10,58 m
+        muroHorizontal('GL1', 0, 0, 400), // 200 px del trazo
+        muroHorizontal('GL2', 800, 0, 400), // ~10,58 m
       ],
     );
     const err = chequeoMurosTrazo(
@@ -482,24 +184,8 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     const eng2 = motorDe(
       [],
       [
-        {
-          id: 'GL1',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [400, 0],
-          ],
-        }, // 80 px = 1,06 m ≤ 1,7 ✓
-        {
-          id: 'GL2',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 800],
-            [400, 800],
-          ],
-        }, // lejos
+        muroHorizontal('GL1', 0, 0, 400), // 80 px = 1,06 m ≤ 1,7 ✓
+        muroHorizontal('GL2', 800, 0, 400), // lejos
       ],
     );
     expect(
@@ -520,26 +206,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     // ya cumple; no se exige cumplir con todos los muros paralelos (caso usuario).
     const eng = motorDe(
       [],
-      [
-        {
-          id: 'GL-CERCA',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [400, 0],
-          ],
-        },
-        {
-          id: 'GL-OTRA-ZONA',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 300],
-            [400, 300],
-          ],
-        },
-      ],
+      [muroHorizontal('GL-CERCA', 0, 0, 400), muroHorizontal('GL-OTRA-ZONA', 300, 0, 400)],
     );
     expect(
       chequeoMurosTrazo(
@@ -575,17 +242,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
           [400, 300],
         ]),
       ],
-      [
-        {
-          id: 'GL1',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [400, 0],
-          ],
-        },
-      ],
+      [muroHorizontal('GL1', 0, 0, 400)],
     );
     const err = chequeoMurosTrazo(
       eng,
@@ -611,26 +268,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
           [350, 100],
         ]),
       ],
-      [
-        {
-          id: 'GL-INF',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [1000, 0],
-          ],
-        },
-        {
-          id: 'GL-VER',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [620, 0],
-            [620, 500],
-          ],
-        },
-      ],
+      [muroHorizontal('GL-INF', 0, 0, 1000), muroVertical('GL-VER', 620, 0, 500)],
     );
     const err = chequeoMurosTrazo(
       eng,
@@ -646,20 +284,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
 
   it('MÍNIMO: trazo pegado a un muro (< 0,10 m) → alerta', () => {
     // Muro en y=0; trazo a 3 px ≈ 0,04 m (< 0,10).
-    const eng = motorDe(
-      [],
-      [
-        {
-          id: 'GL1',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [400, 0],
-          ],
-        },
-      ],
-    );
+    const eng = motorDe([], [muroHorizontal('GL1', 0, 0, 400)]);
     const err = chequeoMurosTrazo(
       eng,
       [
@@ -673,20 +298,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
   });
 
   it('MÍNIMO: trazo que CRUZA el muro (dist 0) → alerta', () => {
-    const eng = motorDe(
-      [],
-      [
-        {
-          id: 'GL1',
-          net: 'rci',
-          esMuro: true,
-          pts: [
-            [0, 0],
-            [400, 0],
-          ],
-        },
-      ],
-    );
+    const eng = motorDe([], [muroHorizontal('GL1', 0, 0, 400)]);
     const err = chequeoMurosTrazo(
       eng,
       [
@@ -716,19 +328,7 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
         null,
       ),
     ).toBeNull();
-    const eng2 = motorDe(
-      [],
-      [
-        {
-          id: 'GL1',
-          net: 'rci',
-          pts: [
-            [0, 0],
-            [400, 0],
-          ],
-        },
-      ],
-    ); // guía sin esMuro
+    const eng2 = motorDe([], [guiaSinMuroHorizontal('GL1', 0, 0, 400)]); // guía sin esMuro
     expect(
       chequeoMurosTrazo(
         eng2,

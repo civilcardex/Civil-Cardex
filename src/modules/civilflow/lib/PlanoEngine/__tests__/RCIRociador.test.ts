@@ -49,6 +49,18 @@ describe('rociador: visibilidad SOLO rci en el dropdown de accesorios', () => {
     const ids = getAccessoryOptions('rci').map((o) => o.value);
     for (const id of RCI_NUEVOS) expect(ids).toContain(id);
   });
+  it("getAccessoryOptions('rci') ofrece los típicos del modal y NO válvulas genéricas (Fase 4)", () => {
+    const ids = getAccessoryOptions('rci').map((o) => o.value);
+    for (const id of ['codo45rc', 'codo90rc', 'codo90rm', 'codo90rl', 'teeDirecto'])
+      expect(ids).toContain(id);
+    expect(ids).not.toContain('valvCompuerta');
+  });
+  it("getAccessoryOptions('rci', catEsp) suma los especiales de Entradas", () => {
+    const ops = getAccessoryOptions('rci', [
+      { cod: 'VA', nombre: 'Válvula de alarma', modo: 'LD', valor: 50, qref: '' },
+    ]);
+    expect(ops).toContainEqual({ value: 'VA', label: 'Válvula de alarma' });
+  });
   it.each(['af', 'ac', 'rec', 'gas', 'san', 'll', 'vent'])(
     "getAccessoryOptions('%s') NO ofrece rociadores ni riostras rci",
     (net) => {

@@ -2,11 +2,36 @@ import { NETS, allocTributaryNumber, rootTributarioLabel } from './PlanoState.ts
 import type { PlanoRamal, PlanoArea, IPlanoEngineCore } from './PlanoState.ts';
 import { _statusMsg } from './ramalMeasure.ts';
 import { diamPulgFromLabel } from '../../utils/diamInchesFromLabel.ts';
-import { distToPolyline, proyectarEnSegmento } from '../shared/geometry';
 import { esCaja } from './bajanteRules.ts';
 import { resolverDestinoBajante } from './ramalBajanteLink.ts';
 import { esGabinete } from './nodeTypes.ts';
 import { angleAtHalfLength } from './drawingAngles.ts';
+
+import { reverseRamalEndpoints, permutarEtiquetasExtremos } from './ramalEndpoints.ts';
+import { _calcPolyArea, _midpoint } from './drawingMeasurements.ts';
+import {
+  bumpBajanteToMaxRamal,
+  followBajanteToMaxRamal,
+  inchPartOfDiametro,
+  maxDiametroLabel,
+  ramalContinuesPast,
+  ramalDischargeEnd,
+  recomputeDownstreamDiameters,
+} from './downstreamDiameters.ts';
+
+export {
+  _calcPolyArea,
+  _midpoint,
+  bumpBajanteToMaxRamal,
+  followBajanteToMaxRamal,
+  inchPartOfDiametro,
+  maxDiametroLabel,
+  permutarEtiquetasExtremos,
+  ramalContinuesPast,
+  ramalDischargeEnd,
+  recomputeDownstreamDiameters,
+  reverseRamalEndpoints,
+};
 
 /** Nombre del próximo rótulo de la red activa: `<prefijo><n>` para ramales
  *  (RAF1, RAF2…) o `T<n><padre>` para un tributario, para que cada trazo nazca
@@ -23,155 +48,6 @@ export function _nextLabel(engine: IPlanoEngineCore): string {
       engine.tipoTramo as keyof (typeof engine._netCounts)[string]
     ] || 0;
   return `${pfx}${cnt}`;
-}
-
-// Invierte la dirección de un ramal en el sitio: revierte el orden de sus puntos e intercambia
-// todo campo simétrico por extremo para que cada uno siga refiriéndose al extremo físico
-// correcto después. Las flechas de dirección de flujo (renderRamales.ts, derivadas en vivo de
-// pts[0] vs pts[último]) se voltean solas como resultado — no hace falta un campo de dirección
-// aparte.
-/** Le da la vuelta a un ramal en su sitio: invierte sus puntos y permuta
- *  inicio/fin (accesorios, diámetros, aparatos, ini/fin y rótulos arrastrados),
- *  para que cada dato siga en su extremo físico. Ej: [[0,0],[10,0]] queda [[10,0],[0,0]]. */
-export function reverseRamalEndpoints(ramal: PlanoRamal): void {
-  const tmpAcc = ramal.accesorioInicio;
-  ramal.accesorioInicio = ramal.accesorioFin;
-  ramal.accesorioFin = tmpAcc;
-  const tmpDiam = ramal.diametroInicio;
-  ramal.diametroInicio = ramal.diametroFin;
-  ramal.diametroFin = tmpDiam;
-  const tmpApp = ramal.aparatoInicio;
-  ramal.aparatoInicio = ramal.aparatoFin;
-  ramal.aparatoFin = tmpApp;
-  const tmpIniFin = ramal.ini;
-  ramal.ini = ramal.fin;
-  ramal.fin = tmpIniFin;
-  permutarEtiquetasExtremos(ramal);
-  ramal.pts.reverse();
-}
-
-/** Permuta las posiciones arrastradas de las etiquetas Inicio/Fin (coordenadas de plano) para
- *  que sigan al extremo físico cuando el ramal se invierte.
- *  Ej: { fin: [10,20] } → { ini: [10,20] }. */
-export function permutarEtiquetasExtremos(ramal: PlanoRamal): void {
-  const ext = ramal.extremosEtiquetas;
-  if (!ext) return;
-  const tmp = ext.ini;
-  ext.ini = ext.fin;
-  ext.fin = tmp;
-  // No dejar claves con undefined: el objeto se serializa tal cual al guardar el plano.
-  if (ext.ini === undefined) delete ext.ini;
-  if (ext.fin === undefined) delete ext.fin;
-}
-
-/** Punto a mitad del recorrido total de la tubería (no el vértice central de
- *  la lista), para centrar etiquetas sobre el tubo.
- *  Ej: [[0,0],[30,0],[30,40]] (70 de recorrido) → [30,5]. */
-export function _midpoint(pts: number[][]): [number, number] {
-  let totalLen = 0;
-  const segLens: number[] = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-    segLens.push(l);
-    totalLen += l;
-  }
-  const half = totalLen / 2;
-  let acc = 0;
-  for (let i = 0; i < segLens.length; i++) {
-    if (acc + segLens[i] >= half) {
-      const t = segLens[i] > 0 ? (half - acc) / segLens[i] : 0;
-      return [
-        pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t,
-        pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t,
-      ];
-    }
-    acc += segLens[i];
-  }
-  return [pts[pts.length - 1][0], pts[pts.length - 1][1]];
-}
-
-/** Área del polígono en m² reales según la escala del plano, para rotular
- *  superficies verdaderas y no en píxeles del dibujo.
- *  Ej: cuadrado 96×96 con scaleM (escala metros por pixel) 0.5 → 1.61 m². */
-export function _calcPolyArea(engine: IPlanoEngineCore, pts: number[][]): number {
-  let area = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const j = (i + 1) % pts.length;
-    area += pts[i][0] * pts[j][1];
-    area -= pts[j][0] * pts[i][1];
-  }
-  area = Math.abs(area) / 2;
-  const m2 = area * Math.pow((2.54 * engine.scaleM) / 96, 2);
-  return +m2.toFixed(2);
-}
-
-// El diámetro se guarda como el valor completo del dropdown, p.ej. `1-1/2" — 42.7 mm` (ver el
-// selector "Diámetro de ramal" en DrawingElementContextMenu.tsx, que a su vez tiene que
-// hacer `.split(' — ')[0]` antes de mostrarlo). Pasar esa cadena completa a diamPulgFromLabel
-// dispara su propio manejo de em-dash, que lee la cifra en *mm* después del guion como si
-// fueran pulgadas (42.7 en vez de 1.5) — comparar dos números así de inflados y esencialmente
-// aleatorios hacía que la elección del "diámetro padre mayor" se viera arbitraria/mal.
-/** Parte en pulgadas de una etiqueta de diámetro completa: `1-1/2" — 42.7 mm` → `1-1/2"`. Comparar la etiqueta completa confundía los mm con pulgadas. */
-export function inchPartOfDiametro(d: string): string {
-  const q = d.indexOf('"');
-  return q > 0 ? d.slice(0, q) : d;
-}
-
-/** El mayor de dos diámetros comparados por sus pulgadas reales, para elegir
- *  el tubo más ancho sin que los mm de la etiqueta lo confundan.
- *  Ej: maxDiametroLabel('2"', '3"') → '3"'. */
-export function maxDiametroLabel(a: string, b: string): string {
-  const va = diamPulgFromLabel(inchPartOfDiametro(a || ''));
-  const vb = diamPulgFromLabel(inchPartOfDiametro(b || ''));
-  if (!va) return b || a;
-  if (!vb) return a || b;
-  return vb > va ? b : a;
-}
-
-/** Diámetro que debe quedar en un bajante/montante al conectársele ramales: el
- *  más ancho, nunca baja, porque el hueco debe igualar al tubo más grueso que llega.
- *  Ej: bajante 2" que recibe uno de 3" → '3"'.
- *  @returns nuevo dNominal o null. */
-export function bumpBajanteToMaxRamal(
-  ramales: Array<{ id: string; diametro?: string }>,
-  recibeDeIds: string[] | undefined,
-  curDNominal: string,
-): string | null {
-  let maxRam = '';
-  for (const rid of recibeDeIds || []) {
-    const rr = ramales.find((x) => x.id === rid);
-    if (rr?.diametro) maxRam = maxDiametroLabel(maxRam, rr.diametro);
-  }
-  if (maxRam && diamPulgFromLabel(maxRam) > diamPulgFromLabel(curDNominal || '')) return maxRam;
-  return null;
-}
-
-/** Al cambiar el diámetro de UN ramal, acomoda el bajante al nuevo máximo de sus conectados: sigue al máximo anterior o sube si el nuevo lo supera, y conserva un ancho mayor puesto a mano.
- *  Ej: otros en 2", cambio 3"→4" y bajante en 3" → '4"'.
- *  @returns nuevo dNominal o null. */
-export function followBajanteToMaxRamal(
-  ramales: Array<{ id: string; diametro?: string }>,
-  recibeDeIds: string[] | undefined,
-  curDNominal: string,
-  changedId: string,
-  oldLabel: string,
-  newLabel: string,
-): string | null {
-  let maxOthers = '';
-  for (const rid of recibeDeIds || []) {
-    if (rid === changedId) continue;
-    const rr = ramales.find((x) => x.id === rid);
-    if (rr?.diametro) maxOthers = maxDiametroLabel(maxOthers, rr.diametro);
-  }
-  const newMax = maxDiametroLabel(maxOthers, newLabel);
-  const oldMax = maxDiametroLabel(maxOthers, oldLabel);
-  const curIn = diamPulgFromLabel(curDNominal || '');
-  const newIn = diamPulgFromLabel(newMax);
-  const oldIn = diamPulgFromLabel(oldMax);
-  if (!newIn) return null;
-  if (curIn === oldIn) return newIn === curIn ? null : newMax;
-  if (newIn > curIn) return newMax;
-  return null;
 }
 
 /** Descarta el ramal en curso sin guardarlo: deja activeRamal en null, repinta
@@ -252,121 +128,6 @@ export function setScaleM(engine: IPlanoEngineCore, v: string | number): void {
 export function setDefinedScaleM(engine: IPlanoEngineCore, v: string | number): void {
   engine.definedScaleM = parseFloat(String(v)) || 0;
   engine.render();
-}
-
-// Ítems 5+6: el ramal receptor toma el MAYOR diámetro de los ramales que llegan a él, y cada
-// cambio de diámetro re-dispara el cálculo aguas abajo (suba o baje). Única fuente de la
-// regla — la llaman updateElementById (menú, panel, aparatos), finishRamal (creación ya lo
-// hace en su herencia) y el path tabla→dibujo. Mutación directa sin snapshots por nodo: el
-// caller emite UN snapshot para toda la operación.
-/** Extremo de descarga según flujo, para calcular receptores desde el sitio correcto: en san (Sanitaria), ll (Lluvias) y vent (Ventilacion) con _tribReversed (flag de flujo invertido en tributario) manda el primer punto; si no, el último.
- *  Ej: tributario invertido [[0,0],[10,0]] → [0,0]. */
-export function ramalDischargeEnd(r: {
-  net?: string;
-  pts?: number[][];
-  _tribReversed?: boolean;
-}): number[] | null {
-  if (!r.pts || r.pts.length < 2) return null;
-  if ((r.net === 'san' || r.net === 'll' || r.net === 'vent') && r._tribReversed) return r.pts[0];
-  return r.pts[r.pts.length - 1];
-}
-
-/** Avisa si el ramal sigue aguas abajo del punto consultado (tolerancia 2.0
- *  por defecto), para no marcar como receptor un tramo que entrega justo ahí.
- *  Ej: punto sobre una línea de 20 a 5 del inicio → true. */
-export function ramalContinuesPast(
-  r: {
-    net?: string;
-    pts?: number[][];
-    _tribReversed?: boolean;
-  },
-  q: number[],
-  tol = 2.0,
-): boolean {
-  if (!r.pts || r.pts.length < 2) return false;
-  const reversed = (r.net === 'san' || r.net === 'll' || r.net === 'vent') && r._tribReversed;
-  const seq = reversed ? r.pts.toReversed() : r.pts;
-  let total = 0;
-  const segLens: number[] = [];
-  for (let i = 0; i < seq.length - 1; i++) {
-    const l = Math.hypot(seq[i + 1][0] - seq[i][0], seq[i + 1][1] - seq[i][1]);
-    segLens.push(l);
-    total += l;
-  }
-  if (total < 1e-9) return false;
-  let sMax = -Infinity;
-  let acc = 0;
-  for (let i = 0; i < seq.length - 1; i++) {
-    const pr = proyectarEnSegmento(q, seq[i], seq[i + 1]);
-    if (pr && pr.dist < tol) sMax = Math.max(sMax, acc + pr.t * segLens[i]);
-    acc += segLens[i];
-  }
-  return sMax >= 0 && total - sMax > tol;
-}
-/** Recalcula receptores como el mayor de sus alimentadores actuales, hasta punto fijo.
- *  Ej: un colector que recibe ramales de 3" y 2" sube a 3"; si su receptor entra en cadena,
- *  el siguiente también se revisa (hasta 20 pasadas o estabilidad). */
-export function recomputeDownstreamDiameters(
-  ramales: Array<{
-    id: string;
-    net: string;
-    pts?: number[][];
-    diametro?: string;
-    mergesFrom?: string[];
-    _tribReversed?: boolean;
-  }>,
-  _changedId: string,
-): void {
-  const TOL = 2.0;
-  const byId = new Map(ramales.map((r) => [r.id, r]));
-  // Pares hermanos de un mismo split: no son alimentador/receptor entre sí.
-  const mergeSiblingPairs = new Set<string>();
-  for (const r of ramales) {
-    if (r.mergesFrom) mergeSiblingPairs.add(r.mergesFrom.toSorted().join('|'));
-  }
-  const dischargeEnd = (r: (typeof ramales)[number]): number[] | null => ramalDischargeEnd(r);
-  // ¿R continúa aguas abajo del punto Q (en su dirección de flujo)? Sin esto, un tributario
-  // que descarga justo en el extremo FINAL de un tramo lo marcaría como receptor y el tramo
-  // aguas arriba subiría de diámetro con un caudal que en realidad sigue por otro lado.
-  const continuesPast = (r: (typeof ramales)[number], q: number[]): boolean =>
-    ramalContinuesPast(r, q, TOL);
-  // Alimentadores geométricos de R: ramales cuya descarga toca el cuerpo de R en un punto
-  // desde el cual R TODAVÍA continúa aguas abajo (redes de recolección san/ll/vent — en
-  // presión manda mergesFrom + guards de nodo).
-  const geometricFeedersOf = (r: (typeof ramales)[number]): Array<(typeof ramales)[number]> => {
-    if (r.net !== 'san' && r.net !== 'll' && r.net !== 'vent') return [];
-    if (!r.pts || r.pts.length < 2) return [];
-    const out: Array<(typeof ramales)[number]> = [];
-    for (const f of ramales) {
-      if (f.id === r.id || f.net !== r.net) continue;
-      if (!f.diametro) continue;
-      if (mergeSiblingPairs.has([f.id, r.id].sort().join('|'))) continue;
-      const end = dischargeEnd(f);
-      if (!end) continue;
-      if (distToPolyline(end, r.pts) < TOL && continuesPast(r, end)) out.push(f);
-    }
-    return out;
-  };
-  for (let pass = 0; pass < 20; pass++) {
-    let touched = false;
-    for (const r of ramales) {
-      if (!r.pts || r.pts.length < 2) continue;
-      let want = '';
-      if (r.mergesFrom) {
-        for (const pid of r.mergesFrom) {
-          const p = byId.get(pid);
-          if (p?.diametro) want = maxDiametroLabel(want, p.diametro);
-        }
-      } else {
-        for (const f of geometricFeedersOf(r)) want = maxDiametroLabel(want, f.diametro || '');
-      }
-      if (want && want !== (r.diametro || '')) {
-        r.diametro = want;
-        touched = true;
-      }
-    }
-    if (!touched) break;
-  }
 }
 
 /** Resultado de asociar los extremos de un ramal recién creado a bajantes:

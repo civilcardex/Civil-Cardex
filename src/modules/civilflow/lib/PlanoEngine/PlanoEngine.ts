@@ -1,27 +1,16 @@
 import { NETS } from './PlanoState.ts';
 import type {
-  PlanoElement,
   PlanoRamal,
   PlanoBajante,
   PlanoArea,
   PlanoDimension,
   PlanoTextAnnotation,
-  PlanoLevel,
-  PlanoNetCounts,
-  PlanoActiveRamal,
-  PlanoActiveArea,
   PlanoRamalDefaults,
   PlanoGuideLine,
-  MultiDragOrigData,
   TeeRciPendiente,
 } from './PlanoState.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
 import type { CrossFloorGhost } from '../../utils/associateBajanteAcrossFloors';
-import { snapToSegment } from './HitTester.ts';
-import {
-  snapToExisting as snapToExistingLib,
-  snapPreviewToPadre as snapPreviewToPadreLib,
-} from './snapExisting.ts';
 import { serializeWork } from './PlanoPersistence.ts';
 import {
   setTool as _setTool,
@@ -31,8 +20,6 @@ import {
   finishArea as _finishArea,
   _statusMsg,
   _nextLabel,
-  _midpoint,
-  _calcPolyArea,
   handleCreateMontanteMidBody,
   handleCreateCalentadorMidBody,
   handleEraseDown,
@@ -42,35 +29,10 @@ import {
 } from './PlanoEngineDrawing.ts';
 import type { ToolType } from './PlanoEngineDrawing.ts';
 export type { ToolType };
-import {
-  snapAngle as snapAngleLib,
-  toCvs as toCvsLib,
-  toPlane as toPlaneLib,
-  pxToM as pxToMLib,
-  mm2cvs as mm2cvsLib,
-  cmToPlanePx as cmToPlanePxLib,
-  cmToCanvasPx as cmToCanvasPxLib,
-  realMmToCanvasPx as realMmToCanvasPxLib,
-  labelScaleM as labelScaleMLib,
-} from './planoCoords.ts';
+import { labelScaleM as labelScaleMLib } from './planoCoords.ts';
 import { teardownCanvasEvents } from './events/canvasSetup.ts';
-import {
-  resizeCanvas as _resizeCanvas,
-  cancelPendingFrames,
-  scheduleRender as _scheduleRender,
-  getPos as getPosLib,
-  cachedRect as cachedRectLib,
-  wrapTouch as wrapTouchLib,
-  zoomStep as _zoomStep,
-} from './events/canvasLifecycle.ts';
+import { cancelPendingFrames } from './events/canvasLifecycle.ts';
 import { initEngineState } from './engineInit.ts';
-import {
-  reEncuadrarContenido,
-  fitPage,
-  ensureCanvasSize,
-  watchContainerSize,
-  stopWatchingContainerSize,
-} from './viewport.ts';
 import { handleKeyDown } from './handleKeyDown.ts';
 import {
   selectAt as _selectAt,
@@ -96,6 +58,9 @@ import {
   triggerAccesorioModal as triggerAccesorioModalFn,
   triggerTeeDecision as triggerTeeDecisionFn,
 } from './engineEmitters.ts';
+import { registrarCallbacks } from './engineCallbacks.ts';
+import { registrarCoordsViewportHistorial } from './engineLifecycle.ts';
+import type { EngineStateFields } from './engineStateFields.ts';
 import { resolverTeeRciPendiente } from './rciTeeDecision.ts';
 import {
   setActiveNet as _setActiveNet,
@@ -124,53 +89,25 @@ import {
   _renumberMontantes as _doRenumberMontantes,
   _renumberAreas as _doRenumberAreas,
 } from './PlanoEngineNetwork.ts';
-import { PlanoHistory } from './PlanoHistory.ts';
 
 export { NETS };
 
 export type { TramoType, Point, ElementItem } from './PlanoState.ts';
-import type {
-  TramoType,
-  Point,
-  ElementItem,
-  SelectCallback,
-  StatusCallback,
-  UpdateCallback,
-  DirtyCallback,
-} from './PlanoState.ts';
+import type { TramoType, ElementItem } from './PlanoState.ts';
+
+/* eslint-disable @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging -- fusión deliberada clase+interfaz: los campos viven en engineStateFields.ts */
+export interface PlanoEngine extends EngineStateFields {}
 
 /** Motor CAD del plano: sobre el PDF de fondo dibuja ramales, bajantes, cotas, textos y áreas por
  *  red (af (Agua Fría), san (Sanitaria), ll (Lluvias)...). Aquí viven el zoom, las herramientas de
  *  dibujo y el deshacer/rehacer de cada cambio. */
-export default class PlanoEngine implements IPlanoEngineCore {
-  cw!: HTMLElement;
-  pdfWrap!: HTMLElement | null;
-  canv!: HTMLCanvasElement;
-  ctx!: CanvasRenderingContext2D;
-
-  zoom!: number;
-  offX!: number;
-  offY!: number;
-  lineWidthScale!: number;
-  dpr!: number;
-  tool!: ToolType;
-  activeNet!: string;
-  tipoTramo!: TramoType;
-  snapMode!: boolean;
-  gridMode!: boolean;
-  scaleM!: number;
-  definedScaleM!: number;
-  workVersion?: number;
+export class PlanoEngine implements IPlanoEngineCore {
+  /* eslint-enable @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging */
   /** Distancia máxima muro–rociador del piso (m); null = falta definir S (separación entre rociadores). */
   dmuroRci: number | null = null;
   /** S (m) del piso activo para los círculos guía de rociadores. null = sin S. */
   sRci: number | null = null;
-  pageW!: number;
-  pageH!: number;
 
-  ramales!: PlanoRamal[];
-  dims!: PlanoDimension[];
-  textAnnots!: PlanoTextAnnotation[];
   private _bajantes: PlanoBajante[] = [];
   get bajantes(): PlanoBajante[] {
     return this._bajantes;
@@ -180,174 +117,17 @@ export default class PlanoEngine implements IPlanoEngineCore {
     sanearBajantesLegacy(v);
     this._bajantes = v;
   }
-  crossFloorGhosts!: CrossFloorGhost[];
-  guideLines!: PlanoGuideLine[];
-  areas!: PlanoArea[];
-  activeRamal!: PlanoActiveRamal | null;
-  padreTributario!: string | null;
-  _ventFirstSegDir?: { x: number; y: number } | null;
-  activeArea!: PlanoActiveArea | null;
-  selId!: string | null;
-  selectedGhostId!: string | null;
-  areaDrag!: { id: string; startX: number; startY: number } | null;
-  areaPtDrag!: { id: string; idx: number; offX: number; offY: number } | null;
-  _areaClickCandidate!: string | null;
-  _dimPreviewPt!: { x: number; y: number } | null;
-  dimDrag!: { id: string; startX: number; startY: number } | null;
-  panning!: boolean;
-  panX0!: number;
-  panY0!: number;
-  mouseX!: number;
-  mouseY!: number;
   _lastDown: { x: number; y: number } | null = null;
   _pinchMid0: { mx: number; my: number } | null = null;
-  ghostDrag!: { id: string; startX: number; startY: number; baseDx: number; baseDy: number } | null;
-  guideDrag!: {
-    id: string;
-    startX: number;
-    startY: number;
-    origPts: [number, number][];
-    endIdx?: number;
-  } | null;
-  lblDrag!: {
-    id: string;
-    offX: number;
-    offY: number;
-    slot?: 'ini' | 'fin';
-    extremo?: boolean;
-  } | null;
-  txtDrag!: { id: string; startX: number; startY: number; origX: number; origY: number } | null;
-  dimLblDrag!: { id: string; offX: number; offY: number } | null;
-  txtResize!: {
-    id: string;
-    corner: 'tl' | 'tr' | 'bl' | 'br';
-    anchorX: number;
-    anchorY: number;
-    startDist: number;
-    origFontMm: number;
-    origBoxWpx: number;
-  } | null;
-  bajDrag!: { id: string; offX: number; offY: number } | null;
-  canalResizeDrag!: {
-    id: string;
-    corner: 'tl' | 'tr' | 'bl' | 'br';
-    anchorLX: number;
-    anchorLY: number;
-    oX: number;
-    oY: number;
-    ang: number;
-  } | null;
-  ptDrag!: {
-    id: string;
-    ptIdx: number;
-    slideConstraint?: { otherId: string; segmentIdx: number };
-  } | null;
-  ramalDrag!: {
-    id: string;
-    startX: number;
-    startY: number;
-    origPts: [number, number][];
-    connBaj?: {
-      id: string;
-      origX: number;
-      origY: number;
-      origLblX: number;
-      origLblY: number;
-      atIdx: number;
-    }[];
-  } | null;
-  _dimStart!: Point | null;
-  _guideStart!: Point | null;
-  _guidePts!: [number, number][] | null;
-  _canalStart!: Point | null;
-  _canalEje!: { x1: number; y1: number; x2: number; y2: number } | null;
-  nivelActual!: PlanoLevel | null;
-  nptLevels!: PlanoLevel[];
-  _hiddenNets!: Set<string>;
-  _lockedNets!: Set<string>;
   /** Unión rci (Red Contra Incendio) ambigua pendiente de decisión — cuerpo en PlanoState.ts. */
   _teeRciPendiente: TeeRciPendiente | null = null;
   /** Puente al diálogo de decisión única de la unión rci ambigua (lo lee engineEmitters.ts). */
   _onTeeDecisionCb: ((data: { punto: number[]; opciones: string[] }) => void) | null = null;
-  activeNetworks!: Set<string> | undefined;
-  _touchStartHandler?: (e: TouchEvent) => void;
-  _touchMoveHandler?: (e: TouchEvent) => void;
-  _touchEndHandler?: (e: TouchEvent) => void;
-  _loadedPlanId!: string | number | null;
   /** Puente al modal "¿qué sentido tiene esta tubería?" del re-enraizamiento (regla 5 del memo).
    *  Lo lee engineEmitters.ts (triggerOpciones extraído). */
   _onOpcionesCb: ((title: string, msg: string, opciones: string[]) => Promise<number>) | null =
     null;
-  planId?: string | number;
-  _onDirtyCb!: DirtyCallback | null;
-  _lastMouseCvs!: Point;
-  _selPointCvs?: Point;
 
-  _netCounts!: Record<string, PlanoNetCounts>;
-
-  MM!: {
-    lblName: number;
-    lblInfo: number;
-    lblCode: number;
-    flowEmoji: number;
-    coord: number;
-  };
-
-  panX!: number;
-  panY!: number;
-
-  _onDown!: (e: MouseEvent | TouchEvent) => void;
-  _onMove!: (e: MouseEvent | TouchEvent) => void;
-  _onUp!: (e: MouseEvent | TouchEvent) => void;
-  _onDblClick!: (e: MouseEvent) => void;
-  _onWheel!: (e: WheelEvent) => void;
-  _onKeyDown!: (e: KeyboardEvent) => void;
-
-  _onSelectCb!: SelectCallback | null;
-  _onStatusCb!: StatusCallback | null;
-  _onUpdateCb!: UpdateCallback | null;
-  _onRequestTextCb!: ((x: number, y: number, cb: (text: string) => void) => void) | null;
-  _onContextMenuCb!:
-    | ((
-        bajante: PlanoElement,
-        x: number,
-        y: number,
-        isGhostClick?: boolean,
-        ramalEndpoint?: { idx: number; x: number; y: number } | null,
-        midRamalHit?: { segmentIdx: number; x: number; y: number } | null,
-      ) => void)
-    | null;
-  _onDeleteCb!: ((ids: string[]) => void) | null;
-  _onActiveNetChangeCb!: ((net: string) => void) | null;
-  _onAlertCb!: ((title: string, msg: string) => void) | null;
-  _onAccesorioModalCb!:
-    | ((data: {
-        ramalId: string;
-        angleDeg: number;
-        junctionIndex: number;
-        point: number[];
-        net: string;
-        isTee?: boolean;
-      }) => void)
-    | null;
-  _dirty!: boolean;
-  /** Input congelado (cambio de piso en vuelo): mousedown no dibuja ni arrastra. */
-  _frozen!: boolean;
-  /** Acceso de solo lectura (H-03): teclas y clics de edición se ignoran. */
-  _soloLectura?: boolean;
-  _lastRightClickTime!: number;
-
-  _ramalDefaults!: PlanoRamalDefaults | null;
-
-  _history!: PlanoHistory;
-
-  _isGhostSel!: boolean;
-  _lblDragIsParent?: boolean;
-  _debugSel?: { x: number; y: number; notes: string[]; final: string | null } | null;
-  _yeeFlashKey!: string | null;
-  multiSel!: string[];
-  multiDrag!: { startX: number; startY: number; origData: MultiDragOrigData } | null;
-  marqueeRect!: { x1: number; y1: number; x2: number; y2: number } | null;
   // Públicos para events/canvasLifecycle.ts (extraído al partir el archivo) — mismo trato
   // que _wheelAccum/_wheelRaf: el estado del render loop vive en la clase, se lee afuera.
   _needsRender = false;
@@ -356,6 +136,8 @@ export default class PlanoEngine implements IPlanoEngineCore {
   /** Deja listo (zoom, posición y tamaño) el lienzo donde se va a dibujar.
    *  (cuerpo en engineInit.ts — extraído al partir el archivo) */
   constructor(cw: HTMLElement, pdfWrap: HTMLElement | null, canv: HTMLCanvasElement) {
+    registrarCallbacks(PlanoEngine);
+    registrarCoordsViewportHistorial(PlanoEngine);
     initEngineState(this, cw, pdfWrap, canv);
   }
 
@@ -374,60 +156,6 @@ export default class PlanoEngine implements IPlanoEngineCore {
    *  events/canvasLifecycle.ts (extraído al partir el archivo). */
   _rectCache: { rect: DOMRect; t: number } | null = null;
 
-  onSelect(cb: SelectCallback): void {
-    this._onSelectCb = cb;
-  }
-  onStatus(cb: StatusCallback): void {
-    this._onStatusCb = cb;
-  }
-  onRequestText(cb: (x: number, y: number, cb: (text: string) => void) => void): void {
-    this._onRequestTextCb = cb;
-  }
-  onContextMenu(
-    cb: (
-      b: PlanoElement,
-      x: number,
-      y: number,
-      isGhostClick?: boolean,
-      ramalEndpoint?: { idx: number; x: number; y: number } | null,
-      midRamalHit?: { segmentIdx: number; x: number; y: number } | null,
-    ) => void,
-  ): void {
-    this._onContextMenuCb = cb;
-  }
-  onUpdate(cb: UpdateCallback): void {
-    this._onUpdateCb = cb;
-  }
-  onDirty(cb: DirtyCallback): void {
-    this._onDirtyCb = cb;
-  }
-  onDelete(cb: (ids: string[]) => void): void {
-    this._onDeleteCb = cb;
-  }
-  onActiveNetChange(cb: (net: string) => void): void {
-    this._onActiveNetChangeCb = cb;
-  }
-  onAlert(cb: (title: string, msg: string) => void): void {
-    this._onAlertCb = cb;
-  }
-  onAccesorioModal(
-    cb: (data: {
-      ramalId: string;
-      angleDeg: number;
-      junctionIndex: number;
-      point: number[];
-      net: string;
-      isTee?: boolean;
-    }) => void,
-  ): void {
-    this._onAccesorioModalCb = cb;
-  }
-
-  /** Conecta el diálogo de la decisión ÚNICA de una unión rci (Red Contra Incendio) ambigua. */
-  onTeeDecision(cb: (data: { punto: number[]; opciones: string[] }) => void): void {
-    this._onTeeDecisionCb = cb;
-  }
-
   /** (cuerpo en engineEmitters.ts — extraído al partir el archivo) */
   triggerTeeDecision(data: { punto: number[]; opciones: string[] }): void {
     triggerTeeDecisionFn(this, data);
@@ -442,12 +170,6 @@ export default class PlanoEngine implements IPlanoEngineCore {
   /** (cuerpo en engineEmitters.ts — extraído al partir el archivo) */
   triggerAlert(title: string, msg: string): void {
     triggerAlertFn(this, title, msg);
-  }
-
-  /** Conecta el modal de opciones del re-enraizamiento: devuelve el número de opción elegida por
-   *  el usuario, o -1 si cancela. */
-  onOpciones(cb: (title: string, msg: string, opciones: string[]) => Promise<number>): void {
-    this._onOpcionesCb = cb;
   }
 
   /** Modal de opciones: resuelve cuando el usuario elige (o -1 si cancela). */
@@ -479,48 +201,6 @@ export default class PlanoEngine implements IPlanoEngineCore {
     teardownCanvasEvents(this);
   }
 
-  setPageSize(w: number, h: number): void {
-    this.pageW = w;
-    this.pageH = h;
-  }
-
-  /** (cuerpo en events/canvasLifecycle.ts — extraído al partir el archivo) */
-  resizeCanvas(w: number, h: number): void {
-    _resizeCanvas(this, w, h);
-  }
-
-  toCvs(px: number, py: number): Point {
-    return toCvsLib(this, px, py);
-  }
-  toPlane(cx: number, cy: number): Point {
-    return toPlaneLib(this, cx, cy);
-  }
-  pxToM(px: number): number {
-    return pxToMLib(this.scaleM, px);
-  }
-  mm2cvs(mm: number): number {
-    return mm2cvsLib(mm, this.zoom);
-  }
-
-  // Inversa de pxToM: convierte una longitud REAL en cm a px de coordenada de plano (el mismo
-  // espacio que las x/y de ramales/bajantes — independiente de zoom/pan), para que el
-  // rectángulo de base/altura dibujado de un canal escale con la escala real del plano igual
-  // que totalL de un ramal (vía pxToM) ya ata la distancia de coordenada de plano a la
-  // longitud real.
-  cmToPlanePx(cm: number): number {
-    return cmToPlanePxLib(this.scaleM, cm);
-  }
-
-  // cmToPlanePx aplicado a la transformación actual del canvas — solo para renderizar; nunca
-  // usar esto para guardar geometría (cambia con el zoom).
-  cmToCanvasPx(cm: number): number {
-    return cmToCanvasPxLib(this, cm);
-  }
-
-  realMmToCanvasPx(realRadiusMm: number): number {
-    return realMmToCanvasPxLib(this, realRadiusMm);
-  }
-
   get labelScaleM(): number {
     return labelScaleMLib(this);
   }
@@ -549,57 +229,11 @@ export default class PlanoEngine implements IPlanoEngineCore {
     markDirty(this);
   }
 
-  snapAngle(x0: number, y0: number, x1: number, y1: number, net?: string, tipo?: string): Point {
-    return snapAngleLib(x0, y0, x1, y1, net, tipo);
-  }
-
-  snapToExisting(
-    x: number,
-    y: number,
-    net?: string,
-    tipo?: string,
-    permitirBajantesLlenos: boolean = false,
-  ): Point | null {
-    return snapToExistingLib(this, x, y, net, tipo, permitirBajantesLlenos);
-  }
-
-  _snapToSegment(
-    x: number,
-    y: number,
-    pts: number[][],
-    threshold: number = Infinity,
-  ): Point | null {
-    return snapToSegment(x, y, pts, threshold);
-  }
-
-  snapPreviewToPadre(x: number, y: number): Point | null {
-    return snapPreviewToPadreLib(this, x, y);
-  }
-
-  _wrapTouch(fn: (e: TouchEvent) => void): (e: TouchEvent) => void {
-    return wrapTouchLib(fn);
-  }
-
-  _getPos(e: MouseEvent | TouchEvent): Point {
-    return getPosLib(this, e);
-  }
-
-  /** (cuerpo en events/canvasLifecycle.ts — extraído al partir el archivo) */
-  _cachedRect(): DOMRect {
-    return cachedRectLib(this);
-  }
-
   _statusMsg(): string {
     return _statusMsg(this);
   }
   _nextLabel(): string {
     return _nextLabel(this);
-  }
-  _midpoint(pts: number[][]): [number, number] {
-    return _midpoint(pts);
-  }
-  _calcPolyArea(pts: number[][]): number {
-    return _calcPolyArea(this, pts);
   }
 
   /** Cambia la herramienta activa: 'sel' seleccionar, 'line' trazar tubería, 'dim' cotas, 'text'
@@ -719,37 +353,6 @@ export default class PlanoEngine implements IPlanoEngineCore {
   finishArea(): void {
     _finishArea(this);
   }
-  /** Ctrl+Z: devuelve el dibujo a como estaba antes del último cambio. */
-  undoLast(): void {
-    this._history.undoLast();
-  }
-  /** Ctrl+Y: vuelve a aplicar lo que se acabó de deshacer. */
-  redoLast(): void {
-    this._history.redoLast();
-  }
-  /** Silencia el historial para que una operación larga (p.ej. asignar varios aparatos) cuente
-   *  como UN solo deshacer. */
-  pauseHistory(): void {
-    this._history.pause();
-  }
-  /** Reanuda el historial (siempre emparejado con pauseHistory: una pausa sin reanudar deja el
-   *  deshacer mudo). */
-  resumeHistory(): void {
-    this._history.resume();
-  }
-  /** Abre un grupo de gesto (ronda 2): congela la foto previa y calla las capturas
-   *  intermedias. Emparejar SIEMPRE con cerrarGrupoHistorial — un grupo sin cerrar deja el
-   *  historial mudo para siempre. */
-  iniciarGrupoHistorial(): void {
-    this._history.iniciarGrupo();
-  }
-  /** Cierra el grupo. `cancelado` = el gesto se abortó: no deja entrada de deshacer. */
-  cerrarGrupoHistorial(cancelado = false): void {
-    this._history.cerrarGrupo(cancelado);
-  }
-  clearAll(): void {
-    this._history.clearAll();
-  }
   clearNet(netId: string): void {
     _clearNet(this, netId);
   }
@@ -790,25 +393,10 @@ export default class PlanoEngine implements IPlanoEngineCore {
    *  una carga (loader local, arbitración BD, post-raster) computan lo MISMO — sin guard,
    *  cualquier fuente de bbox divergente reintroduciría el salto por esta puerta. */
   _encuadreKey = '';
-  /** Re-encuadra el DIBUJO (no la lámina) tras un loadWork: contenido nuevo → bbox nuevo → siempre centrado; la arbitración local-vs-BD tras el raster no puede mover lo ya visible. Sin dibujo cae a la hoja; cámara quieta si bbox y lámina no cambiaron. (Cuerpo en viewport.ts.) */
-  /** (cuerpo en viewport.ts — extraído al partir el archivo) */
-  reEncuadrarContenido(): void {
-    reEncuadrarContenido(this);
-  }
-
-  /** Ajusta la página PDF dentro del viewport con margen. */
-  fitPage(): void {
-    fitPage(this);
-  }
 
   /** Último transform aplicado al wrapper: re-escribirlo cada cuadro dispara al
    *  MutationObserver del fondo (re-raster) aunque el zoom no cambió. */
   _lastTransform = '';
-  /** Reajusta el lienzo de DIBUJO al ÁREA VISIBLE del visor (no a la hoja): con zoom alto la hoja se sale del contenedor y rasterizar fuera de la vista trababa el paneo (hasta ~50 MP/frame). En motor DESACOPLADO (exportación) no manda el viewport: fija el tamaño resizeCanvas. (Cuerpo en viewport.ts.) */
-  /** (cuerpo en viewport.ts — extraído al partir el archivo) */
-  ensureCanvasSize(): void {
-    ensureCanvasSize(this);
-  }
   _canvasW = 0;
   _canvasH = 0;
   /** DPR del backing store vigente (lo escribe resizeCanvas; ensureCanvasSize lo compara). */
@@ -817,15 +405,6 @@ export default class PlanoEngine implements IPlanoEngineCore {
   /** Re-mide el lienzo cuando cambia el ÁREA VISIBLE (plegar una barra, redimensionar la
    *  ventana): sin esto el trazo se cortaba antes que el PDF de fondo (CSS) — orig. usuario. */
   _observarResize: ResizeObserver | null = null;
-
-  /** Empieza a vigilar el tamaño del contenedor visible. */
-  watchContainerSize(): void {
-    watchContainerSize(this);
-  }
-
-  stopWatchingContainerSize(): void {
-    stopWatchingContainerSize(this);
-  }
 
   /** Repinta el canvas con todas las capas (cotas, ramales, bajantes y activos). */
   render(): void {
@@ -843,11 +422,6 @@ export default class PlanoEngine implements IPlanoEngineCore {
   /** (cuerpo en engineSetters.ts — extraído al partir el archivo) */
   reportePerf(): Record<string, unknown> {
     return _reportePerf(this);
-  }
-
-  /** (cuerpo en events/canvasLifecycle.ts — extraído al partir el archivo) */
-  scheduleRender(): void {
-    _scheduleRender(this);
   }
 
   _onDownHandler(e: MouseEvent | TouchEvent): void {
@@ -868,11 +442,6 @@ export default class PlanoEngine implements IPlanoEngineCore {
     handleDoubleClick(this);
   }
 
-  /** (cuerpo en events/canvasLifecycle.ts — extraído al partir el archivo) */
-  zoomStep(factor: number): void {
-    _zoomStep(this, factor);
-  }
-
   _onWheelHandler(e: WheelEvent): void {
     handleWheel(this, e);
   }
@@ -881,3 +450,5 @@ export default class PlanoEngine implements IPlanoEngineCore {
     handleKeyDown(this, e);
   }
 }
+
+export default PlanoEngine;

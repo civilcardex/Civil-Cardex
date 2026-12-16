@@ -53,6 +53,7 @@ export function buildRamalLabelParts(
     showLength?: boolean;
     showMatDiamPend?: boolean;
     esCanalId?: string | null;
+    _dnAutoUsado?: string;
   },
   nivelN: number | string | null | undefined,
 ): RamalLabelParts {
@@ -137,10 +138,15 @@ export function buildRamalLabelParts(
   const matPartFallback = showMatDiamPend
     ? matDrawingLabel(r.material) || (r.net === 'vent' ? 'PVC-V' : '')
     : '';
+  /* rci en Auto: la etiqueta muestra el diámetro RESUELTO por el cálculo (_dnAutoUsado,
+   * inyectado por la capa React), marcado «(auto)» para no parecer digitado. */
+  const esAutoRci = r.net === 'rci' && (!r.diametro || r.diametro === 'auto') && !!r._dnAutoUsado;
+  const diamEff = esAutoRci ? r._dnAutoUsado : r.diametro;
+  const sufAuto = esAutoRci ? ' (auto)' : '';
   matPart = infoStr ? '' : r.net === 'san' ? '' : matPartFallback;
   const dPart =
-    !infoStr && showMatDiamPend && r.net !== 'san' && r.diametro
-      ? `D=${normalizeDnLabel(r.diametro)}`
+    !infoStr && showMatDiamPend && r.net !== 'san' && diamEff
+      ? `D=${normalizeDnLabel(diamEff)}${sufAuto}`
       : '';
   const pPart =
     !infoStr && showMatDiamPend && r.net !== 'san' && r.pendiente ? `S=${r.pendiente}%` : '';
