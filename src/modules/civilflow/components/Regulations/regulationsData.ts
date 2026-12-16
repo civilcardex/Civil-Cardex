@@ -1,5 +1,8 @@
 import type { PerfNormas } from '../../constants/countryStandards.ts';
 import type { NormaRciPais } from '../../constants/rciCountryStandards.ts';
+import { filtrarSecciones, seccionesParaPais as seccionesDeCatalogo } from './regulationsFilter.ts';
+
+export { filtrarSecciones };
 
 /**
  * Datos de la pestaña Normativa (ayuda): tablas de las normas colombianas que sustentan los
@@ -196,22 +199,9 @@ export function seccionesPorPais(perfil: PerfNormas, rci: NormaRciPais): Seccion
   ];
 }
 
-/** Secciones aplicables al país del proyecto y a la red filtrada. `'*'` = normativa común
- *  (NFPA 13 y tablas); el resto solo se muestra en el país que las adopta. Ej: seccionesParaPais('PE','gas') → NTC 3728 NO; NFPA 13 y tablas SÍ. */
-export function filtrarSecciones<
-  T extends { redes: readonly string[]; paises?: readonly string[] },
->(secciones: readonly T[], idPais: string, filtro: string): T[] {
-  return secciones.filter((s) => {
-    const paises = s.paises || [];
-    if (paises.length && !paises.includes('*') && !paises.includes(idPais)) return false;
-    if (filtro === 'todos') return true;
-    return s.redes.includes('todos') || s.redes.includes(filtro);
-  });
-}
-
 /** Compatible con los usos anteriores (Colombia). */
 export function seccionesParaPais(idPais: string, filtro: string) {
-  return filtrarSecciones(SECCIONES, idPais, filtro);
+  return seccionesDeCatalogo(SECCIONES, idPais, filtro);
 }
 
 /** Dotaciones NTC 1500 por aparato (L/min·aparato). */
