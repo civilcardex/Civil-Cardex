@@ -6,7 +6,7 @@
  * motor↔React, menú contextual, atajos y el DOM (ViewerStage) en components/pdfViewer/.
  * Ej: trazo nuevo → onDirty → snapshot local; 1.5 s después el autosave sube a BD (base de datos).
  */
-import { memo, useState, useRef, useEffect, useCallback, useMemo, type CSSProperties } from 'react';
+import { memo, useState, useRef, useEffect, useCallback } from 'react';
 import { usePlanLoadSwitch } from './pdfViewer/usePlanLoadSwitch.ts';
 import { useViewerResponsive } from './pdfViewer/useViewerResponsive.ts';
 import PlanoEngine, { type ElementItem } from '../lib/PlanoEngine/PlanoEngine.ts';
@@ -29,16 +29,12 @@ import { useCloseViewer } from './pdfViewer/useCloseViewer.ts';
 import { RciCloseSummaryModal } from './pdfViewer/RciCloseSummaryModal.tsx';
 import type { IncidenciaRci } from './pdfViewer/closeValidation.ts';
 
-import { emitAparatosClear, EV_STORAGE } from '../utils/fixtureEvents.ts';
-
-import { useNetVisibilityState } from './pdfViewer/useNetVisibilityState.ts';
+import { EV_STORAGE } from '../utils/fixtureEvents.ts';
 import { useViewerDialogs } from './pdfViewer/useViewerDialogs.ts';
 import { useViewerToolbarActions } from './pdfViewer/useViewerToolbarActions.ts';
 import { usePdfViewerEngine } from './pdfViewer/PdfViewerEngineInit.ts';
-import { applyAccesorioPlacement } from './pdfViewer/fittingPlacement.ts';
 import { useSessionVisorPrefs } from './pdfViewer/useSessionViewerPrefs.ts';
 import { useNetColorsInit } from './pdfViewer/useNetColorsInit.ts';
-import { useActiveNetsVisibility } from './pdfViewer/useActiveNetsVisibility.ts';
 import { useFloorRamales } from './pdfViewer/useFloorRamales.ts';
 import { useGuideSelection } from './pdfViewer/useGuideSelection.ts';
 import { useTrazosLoader } from './pdfViewer/useStrokesLoader.ts';
@@ -47,7 +43,9 @@ import { useViewerPersistence } from './pdfViewer/useViewerPersistence.ts';
 import { useEngineBridge } from './pdfViewer/useEngineBridge.ts';
 import { useViewerMenus } from './pdfViewer/useViewerMenus.ts';
 import { useViewerShortcuts } from './pdfViewer/useViewerShortcuts.ts';
-import { ViewerStage, LEFT_COLLAPSED_WIDTH } from './pdfViewer/ViewerStage.tsx';
+import { useViewerSelectionSync } from './pdfViewer/useViewerSelectionSync.ts';
+import { useViewerNetworkOptions } from './pdfViewer/useViewerNetworkOptions.ts';
+import { ViewerStage } from './pdfViewer/ViewerStage.tsx';
 import { usePuedeEditar } from '../../../components/shared/WriteGuard.tsx';
 
 const PdfViewer_EMPTY_PISOS: Piso[] = [];
@@ -63,28 +61,6 @@ interface PdfViewerProps {
   activeNetworks: Set<string>;
   onReady?: () => void;
 }
-
-const leftSidebarStyle: CSSProperties = {
-  width: 180,
-  flexShrink: 0,
-  display: 'flex',
-  flexDirection: 'column',
-  background: '#14161a',
-  borderRight: '1px solid #3a494a',
-  overflowY: 'auto',
-  overflowX: 'hidden',
-};
-const rightSidebarStyle: CSSProperties = {
-  width: 210,
-  flexShrink: 0,
-  display: 'flex',
-  flexDirection: 'column',
-  background: '#14161a',
-  borderLeft: '1px solid #3a494a',
-  overflowY: 'auto',
-  overflowX: 'hidden',
-  transition: 'opacity 0.2s',
-};
 
 function PdfViewer_({
   files,
@@ -127,30 +103,6 @@ function PdfViewer_({
   const { isMobile, isNarrow, leftCollapsed, setLeftCollapsed, rightCollapsed, setRightCollapsed } =
     useViewerResponsive();
 
-  const dynamicLeftStyle: CSSProperties = useMemo(
-    () => ({
-      ...leftSidebarStyle,
-      width: leftCollapsed ? LEFT_COLLAPSED_WIDTH : 180,
-      borderRight: '1px solid #3a494a',
-      overflowX: 'hidden',
-      overflowY: 'auto',
-      scrollbarGutter: 'stable',
-      transition: 'width 0.2s ease, border-right 0.2s ease',
-    }),
-    [leftCollapsed],
-  );
-
-  const dynamicRightStyle: CSSProperties = useMemo(
-    () => ({
-      ...rightSidebarStyle,
-      width: rightCollapsed ? 0 : 210,
-      borderLeft: rightCollapsed ? 'none' : '1px solid #3a494a',
-      overflow: rightCollapsed ? 'hidden' : 'auto',
-      transition: 'width 0.2s ease, border-left 0.2s ease',
-    }),
-    [rightCollapsed],
-  );
-
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   // Mensajes del motor (ancla del cursor por teclado, resultado de un trazo) en una región
@@ -170,7 +122,6 @@ function PdfViewer_({
 
   const [scaleM, setScaleM] = useState('0.5');
   const [selectedNivel, setSelectedNivel] = useState<number | null>(null);
-  const syncedNivelForIdRef = useRef<string | number | null>(null);
 
   const [selElement, setSelElement] = useState<ProbedElement | null>(null);
   const [drawnElements, setDrawnElements] = useState<ElementItem[]>([]);
@@ -226,16 +177,6 @@ function PdfViewer_({
   useDmuroRciInjection(engineRef, currentId);
   /* Material/Ø de ramales rci desde Hidráulica → canvas vivo (ped. usuario 2026-11-21). */
   useMaterialRciInjection(engineRef, currentId);
-
-  useEffect(() => {
-    if (currentId == null) return;
-    if (syncedNivelForIdRef.current === currentId) return;
-    syncedNivelForIdRef.current = currentId;
-    const pl = planos.find((p) => p.id === currentId);
-    if (pl && (pl.nivel ?? null) !== (selectedNivel ?? null)) {
-      setSelectedNivel(pl.nivel ?? null);
-    }
-  }, [currentId, planos, selectedNivel]);
 
   const loadTrazosForPlan = useTrazosLoader({
     plansRef,
@@ -306,19 +247,6 @@ function PdfViewer_({
     triggerConfirm,
   } = useViewerDialogs(engineRef as React.RefObject<PlanoEngine | null>);
 
-  // Decisión ÚNICA de la unión rci (Red Contra Incendio) ambigua: resolverTeeRci aplica la
-  // elección en el motor (parte el tronco elegido o deja sin conectar) y cierra el diálogo.
-  const onTeeRciElegir = useCallback(
-    (indice: number) => {
-      engineRef.current?.resolverTeeRci(indice);
-      setTeeDecision((prev) => ({ ...prev, isOpen: false }));
-    },
-    [engineRef, setTeeDecision],
-  );
-
-  // Grosor de líneas (slider bajo la barra de redes): factor multiplicador de todos los
-  // lineWidth del dibujo, persistido por plano (cf_planos.line_width vía serializeWork).
-  const [lineWidthScale, setLineWidthScale] = useState(1);
   const { engineReady, hayRasterEnVuelo } = usePdfViewerEngine({
     currentFile,
     files,
@@ -345,26 +273,6 @@ function PdfViewer_({
     loadingPlanRef,
   });
 
-  // Handler de la selección en el modal de accesorios — actualiza el accesorio del ramal en el
-  // motor + hidroData
-  const onAccesorioSelected = useCallback(
-    (ramalId: string, point: number[], _net: string, accId: string) => {
-      const eng = engineRef.current;
-      if (!eng) return;
-      const updated = applyAccesorioPlacement(eng, ramalId, point, accId, onAlertHandler);
-      if (updated && typeof window !== 'undefined') {
-        // Refrescar la barra lateral
-        emitAparatosClear();
-        setSelElement({ ...updated } as never);
-      }
-    },
-    [onAlertHandler],
-  );
-
-  useEffect(() => {
-    const v = engineRef.current?.lineWidthScale;
-    if (v && v > 0) setLineWidthScale(v);
-  }, [engineReady, engineRef]);
   useEffect(() => {
     if (engineRef.current && engineReady && contextMenuCbRef.current)
       engineRef.current.onContextMenu(contextMenuCbRef.current);
@@ -399,25 +307,6 @@ function PdfViewer_({
     setScaleM,
   });
 
-  const prevActiveNetForSel = useRef(activeNet);
-  useEffect(() => {
-    if (activeNet === prevActiveNetForSel.current) return;
-    prevActiveNetForSel.current = activeNet;
-    if (engineRef.current && !loadingPlanRef.current) {
-      // Al cambiar de red, una selección de OTRA red se limpia — nunca se auto-selecciona un
-      // elemento de la red nueva (antes se precargaba el ÚLTIMO ramal de la red, que en AF era
-      // el tramo auto-creado por el split de la tee: el sidebar mostraba ese ramal "seleccionado"
-      // sin que el usuario tocara nada, y volvía a aparecer tras deseleccionar).
-      const eng = engineRef.current;
-      const sel = eng.getSelected() as { net?: string } | null;
-      if (sel && sel.net !== activeNet) {
-        eng.selId = null;
-        eng._emitSelect(null);
-        eng.scheduleRender();
-      }
-    }
-  }, [activeNet]);
-
   useEffect(() => {
     syncDrawings();
   }, [planosCtx.plans, currentId, activeNet, syncDrawings]);
@@ -429,8 +318,14 @@ function PdfViewer_({
   // raíz de la app — permanece montado entre cambios de ruta para que las ediciones de la tabla
   // de diseño siempre muestren su alerta, no solo cuando el visor de PDF está en pantalla.
 
-  const { finalVisibleNets, recolectoraActive, rejillasActive } =
-    useActiveNetsVisibility(activeNetworks);
+  const networkOptions = useViewerNetworkOptions({
+    engineRef,
+    engineReady,
+    activeNetworks,
+    activeNet,
+    setActiveNet,
+    tipoTramo,
+  });
 
   const { handleUndo, handleRedo, handleFit, handleRotateLabel } = useViewerShortcuts({
     engineRef,
@@ -450,39 +345,9 @@ function PdfViewer_({
       setGridOn,
     });
 
-  const handleUpdateSel = useCallback(
-    (field: string, value: unknown) => {
-      if (!engineRef.current || !selElement) return;
-      const fields = { [field]: value };
-      engineRef.current.updateSelected(fields);
-      setSelElement({ ...selElement, [field]: fields[field] });
-      engineRef.current.render();
-    },
-    [engineRef, selElement, setSelElement],
-  );
-
-  // Redes ocultas/bloqueadas: estado + persistencia + toggles + restore + prune viven en
-  // pdfViewer/useNetVisibilityState (preferencia de dispositivo, no datos del proyecto).
-  const { hiddenNets, lockedNets, handleToggleHidden, handleToggleLocked, handleSelectNet } =
-    useNetVisibilityState({
-      engineRef,
-      engineReady,
-      finalVisibleNets,
-      activeNet,
-      setActiveNet,
-    });
-
   useEffect(() => {
     syncEngine();
   }, [syncEngine]);
-
-  const prevResetKey = useRef('');
-  const resetKey = activeNet + '|' + tipoTramo;
-  useEffect(() => {
-    if (resetKey === prevResetKey.current) return;
-    prevResetKey.current = resetKey;
-    if (engineRef.current) engineRef.current.setPadreTributario(null);
-  }, [resetKey]);
 
   useKeyboardShortcuts({ setSnapOn, setTool, setTipoTramo, setGridOn, engineRef, puedeEditar });
 
@@ -501,32 +366,23 @@ function PdfViewer_({
     setPendInput,
     setDrawnElements,
   });
-  useEffect(() => {
-    const c = drawCanvasRef.current;
-    if (c) c.style.cursor = tool === 'pan' ? 'grab' : tool === 'sel' ? 'default' : 'crosshair';
-  }, [tool]);
 
-  // COTA seleccionada (orig. usuario): sin paneles — la cota no tiene datos hidráulicos
-  // ni aparatos; se ocultan TramoEditor y AparatosPanel.
-  const esCotaSel = (() => {
-    const sel = selElement as { id?: string; tipo?: string } | null;
-    return !!sel && !sel.tipo && String(sel.id ?? '').startsWith('D');
-  })();
-  // Área de sector del módulo Rejillas (NTC 3631): rejillas activa + área dibujada con la
-  // pestaña Gas — habilita aparatos de gasodomésticos en el panel derecho.
-  const esAreaRejillas =
-    !!selElement &&
-    rejillasActive &&
-    !!selElement.id?.startsWith('AR') &&
-    (selElement as { net?: string }).net === 'gas';
-  const rightSidebarOpacity = useMemo(
-    () => ({
-      opacity: !selElement ? 0.35 : 1,
-      pointerEvents: !selElement ? ('none' as const) : ('auto' as const),
-      transition: 'opacity 0.2s',
-    }),
-    [selElement],
-  );
+  const selectionSync = useViewerSelectionSync({
+    engineRef,
+    loadingPlanRef,
+    activeNet,
+    currentId,
+    planos,
+    selectedNivel,
+    setSelectedNivel,
+    selElement,
+    setSelElement,
+    rejillasActive: networkOptions.rejillasActive,
+    onAlertHandler,
+    tool,
+    drawCanvasRef,
+    setTeeDecision,
+  });
   // (memos de escala y tarjeta del plano asociado extraídos a viewerInfoPanels — verbatim)
   const scaleText = <ScaleText selectedNivel={selectedNivel} planos={planos} scaleM={scaleM} />;
 
@@ -550,25 +406,17 @@ function PdfViewer_({
         {mensajeMotor}
       </div>
       <ViewerStage
-        finalVisibleNets={finalVisibleNets}
+        {...networkOptions}
+        {...selectionSync}
         activeNet={activeNet}
-        hiddenNets={hiddenNets}
-        lockedNets={lockedNets}
-        handleSelectNet={handleSelectNet}
-        handleToggleHidden={handleToggleHidden}
-        handleToggleLocked={handleToggleLocked}
         scaleText={scaleText}
         onCloseNetworkBar={handleCerrarVisor}
-        lineWidthScale={lineWidthScale}
-        setLineWidthScale={setLineWidthScale}
         isMobile={isMobile}
         isNarrow={isNarrow}
         leftCollapsed={leftCollapsed}
         rightCollapsed={rightCollapsed}
         setLeftCollapsed={setLeftCollapsed}
         setRightCollapsed={setRightCollapsed}
-        dynamicLeftStyle={dynamicLeftStyle}
-        dynamicRightStyle={dynamicRightStyle}
         saveStatus={saveStatus}
         bdError={bdError}
         tool={tool}
@@ -578,7 +426,6 @@ function PdfViewer_({
         gridOn={gridOn}
         setTool={setTool}
         currentFile={currentFile}
-        recolectoraActive={recolectoraActive}
         handleSnapToggle={handleSnapToggle}
         handleGridToggle={handleGridToggle}
         handleFit={handleFit}
@@ -615,13 +462,7 @@ function PdfViewer_({
         setConfirmState={setConfirmState}
         accesorioModal={accesorioModal}
         setAccesorioModal={setAccesorioModal}
-        onAccesorioSelected={onAccesorioSelected}
         teeDecision={teeDecision}
-        onTeeRciElegir={onTeeRciElegir}
-        rightSidebarOpacity={rightSidebarOpacity}
-        rejillasActive={rejillasActive}
-        esCotaSel={esCotaSel}
-        esAreaRejillas={esAreaRejillas}
         currentId={currentId}
         currentIdRef={currentIdRef}
         setSelectedNivel={setSelectedNivel}
@@ -634,7 +475,6 @@ function PdfViewer_({
         setPendSel={setPendSel}
         pendInput={pendInput}
         setPendInput={setPendInput}
-        handleUpdateSel={handleUpdateSel}
         handleRotateLabel={handleRotateLabel}
         loadingPlanRef={loadingPlanRef}
         drawnElements={drawnElements}

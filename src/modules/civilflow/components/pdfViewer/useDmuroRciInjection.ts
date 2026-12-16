@@ -11,6 +11,8 @@ import { loadRciDatos } from '../../services/projectDataService.ts';
 import { RCI_ESTADO_VIVO_KEY, VISOR_ACTIVE_PLAN_ID_KEY } from '../../constants/storage-keys.ts';
 import { EV_STORAGE, EV_RCI_VIVO_SAVED, EV_PLAN_LOADED } from '../../utils/fixtureEvents.ts';
 import { distanciaMaximaMuroRci } from '../../lib/rci/tables.ts';
+import { clasificar, compute } from '../../lib/rci/index.ts';
+import type { RciState } from '../../lib/rci/types.ts';
 import { renumeraRociadores } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
 
 /** Forma mínima del estado RCI que se lee: espejo local y, si falta, la copia persistida. */
@@ -71,6 +73,38 @@ function resolverDe(estado: EstadoRciFuente, currentId: number | string | null |
   return { s: Number.isFinite(s) && s > 0 ? s : null, riesgo, dmuro: celda('Dmuro') };
 }
 
+/** Ø usado por trazo (ramales en Auto) del plano activo, desde el cálculo completo del
+ *  estado: mapa trazoId (sin planId ni sufijo de sección) → dn resuelto. Sin red → vacío. */
+function dnUsadoPorTrazo(
+  estado: unknown,
+  currentId: number | string | null | undefined,
+): Map<string, string> {
+  const mapa = new Map<string, string>();
+  try {
+    const st = estado as RciState | null;
+    if (!st?.redes) return mapa;
+    const planId =
+      currentId != null
+        ? String(currentId)
+        : (localStorage.getItem(VISOR_ACTIVE_PLAN_ID_KEY) ?? '');
+    const R = compute(st, clasificar(st));
+    const g = R.edif.groups.find((gr) => String(gr.planta) === planId);
+    const rd = (g && R.edif.typ[g.id]?.rd) || (planId === '' ? R.red : undefined);
+    for (const x of rd?.rams ?? []) {
+      const dn = x.res?.valid ? x.res.dn : undefined;
+      if (!dn) continue;
+      const id = String(x.r.id || '');
+      const base = id.includes('|')
+        ? id.slice(id.indexOf('|') + 1).replace(/#(?:s\d+[rt]|\d+)$/, '')
+        : id;
+      if (base) mapa.set(base, dn);
+    }
+  } catch {
+    /* sin cálculo: la etiqueta queda sin Ø auto */
+  }
+  return mapa;
+}
+
 export function useDmuroRciInjection(
   engineRef: MutableRefObject<PlanoEngine | null>,
   currentId: number | string | null | undefined,
@@ -79,15 +113,31 @@ export function useDmuroRciInjection(
     // Una petición a la BD por vez: si llega otra inyección (evento), la respuesta vieja se tira.
     let secuencia = 0;
 
-    const aplicar = (d: {
-      s: number | null;
-      riesgo: string;
-      dmuro: string | number | null | undefined;
-    }): void => {
+    const aplicar = (
+      d: {
+        s: number | null;
+        riesgo: string;
+        dmuro: string | number | null | undefined;
+      },
+      dnMapa?: Map<string, string>,
+    ): void => {
       const eng = engineRef.current;
       if (!eng) return;
       eng.sRci = d.s;
       eng.dmuroRci = distanciaMaximaMuroRci(d.riesgo, d.dmuro);
+      /* Ø usado en Auto (ped. usuario): estampa el resuelto del cálculo en cada trazo rci
+       * sin diámetro digitado, para que la etiqueta del plano lo muestre («D=… (auto)»). */
+      let cambioDn = false;
+      for (const el of eng.ramales ?? []) {
+        if (el.net !== 'rci') continue;
+        const dn =
+          !el.diametro || el.diametro === 'auto' ? dnMapa?.get(String(el.id || '')) : undefined;
+        if (el._dnAutoUsado !== dn) {
+          el._dnAutoUsado = dn;
+          cambioDn = true;
+        }
+      }
+      if (cambioDn) eng.render();
       /* Numeración ROC-N al cargar el piso (ped. usuario 2026-11-13): rociadores guardados
        * antes del consecutivo quedan con el valor pelado ('rociador') y el glifo mostraba
        * «ROC-rociador». Al cargar/inyectar se estampa el # global por piso. Idempotente. */
@@ -107,11 +157,9 @@ export function useDmuroRciInjection(
 
     const inyectar = (): void => {
       const pedido = ++secuencia;
-      const resuelto = resolverDe(
-        loadFromStorage<EstadoRciFuente>(RCI_ESTADO_VIVO_KEY, null),
-        currentId,
-      );
-      aplicar(resuelto);
+      const estVivo = loadFromStorage<EstadoRciFuente>(RCI_ESTADO_VIVO_KEY, null);
+      const resuelto = resolverDe(estVivo, currentId);
+      aplicar(resuelto, dnUsadoPorTrazo(estVivo, currentId));
       // Sin S en el espejo (proyecto recién abierto, espejo de otro proyecto…) se lee la copia
       // persistida del proyecto activo: el visor no debe quedarse sin círculos si S existe.
       if (resuelto.s != null) return;
@@ -126,7 +174,7 @@ export function useDmuroRciInjection(
           const eng = engineRef.current;
           const pisoVivo = (eng as unknown as { _loadedPlanId?: unknown } | null)?._loadedPlanId;
           if (currentId != null && String(pisoVivo ?? '') !== String(currentId)) return;
-          aplicar(resolverDe(st as EstadoRciFuente, currentId));
+          aplicar(resolverDe(st as EstadoRciFuente, currentId), dnUsadoPorTrazo(st, currentId));
         })
         .catch(() => {});
     };

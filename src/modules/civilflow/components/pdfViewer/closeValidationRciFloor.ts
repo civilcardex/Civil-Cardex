@@ -187,14 +187,18 @@ export function peoresParejasBajoMinimo(
   return [...peor.values()].sort((x, y) => x.orden - y.orden).map(({ orden: _o, ...v }) => v);
 }
 
-/** Tolerancia de las comparaciones (m): absorbe la imprecisión del dibujo en pantalla
+/** Tolerancia de las comparaciones de MÍNIMO (m): absorbe la imprecisión del dibujo en pantalla
  *  (coordenadas a mano alzada, arrastres de subpíxeles). 0,02 m por pedido del usuario. */
 const TOL_M = 0.02;
 
-/** ¿La medida SUPERA el límite? Compara el valor MEDIDO (no el redondeado a 2 decimales):
- *  3,5304 m sí supera 3,53 aunque se muestre «3,53». Ej: supera(3.5304, 3.53) = true. */
+/** Margen de error de las verificaciones de MÁXIMO (S, L y DMR): la medida puede exceder el
+ *  límite hasta un 10 % sin reportarse (ped. usuario). Ej: S=2,0 m acepta hasta 2,20 m. */
+const MARGEN_MAX = 0.1;
+
+/** ¿La medida SUPERA el límite con margen? Compara el valor MEDIDO: solo reporta si excede
+ *  el límite en más del 10 %. Ej: supera(2,1, 2) = false; supera(2,3, 2) = true. */
 function supera(medida: number, limite: number): boolean {
-  return medida > limite + TOL_M;
+  return medida > limite * (1 + MARGEN_MAX) + 1e-9;
 }
 
 /** ¿La medida queda POR DEBAJO del mínimo? Mismo criterio estricto con tolerancia numérica.
@@ -426,7 +430,7 @@ export function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
         }
         for (const lado of ['izq', 'der'] as const) {
           const m = mejor[lado];
-          // Lo que se LEE igual al límite cumple: 3,5304 m vs L 3,53 no reporta.
+          // Margen del 10 % sobre L: lo que excede el límite en ≤10 % no reporta.
           if (!m || !supera(m.d * mPorPx, ctx.lM)) continue;
           const clave = [a.id || a.label, m.b.id || m.b.label].sort().join('|');
           const prev = peorPar.get(clave);

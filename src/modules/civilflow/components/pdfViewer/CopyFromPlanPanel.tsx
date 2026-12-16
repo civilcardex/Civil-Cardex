@@ -1,25 +1,18 @@
 /** Panel "Copiar desde otro plano": elige piso origen, tipos de elemento (ramales, bajantes...) y trae el dibujo al piso actual. Ej: replicar la red af (Agua Fria) del Piso 1 en el Piso 2 con un clic, sin redibujar. */
 import { memo, useCallback, useMemo, useState } from 'react';
-import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
 import { devError } from '../../../../utils/devError.ts';
 import { origenDePlan } from '../../utils/crossFloorStorage.ts';
 import { pisoLbl } from '../../constants';
-import { loadFromStorage, saveTrazosToDB } from '../../services/storageService.ts';
+import { saveTrazosToDB } from '../../services/storageService.ts';
 import { copyDrawingFromPlan, type CopyOpciones } from '../../utils/copyPlan/index.ts';
 import {
-  alternarTipo,
   estadoSeleccionRed,
-  fijarSeleccionRed,
-  nivelDePlano,
   origenTieneFantasmas,
-  otrosPlanes,
-  parseSrcPlanData,
-  redesDisponibles,
   seleccionesDeCopia,
   seleccionPideModalFantasmas,
-  tiposParaRed,
-  type SrcPlanData,
 } from '../../utils/copyPlan/copyPlanSelection.ts';
+import { NET_OPTIONS, useCopySelection } from './useCopySelection.ts';
+import { CopyGhostOptions } from './CopyGhostOptions.tsx';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoNet } from '../../lib/PlanoEngine/PlanoState.ts';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
@@ -95,16 +88,6 @@ const CopyFromPlanPanel_S6: React.CSSProperties = {
   transition: 'all .15s',
 };
 
-const NET_OPTIONS = [
-  { id: 'ramal', label: 'Ramales' },
-  { id: 'tributario', label: 'Tributarios' },
-  { id: 'bajante', label: 'Bajantes' },
-  { id: 'montante', label: 'Montantes' },
-  { id: 'contador', label: 'Contadores' },
-  { id: 'calentador', label: 'Calentadores' },
-  { id: 'red_publica', label: 'Red pública' },
-];
-
 interface CopyFromPlanPanelProps {
   engineRef: React.MutableRefObject<PlanoEngine | null>;
   currentId: string | number | undefined;
@@ -123,63 +106,36 @@ function CopyFromPlanPanel_({
   visibleNets,
 }: CopyFromPlanPanelProps) {
   const [open, setOpen] = useState(false);
-  const [srcPlanId, setSrcPlanId] = useState<string | null>(null);
-  const [netSelections, setNetSelections] = useState<Record<string, Set<string>>>({});
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   // Modal de fantasmas: false = cerrado; si el origen tiene fantasmas se pregunta qué copiar.
   const [fantModal, setFantModal] = useState(false);
-  const [fantPick, setFantPick] = useState<'fantasmas' | 'originales' | 'ambos'>('ambos');
 
-  const currentNivel = useMemo(
-    () => nivelDePlano(planosCtx.plans, currentId || currentIdRef.current),
-    [planosCtx.plans, currentId, currentIdRef],
-  );
-
-  const otherPlans = useMemo(
-    () => otrosPlanes(planosCtx.plans, currentId || currentIdRef.current, currentNivel),
-    [planosCtx.plans, currentId, currentIdRef, currentNivel],
-  );
-
-  const srcPlan = useMemo(
-    () => otherPlans.find((p) => String(p.id) === srcPlanId),
-    [otherPlans, srcPlanId],
-  );
-
-  const srcPlanData = useMemo((): SrcPlanData | null => {
-    if (!srcPlanId) return null;
-    const raw = loadFromStorage(`trazos_${srcPlanId}`, null);
-    if (!raw) return null;
-    return parseSrcPlanData(raw);
-  }, [srcPlanId]);
+  // Opciones de redes/tipos y selección conjunta por origen (reset al cambiar de origen).
+  const {
+    srcPlanId,
+    netSelections,
+    otherPlans,
+    srcPlan,
+    srcPlanData,
+    availableNets,
+    hasSelection,
+    getTiposForNet,
+    handleNetToggle,
+    handleToggleAllForNet,
+    selectOriginPlan,
+  } = useCopySelection({
+    plans: planosCtx.plans,
+    currentId,
+    currentIdRef,
+    visibleNets,
+  });
 
   // ¿El piso origen tiene bajantes FANTASMA entre pisos? Marcador real = `isFantasma`
   // (el mismo de render/selección/borrado). Antes se detectaba con direccion 'sube' — los
   // montantes SIEMPRE fluyen 'sube' (la asociación entre pisos lo fuerza) y cualquier
   // bajante puede fluir hacia arriba → el modal salía sin haber fantasmas (orig. usuario).
   const origenConFantasmas = useMemo(() => origenTieneFantasmas(srcPlanData), [srcPlanData]);
-
-  const availableNets = useMemo(
-    () => redesDisponibles(srcPlanData, visibleNets),
-    [srcPlanData, visibleNets],
-  );
-
-  const getTiposForNet = useCallback(
-    (netId: string) => tiposParaRed(srcPlanData, netId),
-    [srcPlanData],
-  );
-
-  const handleNetToggle = useCallback((netId: string, tipoId: string) => {
-    setNetSelections((prev) => alternarTipo(prev, netId, tipoId));
-  }, []);
-
-  const handleToggleAllForNet = useCallback(
-    (netId: string, checked: boolean) => {
-      const tipos = checked ? getTiposForNet(netId) : new Set<string>();
-      setNetSelections((prev) => fijarSeleccionRed(prev, netId, checked, tipos));
-    },
-    [getTiposForNet],
-  );
 
   const doCopy = useCallback(
     async (modo: CopyOpciones['fantasmas']) => {
@@ -249,30 +205,17 @@ function CopyFromPlanPanel_({
         })),
       )}`,
     );
-    // Modal SIEMPRE que la selección incluya bajantes (orig. usuario): pregunta si copia
-    // originales, fantasmas o ambos. Sin bajantes en la selección, copia directo.
+    // Modal si la selección incluye bajante/montante (gate original, sin cambios):
+    // pregunta originales, fantasmas o ambos. Desmonolitizar no cambia esta lógica.
     const hayBajantes = seleccionPideModalFantasmas(netSelections);
     if (hayBajantes) {
-      setFantPick('ambos');
       setFantModal(true);
       return;
     }
     void doCopy('ambos');
   }, [netSelections, doCopy, origenConFantasmas, srcPlanData?.bajantes, srcPlanId]);
 
-  const hasSelection = Object.keys(netSelections).length > 0;
-
   if (otherPlans.length === 0) return null;
-
-  const RADIO_ROW: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    padding: '6px 8px',
-    cursor: 'pointer',
-    fontSize: 12.5,
-    color: 'var(--txt)',
-  };
 
   return (
     <div
@@ -323,8 +266,7 @@ function CopyFromPlanPanel_({
             value={srcPlanId || ''}
             aria-label="Seleccionar plano de origen"
             onChange={(e) => {
-              setSrcPlanId(e.target.value || null);
-              setNetSelections({});
+              selectOriginPlan(e.target.value || null);
               setFeedback(null);
             }}
             style={CopyFromPlanPanel_S1}
@@ -474,94 +416,16 @@ function CopyFromPlanPanel_({
         </div>
       )}
 
-      {/* ModalOverlay (dialog nativo, top layer): monta SOLO con fantModal (antes era un
-          portal SIEMPRE montado con display toggle — el dialog no lo necesita). CAMBIO de
-          comportamiento aceptado: click-fuera ahora también cierra; Escape antes se
-          manejaba con listener manual, hoy lo da el evento cancel nativo del dialog. */}
+      {/* Diálogo de fantasmas: monta SOLO con fantModal y solo devuelve la opción elegida;
+          al abrirse no escribe nada y Cancelar no toca el destino (doCopy no se llama). */}
       {fantModal && (
-        <ModalOverlay onClose={() => setFantModal(false)} ariaLabel="Qué copiar con fantasmas">
-          <div
-            style={{
-              background: 'var(--bg2)',
-              color: 'var(--txt)',
-              border: '1px solid var(--line)',
-              borderRadius: 8,
-              padding: 16,
-              minWidth: 300,
-              boxShadow: '0 8px 32px rgba(0,0,0,.5)',
-            }}
-          >
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
-              El piso origen tiene bajantes fantasmas entre pisos
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--txt2)', marginBottom: 8 }}>
-              ¿Qué deseas copiar al piso actual?
-            </div>
-            <label style={RADIO_ROW}>
-              <input
-                type="radio"
-                name="fant-copia"
-                checked={fantPick === 'fantasmas'}
-                onChange={() => setFantPick('fantasmas')}
-              />
-              Solo fantasmas
-            </label>
-            <label style={RADIO_ROW}>
-              <input
-                type="radio"
-                name="fant-copia"
-                checked={fantPick === 'originales'}
-                onChange={() => setFantPick('originales')}
-              />
-              Solo originales
-            </label>
-            <label style={RADIO_ROW}>
-              <input
-                type="radio"
-                name="fant-copia"
-                checked={fantPick === 'ambos'}
-                onChange={() => setFantPick('ambos')}
-              />
-              Ambos
-            </label>
-            <div style={{ display: 'flex', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                onClick={() => setFantModal(false)}
-                style={{
-                  padding: '5px 12px',
-                  borderRadius: 4,
-                  border: '1px solid var(--line)',
-                  background: 'transparent',
-                  color: 'var(--txt2)',
-                  cursor: 'pointer',
-                  fontSize: 12,
-                }}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFantModal(false);
-                  void doCopy(fantPick);
-                }}
-                style={{
-                  padding: '5px 12px',
-                  borderRadius: 4,
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #1a8a4e, #2dbb6a)',
-                  color: '#fff',
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                Copiar
-              </button>
-            </div>
-          </div>
-        </ModalOverlay>
+        <CopyGhostOptions
+          onCancel={() => setFantModal(false)}
+          onConfirm={(modo) => {
+            setFantModal(false);
+            void doCopy(modo);
+          }}
+        />
       )}
     </div>
   );

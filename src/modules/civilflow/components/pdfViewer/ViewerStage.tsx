@@ -11,7 +11,6 @@ import { useMediaQuery } from '../../../../hooks/useMediaQuery.ts';
 import { hitDelSeleccionado } from './drawingElementContextMenu/menuHit.ts';
 import { useRciStripSync } from './useRciStripSync.ts';
 import { RciSlStrip } from './RciSlStrip.tsx';
-import { ViewerDrawingActions } from './ViewerDrawingActions.tsx';
 import type { ElementItem } from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoElement, PlanoNet } from '../../lib/PlanoEngine/PlanoState.ts';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
@@ -23,23 +22,19 @@ import type {
   ProbedElement,
 } from './drawingElementContextMenu/context.ts';
 import type { ConfirmState, AccesorioModalState, TeeDecisionState } from './useViewerDialogs.ts';
-import PdfViewerToolbar, { STATUS } from './PdfViewerToolbar.tsx';
+import { STATUS } from './PdfViewerToolbar.tsx';
 import PdfViewerNetworkBar from './PdfViewerNetworkBar.tsx';
-import PdfCanvas from './PdfCanvas.tsx';
-import { ViewerMobileChrome } from './ViewerMobileChrome.tsx';
-import TextInputOverlay from './TextInputOverlay.tsx';
-import DrawingElementContextMenu from './drawingElementContextMenu';
-import { ConfirmModal } from '../../../../components/shared/ConfirmModal.tsx';
-import AccesorioModal from './FittingModal.tsx';
-import { RciTeeDecisionModal } from './RciTeeDecisionModal.tsx';
-import { PdfViewerRightSidebar } from './PdfViewerRightSidebar.tsx';
+import { ViewerCanvasLayers } from './ViewerCanvasLayers.tsx';
+import { ViewerLeftPanel, ViewerPanels } from './ViewerPanels.tsx';
 import { usePuedeEditar } from '../../../../components/shared/WriteGuard.tsx';
 
 /** El escenario del visor: barra de redes, grosor de líneas, paneles laterales, canvas del PDF,
  * diálogos y botones de colapso, todo recibido por props desde PdfViewer (el orquestador); los
  * clics se delegan en los handlers que trae PdfViewer. Ej: clic en «◀» → llama a
- * setRightCollapsed(true), PdfViewer recomputa el ancho y el panel derecho se pliega. */
-interface ViewerStageProps {
+ * setRightCollapsed(true), PdfViewer recomputa el ancho y el panel derecho se pliega.
+ * Las capas del lienzo viven en ViewerCanvasLayers y los paneles en ViewerPanels; este
+ * componente conserva la franja RCI (useRciStripSync) y la apertura del menú del seleccionado. */
+export interface ViewerStageProps {
   // ── Barra de redes ──
   finalVisibleNets: PlanoNet[];
   activeNet: string;
@@ -61,8 +56,6 @@ interface ViewerStageProps {
   rightCollapsed: boolean;
   setLeftCollapsed: Dispatch<SetStateAction<boolean>>;
   setRightCollapsed: Dispatch<SetStateAction<boolean>>;
-  dynamicLeftStyle: CSSProperties;
-  dynamicRightStyle: CSSProperties;
   // ── Guardado ──
   saveStatus: string;
   bdError: string | null;
@@ -156,42 +149,15 @@ const mainContainerStyle: CSSProperties = {
   border: '1px solid #3a494a',
   overflow: 'hidden',
 };
-const PdfViewer_S4: CSSProperties = {
-  width: '100%',
-  padding: '5px 8px',
-  background: '#1e2024',
-  border: '1px solid #3a494a',
-  borderRadius: 3,
-  color: '#e2e2e8',
-  fontSize: 12,
-  fontFamily: "'Geist',monospace",
-  cursor: 'pointer',
-};
-const PdfViewer_S5: CSSProperties = {
-  position: 'absolute',
-  top: '50%',
-  transform: 'translateY(-50%)',
-  zIndex: 40,
-  width: 16,
-  height: 24,
-  background: '#14161a',
-  border: '1px solid #3a494a',
-  color: '#22c55e',
-  cursor: 'pointer',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  padding: 0,
-  fontSize: 12,
-} as const;
-// Barra izquierda colapsada conserva una franja estrecha de iconos (herramientas + snap +
-// acciones) en vez de desaparecer a 0 — coherente con el render colapsado de la propia
-// toolbar en PdfViewerToolbar.tsx. La usa también el orquestador (ancho de dynamicLeftStyle).
-export const LEFT_COLLAPSED_WIDTH = 44;
+// Ancho colapsado de la barra izquierda: lo define ViewerPanels (donde vive el botón de
+// colapso) y se re-exporta aquí porque el orquestador lo importa desde ViewerStage.
+export { LEFT_COLLAPSED_WIDTH } from './ViewerPanels.tsx';
 
 /** Dibuja el visor completo (barras, paneles, canvas y diálogos) con las props recibidas; cada clic
  * se delega en el handler que pasa PdfViewer. Ej: clic en «◀» del borde derecho →
- * setRightCollapsed(true) y el panel se pliega, sin lógica propia de guardado ni de motor. */
+ * setRightCollapsed(true) y el panel se pliega, sin lógica propia de guardado ni de motor.
+ * Orden DOM intacto: panel izquierdo, lienzo, diálogos/panel derecho y botones de colapso —
+ * los fragmentos hijos no añaden contenedores, así que las coordenadas no se alteran. */
 export function ViewerStage(props: ViewerStageProps) {
   const coarsePointer = useMediaQuery('(any-pointer: coarse)');
   const puedeEditar = usePuedeEditar();
@@ -207,83 +173,14 @@ export function ViewerStage(props: ViewerStageProps) {
     onCloseNetworkBar,
     lineWidthScale,
     setLineWidthScale,
-    isMobile,
-    isNarrow,
-    leftCollapsed,
-    rightCollapsed,
-    setLeftCollapsed,
-    setRightCollapsed,
-    dynamicLeftStyle,
-    dynamicRightStyle,
     saveStatus,
     bdError,
-    tool,
-    tipoTramo,
-    setTipoTramo,
-    snapOn,
-    gridOn,
-    setTool,
-    currentFile,
-    recolectoraActive,
-    handleSnapToggle,
-    handleGridToggle,
-    handleFit,
-    handleSave,
-    handleUndo,
-    handleRedo,
-    handleClear,
-    handleClearGuides,
     engineRef,
-    cwRef,
-    containerRef,
-    pdfCanvasRef,
-    drawCanvasRef,
-    error,
-    loading,
-    cambioPiso,
-    selectedNivel,
-    pisos,
-    planos,
-    textOverlay,
-    setTextOverlay,
-    textInputRef,
-    contextMenuState,
-    setContextMenuState,
-    selElement,
-    setSelElement,
-    lowerFloorsRamales,
-    upperFloorGroup,
-    planosCtx,
-    mats,
-    setDiamSel,
-    triggerConfirm,
-    confirmState,
-    setConfirmState,
-    accesorioModal,
-    setAccesorioModal,
-    onAccesorioSelected,
-    teeDecision,
-    onTeeRciElegir,
-    rightSidebarOpacity,
-    rejillasActive,
-    esCotaSel,
-    esAreaRejillas,
     currentId,
     currentIdRef,
-    setSelectedNivel,
-    onSelectPlan,
-    planoAsocInfo,
-    diamSel,
-    gasMatSel,
-    setGasMatSel,
-    pendSel,
-    setPendSel,
-    pendInput,
-    setPendInput,
-    handleUpdateSel,
-    handleRotateLabel,
-    loadingPlanRef,
-    drawnElements,
+    planos,
+    setContextMenuState,
+    selElement,
   } = props;
 
   /* ── Franja RCI: S/L del piso activo y conteo de rociadores (useRciStripSync, M-06). ── */
@@ -407,246 +304,114 @@ export function ViewerStage(props: ViewerStageProps) {
       </div>
 
       <div style={{ flex: 1, display: 'flex', minHeight: 0, position: 'relative', minWidth: 0 }}>
-        <div
-          className="visor-sidebar"
-          data-tour="toolbar"
-          role="region"
-          aria-label="Barra de herramientas y capas"
-          style={dynamicLeftStyle}
-        >
-          <h2 className="sr-only">Panel de capas</h2>
-          <div
-            style={{
-              height: 3,
-              flexShrink: 0,
-              transition: 'background .3s',
-              background: bdError ? '#ef4444' : STATUS[saveStatus]?.color || STATUS.error.color,
-            }}
-          />
-          {!isMobile && (
-            <PdfViewerToolbar
-              tool={tool}
-              tipoTramo={tipoTramo}
-              onTipoTramoSelect={(t) => setTipoTramo(t)}
-              snapOn={snapOn}
-              gridOn={gridOn}
-              activeNet={activeNet}
-              currentFile={currentFile}
-              saveStatus={saveStatus}
-              bdError={bdError}
-              collapsed={leftCollapsed}
-              recolectoraActive={recolectoraActive}
-              onSelectTool={setTool}
-              onSnapToggle={handleSnapToggle}
-              onGridToggle={handleGridToggle}
-              onFit={handleFit}
-              onSave={handleSave}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
-              onClear={handleClear}
-              onClearGuides={handleClearGuides}
-            />
-          )}
-        </div>
-
-        <div
-          data-tour="canvas"
-          role="region"
-          aria-label="Lienzo del visor de planos"
-          style={{ position: 'relative', flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}
-        >
-          <h2 className="sr-only">Visor de planos</h2>
-          <div className="sr-only" role="status">
-            {announceSave}
-          </div>
-          {!isMobile && currentFile && (
-            <ViewerDrawingActions
-              engineRef={engineRef}
-              drawing={puedeEditar && tool === 'line'}
-              disabled={loading || cambioPiso || !puedeEditar}
-              onSave={handleSave}
-              onUndo={handleUndo}
-              /* El botón «Opciones» SOLO en tablets (coarse): es el acceso al menú
-               *  contextual donde no hay clic derecho (ped. usuario 2026-11-24). */
-              onOptions={coarsePointer && selElement ? openSelectedOptions : undefined}
-              tablet={coarsePointer}
-            />
-          )}
-          <ViewerMobileChrome
-            isMobile={isMobile}
-            isNarrow={isNarrow || coarsePointer}
-            currentFile={currentFile ?? null}
-            onFit={handleFit}
-            onZoomStep={(f: number) => engineRef.current?.zoomStep(f)}
-          />
-          {/* Indicación al dibujar en táctil (ped. usuario 2026-11-25): la parte inferior es
-           *  donde se busca cómo cerrar el trazado — doble toque = terminar, cambiar de
-           *  herramienta = cerrar (2+ pts) o descartar (1 pt). */}
-          {coarsePointer && tool === 'line' && !isMobile && (
-            <div
-              role="status"
-              style={{
-                position: 'absolute',
-                bottom: 18,
-                left: '50%',
-                transform: 'translateX(-50%)',
-                zIndex: 10,
-                padding: '6px 14px',
-                background: 'rgba(14, 20, 28, 0.92)',
-                border: '1px solid #3a494a',
-                borderRadius: 16,
-                color: '#849495',
-                fontSize: 11,
-                fontFamily: 'var(--body)',
-                whiteSpace: 'nowrap',
-                pointerEvents: 'none',
-              }}
-            >
-              Doble toque en el punto final para terminar el trazado · «Cancelar» lo descarta
-            </div>
-          )}
-
-          <PdfCanvas
-            cwRef={cwRef}
-            containerRef={containerRef}
-            pdfCanvasRef={pdfCanvasRef}
-            drawCanvasRef={drawCanvasRef}
-            currentFile={currentFile}
-            error={error}
-            loading={loading}
-            cambioPiso={cambioPiso}
-            selectedNivel={selectedNivel}
-            pisos={pisos}
-            planos={planos}
-            tool={tool}
-            snapOn={snapOn}
-          />
-        </div>
-
-        {/* Diálogos */}
-        <TextInputOverlay
-          textOverlay={textOverlay}
-          setTextOverlay={setTextOverlay}
-          textInputRef={textInputRef}
+        <ViewerLeftPanel
+          bdError={props.bdError}
+          saveStatus={props.saveStatus}
+          isMobile={props.isMobile}
+          tool={props.tool}
+          tipoTramo={props.tipoTramo}
+          setTipoTramo={props.setTipoTramo}
+          snapOn={props.snapOn}
+          gridOn={props.gridOn}
+          activeNet={props.activeNet}
+          currentFile={props.currentFile}
+          leftCollapsed={props.leftCollapsed}
+          recolectoraActive={props.recolectoraActive}
+          setTool={props.setTool}
+          handleSnapToggle={props.handleSnapToggle}
+          handleGridToggle={props.handleGridToggle}
+          handleFit={props.handleFit}
+          handleSave={props.handleSave}
+          handleUndo={props.handleUndo}
+          handleRedo={props.handleRedo}
+          handleClear={props.handleClear}
+          handleClearGuides={props.handleClearGuides}
         />
-        <DrawingElementContextMenu
-          contextMenuState={contextMenuState}
-          setContextMenuState={setContextMenuState}
-          selectedNivel={selectedNivel}
-          pisos={pisos}
-          engineRef={engineRef}
-          selElement={selElement as PlanoElement | null}
-          setSelElement={setSelElement as unknown as (el: PlanoElement | null) => void}
-          lowerFloorsRamales={lowerFloorsRamales}
-          upperFloorGroup={upperFloorGroup}
-          planosCtx={planosCtx}
-          mats={mats}
-          activeNet={activeNet}
-          setDiamSel={setDiamSel}
-          triggerConfirm={triggerConfirm}
-          tablet={coarsePointer}
-        />
-        {/* Confirmación del visor (borrar/limpiar) sobre el modal compartido: mismos
-         *  rótulos y tono (confirmLabel 'Eliminar' → botón peligro). El backdrop NO
-         *  cierra (como el dialog viejo): solo Cancelar/Escape/aceptar. */}
-        {confirmState.isOpen ? (
-          <ConfirmModal
-            title={confirmState.title}
-            message={confirmState.message}
-            confirmLabel={confirmState.confirmLabel || 'Eliminar'}
-            onConfirm={() => {
-              confirmState.onConfirm();
-              setConfirmState((prev) => ({ ...prev, isOpen: false }));
-            }}
-            onClose={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}
-            minWidth={360}
-          />
-        ) : null}
-        <AccesorioModal
-          modalState={accesorioModal}
-          onClose={() => setAccesorioModal((prev) => ({ ...prev, isOpen: false }))}
-          onSelect={onAccesorioSelected}
-        />
-        {/* Decisión ÚNICA de la unión rci ambigua (punto resaltado en el plano): elegir une y
-         *  parte el tronco; «No conectar» (o la única salida del diálogo) deja sin unir. */}
-        <RciTeeDecisionModal estado={teeDecision} onElegir={onTeeRciElegir} />
 
-        {/* Barra lateral derecha (componente: pdfViewer/PdfViewerRightSidebar) */}
-        <PdfViewerRightSidebar
-          collapsed={rightCollapsed}
-          style={dynamicRightStyle}
-          selectStyle={PdfViewer_S4}
-          rightSidebarOpacity={rightSidebarOpacity}
-          tool={tool}
-          selElement={selElement}
-          setSelElement={setSelElement}
-          activeNet={activeNet}
-          rejillasActive={rejillasActive}
-          esCotaSel={esCotaSel}
-          esAreaRejillas={esAreaRejillas}
-          engineRef={engineRef}
-          currentId={currentId}
-          currentIdRef={currentIdRef}
-          planosCtx={planosCtx}
-          pisos={pisos}
-          planos={planos}
-          selectedNivel={selectedNivel}
-          setSelectedNivel={setSelectedNivel}
-          onSelectPlan={onSelectPlan}
-          planoAsocInfo={planoAsocInfo}
-          finalVisibleNets={finalVisibleNets}
-          diamSel={diamSel}
-          setDiamSel={setDiamSel}
-          gasMatSel={gasMatSel}
-          setGasMatSel={setGasMatSel}
-          pendSel={pendSel}
-          setPendSel={setPendSel}
-          pendInput={pendInput}
-          setPendInput={setPendInput}
-          mats={mats}
-          handleUpdateSel={handleUpdateSel}
-          handleRotateLabel={handleRotateLabel}
-          lowerFloorsRamales={lowerFloorsRamales}
-          upperFloorGroup={upperFloorGroup}
-          setConfirmState={setConfirmState}
-          loadingPlanRef={loadingPlanRef}
-          drawnElements={drawnElements}
+        <ViewerCanvasLayers
+          engineRef={props.engineRef}
+          cwRef={props.cwRef}
+          containerRef={props.containerRef}
+          pdfCanvasRef={props.pdfCanvasRef}
+          drawCanvasRef={props.drawCanvasRef}
+          currentFile={props.currentFile}
+          error={props.error}
+          loading={props.loading}
+          cambioPiso={props.cambioPiso}
+          selectedNivel={props.selectedNivel}
+          pisos={props.pisos}
+          planos={props.planos}
+          tool={props.tool}
+          snapOn={props.snapOn}
+          handleSave={props.handleSave}
+          handleUndo={props.handleUndo}
+          handleFit={props.handleFit}
+          isMobile={props.isMobile}
+          isNarrow={props.isNarrow}
+          coarsePointer={coarsePointer}
+          puedeEditar={puedeEditar}
+          announceSave={announceSave}
+          /* El botón «Opciones» SOLO en tablets (coarse): es el acceso al menú
+           *  contextual donde no hay clic derecho (ped. usuario 2026-11-24). */
+          onOptions={coarsePointer && selElement ? openSelectedOptions : undefined}
+        />
+
+        <ViewerPanels
+          textOverlay={props.textOverlay}
+          setTextOverlay={props.setTextOverlay}
+          textInputRef={props.textInputRef}
+          contextMenuState={props.contextMenuState}
+          setContextMenuState={props.setContextMenuState}
+          selectedNivel={props.selectedNivel}
+          pisos={props.pisos}
+          engineRef={props.engineRef}
+          selElement={props.selElement}
+          setSelElement={props.setSelElement}
+          lowerFloorsRamales={props.lowerFloorsRamales}
+          upperFloorGroup={props.upperFloorGroup}
+          planosCtx={props.planosCtx}
+          mats={props.mats}
+          activeNet={props.activeNet}
+          setDiamSel={props.setDiamSel}
+          triggerConfirm={props.triggerConfirm}
+          confirmState={props.confirmState}
+          setConfirmState={props.setConfirmState}
+          accesorioModal={props.accesorioModal}
+          setAccesorioModal={props.setAccesorioModal}
+          onAccesorioSelected={props.onAccesorioSelected}
+          teeDecision={props.teeDecision}
+          onTeeRciElegir={props.onTeeRciElegir}
+          rightSidebarOpacity={props.rightSidebarOpacity}
+          rejillasActive={props.rejillasActive}
+          esCotaSel={props.esCotaSel}
+          esAreaRejillas={props.esAreaRejillas}
+          currentId={props.currentId}
+          currentIdRef={props.currentIdRef}
+          planos={props.planos}
+          setSelectedNivel={props.setSelectedNivel}
+          onSelectPlan={props.onSelectPlan}
+          planoAsocInfo={props.planoAsocInfo}
+          finalVisibleNets={props.finalVisibleNets}
+          diamSel={props.diamSel}
+          gasMatSel={props.gasMatSel}
+          setGasMatSel={props.setGasMatSel}
+          pendSel={props.pendSel}
+          setPendSel={props.setPendSel}
+          pendInput={props.pendInput}
+          setPendInput={props.setPendInput}
+          handleUpdateSel={props.handleUpdateSel}
+          handleRotateLabel={props.handleRotateLabel}
+          loadingPlanRef={props.loadingPlanRef}
+          drawnElements={props.drawnElements}
+          rightCollapsed={props.rightCollapsed}
+          tool={props.tool}
+          leftCollapsed={props.leftCollapsed}
+          setLeftCollapsed={props.setLeftCollapsed}
+          setRightCollapsed={props.setRightCollapsed}
+          coarsePointer={coarsePointer}
           /* Tarjetas de edición por elemento: igual que «Opciones», solo tablets. */
           onEditElement={coarsePointer ? openSelectedOptions : undefined}
         />
-
-        <button
-          type="button"
-          onClick={() => setLeftCollapsed(!leftCollapsed)}
-          style={{
-            ...PdfViewer_S5,
-            left: leftCollapsed ? LEFT_COLLAPSED_WIDTH : 180,
-            borderLeft: '1px solid #3a494a',
-            borderRadius: 3,
-            transition: 'left 0.2s ease',
-          }}
-          title={leftCollapsed ? 'Expandir barra izquierda' : 'Colapsar barra izquierda'}
-          aria-label={leftCollapsed ? 'Expandir barra izquierda' : 'Colapsar barra izquierda'}
-        >
-          {leftCollapsed ? '▶' : '◀'}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setRightCollapsed(!rightCollapsed)}
-          aria-expanded={!rightCollapsed}
-          style={{
-            ...PdfViewer_S5,
-            right: rightCollapsed ? 0 : 210,
-            borderRight: rightCollapsed ? '1px solid #3a494a' : 'none',
-            borderRadius: 3,
-            transition: 'right 0.2s ease',
-          }}
-          title={rightCollapsed ? 'Expandir barra derecha' : 'Colapsar barra derecha'}
-          aria-label={rightCollapsed ? 'Expandir barra derecha' : 'Colapsar barra derecha'}
-        >
-          {rightCollapsed ? '◀' : '▶'}
-        </button>
       </div>
     </div>
   );

@@ -1,28 +1,16 @@
 /** Editor multi-tipo del menú contextual: material/diámetro de ramal, asociación bajante↔área, diámetro de contador y capacidad de calentador. Ej: clic derecho en RAF1 → cambiar material a PVC y diámetro a 2". */
-import { useEffect, useState } from 'react';
 import { normalizeDnLabel } from '../../../utils/formatUtils.ts';
 import {
   matFullName,
-  DIAM_BY_MAT,
-  GAS_DN_LABELS,
   diamListPorMaterial,
   matRciNormalizado,
   MATS_DEFAULT,
 } from '../../../constants';
-import { GAS, CAT_GAS } from '../../../constants/engineeringDataGas.ts';
-import {
-  VENTILACION,
-  CONTADORES as CONTADORES_CAT,
-  NETS_WITH_MULTIPLE_MATERIALS,
-} from '../../../pages/catalog/catalogData.ts';
-import { DIAMETROS_AF } from '../../../constants/hydraulicsData.ts';
+import { GAS } from '../../../constants/engineeringDataGas.ts';
+import { VENTILACION, NETS_WITH_MULTIPLE_MATERIALS } from '../../../pages/catalog/catalogData.ts';
 import { diamPulgFromLabel } from '../../../utils/diamInchesFromLabel.ts';
 import { inchPartOfDiametro } from '../../../lib/PlanoEngine/drawingUtils.ts';
-import { esVertical, acoDiamDe, capacidadDe } from '../../../lib/PlanoEngine/nodeTypes.ts';
-import {
-  writeAcoDiamToDrawing,
-  writeContadorDiamToDrawing,
-} from '../../../utils/writeDiameterToDrawing.ts';
+import { esVertical } from '../../../lib/PlanoEngine/nodeTypes.ts';
 import {
   INODORO_APP_ID,
   sanDiamLabelAllowedForApparatus,
@@ -39,15 +27,12 @@ import { TRAZOS_PREFIX, RCI_ESTADO_VIVO_KEY } from '../../../constants/storage-k
 import { emitTrazosSaved, emitRciVivoSaved, trazosDe } from '../../../utils/fixtureEvents.ts';
 import { saveRciDatos } from '../../../services/projectDataService.ts';
 import { getActiveProyectoId } from '../../../services/storageService.ts';
-import type {
-  PlanoBajante,
-  PlanoArea,
-  PlanoElement,
-  PlanoRamal,
-} from '../../../lib/PlanoEngine/PlanoState.ts';
+import type { PlanoArea, PlanoElement, PlanoRamal } from '../../../lib/PlanoEngine/PlanoState.ts';
 import type { PlanItem } from '../../../context/PlansContext.tsx';
 import type { MaterialItem } from '../../../context/ProjectContext.tsx';
 import { type ContextMenuState, type ProbedElement } from './context.ts';
+import { RamalSlopeInput } from './RamalSlopeInput.tsx';
+import { PointElementFields } from './PointElementFields.tsx';
 import {
   materialUpdateFields,
   resolveRciFloorMaterialPropagation,
@@ -367,7 +352,7 @@ export function ElementCodeEditor({
           {['san', 'll', 'vent'].includes(ramalEl.net) && (
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="dcm-section-label dcm-label-p0">Pendiente %</div>
-              <PendienteRamalInput
+              <RamalSlopeInput
                 ramalEl={ramalEl}
                 engineRef={engineRef}
                 selElement={selElement}
@@ -381,223 +366,19 @@ export function ElementCodeEditor({
     );
   }
 
-  if (tipo === 'contador') {
-    const bajEl = element as PlanoBajante;
+  if (tipo === 'contador' || tipo === 'calentador') {
     return (
-      <>
-        <div className="dcm-section-label">Contador: {bajEl.code || bajEl.id}</div>
-        <div
-          style={{
-            fontSize: 12,
-            color: '#849495',
-            padding: '4px 8px 0',
-            fontFamily: "'Geist',monospace",
-            textTransform: 'uppercase',
-            letterSpacing: 0.5,
-          }}
-        >
-          Diámetro del Contador
-        </div>
-        <div style={{ padding: '0 8px 8px' }}>
-          <select
-            value={bajEl.dNominal ? bajEl.dNominal.replace(/"/g, '').trim() : ''}
-            aria-label="Diámetro del Contador"
-            onChange={(e) => {
-              const val = e.target.value;
-              const dNom = val ? `${val}"` : '';
-              if (engineRef.current) {
-                const fields = { dNominal: dNom };
-                engineRef.current?.updateElementById(bajEl.id, fields);
-                const fresh = engineRef.current?.bajantes.find((b) => b.id === bajEl.id);
-                if (fresh) {
-                  setContextMenuState((prev) => (prev ? { ...prev, element: { ...fresh } } : null));
-                  if (selElement?.id === bajEl.id) {
-                    setSelElement({ ...selElement, dNominal: fields.dNominal } as never);
-                  }
-                }
-                engineRef.current?.render();
-                writeContadorDiamToDrawing(dNom, planosCtx.plans, bajEl.net || 'af');
-              }
-            }}
-            className="dcm-select"
-          >
-            <option value="">— Sin diámetro —</option>
-            {CONTADORES_CAT.map((c) => (
-              <option key={c.dn} value={c.dn}>
-                {normalizeDnLabel(c.dn)}"
-              </option>
-            ))}
-          </select>
-        </div>
-        {(bajEl.net === 'af' || bajEl.net === 'gas') && (
-          <div style={{ borderTop: '1px solid #3a494a', marginTop: 4 }}>
-            <div
-              style={{
-                fontSize: 12,
-                color: '#22D3EE',
-                padding: '4px 8px',
-                fontFamily: "'Geist',monospace",
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-              }}
-            >
-              {bajEl.net === 'gas' ? 'Conexión (Red → Contador)' : 'AC-01 (Red Pública → Contador)'}
-            </div>
-            <div style={{ padding: '0 8px 8px' }}>
-              <div className="dcm-section-label-row">Diámetro</div>
-              <select
-                value={acoDiamDe(bajEl) || ''}
-                aria-label="Diámetro"
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (engineRef.current) {
-                    engineRef.current?.updateElementById(bajEl.id, { acoDiam: val });
-                    const fresh = engineRef.current?.bajantes.find((b) => b.id === bajEl.id);
-                    if (fresh) {
-                      setContextMenuState((prev) =>
-                        prev ? { ...prev, element: { ...fresh } } : null,
-                      );
-                    }
-                    engineRef.current?.render();
-                    writeAcoDiamToDrawing(val, planosCtx.plans, bajEl.net || 'af');
-                  }
-                }}
-                className="dcm-select"
-              >
-                <option value="">— Sin diámetro —</option>
-                {(bajEl.net === 'gas'
-                  ? GAS_DN_LABELS
-                  : // Catálogo de la red: material activo del PROP mats (mismo criterio del
-                    // montante — y la misma fuente que persiste setMatSel). Antes esto
-                    // releía civilflow_mats de localStorage en cada render del menú.
-                    (() => {
-                      const matShort = mats?.[bajEl.net || 'af']?.[0]?.val;
-                      const porMat = matShort ? DIAM_BY_MAT[matShort] : undefined;
-                      return porMat?.map((x) => x.n) ?? DIAMETROS_AF.map((d) => d.nominal);
-                    })()
-                ).map((d) => (
-                  <option key={d} value={d}>
-                    {normalizeDnLabel(d)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-      </>
-    );
-  }
-
-  if (tipo === 'calentador') {
-    const bajEl = element as PlanoBajante;
-    return (
-      <>
-        <div className="dcm-section-label">Calentador: {bajEl.code || bajEl.id}</div>
-        <div className="dcm-section-label">Equipo (Capacidad)</div>
-        <div style={{ padding: '0 8px 8px' }}>
-          <select
-            value={capacidadDe(bajEl) || ''}
-            aria-label="Equipo (Capacidad)"
-            onChange={(e) => {
-              const val = e.target.value;
-              if (engineRef.current) {
-                const fields = { capacidad: val };
-                engineRef.current?.updateElementById(bajEl.id, fields);
-                const fresh = engineRef.current?.bajantes.find((b) => b.id === bajEl.id);
-                if (fresh) {
-                  setContextMenuState((prev) => (prev ? { ...prev, element: { ...fresh } } : null));
-                  if (selElement?.id === bajEl.id) {
-                    setSelElement({ ...selElement, capacidad: val } as never);
-                  }
-                }
-                engineRef.current?.render();
-              }
-            }}
-            className="dcm-select"
-          >
-            <option value="">— Seleccionar —</option>
-            {CAT_GAS.filter((g) => g.id.startsWith('cal')).map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.n}
-              </option>
-            ))}
-          </select>
-        </div>
-      </>
+      <PointElementFields
+        element={element}
+        engineRef={engineRef}
+        selElement={selElement}
+        setSelElement={setSelElement}
+        setContextMenuState={setContextMenuState}
+        mats={mats}
+        planosCtx={planosCtx}
+      />
     );
   }
 
   return null;
-}
-
-/** Input de pendiente del ramal (san (Sanitaria)/ll (Lluvias)/vent (Ventilacion), orig. usuario): commit en blur/Enter, rango físico 0 < v ≤ 15
- * (mismo criterio del canal) — fuera de rango alerta y conserva. */
-function PendienteRamalInput({
-  ramalEl,
-  engineRef,
-  selElement,
-  setSelElement,
-  setContextMenuState,
-}: {
-  ramalEl: PlanoRamal;
-  engineRef: React.MutableRefObject<PlanoEngine | null>;
-  selElement: PlanoElement | null;
-  setSelElement: (el: PlanoElement | null) => void;
-  setContextMenuState: React.Dispatch<React.SetStateAction<ContextMenuState | null>>;
-}) {
-  const leePend = (): string => {
-    const vivo = engineRef.current?.ramales.find((x) => x.id === ramalEl.id);
-    const p = vivo?.pendiente ?? ramalEl.pendiente ?? 0;
-    return p > 0 ? String(p) : '';
-  };
-  const [val, setVal] = useState<string>(leePend);
-  // En vivo (orig. usuario): si el valor cambia desde otro lado (panel/tablas) con el menú
-  // abierto, el input lo refleja — el elemento del menú se re-sincroniza por identidad.
-  useEffect(() => {
-    setVal(leePend);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ramalEl]);
-  const commit = (): void => {
-    const eng = engineRef.current;
-    if (!eng) return;
-    const t = val.trim().replace(',', '.');
-    if (t === '') return;
-    const v = parseFloat(t);
-    if (!Number.isFinite(v) || v <= 0 || v > 15) {
-      eng.triggerAlert(
-        'Pendiente no permitida',
-        'La pendiente debe ser mayor que 0% y hasta 15%. Se conserva el valor anterior.',
-      );
-      setVal(leePend());
-      return;
-    }
-    const updates = { pendiente: v };
-    eng.updateElementById(ramalEl.id, updates);
-    // En vivo (orig. usuario): panel derecho y menú ven el cambio SIN re-seleccionar.
-    setContextMenuState((prev) =>
-      prev ? { ...prev, element: { ...prev.element, ...updates } } : null,
-    );
-    if (selElement?.id === ramalEl.id) {
-      setSelElement({ ...selElement, ...updates });
-    }
-    eng.render();
-    eng._markDirty();
-  };
-  return (
-    <input
-      value={val}
-      aria-label="Pendiente del ramal"
-      inputMode="decimal"
-      onChange={(e) => setVal(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          (e.target as HTMLInputElement).blur();
-        }
-      }}
-      className="dcm-select dcm-select-center-tight"
-      placeholder="—"
-    />
-  );
 }

@@ -17,6 +17,8 @@ import {
   valorRociadorNuevo,
 } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
 import { emitAparatosClear, EV_APARATOS_CLEAR, EV_STORAGE } from '../../../utils/fixtureEvents.ts';
+import { RCI_ESTADO_VIVO_KEY } from '../../../constants/storage-keys.ts';
+import type { EspAcc } from '../../../lib/rci/tables.ts';
 import { MidRamalAparatos } from './MidRamalAparatos.tsx';
 import {
   resolverObjetivoMidAcc,
@@ -32,6 +34,7 @@ export function MidRamalAccessorySelector({
   selElement,
   setSelElement,
   setContextMenuState,
+  catEsp,
 }: {
   element: PlanoRamal;
   midRamalHit: { segmentIdx: number; x: number; y: number };
@@ -40,6 +43,8 @@ export function MidRamalAccessorySelector({
   setSelElement: (el: PlanoElement | null) => void;
   setContextMenuState: React.Dispatch<React.SetStateAction<ContextMenuState | null>>;
   planosCtx?: { plans: PlanItem[] };
+  /** Catálogo de especiales de Entradas (rci); sin prop se lee del estado vivo guardado. */
+  catEsp?: EspAcc[];
 }) {
   // Reactividad del menú (orig. usuario: quedaba congelado tras "Quitar" — era sordo a los
   // eventos de conteo que sí escucha el panel derecho). El tick fuerza re-derivar currentApp
@@ -78,7 +83,20 @@ export function MidRamalAccessorySelector({
   // Cuerpo de ramal de presión (ped. usuario): SIN codos sube/baja — la polaridad solo
   // tiene sentido en extremos (el flujo pasa de largo en el cuerpo). Ni se ofrecen.
   const SUBE_BAJA = new Set(['codoSube', 'codoBaja', 'codo90rmSube', 'codo90rmBaja']);
-  const options = getAccessoryOptions(element.net).filter(
+  /* Especiales de Entradas para rci (ped. usuario): del prop o del espejo vivo guardado
+   * (el menú remonta al abrir, así que la lectura siempre está fresca). */
+  const catEspRci: EspAcc[] | undefined = (() => {
+    if (element.net !== 'rci') return undefined;
+    if (catEsp) return catEsp;
+    try {
+      const raw = window.localStorage.getItem(RCI_ESTADO_VIVO_KEY);
+      const est = raw ? (JSON.parse(raw) as { esp?: unknown }) : null;
+      return Array.isArray(est?.esp) ? (est.esp as EspAcc[]) : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  const options = getAccessoryOptions(element.net, catEspRci).filter(
     (o) => o.value !== 'llaveTerminal' && !SUBE_BAJA.has(o.value),
   );
   if (options.length === 0) return null;
