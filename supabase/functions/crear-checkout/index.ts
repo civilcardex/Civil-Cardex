@@ -25,8 +25,8 @@
 // PRORRATEAN a los días restantes del tramo base); cambio de plan SOLO si el cliente lo pide
 // explícito y de verdad cruza individual↔empresarial → verificación del importe esperado
 // (409 si difiere, antes de escribir CUALQUIER cosa) → ORDEN REUTILIZABLE: si el MISMO
-// intento (módulos/periodo/puestos/monto/modo/tipo) ya tiene una orden 'pendiente' sin txn
-// de las últimas 2 h (ordenAbierta.ts), se reutiliza su referencia y NO se consume el cap
+// intento (módulos/periodo/puestos/monto/modo/tipo + entorno + alcance) ya tiene una orden 'pendiente' sin txn
+// de las últimas 2 h (RPC obtener_o_crear_orden_checkout, dentro del lock), se reutiliza su referencia y NO se consume el cap
 // de intenciones; si no, fila app_pagos 'pendiente' (service-role vía RPC (función en la Base de Datos invocada a distancia) atómica, con el
 // entorno de pasarela sellado al insertar; la tabla rechaza INSERT de clientes) →
 // transacción Paddle con ÍTEM NO-CATÁLOGO (precio inline: la venta es multi-módulo con
@@ -55,7 +55,6 @@ import {
   preflight,
 } from '../_shared/payment_utils.ts';
 import { rolDeJwt } from '../_shared/auth.ts';
-import { elegirOrdenAbierta } from './ordenAbierta.ts';
 import { crearTransaccionDeOrden } from './creacionTransaccion.ts';
 import { crearStoreCreacion } from './checkoutStore.ts';
 import { interpretarCuerpoCheckout, type CuerpoCheckout } from './checkoutRequest.ts';
@@ -209,59 +208,40 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  // 6+7 · Orden reutilizable + fila de pago pendiente vía RPC (función en la Base de Datos invocada a distancia) atómica. El intento IDENTICO
-  //     (módulos/periodo/puestos/monto/modo/tipo) con una orden 'pendiente' sin txn de las
-  //     últimas 2 h reutiliza su referencia: no se inserta otra fila y NO se consume el cap
-  //     de 5 intenciones/h — los reintentos tras un fallo de red ya no queman el cupo con
-  //     órdenes huérfanas. Un intento distinto (u orden >2 h) inserta fila nueva: advisory
-  //     lock por usuario + cap en UNA transacción (el comprobar-e-insertar en TS tenía
-  //     TOCTOU (ventana entre comprobar e insertar): N requests paralelas pasaban todas el cap). puestos por módulo SOLO de
-  //     los módulos pedidos, saneado ≥1.
+  // 6+7 · Orden reutilizable + fila de pago pendiente vía RPC (función en la Base de Datos invocada a distancia) atómica. La búsqueda de orden
+  //     EQUIVALENTE vive DENTRO del RPC obtener_o_crear_orden_checkout bajo el advisory
+  //     lock por usuario (migración 20261216000000): dos checkouts simultáneos del mismo
+  //     intento ya no crean dos órdenes (antes el SELECT corría fuera del lock). Mismo
+  //     intento = módulos/periodo/puestos/monto/modo/tipo + paddle_entorno estricto +
+  //     alcance económico (etiqueta: fechaEfecto difiere segundos entre reintentos) con
+  //     una orden 'pendiente' sin txn de las últimas 2 h → reutiliza su referencia sin
+  //     consumir el cap de 5 intenciones/h. Entorno/alcance distinto → orden nueva (respeta
+  //     el cap). NULL = cap agotado. La reserva de transacción única por referencia sigue
+  //     intacta en el paso 8 (sin romperla).
   const puestosPorModulo: Record<string, number> = {};
   for (const m of modulos) puestosPorModulo[m] = puestosDe(puestos, m);
-  const ventanaAbiertas = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-  const { data: abiertas, error: errAbiertas } = await admin
-    .from('app_pagos')
-    .select('referencia, modulos, periodo, puestos_por_modulo, monto_centavos, modo, tipo_compra')
-    .eq('user_id', user.id)
-    .eq('estado', 'pendiente')
-    .is('txn_id', null)
-    .gt('created_at', ventanaAbiertas)
-    .order('created_at', { ascending: false })
-    .limit(10);
-  if (errAbiertas) {
-    console.error('crear-checkout: búsqueda de orden abierta:', errAbiertas.message);
+  const { data: orden, error: errPago } = await admin.rpc('obtener_o_crear_orden_checkout', {
+    p_uid: user.id,
+    p_referencia: crypto.randomUUID(),
+    p_modulos: modulos,
+    p_periodo: periodo,
+    p_monto: total,
+    p_puestos: puestosPorModulo,
+    p_entorno: entornoPaddle,
+    p_modo: clasificacion.modo,
+    p_tipo_compra: clasificacion.tipoCompra,
+    p_alcance: alcance,
+  });
+  if (errPago) {
+    console.error('crear-checkout: obtener_o_crear_orden_checkout:', errPago.message);
     return json({ error: 'error_interno' }, 500, req);
   }
-  let referencia = elegirOrdenAbierta(abiertas ?? [], {
-    modulos,
-    periodo,
-    puestosPorModulo,
-    montoCentavos: total,
-    modo: clasificacion.modo,
-    tipoCompra: clasificacion.tipoCompra,
-  });
-  if (referencia) {
+  if (!orden || typeof orden.referencia !== 'string') {
+    return json({ error: 'demasiados_intentos' }, 429, req);
+  }
+  const referencia = orden.referencia;
+  if (orden.reutilizada === true) {
     console.warn('crear-checkout: reutilizando orden abierta', referencia);
-  } else {
-    referencia = crypto.randomUUID();
-    const { data: agendado, error: errPago } = await admin.rpc('registrar_intencion_pago', {
-      p_uid: user.id,
-      p_referencia: referencia,
-      p_modulos: modulos,
-      p_periodo: periodo,
-      p_monto: total,
-      p_puestos: puestosPorModulo,
-      p_entorno: entornoPaddle,
-      p_modo: clasificacion.modo,
-      p_tipo_compra: clasificacion.tipoCompra,
-      p_alcance: alcance,
-    });
-    if (errPago) {
-      console.error('crear-checkout: registrar_intencion_pago:', errPago.message);
-      return json({ error: 'error_interno' }, 500, req);
-    }
-    if (agendado === false) return json({ error: 'demasiados_intentos' }, 429, req);
   }
 
   // 8 · Transacción Paddle RESERVADA en la orden (H-02): dos requests paralelas del mismo

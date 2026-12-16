@@ -19,6 +19,7 @@ import {
   TOPE_CONCILIACION_MS,
   VENTANA_CONCILIACION_MS,
 } from '../functions/crear-checkout/creacionTransaccion.ts';
+import { elegirOrdenAbierta } from '../functions/crear-checkout/ordenAbierta.ts';
 
 const TXN = `txn_${'a'.repeat(26)}`;
 
@@ -323,6 +324,69 @@ test('última página llena sin coincidencia: sin_coincidencia', async () => {
       meta: { pagination: { has_more: false } },
     })),
     { estado: 'sin_coincidencia' },
+  );
+});
+
+// H-03 (2026-12-16): la equivalencia de orden abierta exige además entorno de
+// pasarela y alcance ECONÓMICO. Misma forma pura que el RPC nuevo (mismo criterio,
+// espejo en ordenAbierta.ts): entorno/alcance distinto → abrir orden nueva.
+test('orden abierta: entorno o alcance distintos no reutilizan (H-03)', () => {
+  const alcanceDe = (sobre = {}) => ({
+    version: 1,
+    modulos: {
+      flow: {
+        tipo: 'compra',
+        cupoBase: 0,
+        incremento: 0,
+        cupoObjetivo: 1,
+        fechaEfecto: '2026-12-16T10:00:00Z',
+        finCotizado: null,
+        importeCentavos: 2500,
+        moneda: 'USD',
+        entorno: 'sandbox',
+        ...sobre,
+      },
+    },
+  });
+  const base = {
+    referencia: 'ref',
+    modulos: ['flow'],
+    periodo: 'mensual',
+    puestos_por_modulo: { flow: 1 },
+    monto_centavos: 2500,
+    modo: 'individual',
+    tipo_compra: 'compra',
+    paddle_entorno: 'sandbox',
+    alcance: alcanceDe(),
+  };
+  const intento = {
+    modulos: ['flow'],
+    periodo: 'mensual',
+    puestosPorModulo: { flow: 1 },
+    montoCentavos: 2500,
+    modo: 'individual',
+    tipoCompra: 'compra',
+    paddleEntorno: 'sandbox',
+    alcance: alcanceDe(),
+  };
+  assert.equal(elegirOrdenAbierta([base], intento), 'ref');
+  // Otro entorno de pasarela → no reutiliza.
+  assert.equal(elegirOrdenAbierta([base], { ...intento, paddleEntorno: 'production' }), null);
+  // Mismo alcance económico, distinto instante de cotización → reutiliza.
+  assert.equal(
+    elegirOrdenAbierta([base], {
+      ...intento,
+      alcance: alcanceDe({ fechaEfecto: '2026-12-16T10:00:07Z' }),
+    }),
+    'ref',
+  );
+  // Importe/alcance distinto (fin cotizado) → no reutiliza.
+  assert.equal(
+    elegirOrdenAbierta([base], {
+      ...intento,
+      alcance: alcanceDe({ tipo: 'ampliacion', finCotizado: '2027-01-01T00:00:00Z' }),
+    }),
+    null,
   );
 });
 
