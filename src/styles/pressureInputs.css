@@ -1,0 +1,216 @@
+/* ── EP (Equipo de Presión): valores del formulario (antes consts M/MB en EPShared.tsx) ── */
+.ep-m {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--txt);
+}
+.ep-mb {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--txt);
+}
+.ep-param-name {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--txt);
+}
+.ep-param-sub {
+  font-size: 12px;
+  color: var(--txt3);
+  margin-top: 1px;
+}
+.ep-comment {
+  font-size: 12px;
+  color: var(--txt3);
+  line-height: 1.2;
+  word-break: break-word;
+  white-space: normal;
+}
+
+.ds-si-off {
+  opacity: 0.7;
+  cursor: default;
+}
+.ds-si-strong {
+  font-size: 13px;
+  padding: 4px 6px;
+  font-weight: 700;
+}
+.ds-si-46 {
+  width: 46px;
+  font-size: 10px;
+  padding: 2px 4px;
+}
+
+.ep-ok {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: #22c55e;
+}
+.ep-err {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: #ef5350;
+}
+.ep-npsh-na {
+  font-weight: 600;
+  color: #849495;
+}
+.ep-err-solid {
+  font-weight: 700;
+  color: #ef5350;
+}
+.ep-ok-solid {
+  font-weight: 700;
+  color: #22c55e;
+}
+.ep-dim {
+  font-size: 10px;
+  color: var(--txt4);
+  margin-top: 2px;
+}
+.ep-tiny-label {
+  font-size: 11px;
+  color: var(--txt3);
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+.ep-note-600 {
+  font-weight: 600;
+}
+
+.tbl-w-34 {
+  width: 34%;
+  white-space: normal;
+}
+.tbl-w-26 {
+  width: 26%;
+  white-space: normal;
+}
+
+/* ── EPInput: botones de modo, grids y barras (antes inline en EPInputPage.tsx) ── */
+.ep-modo-btn {
+  padding: 8px 14px;
+  border-radius: var(--r);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: uppercase;
+  background: transparent;
+  border: 1.5px solid var(--line);
+  color: var(--txt3);
+}
+.ep-modo-btn[data-on='true'][data-modo='red'] {
+  background: rgba(0, 220, 229, 0.1);
+  border-color: #00dce5;
+  color: #00dce5;
+}
+.ep-modo-btn[data-on='true'][data-modo='cisterna'] {
+  background: rgba(255, 152, 0, 0.1);
+  border-color: #ff9800;
+  color: #ff9800;
+}
+.ep-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.ep-grid-2-6 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ep-bordered {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg2);
+  padding: 6px 8px;
+}
+.ep-px-row {
+  padding: 1px 0;
+}
+.ep-summary-bar {
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: var(--bg3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+}
+.ep-summary-main {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--acc2);
+  font-family: var(--mono);
+}
+
+.ep-tiny-caption {
+  font-size: 10px;
+  color: var(--txt3);
+}
+.ep-strong-txt {
+  color: var(--txt);
+}
+.ep-strong-txt-700 {
+  color: var(--txt);
+  font-weight: 700;
+}
+.ep-tiny-nowrap {
+  font-size: 10px;
+  color: var(--txt3);
+  white-space: nowrap;
+}
+.ep-hp-label {
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.ep-sel {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--txt);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  box-sizing: border-box;
+  cursor: default;
+  opacity: 0.7;
+}
+.ep-sel[data-editing='true'] {
+  cursor: pointer;
+  opacity: 1;
+}
+.ep-sel-10 {
+  font-size: 10px;
+  padding: 4px 6px;
+}
+.ep-bold {
+  font-weight: 700;
+}
+
+.ep-ver-mono {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--txt4);
+}
+
+.ep-warn-banner {
+  padding: 8px 12px;
+  border-radius: var(--r);
+  border: 1px solid rgba(255, 152, 0, 0.4);
+  background: rgba(255, 152, 0, 0.08);
+  color: #ffb74d;
+  font-size: 12px;
+  font-family: var(--mono);
+}

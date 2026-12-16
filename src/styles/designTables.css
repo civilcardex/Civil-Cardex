@@ -1,0 +1,323 @@
+/* ── Estilos compartidos de tablas de diseño (antes SI/SD/TH/TD en sharedTableStyles.ts) ──
+   Las celdas llevan las clases del contenedor .tbl del archivo. */
+.ds-si {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg4);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--txt);
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  padding: 3px 5px;
+}
+.ds-sd {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg4);
+  font-family: var(--body);
+  font-size: 12px;
+  color: var(--txt);
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  cursor: pointer;
+  padding: 3px 5px;
+}
+.tbl td.ds-td {
+  font-size: 12px;
+  font-family: var(--mono);
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  color: var(--txt2);
+  text-align: center;
+  vertical-align: middle;
+}
+/* ── Parámetros de diseño por red (antes inline en DesignParameters.tsx) ── */
+.dp-disabled {
+  display: inline-block;
+  text-align: center;
+  font-size: 12px;
+  color: #3a494a;
+  font-family: 'Geist', monospace;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  cursor: not-allowed;
+}
+.dp-cta {
+  width: 100%;
+  box-sizing: border-box;
+  flex: none;
+  padding: 8px 10px;
+  background: rgba(0, 220, 229, 0.08);
+  border: none;
+  border-bottom: 1px solid rgba(0, 220, 229, 0.25);
+  color: #00dce5;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-decoration: none;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.15s;
+}
+.dp-cta:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+@media (any-pointer: coarse) {
+  .dp-cta {
+    min-block-size: 44px;
+  }
+}
+.dp-ghost {
+  /* Caja propia en vez del ghost pelado: borde, radio y flecha propia (appearance none) —
+     la estética del desplegable de Materiales por red (ped. usuario 2026-12-04). La LISTA
+     abierta sigue siendo nativa: sale OSCURA porque la app es color-scheme: dark — la clase
+     blanca .dp-light se retiró (era lo que la pintaba de blanco). */
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--txt);
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 22px 4px 8px;
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2398a6b2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  transition: border-color 0.15s ease;
+}
+.dp-ghost:hover:not(:disabled) {
+  border-color: var(--acc, #3b82f6);
+}
+.dp-ghost:focus-visible {
+  outline: 2px solid var(--acc, #3b82f6);
+  outline-offset: 1px;
+}
+.dp-ghost:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+/* La lista abierta hereda el esquema de color del documento (oscuro): quitar fondos claros. */
+.dp-ghost option {
+  background: var(--bg2);
+  color: var(--txt);
+}
+.dp-fade {
+  cursor: pointer;
+}
+.dp-fade[data-editing='false'] {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.dp-icon-18 {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.dp-icon-20 {
+  width: 14px;
+  height: 14px;
+  vertical-align: middle;
+  margin-right: 2px;
+}
+.dp-sel-28 {
+  width: 28px;
+  text-align: center;
+  padding: 4px 6px;
+}
+
+.dp-head-pad {
+  padding: 6px 10px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+.dp-fs12 {
+  font-size: 12px;
+}
+.dp-fs12-medium {
+  font-weight: 500;
+  font-size: 12px;
+}
+.dp-fs12-dim {
+  padding: 3px 6px;
+  font-size: 12px;
+  color: var(--txt2);
+}
+.card-t.dp-fs13-flex {
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+}
+.dp-row-auto {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dp-scroll-xy {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: auto;
+}
+.dp-col {
+  display: flex;
+  flex-direction: column;
+}
+.dp-col-10 {
+  container: design-parameters / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow-y: auto;
+}
+.dp-col-cut {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dp-col-cut0 {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.dp-grid-3 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  flex: none;
+  align-items: start;
+}
+@container design-parameters (min-width: 52rem) {
+  .dp-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dp-grid-3 > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+@container design-parameters (min-width: 74rem) {
+  .dp-grid-3 {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr);
+  }
+  .dp-grid-3 > :last-child {
+    grid-column: auto;
+  }
+}
+
+.dp-pad-8 {
+  padding: 4px 8px;
+}
+.dp-pad-3x {
+  padding: 3px 8px;
+}
+.dp-pad-3x-500 {
+  padding: 3px 8px;
+  font-weight: 500;
+}
+.dp-pad-6 {
+  padding: 3px 6px;
+}
+
+.dp-w-90 {
+  padding: 4px 6px;
+  min-width: 40px;
+}
+.dp-w-60 {
+  width: 60px;
+  padding: 4px 6px;
+}
+.dp-w-80 {
+  width: 80px;
+  padding: 4px 6px;
+}
+.dp-w-130 {
+  width: 200px;
+  padding: 4px 6px;
+}
+
+.dp-sel-center {
+  text-align: center;
+  padding: 3px 4px;
+}
+.dp-cm-center {
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--txt3);
+  padding: 3px 6px;
+}
+
+.dp-input-blue {
+  width: 55px;
+  padding: 4px 4px;
+  background: rgba(27, 110, 243, 0.07);
+  color: var(--acc2);
+}
+.dp-input-red {
+  width: 55px;
+  padding: 4px 4px;
+  background: rgba(240, 69, 69, 0.07);
+  color: #f04545;
+}
+.dp-input-amber {
+  width: 55px;
+  padding: 4px 4px;
+  background: rgba(245, 166, 35, 0.07);
+  color: var(--san);
+}
+
+/* Material FIJO (no editable) de Materiales por red: misma caja y tipografía que el select
+ * .dp-ghost de la fila editable — sin borde (el fijo no es un control). */
+.dp-mat-fixed {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--txt);
+}
+.dp-mono-pad0 {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--txt2);
+  padding: 0;
+}
+
+.dp-row-alt {
+  background: var(--bg3);
+}
+.dp-row-alt2 {
+  background: var(--bg2);
+}
+.dp-row-last {
+  border-bottom: 2px solid var(--line);
+}
+
+.dp-cta:hover {
+  background: rgba(0, 220, 229, 0.15);
+}

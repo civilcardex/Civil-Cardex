@@ -1,0 +1,292 @@
+/* ── Rejillas de ventilación: tabla de tipologías y chrome del header
+   (antes TD/TH/INP/SEL/TXT en rejillasShared.ts y props inline) ── */
+
+.rt-td {
+  border: 1px solid var(--line);
+  padding: 2px 5px;
+  font-size: 12.5px;
+  font-family: var(--mono);
+  text-align: center;
+  white-space: nowrap;
+  color: var(--txt);
+}
+.rt-th {
+  border: 1px solid var(--line);
+  padding: 2px 5px;
+  font-size: 11.5px;
+  font-family: var(--mono);
+  text-align: center;
+  color: var(--txt3);
+  background: var(--bg3);
+  font-weight: 600;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: normal;
+  line-height: 1.15;
+}
+.rt-ths {
+  border: 1px solid var(--line);
+  padding: 2px 5px;
+  font-size: 11px;
+  font-family: var(--mono);
+  text-align: center;
+  color: var(--txt3);
+  background: var(--bg3);
+  font-weight: 600;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: normal;
+  line-height: 1.15;
+}
+.rt-thg {
+  border: 1px solid var(--line);
+  padding: 2px 5px;
+  font-size: 12px;
+  font-family: var(--mono);
+  text-align: center;
+  color: var(--txt3);
+  background: var(--bg3);
+  font-weight: 600;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: nowrap;
+  letter-spacing: 0.5px;
+  border-bottom: 2px solid var(--line);
+}
+
+.rt-inp {
+  width: 100%;
+  min-width: 44px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--txt);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  text-align: center;
+  padding: 1px 2px;
+}
+.rt-inp-11 {
+  font-size: 11px;
+  min-width: 0;
+}
+
+.rt-sel {
+  width: 100%;
+  min-width: 60px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--txt);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  text-align: center;
+  padding: 1px 2px;
+}
+.rt-sel-34 {
+  width: 34px;
+  min-width: 0;
+  font-size: 11px;
+  padding: 1px 2px;
+}
+.rt-sel-full {
+  min-width: 0;
+  width: 100%;
+  background: var(--bg3);
+  border-radius: 3px;
+}
+.rt-sel-128 {
+  min-width: 128px;
+  background: var(--bg2);
+}
+
+.rt-txt {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--txt);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.rt-scroll-x {
+  overflow-x: auto;
+  position: relative;
+}
+.rt-borrar-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: #e7786b;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.rt-cancel-borrado {
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 4px;
+  background: transparent;
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 1px 8px;
+}
+.rt-reset-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.rt-row-click {
+  cursor: pointer;
+}
+.rt-td-selected {
+  background: rgba(37, 99, 235, 0.08);
+}
+tr.rt-subrow-selected > td {
+  background: rgba(37, 99, 235, 0.08);
+}
+.rt-td.rt-borrando {
+  background: rgba(231, 120, 107, 0.1);
+}
+
+.rt-td-kw {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+.rt-td-11 {
+  font-size: 11px;
+}
+.rt-td-wrap {
+  white-space: normal;
+}
+.rt-borra-cell {
+  padding: 2px 4px;
+}
+.rt-td-left {
+  text-align: left;
+}
+.rt-td-clasif {
+  vertical-align: middle;
+}
+.rt-td-600 {
+  font-weight: 600;
+}
+.rt-td-bold {
+  font-weight: 700;
+}
+.rt-td-dim {
+  color: var(--txt3);
+}
+.rt-td-hidden {
+  overflow: hidden;
+}
+.rt-td-min-130 {
+  min-width: 130px;
+}
+.rt-td-max-130 {
+  max-width: 130px;
+}
+.rt-td-empty {
+  padding: 16px;
+  font-size: 13px;
+  color: var(--txt2);
+  white-space: normal;
+}
+.rt-grid-1 {
+  display: grid;
+  gap: 1px;
+}
+.rt-piso-legend {
+  font-size: 9.5px;
+  font-family: var(--mono);
+  color: var(--txt3);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.rt-txt2 {
+  color: var(--txt2);
+}
+.rt-est-e {
+  color: #e7786b;
+}
+.rt-est-w {
+  color: #e3a24f;
+}
+.rt-est-ok {
+  color: #5dbb83;
+}
+
+/* Chrome del header (antes inline en typologiesChrome.tsx) */
+.rt-w-56 {
+  width: 56px;
+  min-width: 56px;
+}
+.rt-w-74 {
+  width: 74px;
+  min-width: 74px;
+}
+.rt-min-120 {
+  min-width: 120px;
+}
+
+/* Botón ＋/− del header de gasodomésticos (antes inline en typologiesChrome.tsx). */
+.rt-add-btn {
+  display: inline-block;
+  margin-left: 6px;
+  width: 26px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg2);
+  color: var(--txt2);
+  font-size: 11px;
+  padding: 2px 0;
+  cursor: pointer;
+}
+.rt-add-btn:disabled {
+  color: var(--txt3);
+  cursor: not-allowed;
+}
+.rt-del-btn {
+  display: inline-block;
+  margin-left: 4px;
+  width: 26px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg2);
+  color: #e7786b;
+  font-size: 11px;
+  padding: 2px 0;
+  cursor: pointer;
+}
+.rt-del-btn:disabled {
+  color: var(--txt3);
+  cursor: not-allowed;
+}
+.rt-del-btn[data-armed='true'] {
+  background: #e7786b;
+  color: #fff;
+}
+.rt-txt-strong {
+  color: var(--txt);
+}
+
+.alzado-svg {
+  width: 100%;
+  max-width: 520px;
+  display: block;
+  margin: 0 auto;
+}

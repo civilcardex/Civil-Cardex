@@ -1,0 +1,178 @@
+/* ── Typography Utilities ── */
+
+/* ── Tabla de memoria de cálculo (componente Tbl) ──
+   Densidad propia: antes estos valores viajaban como style={{...}} en cada celda.
+   Van al final del archivo para ganarle a .tbl th/td y a sus media queries. */
+
+.tbl-calc {
+  font-size: 11px;
+  border-collapse: collapse;
+}
+
+.tbl-calc-center {
+  width: 90%;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.tbl-calc th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--txt3);
+  font-family: var(--mono);
+  text-align: center;
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  background: var(--bg3);
+}
+
+.tbl-calc td {
+  font-size: 12px;
+  font-family: var(--mono);
+  padding: 1px 6px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  color: var(--txt2);
+  text-align: center;
+  vertical-align: middle;
+}
+
+/* Primera columna: etiqueta legible (no monoespaciada) y un poco más grande. */
+.tbl-calc td.tbl-l {
+  text-align: left;
+  font-family: var(--body);
+  color: var(--txt);
+  min-width: 150px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Columna de valor: se encoge al contenido para dejar aire al comentario. */
+.tbl-calc td.tbl-v {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.td-mono {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 0 1px;
+}
+
+.td-mono-b {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 0 1px;
+  font-weight: 700;
+}
+
+/* Widths percentuales como atributo data-w (antes style={{ width: 'X%' }}). */
+[data-w='1'] {
+  width: 1%;
+}
+[data-w='3'] {
+  width: 3%;
+}
+[data-w='3.2'] {
+  width: 3.2%;
+}
+[data-w='3.4'] {
+  width: 3.4%;
+}
+[data-w='3.6'] {
+  width: 3.6%;
+}
+[data-w='3.8'] {
+  width: 3.8%;
+}
+[data-w='4'] {
+  width: 4%;
+}
+[data-w='4.2'] {
+  width: 4.2%;
+}
+[data-w='4.4'] {
+  width: 4.4%;
+}
+[data-w='4.5'] {
+  width: 4.5%;
+}
+[data-w='5'] {
+  width: 5%;
+}
+[data-w='5.5'] {
+  width: 5.5%;
+}
+[data-w='6'] {
+  width: 6%;
+}
+[data-w='7'] {
+  width: 7%;
+}
+[data-w='7.5'] {
+  width: 7.5%;
+}
+[data-w='10'] {
+  width: 10%;
+}
+[data-w='13'] {
+  width: 13%;
+}
+[data-w='14'] {
+  width: 14%;
+}
+[data-w='15'] {
+  width: 15%;
+}
+[data-w='16'] {
+  width: 16%;
+}
+[data-w='20'] {
+  width: 20%;
+}
+[data-w='24'] {
+  width: 24%;
+}
+[data-w='25'] {
+  width: 25%;
+}
+[data-w='26'] {
+  width: 26%;
+}
+[data-w='28'] {
+  width: 28%;
+}
+[data-w='30'] {
+  width: 30%;
+}
+[data-w='34'] {
+  width: 34%;
+}
+[data-w='35'] {
+  width: 35%;
+}
+[data-w='40'] {
+  width: 40%;
+}
+[data-w='45'] {
+  width: 45%;
+}
+[data-w='50'] {
+  width: 50%;
+}
+[data-w='55'] {
+  width: 55%;
+}
+[data-w='70'] {
+  width: 70%;
+}
+[data-w='90'] {
+  width: 90%;
+}
+[data-w='100'] {
+  width: 100%;
+}

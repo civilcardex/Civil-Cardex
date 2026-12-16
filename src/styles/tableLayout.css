@@ -1,0 +1,261 @@
+/* ── Tables ── */
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.tbl th {
+  padding: 6px 10px;
+  background: var(--bg3);
+  color: var(--txt3);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+  /* El header ENVUELVE bajo presión (doctrina 2026-11-17: tablas sin scroll horizontal a
+   * cualquier ancho). En pantallas grandes cabe en 1 línea y no cambia nada; al estrechar,
+   * envolver a 2 líneas es lo que deja comprimir la tabla en vez de scrollearla. */
+  white-space: normal;
+}
+
+.tbl th.c,
+.tbl td.c {
+  text-align: center;
+}
+
+.tbl td {
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.tbl th,
+.tbl td {
+  border-right: 1px solid var(--line);
+}
+
+.tbl tr:last-child td {
+  border-bottom: none;
+}
+
+/* Pantallas menores al monitor de 27": las tablas densas estrechan tipografía y padding
+   para que quepan sin aparecer el scroll horizontal del wrapper (elección de producto).
+   Bajo ~1280px manda el wrapper con overflow ya existente (línea base). */
+@media (max-width: 1680px) {
+  .tbl {
+    font-size: 12.5px;
+  }
+  .tbl th {
+    padding: 5px 8px;
+  }
+  .tbl td {
+    padding: 5px 7px;
+  }
+}
+
+@media (max-width: 1366px) {
+  .tbl {
+    font-size: 12px;
+  }
+  .tbl th {
+    font-size: 9.5px;
+    padding: 4px 6px;
+    letter-spacing: 0.2px;
+  }
+  .tbl td {
+    padding: 4px 6px;
+  }
+  .col-h {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+}
+
+/* Último tier de compresión (doctrina 2026-11-17: sin scroll horizontal a CUALQUIER ancho):
+ * bajo 1200px la tipografía y los paddings ceden un punto más — las columnas se aprietan
+ * antes que scrollear. */
+@media (max-width: 1200px) {
+  .tbl {
+    font-size: 11px;
+  }
+  .tbl th {
+    font-size: 9px;
+    padding: 3px 4px;
+    letter-spacing: 0.1px;
+  }
+  .tbl td {
+    padding: 3px 4px;
+  }
+}
+
+/* Wrapper de scroll horizontal compartido (familia RCI lo usa inline): la tabla dentro
+   declara su ancho mínimo legible y el excedente scrollea. */
+.tbl-wrap-x {
+  overflow-x: auto;
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+
+.cf-network-design {
+  min-inline-size: 0;
+  overflow: hidden;
+}
+.cf-network-pages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+.cf-network-design nav[aria-label='Paginación'] {
+  flex-wrap: wrap;
+}
+.cf-network-sheet {
+  container: network-sheet / size;
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cf-table-scroll {
+  box-sizing: border-box;
+  min-block-size: 0;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+}
+.cf-table-scroll:focus-visible {
+  outline: 2px solid var(--acc2);
+  outline-offset: -2px;
+}
+@container network-sheet (height > 0px) {
+  .cf-network-sheet .cf-table-scroll {
+    max-block-size: max(7rem, calc(100cqh - 4.5rem));
+  }
+  [data-rci-tab-content] .cf-table-scroll {
+    max-block-size: max(7rem, calc(100cqh - 10rem));
+  }
+  .cf-network-sheet .cf-table-scroll tfoot {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    background: var(--bg3);
+  }
+}
+/* RCI en pantalla alta: la sección desplaza todas las filas y la tabla conserva su eje horizontal. */
+@media (min-height: 48rem) {
+  [data-rci-tab-content] .cf-table-scroll {
+    max-block-size: none;
+  }
+  [data-rci-tab-content] .cf-table-scroll tfoot {
+    position: static;
+  }
+}
+
+/* ── TABLET (ped. usuario 2026-11-25): tablas legibles en puntero táctil ≤1366 px ──
+ * Regla de producto: una tabla necesita su ancho mínimo legible; si no cabe, SCROLLEA —
+ * nunca se aprieta en columnas de 32 px con cabeceras partidas en sílabas. El tier 1200 de
+ * arriba aprieta la fuente a 9-11 px: en tablet eso es ilegible, así que aquí se sube el
+ * piso. Solo puntero táctil — en PC nada cambia. */
+@media (any-pointer: coarse) and (max-width: 1366px) {
+  .tbl {
+    font-size: 12px;
+  }
+  .tbl th {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  .tbl td {
+    padding: 4px 6px;
+  }
+  /* En tablas que ya viven en un wrapper con scroll-x, la cabecera va en UNA línea y los
+   * valores mono no se parten — el scroll cubre el excedente. */
+  .scroll-inner .tbl th,
+  [data-tour='redes-contenido'] .gas-scroll th,
+  .ds-scroll-x .tbl th,
+  .rt-scroll-x .tbl th,
+  .tbl-wrap-x .tbl th {
+    white-space: nowrap;
+  }
+  .scroll-inner .tbl td.tbl-v,
+  .scroll-inner .tbl td.c,
+  [data-tour='redes-contenido'] .gas-scroll td,
+  .ds-scroll-x .tbl td,
+  .rt-scroll-x .tbl td,
+  .tbl-wrap-x .tbl td {
+    white-space: nowrap;
+  }
+  /* BOM: las dos cards de tabla (50% c/u) se apilan a ancho completo — a 800 px cada una
+   * quedaba en ~400 px con la tabla apretada. */
+  .ar-half {
+    flex: 1 1 100%;
+    min-width: 100%;
+  }
+}
+
+/* En tableta, la sección es dueña del desplazamiento vertical. La tabla crece con sus filas
+ * y conserva el desplazamiento horizontal, incluso con poca altura en modo apaisado. */
+@media (any-pointer: coarse) and (min-width: 640px) and (max-width: 1366px) {
+  .cf-network-sheet .cf-table-scroll,
+  [data-rci-tab-content] .cf-table-scroll {
+    max-block-size: none;
+  }
+  .cf-network-sheet .cf-table-scroll tfoot {
+    position: static;
+  }
+  .cf-table-scroll
+    .tbl:where(:not(.tbl-calc-fixed, .rain-table-fix, .scroll-inner .tbl))
+    :is(th:not(.ds-th-wrap), td.c, td.tbl-v) {
+    white-space: nowrap;
+  }
+}
+
+/* Header pegajoso: títulos de columna visibles al desplazar (fondo opaco en th ya exists). */
+.tbl thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* Segunda fila de headers (tablas con rowSpan, ej. diseño de redes): no queda tapada.
+   El offset se puede medir por tabla con la var --thead2-top (hook useStickyThead2Offset);
+   el 27px queda como default para las tablas calibradas con ese alto de fila 1. */
+.tbl thead tr:nth-child(2) th {
+  top: var(--thead2-top, 27px);
+}
+
+/* Tercera fila de headers (thead de 3 <tr>, ej. bajantes): se apila sobre las dos
+   previas. --thead3-top lo mide useStickyThead2Offset con el alto de la banda 2
+   (primer th sin rowSpan de la fila 2). */
+.tbl thead tr:nth-child(3) th {
+  top: calc(var(--thead2-top, 27px) + var(--thead3-top, 27px));
+}
+
+.tbl tr:hover td {
+  background: rgba(255, 255, 255, 0.01);
+}
+
+.col-h {
+  padding: 4px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--txt2);
+  background: var(--bg4);
+}
+
+.tbl th.col-h {
+  background: var(--bg4);
+  color: var(--txt2);
+}

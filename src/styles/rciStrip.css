@@ -1,0 +1,87 @@
+/* ── Franja S/L del visor (red RCI seleccionada): ENMIENDA decisión usuario 2026-12-12 a la
+   ronda de pills — al usuario no le gustaron las pills redondeadas: CERO border-radius en toda
+   la franja (esquinas rectas); borde SOLO en los campos editables S/L (fondo #18202c, borde
+   1px #46586b, foco #8ab4d6, error #ff5a5a); badges de conteo y aviso de gabinete SIN borde ni
+   fondo (texto plano legible por color: label apagado, número <b> #9cc7ee, aviso #ffb25e). ── */
+.rci-strip-group {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  padding: 0 2px;
+}
+.rci-strip-sep {
+  align-self: stretch;
+  inline-size: 1px;
+  background: #54687e;
+}
+.rci-strip-label {
+  color: #9db4c8;
+  font-family: var(--mono, 'Geist', monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.rci-strip-input {
+  background: #18202c;
+  border: 1px solid #46586b;
+  border-radius: 0;
+  color: #ffffff;
+  font-family: var(--mono, 'Geist', monospace);
+  font-size: 12.5px;
+  font-weight: 700;
+  inline-size: 40px;
+  padding: 2px 3px;
+  text-align: center;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.rci-strip-input:focus {
+  border-color: #8ab4d6;
+  box-shadow: 0 0 0 2px rgba(138, 180, 214, 0.25);
+  outline: none;
+}
+.rci-strip-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.rci-strip-input.rci-strip-err {
+  border-color: #ff5a5a;
+}
+.rci-strip-msg-err {
+  color: #ff8a8a;
+  font-family: var(--mono, 'Geist', monospace);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.rci-strip-badge {
+  align-items: center;
+  border-radius: 0;
+  color: #9db4c8;
+  display: inline-flex;
+  font-family: var(--mono, 'Geist', monospace);
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  padding: 4px 2px;
+  white-space: nowrap;
+}
+.rci-strip-badge b {
+  color: #9cc7ee;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.rci-strip-badge.rci-strip-warn {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #ffb25e;
+  cursor: pointer;
+  font-family: var(--mono, 'Geist', monospace);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 8px;
+}

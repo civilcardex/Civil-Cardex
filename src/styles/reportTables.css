@@ -1,0 +1,114 @@
+/* ── Tabla de memoria de cálculo: densidad y columnas por clase (antes props thStyle/tdStyle/colStyles) ── */
+.tbl-calc-fixed {
+  table-layout: fixed;
+}
+
+.tbl th.tbl-th-11 {
+  font-size: 11px;
+}
+.tbl td.tbl-td-12 {
+  font-size: 12px;
+}
+.tbl td.tbl-tdl-13 {
+  font-size: 13px;
+}
+
+.tbl th.tbl-th-r {
+  font-size: 11px;
+  padding: 2px 4px;
+}
+.tbl td.tbl-td-r {
+  font-size: 11px;
+  padding: 3px 4px;
+}
+
+.tbl th.tbl-th-s {
+  font-size: 11px;
+  padding: 1px 4px;
+}
+.tbl td.tbl-td-s {
+  font-size: 12px;
+  padding: 1px 4px;
+}
+
+.tbl th.tbl-th-ar {
+  font-size: 12.5px;
+  padding: 3px 4px;
+}
+.tbl td.tbl-td-ar {
+  font-size: 12.5px;
+  padding: 2px 4px;
+}
+
+.tbl td.tbl-tdl-r {
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.tbl td.tbl-td-nowrap {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.tbl td.tbl-note-col {
+  white-space: normal;
+  min-width: 130px;
+  font-size: 12px;
+}
+.tbl td.tbl-edge-l {
+  border-left: 1px solid var(--line);
+}
+.tbl td.tbl-edge-r {
+  white-space: normal;
+  min-width: 130px;
+  font-size: 12px;
+  border-right: 1px solid var(--line);
+}
+
+/* ── Divisorias de las tablas RCI (ped. usuario 2026-11-20) ── */
+/* Verticales CLARAS en Ramales/Tramos del piso + borde izquierdo de la primera columna. */
+.tbl.tbl-sep th,
+.tbl.tbl-sep td {
+  /* Gris de la tabla (var(--line)), como estaban antes — !important para ganarle al inline. */
+  border-right: 1px solid var(--line, #3a3a44) !important;
+}
+.tbl.tbl-sep th:first-child,
+.tbl.tbl-sep td:first-child {
+  border-left: 1px solid var(--line, #3a3a44);
+}
+/* La cabecera de ramales se desplaza como bloque: las dos filas no dependen de un offset fijo. */
+.tbl.tbl-hline {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.tbl.tbl-hline thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.tbl.tbl-hline thead th {
+  position: static;
+}
+.tbl.tbl-hline thead tr:first-child {
+  position: relative;
+}
+/* Prolonga la divisoria por las celdas combinadas, a la altura real de la primera fila. */
+.tbl.tbl-hline thead tr:first-child::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  border-block-end: 1px solid var(--line, #3a3a44);
+  pointer-events: none;
+}
+.tbl.tbl-hline thead tr:first-child th {
+  border-top: 1px solid var(--line, #3a3a44);
+}
+.tbl.tbl-hline thead tr:not(:first-child) th:first-child {
+  /* Inicio ya limita con el borde derecho de Ramal. */
+  border-left: 0;
+}
+.tbl.tbl-hline td,
+.tbl.tbl-hline th {
+  border-bottom: 1px solid var(--line, #3a3a44) !important;
+}
