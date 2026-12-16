@@ -41,25 +41,24 @@ export async function saveCmDraft(
   return saveToIdb(scope, state, null, true, alcance, cmPresupuestosPendientesDe(scope, state));
 }
 
-/** Borrador de SALIDA (H-02): pending solo si quedan colecciones sin confirmar contra la
- *  base — salir tras un guardado aceptado NO vuelve a marcar pendiente lo confirmado.
- *  Registra el alcance igual que saveCmDraft. @throws si IndexedDB falla: el llamador
- *  conserva la señal de error. */
+/** Borrador de SALIDA (H-02): pending solo si quedan colecciones/presupuestos sin confirmar
+ *  contra la base — salir tras un guardado aceptado NO vuelve a marcar pendiente lo confirmado.
+ *  Registra el draft ANTES del snapshot (salir antes de los 300 ms del timer no esconde esa
+ *  edición): una confirmación tardía del guardado anterior ya no pisa el snapshot con el
+ *  estado viejo, porque el reciente quedó en `latestDrafts`. Registra el alcance igual que
+ *  saveCmDraft. @throws si IndexedDB falla: el llamador conserva la señal de error. */
 export async function guardarCmSalida(
   scope: CmStorageScope,
   state: CivilManagerState,
 ): Promise<void> {
+  latestDrafts.set(cmScopeKey(scope), state);
   const alcance = cmPendientesDe(scope, state);
+  const presupuestos = cmPresupuestosPendientesDe(scope, state);
+  const pendiente =
+    alcance.length > 0 || presupuestos.editados.length > 0 || presupuestos.eliminados.length > 0;
   const acceso: WorkspaceWriteScope = { modulo: 'manage', ...scope };
-  const ok = await saveToIdb(
-    scope,
-    state,
-    null,
-    alcance.length > 0,
-    alcance,
-    cmPresupuestosPendientesDe(scope, state),
-  );
-  if (alcance.length > 0) reportWorkspaceSave(acceso, 'manager', ok ? 'draft' : 'draft-failed');
+  const ok = await saveToIdb(scope, state, null, pendiente, alcance, presupuestos);
+  if (pendiente) reportWorkspaceSave(acceso, 'manager', ok ? 'draft' : 'draft-failed');
   if (!ok) throw new Error('IndexedDB rechazó la escritura del borrador de salida.');
 }
 

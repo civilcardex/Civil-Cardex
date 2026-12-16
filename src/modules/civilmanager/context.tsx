@@ -28,6 +28,7 @@ import {
   saveCmDraft,
 } from './storage.ts';
 import { hayRespaldoLegado } from './storage/idb.ts';
+import { liberarBaseCm } from './storage/rpc.ts';
 import { captureCmScope, type CmStorageScope } from './storage/session.ts';
 import type { ApuCalculado, CargoCalculado, CivilManagerState } from './types.ts';
 
@@ -183,6 +184,10 @@ export function CivilManagerProvider({ children }: { children?: ReactNode }) {
     return () => {
       window.removeEventListener('pagehide', flush);
       flush();
+      // Al cerrar el proyecto se libera la copia confirmada en memoria (al reabrir se
+      // recarga del servidor); el borrador pendiente y el alcance recuperado quedan intactos.
+      const scope = scopeRef.current;
+      if (scope) liberarBaseCm(scope);
     };
   }, []);
 

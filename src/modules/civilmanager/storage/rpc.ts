@@ -149,7 +149,11 @@ export function cmPatchDePresupuestos(
 
 /**
  * Calcula los IDs de presupuestos editados y eliminados frente a la base confirmada para guardar el alcance fino en IDB (IndexedDB).
- * Sin base confirmada devuelve listas vacías (el borrador se recupera completo). Ej: borrar `P0` → `{ editados: [], eliminados: ['P0'] }`.
+ * Sin base confirmada pero con alcance recuperado (borrador abierto sin red tras reiniciar la
+ * pestaña: la base en memoria se perdió): conserva los IDs de ese alcance y les suma lo que
+ * cambió desde el estado recuperado, sin volver a las listas vacías — un guardado posterior de
+ * otra colección (p. ej. `config`) ya no los descarta. Sin base ni alcance devuelve listas
+ * vacías (el borrador es completo). Ej: borrar `P0` → `{ editados: [], eliminados: ['P0'] }`.
  */
 export function cmPresupuestosPendientesDe(
   scope: CmStorageScope,
@@ -157,7 +161,20 @@ export function cmPresupuestosPendientesDe(
 ): { editados: string[]; eliminados: string[] } {
   const key = cmScopeKey(scope);
   const base = key ? basesConfirmadas.get(key) : undefined;
-  if (!base) return { editados: [], eliminados: [] }; // sin base: el borrador es completo
+  if (!base) {
+    const rec = key ? alcanceRecuperadoDe(scope) : null;
+    if (!rec?.presupuestos) return { editados: [], eliminados: [] };
+    const patch = cmPatchDePresupuestos(
+      (state as unknown as Record<string, unknown>).presupuestos as Record<string, unknown>[],
+      (rec.base as unknown as Record<string, unknown>).presupuestos as Record<string, unknown>[],
+    );
+    return {
+      editados: [
+        ...new Set([...rec.presupuestos.editados, ...patch.upserts.map((p) => String(p.id))]),
+      ],
+      eliminados: [...new Set([...rec.presupuestos.eliminados, ...patch.deleteIds])],
+    };
+  }
   const patch = cmPatchDePresupuestos(
     (state as unknown as Record<string, unknown>).presupuestos as Record<string, unknown>[],
     (base as unknown as Record<string, unknown>).presupuestos as Record<string, unknown>[],
@@ -275,6 +292,15 @@ export function fijarBaseCm(scope: CmStorageScope, state: CivilManagerState | nu
   if (!key) return;
   if (state) basesConfirmadas.set(key, state);
   else basesConfirmadas.delete(key);
+}
+
+/** Libera la copia confirmada al cerrar el proyecto (dejar de verlo): borra solo la base en
+ *  memoria, nunca los borradores pendientes ni el alcance recuperado — al reabrir se recargan
+ *  del servidor. Ej: desmontar el workspace llama `liberarBaseCm(scope)` y la próxima carga
+ *  vuelve a fijar la base con `fijarBaseCm`. */
+export function liberarBaseCm(scope: CmStorageScope): void {
+  const key = cmScopeKey(scope);
+  if (key) basesConfirmadas.delete(key);
 }
 
 /**
