@@ -6,7 +6,7 @@
 // Ej: petición sin el secreto → { error: 'no_autorizado' } (401); con el secreto y el lote vacío → { enviados: 0, fallidos: 0 }.
 
 import { timingSafeEqual } from 'node:crypto';
-import { clienteAdmin, json, PADDLE_API_BASE } from '../_shared/payment_utils.ts';
+import { APP_URL, clienteAdmin, json, PADDLE_API_BASE } from '../_shared/payment_utils.ts';
 import { paddle } from '../_shared/paddleSdk.ts';
 
 /** Aviso ya reclamado de la cola: clave, tipo, intentos al reclamarlo, correo destino, módulos, referencia de la orden y fin de vigencia (fecha_fin) si aplica. */
@@ -46,9 +46,11 @@ async function mensaje(correo: Correo, admin: ReturnType<typeof clienteAdmin>) {
     .map((m) => (m === 'flow' ? 'Civil Flow' : 'Civil Manager'))
     .join(' y ');
   if (correo.tipo === 'vencimiento' && correo.fecha_fin) {
+    // Renovación en el origen de app (APP_URL; en ensayo cae a SITE_URL). El enlace histórico
+    // www/raíz a /pricing sigue válido para pagos iniciados allí, pero el correo nuevo emite app.
     return {
       subject: `Tu acceso a ${modulos} vence pronto`,
-      text: `Tu acceso a ${modulos} vence el ${vencimiento.format(new Date(correo.fecha_fin))} (hora de Bogotá). Si quieres seguir usando el módulo, puedes renovar en https://civilcardex.com/pricing. La renovación es manual.`,
+      text: `Tu acceso a ${modulos} vence el ${vencimiento.format(new Date(correo.fecha_fin))} (hora de Bogotá). Si quieres seguir usando el módulo, puedes renovar en ${APP_URL}/pricing. La renovación es manual.`,
     };
   }
   const plantilla = correo.tipo === 'pago_fallido' ? plantillaPagoFallido : plantillaPago;
@@ -75,13 +77,18 @@ async function mensaje(correo: Correo, admin: ReturnType<typeof clienteAdmin>) {
           NOMBRE: perfil?.nombre?.trim() || 'cliente de CivilCardex',
           MODULOS: modulos,
           REFERENCIA: correo.referencia,
+          /* Destinos nuevos en app; la plantilla externa puede usarlos o seguir con /perfil (alias válido de /proyectos en app). */
+          PRICING_URL: `${APP_URL}/pricing`,
+          PERFIL_URL: `${APP_URL}/proyectos`,
         },
       },
     };
   }
   return {
     subject: `Pago confirmado para ${modulos}`,
-    text: `Confirmamos tu pago para ${modulos}. Referencia: ${correo.referencia}. Puedes acceder a tus módulos en https://civilcardex.com/perfil.`,
+    /* Pago confirmado → /proyectos en app. El cliente (WelcomePage/EstadoPago) aún emite /perfil:
+     * se aceptan ambas, /perfil es alias de /proyectos y sigue servido en el origen de app. */
+    text: `Confirmamos tu pago para ${modulos}. Referencia: ${correo.referencia}. Puedes acceder a tus módulos en ${APP_URL}/proyectos.`,
   };
 }
 

@@ -4,7 +4,15 @@ import { Routes, Route, Navigate, useLocation, useNavigationType } from 'react-r
 import Layout from './layouts/Layout.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { ProtectedRoute } from './components/ProtectedRoute.tsx';
-import { AuthProvider } from './context/AuthContext.tsx';
+import { AuthProvider, useAuth } from './context/AuthContext.tsx';
+import { ROUTE_META_DOCS } from './seo/routeMeta.ts';
+import { destinoDocs } from './lib/legacyEntries.ts';
+import {
+  SITE_TARGET,
+  consumirIntencionNavegacion,
+  enlaceAbsoluto,
+  resolverDestino,
+} from './lib/siteOrigins.ts';
 import { GlobalAlertDialog } from './modules/civilflow/components/GlobalAlertDialog.tsx';
 // LAZY: los providers de civilflow (Project/Tramos/Plans/Apparatus/Rainwater + strokesDb)
 // solo se usan en /dibujoRedes y /civilflowareatrabajo — estáticos arrastraban ~210 KB de
@@ -22,7 +30,9 @@ import { CargandoProyecto } from './modules/civilflow/components/shared/LoadingP
 // elige la ruta para que el fallback de React y el preload de index.html digan lo mismo.
 const Fallback = () => {
   const { pathname } = useLocation();
-  return pathname.startsWith('/dibujoRedes') || pathname.startsWith('/visor') ? (
+  return pathname.startsWith('/dibujoRedes') ||
+    pathname.startsWith('/visor') ||
+    pathname.endsWith('/dibujo') ? (
     <CargandoProyecto texto="Cargando planos y redes…" />
   ) : (
     <CargandoProyecto />
@@ -47,6 +57,38 @@ function Guarded({ children }: { children: ReactNode }) {
       <Suspense fallback={<Fallback />}>{children}</Suspense>
     </ErrorBoundary>
   );
+}
+
+/** Adaptador de compatibilidad en www (Fase 6.4): el login ordinario y los editores ya no viven
+ *  aquí; el resolvedor decide el destino y el documento cruza con replace (sin rebote atrás/adelante).
+ *  Ej: www /login → app /login. Ruta desconocida → 404 de www (ningún editor sustituto). */
+function CompatRedirect({ desde }: { desde: 'www' | 'app' | 'docs' }) {
+  const { pathname, search, hash } = useLocation();
+  const destino =
+    desde !== 'docs' && /^\/docs(?:\/|$)/.test(pathname)
+      ? ({ tipo: 'external', host: 'docs', destino: destinoDocs(pathname, search, hash) } as const)
+      : resolverDestino(desde, pathname, search, hash);
+  const externo =
+    destino.tipo !== 'error' && destino.host !== SITE_TARGET
+      ? enlaceAbsoluto(destino.host, destino.destino)
+      : null;
+  useEffect(() => {
+    if (externo) window.location.replace(externo);
+  }, [externo]);
+  if (destino.tipo === 'error') return ELEMENTO_NOT_FOUND;
+  if (destino.host === SITE_TARGET) return <Navigate to={destino.destino} replace />;
+  return null;
+}
+
+/** Normaliza un alias histórico dentro de app UNA vez con reemplazo antes de montar el editor.
+ *  Ej: /civilflowareatrabajo/<uuid>/cargaPlanos → /flow/<uuid>/planos. Enlace inválido → 404. */
+function AliasApp() {
+  const { pathname, search, hash } = useLocation();
+  const destino = resolverDestino('app', pathname, search, hash);
+  if (destino.tipo === 'error') return ELEMENTO_NOT_FOUND;
+  const actual = `${pathname}${search}${hash}`;
+  if (destino.destino === actual) return ELEMENTO_NOT_FOUND;
+  return <Navigate to={destino.destino} replace />;
 }
 
 /** Redirige la sección legacy /aprende/<slug> a /aprender/<slug> conservando query y hash.
@@ -74,6 +116,7 @@ import RequireModule from './components/subscriptions/RequireModule.tsx';
 import NotFound from './pages/NotFound.tsx';
 
 const ProfilePage = React.lazy(() => import('./pages/auth/ProfilePage.tsx'));
+const LocalRecoveryPage = React.lazy(() => import('./pages/LocalRecoveryPage.tsx'));
 
 // Rutas pesadas - lazy
 const ViewerPage = React.lazy(() => import('./modules/civilflow/pages/ViewerPage.tsx'));
@@ -114,7 +157,293 @@ function ScrollToTop() {
   return null;
 }
 
-/** Tabla de rutas de toda la app: públicas estáticas, privadas lazy tras ProtectedRoute + ErrorBoundary por ruta y áreas gated por RequireModule. Ej: /civilflowareatrabajo exige sesión y asiento de 'flow'. */
+// Elementos compartidos por los tres árboles: la misma vista con la misma envoltura en cada
+// ruta. El árbol se elige por SITE_TARGET (destino de compilación), nunca por pathname, así
+// que navegar entre un alias y su ruta nueva no remonta proveedores ni fronteras.
+const ELEMENTO_PERFIL = (
+  <Guarded>
+    <ProfilePage />
+  </Guarded>
+);
+const ELEMENTO_EMPRESA = (
+  <Guarded>
+    <CompanyPage />
+  </Guarded>
+);
+const ELEMENTO_CATALOGO = (
+  <Guarded>
+    <CatalogoMaestroPage />
+  </Guarded>
+);
+// Área de Flow: RequireModule 'flow' + CivilFlowProviders, igual que hoy en /civilflowareatrabajo.
+const ELEMENTO_FLOW = (
+  <RequireModule modulo="flow">
+    <ErrorBoundary>
+      <CivilFlowProviders>
+        <Suspense fallback={<Fallback />}>
+          <WorkAreaCivilFlowPage />
+        </Suspense>
+      </CivilFlowProviders>
+    </ErrorBoundary>
+  </RequireModule>
+);
+// Área de Manager: RequireModule 'manage', igual que hoy en /civilmanagerareatrabajo.
+const ELEMENTO_MANAGER = (
+  <RequireModule modulo="manage">
+    <Guarded>
+      <WorkAreaCivilManagerPage />
+    </Guarded>
+  </RequireModule>
+);
+// Visor independiente: fuera de Layout y del ProtectedRoute general, con su frontera + proveedores.
+const ELEMENTO_VISOR = (
+  <ErrorBoundary>
+    <RequireModule modulo="flow">
+      <CivilFlowProviders>
+        <Suspense fallback={<Fallback />}>
+          <ViewerPage />
+        </Suspense>
+      </CivilFlowProviders>
+    </RequireModule>
+  </ErrorBoundary>
+);
+// Transferencia local entre orígenes (Fase 2D): exportar en el host viejo, importar en el nuevo.
+const ELEMENTO_RECUPERACION = (
+  <Guarded>
+    <LocalRecoveryPage />
+  </Guarded>
+);
+const ELEMENTO_DOCS = (
+  <Guarded>
+    <DocsPage />
+  </Guarded>
+);
+const ELEMENTO_NOT_FOUND = (
+  <Lazy>
+    <NotFound />
+  </Lazy>
+);
+
+/** Rutas ligeras con import directo (frontera de error sin Suspense). Ej: /login. Función
+ *  (no componente): <Routes> exige hijos <Route> o <Fragment> — se llama, no se renderiza. */
+function rutasLigeras(rutas: readonly (readonly [string, React.ComponentType])[]) {
+  return rutas.map(([path, Pagina]) => (
+    <Route
+      key={path}
+      path={path}
+      element={
+        <Lazy>
+          <Pagina />
+        </Lazy>
+      }
+    />
+  ));
+}
+
+/** Área protegida común: ProtectedRoute + Layout con su frontera (el Navbar no desmonta el árbol). Función (no componente). */
+function areaProtegida(children: ReactNode) {
+  return (
+    <Route element={<ProtectedRoute />}>
+      <Route
+        element={
+          <ErrorBoundary>
+            <Layout />
+          </ErrorBoundary>
+        }
+      >
+        {children}
+      </Route>
+    </Route>
+  );
+}
+
+/** Tabla de rutas de www (idéntica a la histórica): públicas, lazy, redirects y 404. Ej: /civilflowareatrabajo exige sesión y asiento de 'flow'. */
+function RutasWww() {
+  return (
+    <Routes>
+      {/* Rutas públicas ligeras */}
+      <Route
+        path="/"
+        element={
+          <Lazy>
+            <LandingPage />
+          </Lazy>
+        }
+      />
+      {/* Rutas ligeras (import directo + Lazy: frontera de error sin Suspense) */}
+      {/* Las solicitudes nuevas van a app. Los correos antiguos se leen en www. */}
+      <Route path="/login" element={<CompatRedirect desde="www" />} />
+      <Route path="/register" element={<CompatRedirect desde="www" />} />
+      <Route
+        path="/restablecer"
+        element={
+          <Lazy>
+            <ResetPasswordPage />
+          </Lazy>
+        }
+      />
+      {rutasLigeras([
+        ['/terminos', TermsPage],
+        ['/privacidad', PrivacyPage],
+        ['/reembolsos', RefundPage],
+        ['/cookies', CookiesPage],
+        ['/pricing', PricingPage],
+        ['/welcome', WelcomePage],
+      ])}
+      <Route path="/dibujoRedes/:proyectoId?" element={<CompatRedirect desde="www" />} />
+
+      {/* Rutas lazy públicas (envoltura idéntica → mapa; las de envoltura distinta van aparte) */}
+      <Route path="/docs/:category?" element={<CompatRedirect desde="www" />} />
+      {(
+        [
+          ['/civilflow', 'flow'],
+          ['/civilstructure', 'structure'],
+          ['/civilterrain', 'terrain'],
+          ['/civilmanager', 'manage'],
+          ['/civilroads', 'roads'],
+        ] as const
+      ).map(([path, modulo]) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <Guarded>
+              <ModulePage moduleId={modulo} />
+            </Guarded>
+          }
+        />
+      ))}
+      {(
+        [
+          ['/aprender', LearnIndexPage],
+          ['/aprender/metodo-hunter', HunterNtc1500Page],
+          ['/aprender/fuerza-tractiva-sanitaria', SanTractiveForcePage],
+          ['/aprender/perdidas-hazen-williams', HazenWilliamsPage],
+          ['/aprender/ud-vs-uc', DrainageUnitsPage],
+          ['/aprender/manning-flujo-parcial', ManningPartialFlowPage],
+          ['/aprender/metodo-racional-lluvias', RationalRainMethodPage],
+          ['/aprender/agua-caliente', HotWaterPage],
+          ['/aprender/metodo-renouard-gas', GasRenouardPage],
+          ['/aprender/rociadores-densidad-area', RciSprinklerPage],
+          ['/aprender/equipos-presion-bombeo', PressureEquipmentPage],
+          ['/aprender/apu-costo-directo', ApuCostPage],
+          ['/aprender/verificar-norma-por-pais', CountryStandardPage],
+        ] as const
+      ).map(([path, Pagina]) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <Guarded>
+              <Pagina />
+            </Guarded>
+          }
+        />
+      ))}
+
+      {/* Redirects */}
+      {/* Legacy /aprende/* -> /aprender/* (la sección se unificó en «aprender»). */}
+      <Route path="/aprende" element={<LegacyLearnRedirect />} />
+      <Route path="/aprende/*" element={<LegacyLearnRedirect />} />
+      <Route
+        path="/aprender/hunter-ntc-1500"
+        element={<Navigate to="/aprender/metodo-hunter" replace />}
+      />
+      <Route path="/visor/*" element={<CompatRedirect desde="www" />} />
+      <Route path="/planos" element={<CompatRedirect desde="www" />} />
+      <Route path="/dashboard" element={<CompatRedirect desde="www" />} />
+
+      {/* Áreas privadas → app vía resolvedor (Fase 6.4). Rescate local: sigue en www durante
+          la preparación; tras verificar datos se retira (§3/§6.5, agente C). */}
+      <Route path="/civilflowareatrabajo/*" element={<CompatRedirect desde="www" />} />
+      <Route path="/civilmanagerareatrabajo/*" element={<CompatRedirect desde="www" />} />
+      <Route path="/perfil" element={<CompatRedirect desde="www" />} />
+      <Route path="/empresa" element={<CompatRedirect desde="www" />} />
+      <Route path="/catalogomaestro" element={<CompatRedirect desde="www" />} />
+      {areaProtegida(<Route path="/recuperacion-local" element={ELEMENTO_RECUPERACION} />)}
+
+      {/* 404 catch-all */}
+      <Route path="*" element={ELEMENTO_NOT_FOUND} />
+    </Routes>
+  );
+}
+
+/** Raíz de app: espera la sesión y entra a proyectos o a login (nunca 404). Con sesión y
+ *  intención pendiente, continúa a su destino (consumo único). Ej: raíz con intención → /flow/<uuid>. */
+function EntradaApp() {
+  const { user, loading } = useAuth();
+  if (loading) return <CargandoProyecto texto="Comprobando sesión…" />;
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={consumirIntencionNavegacion() ?? '/proyectos'} replace />;
+}
+
+/** Tabla de rutas de app: auth/pagos, rutas nuevas y las históricas como alias a las mismas vistas. Ej: /flow/<uuid> y /civilflowareatrabajo/<uuid> abren el mismo área. */
+function RutasApp() {
+  return (
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <Lazy>
+            <EntradaApp />
+          </Lazy>
+        }
+      />
+      {rutasLigeras([
+        ['/login', LoginPage],
+        ['/register', RegisterPage],
+        ['/restablecer', ResetPasswordPage],
+        ['/pricing', PricingPage],
+        ['/welcome', WelcomePage],
+      ])}
+      <Route path="/docs/:category?" element={<CompatRedirect desde="app" />} />
+      {/* Visor independiente: formas nuevas (fuera de Layout) y la histórica normalizada. */}
+      <Route path="/flow/:proyectoId/dibujo" element={ELEMENTO_VISOR} />
+      <Route path="/flow/dibujo" element={ELEMENTO_VISOR} />
+      <Route path="/dibujoRedes/:proyectoId?" element={<AliasApp />} />
+
+      {/* Aliases históricos en app: normalización única con reemplazo antes de montar editores. */}
+      <Route path="/visor/*" element={<AliasApp />} />
+      <Route path="/planos" element={<AliasApp />} />
+      <Route path="/dashboard" element={<AliasApp />} />
+
+      {/* Rutas protegidas: nuevas directas + alias históricos vía AliasApp. */}
+      {areaProtegida(
+        <>
+          <Route path="/proyectos" element={ELEMENTO_PERFIL} />
+          <Route path="/perfil" element={<AliasApp />} />
+          <Route path="/empresa" element={ELEMENTO_EMPRESA} />
+          <Route path="/catalogo" element={ELEMENTO_CATALOGO} />
+          <Route path="/catalogomaestro" element={<AliasApp />} />
+          <Route path="/flow/*" element={ELEMENTO_FLOW} />
+          <Route path="/civilflowareatrabajo/*" element={<AliasApp />} />
+          <Route path="/manager/*" element={ELEMENTO_MANAGER} />
+          <Route path="/civilmanagerareatrabajo/*" element={<AliasApp />} />
+          <Route path="/recuperacion-local" element={ELEMENTO_RECUPERACION} />
+        </>,
+      )}
+
+      {/* 404 catch-all (nunca redirige a perfil) */}
+      <Route path="*" element={ELEMENTO_NOT_FOUND} />
+    </Routes>
+  );
+}
+
+/** Tabla de rutas de docs: las 18 públicas de ROUTE_META_DOCS (raíz + 17 categorías) y el
+ *  alias histórico /docs/:category?. Ej: /flow/gas y /docs/gas muestran la misma guía. */
+function RutasDocs() {
+  return (
+    <Routes>
+      {ROUTE_META_DOCS.map((m) => (
+        <Route key={m.path} path={m.path} element={ELEMENTO_DOCS} />
+      ))}
+      <Route path="/docs/:category?" element={ELEMENTO_DOCS} />
+      <Route path="*" element={ELEMENTO_NOT_FOUND} />
+    </Routes>
+  );
+}
+
+/** Elige el árbol de rutas según el destino de compilación (SITE_TARGET, no el pathname). */
 function App() {
   return (
     <AuthProvider>
@@ -139,197 +468,15 @@ function App() {
         className="min-h-screen bg-surface-bg text-on-surface font-sans flex flex-col"
       >
         {/* page-fade: el fade corre al montar (sin key por pathname — la remontaba el redirect cosmético). */}
+        {/* La selección del árbol depende del destino de compilación, nunca del pathname. */}
         <div className="page-fade">
-          <Routes>
-            {/* Rutas públicas ligeras */}
-            <Route
-              path="/"
-              element={
-                <Lazy>
-                  <LandingPage />
-                </Lazy>
-              }
-            />
-            {/* Rutas ligeras (import directo + Lazy: frontera de error sin Suspense) */}
-            {(
-              [
-                ['/login', LoginPage],
-                ['/register', RegisterPage],
-                ['/restablecer', ResetPasswordPage],
-                ['/terminos', TermsPage],
-                ['/privacidad', PrivacyPage],
-                ['/reembolsos', RefundPage],
-                ['/cookies', CookiesPage],
-                ['/pricing', PricingPage],
-                ['/welcome', WelcomePage],
-              ] as const
-            ).map(([path, Pagina]) => (
-              <Route
-                key={path}
-                path={path}
-                element={
-                  <Lazy>
-                    <Pagina />
-                  </Lazy>
-                }
-              />
-            ))}
-            <Route
-              path="/dibujoRedes/:proyectoId?"
-              element={
-                <ErrorBoundary>
-                  <RequireModule modulo="flow">
-                    <CivilFlowProviders>
-                      <Suspense fallback={<Fallback />}>
-                        <ViewerPage />
-                      </Suspense>
-                    </CivilFlowProviders>
-                  </RequireModule>
-                </ErrorBoundary>
-              }
-            />
-
-            {/* Rutas lazy públicas (envoltura idéntica → mapa; las de envoltura distinta van aparte) */}
-            <Route
-              path="/docs/:category?"
-              element={
-                <Guarded>
-                  <DocsPage />
-                </Guarded>
-              }
-            />
-            {(
-              [
-                ['/civilflow', 'flow'],
-                ['/civilstructure', 'structure'],
-                ['/civilterrain', 'terrain'],
-                ['/civilmanager', 'manage'],
-                ['/civilroads', 'roads'],
-              ] as const
-            ).map(([path, modulo]) => (
-              <Route
-                key={path}
-                path={path}
-                element={
-                  <Guarded>
-                    <ModulePage moduleId={modulo} />
-                  </Guarded>
-                }
-              />
-            ))}
-            {(
-              [
-                ['/aprender', LearnIndexPage],
-                ['/aprender/metodo-hunter', HunterNtc1500Page],
-                ['/aprender/fuerza-tractiva-sanitaria', SanTractiveForcePage],
-                ['/aprender/perdidas-hazen-williams', HazenWilliamsPage],
-                ['/aprender/ud-vs-uc', DrainageUnitsPage],
-                ['/aprender/manning-flujo-parcial', ManningPartialFlowPage],
-                ['/aprender/metodo-racional-lluvias', RationalRainMethodPage],
-                ['/aprender/agua-caliente', HotWaterPage],
-                ['/aprender/metodo-renouard-gas', GasRenouardPage],
-                ['/aprender/rociadores-densidad-area', RciSprinklerPage],
-                ['/aprender/equipos-presion-bombeo', PressureEquipmentPage],
-                ['/aprender/apu-costo-directo', ApuCostPage],
-                ['/aprender/verificar-norma-por-pais', CountryStandardPage],
-              ] as const
-            ).map(([path, Pagina]) => (
-              <Route
-                key={path}
-                path={path}
-                element={
-                  <Guarded>
-                    <Pagina />
-                  </Guarded>
-                }
-              />
-            ))}
-
-            {/* Redirects */}
-            {/* Legacy /aprende/* -> /aprender/* (la sección se unificó en «aprender»). */}
-            <Route path="/aprende" element={<LegacyLearnRedirect />} />
-            <Route path="/aprende/*" element={<LegacyLearnRedirect />} />
-            <Route
-              path="/aprender/hunter-ntc-1500"
-              element={<Navigate to="/aprender/metodo-hunter" replace />}
-            />
-            <Route path="/visor/*" element={<Navigate to="/dibujoRedes" replace />} />
-            <Route path="/planos" element={<Navigate to="/civilflowareatrabajo" replace />} />
-            <Route path="/dashboard" element={<Navigate to="/civilflowareatrabajo" replace />} />
-
-            {/* Rutas protegidas */}
-            <Route element={<ProtectedRoute />}>
-              {/* El Layout (con su Navbar) va DENTRO de una frontera: las fronteras de las
-                      rutas hijas solo cubren su `element`, así que una excepción en el Navbar
-                      desmontaba el árbol entero -> pantalla en blanco sin "Reintentar". */}
-              <Route
-                element={
-                  <ErrorBoundary>
-                    <Layout />
-                  </ErrorBoundary>
-                }
-              >
-                <Route
-                  path="/civilflowareatrabajo/*"
-                  element={
-                    <RequireModule modulo="flow">
-                      <ErrorBoundary>
-                        <CivilFlowProviders>
-                          <Suspense fallback={<Fallback />}>
-                            <WorkAreaCivilFlowPage />
-                          </Suspense>
-                        </CivilFlowProviders>
-                      </ErrorBoundary>
-                    </RequireModule>
-                  }
-                />
-                <Route
-                  path="/civilmanagerareatrabajo/*"
-                  element={
-                    <RequireModule modulo="manage">
-                      <Guarded>
-                        <WorkAreaCivilManagerPage />
-                      </Guarded>
-                    </RequireModule>
-                  }
-                />
-                <Route
-                  path="/perfil"
-                  element={
-                    <Guarded>
-                      <ProfilePage />
-                    </Guarded>
-                  }
-                />
-                <Route
-                  path="/empresa"
-                  element={
-                    <Guarded>
-                      <CompanyPage />
-                    </Guarded>
-                  }
-                />
-                <Route
-                  path="/catalogomaestro"
-                  element={
-                    <Guarded>
-                      <CatalogoMaestroPage />
-                    </Guarded>
-                  }
-                />
-              </Route>
-            </Route>
-
-            {/* 404 catch-all */}
-            <Route
-              path="*"
-              element={
-                <Lazy>
-                  <NotFound />
-                </Lazy>
-              }
-            />
-          </Routes>
+          {SITE_TARGET === 'docs' ? (
+            <RutasDocs />
+          ) : SITE_TARGET === 'app' ? (
+            <RutasApp />
+          ) : (
+            <RutasWww />
+          )}
         </div>
       </div>
       {/* Consentimiento de cookies: visible en toda la app hasta decidir. */}

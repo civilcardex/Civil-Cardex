@@ -3,38 +3,65 @@
 /aprende /aprender 301
 /aprende/* /aprender/:splat 301
 /aprender/hunter-ntc-1500 /aprender/metodo-hunter 301
-/docs/hidraulica /docs/flow-principios-de-hidraulica 301
-/docs/manual /docs/flow-manual-de-usuario 301
-/docs/sanitarias /docs/flow-redes-sanitarias 301
-/docs/lluvias /docs/flow-aguas-lluvias 301
-/docs/agua_fria /docs/flow-agua-fria 301
-/docs/agua_caliente /docs/flow-agua-caliente 301
-/docs/gas /docs/flow-red-de-gas 301
-/docs/rci /docs/flow-contra-incendios 301
-/docs/equipos /docs/flow-bombas-tanques-y-equipos 301
-/docs/normas_pais /docs/flow-normativa-por-pais 301
-/docs/tablas /docs/flow-tablas-y-verificaciones 301
-/docs/formulas /docs/flow-formulas-del-sistema 301
-/docs/manager /docs/manager-informacion-general 301
-/docs/manager-catalogs /docs/manager-catalogos-de-recursos 301
-/docs/manager-apu /docs/manager-analisis-de-precios-unitarios 301
-/docs/manager-budgets /docs/manager-presupuestos-y-entregables 301
-/docs/manager-config /docs/manager-configuracion-y-criterios 301
-/login /login.html 200
-/register /register.html 200
-/restablecer /restablecer.html 200
-/perfil /perfil.html 200
-/empresa /empresa.html 200
-/welcome /welcome.html 200
-/dashboard /dashboard.html 200
-/planos /planos.html 200
-/catalogomaestro /catalogomaestro.html 200
-/visor /visor.html 200
-/visor/* /visor.html 200
-/dibujoRedes /dibujoRedes.html 200
-/dibujoRedes/* /dibujoRedes.html 200
-/civilflowareatrabajo /civilflowareatrabajo.html 200
-/civilflowareatrabajo/* /civilflowareatrabajo.html 200
-/civilmanagerareatrabajo /civilmanagerareatrabajo.html 200
-/civilmanagerareatrabajo/* /civilmanagerareatrabajo.html 200
+# Docs (Fase 2B): alias /docs/<slug> y /docs/<id> -> ruta nueva en docs.civilcardex.com.
+# 302 temporal hasta validar equivalencia; luego 301 directos (ROUTING_MIGRATION.md §2B).
+# Los enlaces en www que usan docsPath (ModulePage, LearnIndexPage, HelpPanel) son
+# /flow/* y /manager/* relativos: los cubren las dos reglas siguientes hacia el host docs.
+/docs/hidraulica https://docs.civilcardex.com/flow/hidraulica 302
+/docs/flow-principios-de-hidraulica https://docs.civilcardex.com/flow/hidraulica 302
+/docs/sanitarias https://docs.civilcardex.com/flow/sanitarias 302
+/docs/flow-redes-sanitarias https://docs.civilcardex.com/flow/sanitarias 302
+/docs/lluvias https://docs.civilcardex.com/flow/lluvias 302
+/docs/flow-aguas-lluvias https://docs.civilcardex.com/flow/lluvias 302
+/docs/agua_fria https://docs.civilcardex.com/flow/agua-fria 302
+/docs/flow-agua-fria https://docs.civilcardex.com/flow/agua-fria 302
+/docs/agua_caliente https://docs.civilcardex.com/flow/agua-caliente 302
+/docs/flow-agua-caliente https://docs.civilcardex.com/flow/agua-caliente 302
+/docs/gas https://docs.civilcardex.com/flow/gas 302
+/docs/flow-red-de-gas https://docs.civilcardex.com/flow/gas 302
+/docs/rci https://docs.civilcardex.com/flow/rci 302
+/docs/flow-contra-incendios https://docs.civilcardex.com/flow/rci 302
+/docs/equipos https://docs.civilcardex.com/flow/equipos 302
+/docs/flow-bombas-tanques-y-equipos https://docs.civilcardex.com/flow/equipos 302
+/docs/normas_pais https://docs.civilcardex.com/flow/normas-pais 302
+/docs/flow-normativa-por-pais https://docs.civilcardex.com/flow/normas-pais 302
+/docs/tablas https://docs.civilcardex.com/flow/tablas 302
+/docs/flow-tablas-y-verificaciones https://docs.civilcardex.com/flow/tablas 302
+/docs/formulas https://docs.civilcardex.com/flow/formulas 302
+/docs/flow-formulas-del-sistema https://docs.civilcardex.com/flow/formulas 302
+/docs/manual https://docs.civilcardex.com/flow/manual 302
+/docs/flow-manual-de-usuario https://docs.civilcardex.com/flow/manual 302
+/docs/manager https://docs.civilcardex.com/manager/general 302
+/docs/manager-informacion-general https://docs.civilcardex.com/manager/general 302
+/docs/manager-catalogs https://docs.civilcardex.com/manager/catalogos 302
+/docs/manager-catalogos-de-recursos https://docs.civilcardex.com/manager/catalogos 302
+/docs/manager-apu https://docs.civilcardex.com/manager/apu 302
+/docs/manager-analisis-de-precios-unitarios https://docs.civilcardex.com/manager/apu 302
+/docs/manager-budgets https://docs.civilcardex.com/manager/presupuestos 302
+/docs/manager-presupuestos-y-entregables https://docs.civilcardex.com/manager/presupuestos 302
+/docs/manager-config https://docs.civilcardex.com/manager/configuracion 302
+/docs/manager-configuracion-y-criterios https://docs.civilcardex.com/manager/configuracion 302
+/flow/* https://docs.civilcardex.com/flow/:splat 302
+/manager/* https://docs.civilcardex.com/manager/:splat 302
+# Fase 6.1+6.4 (RutasWww ya no monta estas rutas): 302 al host app (navegación de documento,
+# Pages preserva query). /restablecer NO lleva regla: los enlaces de correo históricos deben
+# procesarse en el origen que los emitió. La pestaña histórica dentro de cada área la
+# traduce el adaptador en cliente de app (AliasApp), no esta regla.
+/login https://app.civilcardex.com/login 302
+/register https://app.civilcardex.com/register 302
+/perfil https://app.civilcardex.com/proyectos 302
+/proyectos https://app.civilcardex.com/proyectos 302
+/empresa https://app.civilcardex.com/empresa 302
+/catalogomaestro https://app.civilcardex.com/catalogo 302
+/civilflowareatrabajo/* https://app.civilcardex.com/flow/:splat 302
+/civilmanagerareatrabajo/* https://app.civilcardex.com/manager/:splat 302
+/dibujoRedes/* https://app.civilcardex.com/flow/:splat/dibujo 302
+/dibujoRedes https://app.civilcardex.com/flow/dibujo 302
+/visor/* https://app.civilcardex.com/flow/dibujo 302
+/planos https://app.civilcardex.com/flow 302
+/dashboard https://app.civilcardex.com/flow 302
+# /welcome se resuelve en el cliente: la referencia o una orden local conservan su origen.
+# Shells privadas (login, perfil, áreas, visor...): Pages las sirve solo por pretty URL
+# (/login -> /login.html); una rewrite a esa .html entra en bucle 308 (verificado en vivo).
+# Por eso NO hay reglas especiales: basta el fallback SPA final.
 /* /index.html 200

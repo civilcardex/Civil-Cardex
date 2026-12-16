@@ -2,6 +2,7 @@
  *  (scripts/prerender.mjs vía dist-ssr) y sirve de referencia para los usePageMeta de cada
  *  página — servidor y cliente no divergen. Las rutas privadas NO van aquí. */
 import { MODULES_DATA, PAISES_PROYECTO_TEXTO } from '../pages/moduleData.ts';
+import { SITE_TARGET, originDe } from '../lib/siteOrigins.ts';
 import { ARTICULOS_META } from './articleMeta.ts';
 
 export interface RouteMeta {
@@ -35,14 +36,23 @@ export interface ArticuloMeta {
   categoria?: string;
 }
 
-/** Dominio canónico del sitio: arma canonical/og:url del prerender y del sitemap. */
-export const SITE_URL = 'https://www.civilcardex.com';
+/** Dominio canónico del sitio: arma canonical/og:url del prerender y del sitemap.
+ *  Sale de SITE_TARGET (VITE_SITE_TARGET): el build de docs emite docs.civilcardex.com,
+ *  el resto www. Sin variable (tests, build actual) = www, sin cambios. Ej: 'https://docs.civilcardex.com'. */
+export const SITE_URL = originDe(SITE_TARGET);
 
-/** Categorías de la documentación con URL propia y contenido prerenderizado. */
+/** Origen canónico de la documentación (docs.civilcardex.com), fijo en cualquier build. Ej: 'https://docs.civilcardex.com'. */
+export const SITE_URL_DOCS = originDe('docs');
+
+/** Categorías de la documentación con URL propia y contenido prerenderizado.
+ *  `id` = clave interna (docData, NO cambia) · `slug` = alias antiguo /docs/<slug> (histórico)
+ *  · `docsSlug` = ruta nueva en docs.civilcardex.com (/flow/<docsSlug>, /manager/<docsSlug>).
+ *  Ej: { id: 'hidraulica', slug: 'flow-principios-de-hidraulica', docsSlug: 'hidraulica' }. */
 export const DOC_CATEGORIES = [
   {
     id: 'hidraulica',
     slug: 'flow-principios-de-hidraulica',
+    docsSlug: 'hidraulica',
     title: 'Principios de hidráulica',
     description:
       'Documentación de principios de hidráulica de Civil Flow: caudal, velocidad, pérdidas y criterios de cálculo de redes.',
@@ -50,6 +60,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'sanitarias',
     slug: 'flow-redes-sanitarias',
+    docsSlug: 'sanitarias',
     title: 'Redes sanitarias',
     description:
       'Documentación de redes sanitarias de Civil Flow: unidades de desagüe, pendientes, ventilación y comprobaciones por tramo.',
@@ -57,6 +68,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'lluvias',
     slug: 'flow-aguas-lluvias',
+    docsSlug: 'lluvias',
     title: 'Aguas lluvias',
     description:
       'Documentación de aguas lluvias de Civil Flow: captación, intensidad local de lluvia, caudales y dimensionamiento de la red.',
@@ -64,6 +76,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'agua_fria',
     slug: 'flow-agua-fria',
+    docsSlug: 'agua-fria',
     title: 'Agua fría',
     description:
       'Documentación de agua fría de Civil Flow: aparatos, unidades de consumo, caudal probable, pérdidas y presión disponible.',
@@ -71,6 +84,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'agua_caliente',
     slug: 'flow-agua-caliente',
+    docsSlug: 'agua-caliente',
     title: 'Agua caliente',
     description:
       'Documentación de agua caliente de Civil Flow: demanda, equipos, trazado y verificación hidráulica.',
@@ -78,6 +92,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'gas',
     slug: 'flow-red-de-gas',
+    docsSlug: 'gas',
     title: 'Red de gas',
     description:
       'Documentación de gas de Civil Flow: caudales por aparato, método de Renouard, presión y comprobaciones de diseño.',
@@ -85,6 +100,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'rci',
     slug: 'flow-contra-incendios',
+    docsSlug: 'rci',
     title: 'Red contra incendio',
     description:
       'Documentación de red contra incendio de Civil Flow: componentes, caudales, presión y criterios de diseño aplicables.',
@@ -92,6 +108,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'equipos',
     slug: 'flow-bombas-tanques-y-equipos',
+    docsSlug: 'equipos',
     title: 'Equipos de presión',
     description:
       'Documentación de equipos de presión de Civil Flow: selección, datos de entrada y lectura de resultados.',
@@ -99,6 +116,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'normas_pais',
     slug: 'flow-normativa-por-pais',
+    docsSlug: 'normas-pais',
     title: 'Normas por país',
     description:
       'Documentación de los criterios por país de Civil Flow y del alcance de sus verificaciones técnicas.',
@@ -106,6 +124,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'tablas',
     slug: 'flow-tablas-y-verificaciones',
+    docsSlug: 'tablas',
     title: 'Tablas de diseño',
     description:
       'Guía de las tablas de diseño de Civil Flow: datos calculados, controles y lectura de resultados por red.',
@@ -113,6 +132,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'formulas',
     slug: 'flow-formulas-del-sistema',
+    docsSlug: 'formulas',
     title: 'Fórmulas de cálculo',
     description:
       'Fórmulas hidráulicas y sanitarias usadas en la documentación de Civil Flow, con variables y unidades.',
@@ -120,6 +140,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'manual',
     slug: 'flow-manual-de-usuario',
+    docsSlug: 'manual',
     title: 'Manual de Civil Flow',
     description:
       'Manual de Civil Flow: recorrido de trabajo, planos, redes y resultados del proyecto.',
@@ -127,6 +148,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'manager',
     slug: 'manager-informacion-general',
+    docsSlug: 'general',
     title: 'Civil Manager: guía general',
     description:
       'Guía general de Civil Manager: del catálogo de recursos al análisis de precios unitarios y al presupuesto de obra.',
@@ -134,6 +156,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'manager-catalogs',
     slug: 'manager-catalogos-de-recursos',
+    docsSlug: 'catalogos',
     title: 'Catálogos de Civil Manager',
     description:
       'Cómo organizar colaboradores, cuadrillas, insumos, equipos y proveedores para los análisis de precios unitarios de Civil Manager.',
@@ -141,6 +164,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'manager-apu',
     slug: 'manager-analisis-de-precios-unitarios',
+    docsSlug: 'apu',
     title: 'APU de Civil Manager',
     description:
       'Guía de análisis de precios unitarios en Civil Manager: recursos, consumos, rendimientos y revisión del costo directo.',
@@ -148,6 +172,7 @@ export const DOC_CATEGORIES = [
   {
     id: 'manager-budgets',
     slug: 'manager-presupuestos-y-entregables',
+    docsSlug: 'presupuestos',
     title: 'Presupuestos y entregables',
     description:
       'Guía de presupuestos de Civil Manager: proyectos, ítems, resumen AIU, importación de formularios y entregables.',
@@ -155,17 +180,65 @@ export const DOC_CATEGORIES = [
   {
     id: 'manager-config',
     slug: 'manager-configuracion-y-criterios',
+    docsSlug: 'configuracion',
     title: 'Configuración y criterios',
     description:
       'Configura el perfil de país, factores prestacionales, unidades y parámetros económicos de Civil Manager antes de cotizar.',
   },
 ] as const;
 
-/** Ruta pública de una subpestaña; las claves de docData siguen siendo internas. */
-export function docsPath(id: (typeof DOC_CATEGORIES)[number]['id']): string {
+/** Id interno de una categoría de documentación. Ej: 'hidraulica'. */
+export type DocCategoryId = (typeof DOC_CATEGORIES)[number]['id'];
+
+/** Módulo de una categoría: las flow viven bajo /flow/, las manager bajo /manager/. Ej: 'hidraulica' -> 'flow'. */
+export function moduloDocs(id: DocCategoryId): 'flow' | 'manager' {
+  return id.startsWith('manager') ? 'manager' : 'flow';
+}
+
+/** Ruta nueva en docs (docs.civilcardex.com); en www los alias /docs/<slug> e /docs/<id> resuelven y redirigen aquí. */
+export function docsPath(id: DocCategoryId): string {
   const category = DOC_CATEGORIES.find((item) => item.id === id);
   if (!category) throw new Error(`Categoría de documentación sin ruta: ${id}`);
-  return `/docs/${category.slug}`;
+  return `/${moduloDocs(category.id)}/${category.docsSlug}`;
+}
+
+/** Alias antiguos (mismo origen) de una categoría: slug largo e id interno. Ej: ['/docs/flow-red-de-gas', '/docs/gas']. */
+export function docsAliases(id: DocCategoryId): string[] {
+  const category = DOC_CATEGORIES.find((item) => item.id === id);
+  if (!category) throw new Error(`Categoría de documentación sin ruta: ${id}`);
+  return [`/docs/${category.slug}`, `/docs/${category.id}`];
+}
+
+const categoriaPorSegmento = (segmento: string): DocCategoryId | null =>
+  DOC_CATEGORIES.find(
+    (item) => item.docsSlug === segmento || item.slug === segmento || item.id === segmento,
+  )?.id ?? null;
+
+/** Resuelve la categoría interna desde una ruta de docs: acepta la nueva (/flow/<slug>, /manager/<slug>),
+ *  la raíz (/:category) y los alias (/docs/<slug>, /docs/<id>); si no hay segmento, lee el fragmento #categoria.
+ *  Devuelve null si no corresponde a ninguna categoría (la página usa su categoría por defecto).
+ *  Ej: categoriaDocsDeRuta('/manager/presupuestos') -> 'manager-budgets'; ('/docs#agua_fria') -> 'agua_fria'. */
+export function categoriaDocsDeRuta(pathname: string, hash = ''): DocCategoryId | null {
+  const segmentos = pathname.split('/').filter(Boolean);
+  if (segmentos.length > 0) {
+    const ultimo = segmentos[segmentos.length - 1];
+    const id = categoriaPorSegmento(ultimo);
+    if (id) {
+      const modulo = segmentos[0];
+      // con prefijo de módulo explícito (/flow/... o /manager/...) la categoría debe ser de ese módulo
+      if (
+        (modulo === 'flow' || modulo === 'manager') &&
+        moduloDocs(id) !== modulo &&
+        segmentos.length > 1
+      )
+        return null;
+      return id;
+    }
+    // segmento final desconocido y sin hash útil: no es una categoría (p. ej. /docs/inexistente)
+    if (!hash) return null;
+  }
+  const delHash = hash.replace(/^#/, '');
+  return delHash ? categoriaPorSegmento(delHash) : null;
 }
 
 /** Rutas públicas con su title/description y señales de sitemap. */
@@ -290,6 +363,27 @@ export const ROUTE_META: RouteMeta[] = [
     lastmod: '2026-12-12',
   },
   ...ARTICULOS_META,
+];
+
+// Contrato para el prerender de docs (otro frente: scripts/prerender.mjs + proyecto Pages civilcardex-docs):
+// ROUTE_META_DOCS es el sitemap/canónica PROPIO de docs.civilcardex.com (raíz + 17 categorías nuevas);
+// el prerender de docs debe iterarlo con SITE_URL_DOCS = 'https://docs.civilcardex.com' y renderizar
+// DocsPage en cada path. El prerender de www sigue usando ROUTE_META + SITE_URL (www). No mezclar:
+// ROUTE_META completo en docs produciría un sitemap con rutas comerciales apuntando al origen docs.
+/** Metas propias de docs.civilcardex.com: raíz (índice de documentación) + una por categoría. */
+export const ROUTE_META_DOCS: RouteMeta[] = [
+  {
+    ...(ROUTE_META.find((m) => m.path === '/docs') as RouteMeta),
+    path: '/',
+  },
+  ...DOC_CATEGORIES.map((category) => ({
+    path: docsPath(category.id),
+    title: `${category.title} | Documentación`,
+    description: category.description,
+    changefreq: 'monthly' as const,
+    priority: '0.6',
+    lastmod: '2026-12-02',
+  })),
 ];
 
 // Decisión: las páginas leen de aquí en vez de reescribir su texto — antes cada usePageMeta

@@ -76,6 +76,7 @@ export function SondaRuta() {
  *  el entorno se lee al cargar el módulo; el flush sondea hasta que aparece el banner. */
 export async function montarPricing(urlInicial = '/pricing') {
   vi.stubEnv('VITE_SUSCRIPCIONES', 'true');
+  vi.stubEnv('VITE_SITE_TARGET', 'app');
   vi.resetModules();
   const { default: PricingPage } = await import('../../pages/PricingPage.tsx');
   const vista = await renderEnJsdom(

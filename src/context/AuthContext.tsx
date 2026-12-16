@@ -33,6 +33,32 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+/**
+ * Destinos permitidos de las cartas de auth (confirmación y recuperación): la URL absoluta
+ * que Supabase recibe en `redirectTo`/`emailRedirectTo` es siempre el origen ACTUAL (donde
+ * nació el enlace: www o app) + una de estas rutas — nada más. El código/fragmento lo procesa
+ * el cliente Supabase en ese mismo origen (detecta la sesión en la URL), así que los enlaces
+ * históricos de www siguen resolviendo en www y los nuevos en app, sin redirecciones libres.
+ * Ej: en app la recuperación apunta a `https://app.civilcardex.com/restablecer`.
+ *
+ * La lista del tablero de Supabase (Redirect URLs) debe autorizar EXACTAMENTE estas URLs
+ * absolutas en ambos orígenes: `https://www.civilcardex.com/restablecer`,
+ * `https://app.civilcardex.com/restablecer`, `https://www.civilcardex.com/login`,
+ * `https://app.civilcardex.com/login` (verificado en el panel, no en este código).
+ */
+export const REDIRECT_TO_PERMITIDOS: readonly string[] = ['/restablecer', '/login'];
+
+/**
+ * URL absoluta de retorno de auth en el origen actual; solo rutas de `REDIRECT_TO_PERMITIDOS`
+ * (cualquier otra ruta cae a `/login`, el destino seguro: la sesión ya viaja en la URL y el
+ * login conserva el borrador de compra). Ej: `retornoAuth('/restablecer')` en app →
+ * `https://app.civilcardex.com/restablecer`.
+ */
+export function retornoAuth(ruta: string): string {
+  const r = REDIRECT_TO_PERMITIDOS.includes(ruta) ? ruta : '/login';
+  return `${window.location.origin}${r}`;
+}
+
 /** Provee la sesión a la app: lee el usuario al montar y escucha cambios de auth. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -75,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               // otra ni queda como rechazo sin manejar (allSettled captura cada fallo).
               void Promise.allSettled([
                 import('../modules/civilflow/services/workspaceReset.ts').then((m) =>
-                  m.clearLocalWorkspace(),
+                  m.clearLocalWorkspace({ limpiarCuentaYPagos: true }),
                 ),
                 // H-07: la bodega de PDFs también se vacía — una descarga en vuelo no puede
                 // repoblarla después (PlansContext re-verifica sesión antes de cachear).
@@ -135,13 +161,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password: string,
         options?: { data?: Record<string, string> },
       ) => {
-        const { data, error } = await supabase.auth.signUp({ email, password, options });
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { ...options, emailRedirectTo: retornoAuth('/login') },
+        });
         if (error) throw error;
         return data;
       },
       resetPassword: async (email: string) => {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/restablecer`,
+          redirectTo: retornoAuth('/restablecer'),
         });
         if (error) throw error;
       },

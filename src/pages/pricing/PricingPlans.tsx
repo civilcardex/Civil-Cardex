@@ -248,7 +248,7 @@ export interface PricingResumenProps {
    *  Pagar se deshabilita — nunca se inicia un cobro contra un precio sin confirmar. */
   preciosConfirmados: boolean;
   /** Guarda el borrador de compra antes de ir a /register (visitante sin sesión). */
-  alCrearCuenta: () => void;
+  alCrearCuenta: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   user: { email?: string } | null;
   pagar: () => void;
   vigente: VigenteFn;

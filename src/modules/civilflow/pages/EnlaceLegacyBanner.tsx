@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router';
+import { rutaPerfil } from '../../../lib/workspaceRoutes.ts';
 
 const ESTILO: React.CSSProperties = {
   display: 'flex',
@@ -35,7 +36,10 @@ export function EnlaceLegacyBanner() {
         Este enlace corresponde a una versión antigua del proyecto — ábrelo desde tu lista de
         proyectos.
       </div>
-      <Link to="/perfil" style={{ color: 'var(--acc, #4d8ff7)', fontSize: 13, fontWeight: 600 }}>
+      <Link
+        to={rutaPerfil()}
+        style={{ color: 'var(--acc, #4d8ff7)', fontSize: 13, fontWeight: 600 }}
+      >
         Ir a mis proyectos
       </Link>
     </main>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import AuthLayout from './AuthLayout.tsx';
 import PwdField from './PwdField.tsx';
 import FormField from '../../components/FormField.tsx';
@@ -9,6 +9,8 @@ import { mensajeAuthGenerico } from '../../utils/authMessage.ts';
 import { usePageMeta } from '../../hooks/usePageMeta.ts';
 import { hayPedidoPendiente } from '../../lib/subscriptions/pendingOrder.ts';
 import { InfoPopover } from '../../components/shared/InfoPopover.tsx';
+import { rutaPerfil } from '../../lib/workspaceRoutes.ts';
+import { consumirIntencionNavegacion } from '../../lib/siteOrigins.ts';
 
 import { AUTH_ERROR_STYLE } from '../../components/shared/sharedStyles.ts';
 const LOGIN_JSONLD = {
@@ -20,7 +22,7 @@ const LOGIN_JSONLD = {
   url: 'https://civilcardex.com/login',
 };
 
-/** Formulario de ingreso: email/contraseña con validación y redirect a la ruta prevista (location.state). Con sesión ya activa redirige directo. */
+/** El acceso retoma la ruta protegida que pidió la sesión, por ejemplo /proyectos?crear=flow. */
 function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -30,14 +32,13 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
-  const routeLocation = useLocation();
   const { signIn } = useAuth();
   usePageMeta(
     'Iniciar Sesión',
     'Acceda a su cuenta de CivilCardex para gestionar proyectos de ingeniería civil, diseño hidrosanitario y memorias de cálculo.',
   );
 
-  /** Inicia sesión y navega: con borrador de compra pendiente va primero a /pricing (a restaurar la selección), si no al destino `from` que pidió login (por defecto /perfil); los errores se muestran genéricos para no enumerar cuentas. */
+  /** La compra pendiente tiene prioridad sobre la navegación guardada. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -47,12 +48,12 @@ function LoginPage() {
       if (recordarme) localStorage.removeItem('civilflow_no_recordar');
       else localStorage.setItem('civilflow_no_recordar', '1');
       await signIn(email, password);
-      // Volver al destino que pidió login (ModulePage pasa state.from) — default /perfil.
-      // useLocation() (react-router), NO el location global: window.location.state no existe.
-      const from = (routeLocation.state as { from?: string } | null)?.from ?? '/perfil';
-      // Borrador de compra pendiente (/pricing): al entrar volvemos a /pricing para restaurar
-      // la selección y completar el pago (pisa incluso un from distinto: la compra va primero).
-      navigate(hayPedidoPendiente() ? '/pricing' : from);
+      // La compra pendiente va primero (la intención de proyecto queda guardada para después).
+      if (hayPedidoPendiente()) {
+        navigate('/pricing');
+        return;
+      }
+      navigate(consumirIntencionNavegacion() ?? rutaPerfil(), { replace: true });
     } catch (err) {
       // Mensajes genéricos: el error crudo de Supabase enumera cuentas ("Email not confirmed").
       setError(mensajeAuthGenerico(err, 'Error al iniciar sesión'));

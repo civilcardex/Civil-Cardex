@@ -8,6 +8,7 @@ import {
 import type { ProyectoRow } from '../../modules/civilflow/services/projectsService.ts';
 import type { CmProyectoRow } from '../../modules/civilmanager/services/cmProjectsService.ts';
 import { CATALOGO } from '../../lib/subscriptions/catalog.ts';
+import { rutaEmpresa } from '../../lib/workspaceRoutes.ts';
 
 interface ProjectsSectionProps {
   cmHasMore?: boolean;
@@ -151,7 +152,7 @@ export function ProjectsSection({
                 (r) => r.user_id === user.id && (r.puestos ?? 1) > 1 && estaActiva(r),
               ) && (
                 <Link
-                  to="/empresa"
+                  to={rutaEmpresa()}
                   className="flex items-center gap-2 text-primary hover:text-primary-fixed text-[13px] font-medium transition-colors"
                 >
                   <span className="material-symbols-outlined text-lg!">group</span>

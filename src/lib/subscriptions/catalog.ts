@@ -1,5 +1,6 @@
 /** Precios y descuentos de venta por módulo — copia CANÓNICA de la matemática. AVISO: estos números son solo el respaldo — el precio real vive en la tabla app_precios (BD) y se expone como estado con sincronizarPreciosBd (estado 'confirmado'); cambiarlo en SQL no necesita deploy. Las CONSTANTES (precios lista, descuentos y topes) viven en supabase/functions/_shared/precios-data.ts — fuente única compartida con el edge Deno, sin espejo a mano. */
 import { devError } from '../../utils/devError.ts';
+import { rutaFlow, rutaManager } from '../workspaceRoutes.ts';
 import {
   CATALOGO_LISTA,
   DESCUENTO_BASE,
@@ -38,7 +39,7 @@ export const CATALOGO: ModuloVenta[] = [
     nombre: 'Civil Flow',
     descripcion:
       'Diseño hidrosanitario completo: agua potable, sanitaria, gas, lluvias y ventilación con memorias de cálculo.',
-    workarea: '/civilflowareatrabajo',
+    workarea: rutaFlow(undefined, undefined),
     precioMensualCentavos: CATALOGO_LISTA.flow.mensual, // $25.00
     precioSemestralCentavos: CATALOGO_LISTA.flow.semestral, // $150.00 (6× mensual; −10% base → $135)
     precioAnualCentavos: CATALOGO_LISTA.flow.anual, // $300.00 (12× mensual; −15% base → $255)
@@ -48,7 +49,7 @@ export const CATALOGO: ModuloVenta[] = [
     nombre: 'Civil Manager',
     descripcion:
       'Presupuestos y administración de obra: APU, insumos, factores prestacionales y control de costos.',
-    workarea: '/civilmanagerareatrabajo',
+    workarea: rutaManager(undefined, undefined),
     precioMensualCentavos: CATALOGO_LISTA.manage.mensual, // $25.00
     precioSemestralCentavos: CATALOGO_LISTA.manage.semestral, // $150.00
     precioAnualCentavos: CATALOGO_LISTA.manage.anual, // $300.00

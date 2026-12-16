@@ -77,6 +77,7 @@ const BORRADOR = {
 /** Monta /pricing con la ronda de microtareas suficiente para effects + rpc de mentira. */
 async function montarPricing(urlInicial = '/pricing') {
   vi.stubEnv('VITE_SUSCRIPCIONES', 'true');
+  vi.stubEnv('VITE_SITE_TARGET', 'app');
   vi.resetModules();
   const [{ default: PricingPage }, catalogo] = await Promise.all([
     import('../../pages/PricingPage.tsx'),

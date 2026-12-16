@@ -1,4 +1,5 @@
 import { useContext, useState } from 'react';
+import { ProjectCreationIntent } from './ProjectCreationIntent.tsx';
 import { useNavigate } from 'react-router';
 import { usePageMeta } from '../../hooks/usePageMeta.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
@@ -75,6 +76,7 @@ function ProfilePage() {
   const { confirmLogout, setConfirmLogout, confirmarLogout } = useProfileLogout(navigate);
 
   const {
+    decidido,
     bloqueando: subsBloqueando,
     estadoAcceso: estadoSuscripciones,
     rows: subsRows,
@@ -144,6 +146,13 @@ function ProfilePage() {
     <div className="flex flex-col flex-1 min-h-full">
       <div className="space-y-6 max-w-[1200px] mx-auto w-full px-4 lg:px-6 flex-1 mt-6">
         <script type="application/ld+json">{JSON.stringify(personJsonLd)}</script>
+        {user && decidido && (
+          <ProjectCreationIntent
+            key={user.id}
+            bloqueando={subsBloqueando}
+            onAbrir={setModuloElegido}
+          />
+        )}
         <ProfileDialogs
           modSelOpen={showModSel}
           onCerrarModSel={() => setShowModSel(false)}

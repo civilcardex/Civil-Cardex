@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { renderEnJsdom } from '../render.tsx';
 import { resultadoFrom } from './supabaseFromFixture.ts';
 import EstadoPago, { type EstadoPagoResuelto } from '../../components/subscriptions/EstadoPago.tsx';
-import WelcomePage from '../../pages/WelcomePage.tsx';
+import WelcomePage, { destinoBienvenida } from '../../pages/WelcomePage.tsx';
 import PricingOrderStatus from '../../pages/pricing/PricingOrderStatus.tsx';
 import {
   guardarPagoPendiente,
@@ -483,13 +483,18 @@ describe('WelcomePage con ?ref=', () => {
     await unmount();
   });
 
-  it('sin ?ref= es la bienvenida genérica con CTA al perfil', async () => {
+  it('en www sin ?ref= conserva el seguimiento de la orden local', async () => {
+    guardarPagoPendiente({ referencia: 'REF-LOCAL', modulos: ['flow'], periodo: 'anual' });
+    mockInvoke.mockResolvedValue(RESP_PENDIENTE);
     const { container, unmount } = await montar(<WelcomePage />, '/welcome');
-
-    expect(bannerDe(container)).toBeNull();
-    const cta = container.querySelector<HTMLAnchorElement>('a[href="/perfil"]');
-    expect(cta?.textContent).toContain('Ir a mi perfil');
+    expect(bannerDe(container)?.textContent).toContain('REF-LOCAL');
 
     await unmount();
+  });
+
+  it('el destino es ruta relativa (funciona en www y en app sin cambiar de origen)', () => {
+    expect(destinoBienvenida('REF-42')).toBe('/pricing?ref=REF-42');
+    expect(destinoBienvenida()).toBe('/perfil');
+    expect(destinoBienvenida('REF-42')).not.toContain('civilcardex.com');
   });
 });

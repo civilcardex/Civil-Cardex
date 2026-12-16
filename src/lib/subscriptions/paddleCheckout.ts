@@ -48,7 +48,8 @@ async function inicializar(): Promise<Paddle> {
   return paddle;
 }
 
-function urlDeBienvenida(referencia?: string): string {
+/** Vuelta de Paddle en el MISMO origen que inició la compra (www o app): `window.location.origin` + `/welcome`, con `?ref=` solo si hay referencia. Ej: en app → `https://app.civilcardex.com/welcome?ref=REF-42`. */
+export function urlDeBienvenida(referencia?: string): string {
   const url = new URL('/welcome', window.location.origin);
   if (referencia) url.searchParams.set('ref', referencia);
   return url.href;

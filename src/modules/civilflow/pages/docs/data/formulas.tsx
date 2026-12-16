@@ -1,5 +1,6 @@
 /** Contenido de la sección "Fórmulas del sistema" de la página /docs: catálogo completo de las fórmulas que la app aplica en cada cálculo, con variables, límites y norma de origen. */
 import { Link } from 'react-router';
+import { enlaceEntreHosts } from '../../../../../lib/siteOrigins.ts';
 import { NormaLink } from '../../../components/shared/standardsLinks.tsx';
 import { Tabla, donde, fx } from './ui';
 
@@ -121,7 +122,7 @@ const formulas = {
           </p>
           <p>
             Profundiza:{' '}
-            <Link to="/aprender/fuerza-tractiva-sanitaria">
+            <Link to={enlaceEntreHosts('www', '/aprender/fuerza-tractiva-sanitaria')}>
               Fuerza tractiva mínima — autolimpieza
             </Link>
             .

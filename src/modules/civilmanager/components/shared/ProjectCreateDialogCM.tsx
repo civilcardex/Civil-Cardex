@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { createCmProyecto } from '../../services/cmProjectsService.ts';
 import { devError } from '../../../../utils/devError.ts';
+import { rutaManager } from '../../../../lib/workspaceRoutes.ts';
 import { useSuscripciones } from '../../../../hooks/useSubscriptions.ts';
 import {
   esCodigoPais,
@@ -41,7 +42,7 @@ export default function ProjectCreateDialogCM({ open, onClose }: Props) {
       localStorage.setItem('cm_proyecto_activo_id', proyecto.id);
       localStorage.setItem('cm_proyecto_activo_nombre', proyecto.nombre);
       onClose();
-      requestAnimationFrame(() => navigate('/civilmanagerareatrabajo'));
+      requestAnimationFrame(() => navigate(rutaManager(proyecto.id, undefined)));
     } catch (err) {
       devError('Error creando proyecto CM:', err);
     } finally {

@@ -10,6 +10,7 @@ import {
   verificarPago,
 } from '../../lib/subscriptions/subscriptionsService.ts';
 import { devError } from '../../utils/devError.ts';
+import { rutaPerfil } from '../../lib/workspaceRoutes.ts';
 
 /** Estado final de la orden que el dueño del banner debe atender (limpiar URL/storage). */
 export type EstadoPagoResuelto = 'aprobado' | 'revision' | 'anulada';
@@ -310,7 +311,7 @@ export default function EstadoPago({
           </button>
         )}
         {mostrarEnlacePerfil && (
-          <Link to="/perfil" className="text-[12px] text-primary hover:underline px-2 py-1.5">
+          <Link to={rutaPerfil()} className="text-[12px] text-primary hover:underline px-2 py-1.5">
             Ir a mi perfil
           </Link>
         )}

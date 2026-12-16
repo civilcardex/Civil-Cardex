@@ -43,14 +43,9 @@ import PricingOrderStatus, {
   type PedidoPago,
 } from './pricing/PricingOrderStatus.tsx';
 import { purchaseQuote } from './pricing/purchaseQuote.ts';
+import { OrderHandoff, rutaPedido } from './pricing/OrderHandoff.tsx';
+import { SITE_TARGET, enlaceAbsoluto, guardarIntencionNavegacion } from '../lib/siteOrigins.ts';
 
-// Banner EstadoPago: verifica ?ref= o la orden guardada (localStorage), sondea con UNA
-// consulta en vuelo y distingue pendiente/aprobado/revisión/anulada/error. ?ref= NO se borra
-// hasta resolver la orden — recargar a mitad de verificación no la pierde.
-// El total solo se paga con precios confirmados en app_precios; mientras, «≈ (precio de
-// referencia)». El pedido se clasifica contra las suscripciones activas (compra/renovación/
-// ampliación prorrateada/cambio de plan) con la misma lógica del servidor (purchaseType.ts);
-// reducir el cupo exige confirmación explícita antes de pagar.
 /** Contenido real de /pricing con suscripciones activas: selección de módulos y puestos con descuentos, banner del estado del pago y borrador de compra que sobrevive al viaje a login/registro.
  *  Ej: /pricing?ref=X tras pagar muestra «¡Pago aprobado!» con «Activo hasta …»; al recargar, el mismo banner sin ?ref=. */
 function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
@@ -173,12 +168,6 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
       (!moduloAmpliar || Boolean(equipoAmpliar?.fin_ampliacion)));
   const preciosConfirmados = precios.estado === 'confirmado';
 
-  // ── Cotización del pedido (pura, pricing/purchaseQuote.ts) ──
-  // Clasificación con la MISMA lógica que el server (purchaseType.ts; el cliente MARCA
-  // cambio_plan al cruzar individual↔empresarial y el edge lo valida contra la BD) y total
-  // con prorrateo POR MÓDULO de las ampliaciones (cotizarAmpliacion del server). Vacía sin
-  // selección. Los precios entran como estado confirmado o de referencia y la página solo
-  // los pinta (Pagar se bloquea sin confirmar, más abajo).
   const cotizacion = useMemo(
     () =>
       purchaseQuote({
@@ -209,8 +198,6 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
     if (confirmaReduccion) setConfirmaReduccion(false);
   }
 
-  // Los efectivos (período/modo/puestos finales) dependen de la consulta de equipo, ya
-  // resuelta arriba: los helpers del borrador los reciben al llamarse, sin cerrar valores viejos.
   const efectivos: EfectivosSeleccion = { seleccionEfectiva, periodoEfectivo, modo, puestos };
   const { totalPuestos, negociado, dtoVolumen, descPct, hayPago } = derivadosSeleccion(efectivos);
 
@@ -230,7 +217,12 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
     cambiarModoCon(m, efectivos);
   }
 
-  function alCrearCuenta() {
+  function alCrearCuenta(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (SITE_TARGET === 'www') {
+      event.preventDefault();
+      window.location.href = enlaceAbsoluto('app', rutaPedido('register', efectivos, tipoEfectivo));
+      return;
+    }
     guardarBorradorCuentaCon(efectivos, clasificacion, avisoTipo);
   }
 
@@ -243,6 +235,10 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
     if (!preciosConfirmados || !puedeCotizar) return;
     // La reducción de cupo exige la confirmación explícita (checkbox) — doble guard.
     if (avisoReduccion && !confirmaReduccion) return;
+    if (SITE_TARGET === 'www') {
+      window.location.href = enlaceAbsoluto('app', rutaPedido('login', efectivos, tipoEfectivo));
+      return;
+    }
     if (!user) {
       // Visitante: guarda el borrador ANTES de ir a login (o a crear cuenta) para que /pricing
       // restaure la selección al volver. La verdad del cobro la recalcula el server siempre.
@@ -255,7 +251,8 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
         ...(clasificacion ? { tipoCompra: clasificacion.tipoCompra } : {}),
         ...(avisoTipo ? { fechaEfectoAviso: new Date().toISOString() } : {}),
       });
-      navigate('/login', { state: { from: '/pricing' } });
+      guardarIntencionNavegacion('/pricing');
+      navigate('/login');
       return;
     }
     setPedido({
@@ -383,7 +380,7 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
 /** Página de planes y enlace de pago de Paddle. Ej: ?_ptxn=txn_… reabre una orden existente. */
 function PricingPage() {
   usePageMeta(metaDeRuta('/pricing')?.title, metaDeRuta('/pricing')?.description);
-  const { search } = useLocation();
+  const { search, hash } = useLocation();
   const transaccion = new URLSearchParams(search).get('_ptxn');
   const [errorEnlace, setErrorEnlace] = useState<string | null>(null);
   useEffect(() => {
@@ -403,6 +400,9 @@ function PricingPage() {
       No pudimos abrir el enlace de pago de Paddle. Recarga la página para reintentar.
     </p>
   );
+  if (SUSCRIPCIONES_ACTIVAS && SITE_TARGET === 'app' && !search && hash.startsWith('#pedido=')) {
+    return <OrderHandoff hash={hash} />;
+  }
   if (SUSCRIPCIONES_ACTIVAS) return <PricingSuscripciones avisoEnlace={avisoEnlace} />;
   return (
     <>

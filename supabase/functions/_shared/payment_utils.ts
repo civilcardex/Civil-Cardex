@@ -35,8 +35,22 @@ export function paddleConfigurado(): boolean {
   );
 }
 
-/** URL base del sitio para volver tras el checkout (variable SITE_URL). Ej: sin configurarla → https://civilcardex.com. */
-export const SITE_URL = Deno.env.get('SITE_URL') ?? 'https://civilcardex.com';
+/** URL base del sitio para volver tras el checkout (secret/env Deno SITE_URL). Ej: sin configurarla → https://civilcardex.com. */
+export const SITE_URL = (Deno.env.get('SITE_URL') ?? 'https://civilcardex.com').replace(/\/+$/, '');
+
+/** Orígenes CivilCardex autorizados en conjunto (raíz y www históricos + app para pagos/correos en app.civilcardex.com). */
+const DOMINIOS_CIVILCARDEX = [
+  'https://civilcardex.com',
+  'https://www.civilcardex.com',
+  'https://app.civilcardex.com',
+];
+
+/** Origen de app para enlaces de correos (secret/env Deno APP_URL). Si no se define y SITE_URL
+ *  es un dominio CivilCardex → https://app.civilcardex.com; si SITE_URL es de ensayo (staging/local),
+ *  los enlaces de ensayo caen a SITE_URL y nunca apuntan a producción. */
+export const APP_URL =
+  Deno.env.get('APP_URL')?.replace(/\/+$/, '') ??
+  (DOMINIOS_CIVILCARDEX.includes(SITE_URL) ? 'https://app.civilcardex.com' : SITE_URL);
 
 /** Orígenes extra permitidos además de SITE_URL (secret opcional CORS_DEV_ORIGINS,
  *  separados por coma). Ej: `http://localhost:5173,https://civilcardex.pages.dev`. */
@@ -44,11 +58,8 @@ const DEV_ORIGINS = (Deno.env.get('CORS_DEV_ORIGINS') ?? '')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
-const DOMINIOS_CIVILCARDEX = ['https://civilcardex.com', 'https://www.civilcardex.com'];
-const ORIGENES_PERMITIDOS = new Set([SITE_URL, ...DEV_ORIGINS]);
-if (DOMINIOS_CIVILCARDEX.includes(SITE_URL)) {
-  for (const origin of DOMINIOS_CIVILCARDEX) ORIGENES_PERMITIDOS.add(origin);
-}
+/* app, www y raíz quedan autorizados siempre (convivencia R1a/R1b), además de SITE_URL. */
+const ORIGENES_PERMITIDOS = new Set([SITE_URL, APP_URL, ...DOMINIOS_CIVILCARDEX, ...DEV_ORIGINS]);
 
 /** Cabeceras CORS (Cross-Origin Resource Sharing, compartir recursos entre orígenes) para llamadas desde el navegador.
  *  Refleja el Origin solo si está en la lista de confianza; a los demás devuelve SITE_URL y el navegador bloquea la lectura — sin '*' aunque la función exija JWT (JSON Web Token, credencial de la cuenta en Authorization).

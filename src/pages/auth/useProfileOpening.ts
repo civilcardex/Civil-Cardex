@@ -4,6 +4,7 @@ import { SUSCRIPCIONES_ACTIVAS, type ModuloId } from '../../lib/subscriptions/ca
 import { leerDetalleAcceso } from '../../lib/subscriptions/accessState.ts';
 import type { ProyectoRow } from '../../modules/civilflow/services/projectsService.ts';
 import type { CmProyectoRow } from '../../modules/civilmanager/services/cmProjectsService.ts';
+import { rutaManager } from '../../lib/workspaceRoutes.ts';
 import type { ProfileUser } from './useProfileData.ts';
 
 /** Contextos que el traspaso del workspace CF necesita (mismas formas que ProjectContext/PlansContext). */
@@ -64,7 +65,7 @@ export function useProfileOpening({ user, projectCtx, plansCtx, navigate }: UseP
       if (!(await comprobarApertura('manage', proy.id))) return;
       localStorage.setItem('cm_proyecto_activo_id', proy.id);
       localStorage.setItem('cm_proyecto_activo_nombre', proy.nombre);
-      navigate('/civilmanagerareatrabajo');
+      navigate(rutaManager(undefined, undefined));
     } finally {
       setCmOpeningId(null);
     }

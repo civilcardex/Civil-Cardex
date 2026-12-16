@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import type { AyudaContexto } from './helpContext.ts';
 import type { GuiaGrupo } from './helpGuideTypes.tsx';
 import { docsPath } from '../../seo/routeMeta.ts';
+import { enlaceEntreHosts } from '../../lib/siteOrigins.ts';
 import { repetirTour } from '../tour/useTour.tsx';
 import { tourDe } from '../tour/tourSteps.ts';
 import { tutorialDe } from './helpTutorials.ts';
@@ -64,8 +65,13 @@ function enlaceDelPie(
       ? { docs: 'manager-catalogs' as DocCategoriaId }
       : undefined);
   if (!entrada) return null;
-  if (entrada.articulo) return { texto: 'VER ARTÍCULO RELACIONADO →', to: entrada.articulo };
-  if (entrada.docs) return { texto: 'VER DOCUMENTACIÓN DE LA RED →', to: docsPath(entrada.docs) };
+  if (entrada.articulo)
+    return { texto: 'VER ARTÍCULO RELACIONADO →', to: enlaceEntreHosts('www', entrada.articulo) };
+  if (entrada.docs)
+    return {
+      texto: 'VER DOCUMENTACIÓN DE LA RED →',
+      to: enlaceEntreHosts('docs', docsPath(entrada.docs)),
+    };
   return null;
 }
 
@@ -376,7 +382,7 @@ function AyudaPanel({ ctx, onClose }: Props): React.JSX.Element {
             </Link>
           )}
           <Link
-            to="/docs"
+            to={enlaceEntreHosts('docs', '/')}
             onClick={onClose}
             style={{
               fontSize: 12,

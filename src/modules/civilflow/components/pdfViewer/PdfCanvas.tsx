@@ -3,6 +3,7 @@ import { memo, type RefObject } from 'react';
 import { useNavigate } from 'react-router';
 import { pisoLbl } from '../../constants';
 import { OPEN_TAB_KEY } from '../../constants/storage-keys.ts';
+import { rutaFlow } from '../../../../lib/workspaceRoutes.ts';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
 const PdfCanvas_S2: React.CSSProperties = {
@@ -260,7 +261,7 @@ function PdfCanvas({
                 type="button"
                 onClick={() => {
                   sessionStorage.setItem(OPEN_TAB_KEY, 'planos');
-                  navigate('/civilflowareatrabajo');
+                  navigate(rutaFlow(undefined, undefined));
                 }}
                 style={PdfCanvas_S4}
               >
@@ -329,7 +330,7 @@ function PdfCanvas({
                 type="button"
                 onClick={() => {
                   sessionStorage.setItem(OPEN_TAB_KEY, 'planos');
-                  navigate('/civilflowareatrabajo');
+                  navigate(rutaFlow(undefined, undefined));
                 }}
                 style={PdfCanvas_S8}
               >

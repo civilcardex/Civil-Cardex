@@ -11,6 +11,7 @@ import {
   VISOR_ACTIVE_INDEX_KEY,
   VISOR_ACTIVE_PLAN_ID_KEY,
 } from '../../../constants/storage-keys.ts';
+import { rutaVisor } from '../../../../../lib/workspaceRoutes.ts';
 import { PlanosTab_S3, PlanosTab_S4, PlanosTab_S5, PlanosTab_S6 } from '../PlansTab.styles.ts';
 import type { PlanItem } from '../../../context/PlansContext.tsx';
 
@@ -127,7 +128,7 @@ export function PlansUpload({
                     }
                   }
                   const pid = getActiveProyectoId();
-                  navigate(pid ? `/dibujoRedes/${pid}` : '/dibujoRedes');
+                  navigate(rutaVisor(pid ?? undefined));
                 }}
                 style={PlanosTab_S4}
               >

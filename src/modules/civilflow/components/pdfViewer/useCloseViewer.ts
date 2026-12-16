@@ -6,6 +6,7 @@ import PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
 import { getActiveProyectoId } from '../../services/storageService.ts';
 import { validateBeforeClose, revisarRciCierre, type IncidenciaRci } from './closeValidation.ts';
+import { rutaFlow } from '../../../../lib/workspaceRoutes.ts';
 import { prefetchAllTrazos } from '../../utils/prefetchStrokes.ts';
 import { sleep } from '../shared/sequentialLoad.ts';
 
@@ -61,7 +62,7 @@ export function useCloseViewer({
       // Volver con el proyecto en la URL (orig. usuario: se perdía el /:proyectoId).
       {
         const pid = getActiveProyectoId();
-        navigate(pid ? `/civilflowareatrabajo/${pid}` : '/civilflowareatrabajo');
+        navigate(rutaFlow(pid ?? undefined, undefined));
       }
     })();
   }, [planos, onAlertHandler, handleSave, navigate, cerrandoRef, engineRef, onIncidenciasRci]);

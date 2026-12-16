@@ -21,6 +21,7 @@ import {
   CM_SECCIONES,
   parseManagerSplat,
   rutaManager,
+  rutaPerfil,
 } from '../../modules/civilflow/components/workarea/tabRoute.ts';
 import { useTour } from '../../components/tour/useTour.tsx';
 
@@ -121,7 +122,7 @@ function CivilManagerShell() {
         <button type="button" className="cm-btn" onClick={() => window.location.reload()}>
           Reintentar
         </button>{' '}
-        <Link to="/perfil">Volver al perfil</Link>
+        <Link to={rutaPerfil()}>Volver al perfil</Link>
       </div>
     );
   }

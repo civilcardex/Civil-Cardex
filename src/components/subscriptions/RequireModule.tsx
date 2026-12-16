@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useParams } from 'react-router';
+import { guardarIntencionNavegacion } from '../../lib/siteOrigins.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useAccesoSuscripcion } from '../../hooks/useSubscriptions.ts';
 import type { MotivoAcceso } from '../../lib/subscriptions/accessState.ts';
@@ -11,9 +12,11 @@ import {
 } from '../../lib/subscriptions/writeAccess.ts';
 import WriteGuard from '../shared/WriteGuard.tsx';
 import {
-  parseFlowSplat,
-  parseManagerSplat,
-} from '../../modules/civilflow/components/workarea/tabRoute.ts';
+  esSplatAreaTrabajoValida,
+  esUuid,
+  proyectoDesdeRuta,
+  rutaPerfil,
+} from '../../lib/workspaceRoutes.ts';
 import { getActiveProyectoId } from '../../modules/civilflow/services/storage/localStorage.ts';
 
 interface Props {
@@ -21,19 +24,19 @@ interface Props {
   children: ReactNode;
 }
 
-const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
-
 /** Resuelve el proyecto a verificar: UUID de ruta (UUID: identificador único universal) válido; si no hay parámetro, primero el splat y luego el proyecto activo (solo si es un UUID válido); un UUID de ruta inválido devuelve undefined sin fallback. Sin ninguno, undefined y el acceso se juzga solo por la licencia del módulo. */
 function proyectoParaAcceso(modulo: ModuloId, proyectoId?: string, splat?: string) {
-  if (proyectoId) return UUID.test(proyectoId) ? proyectoId : undefined;
-  const ruta = modulo === 'flow' ? parseFlowSplat(splat) : parseManagerSplat(splat);
-  if (ruta.proyectoId || ruta.legacyId) return ruta.proyectoId;
+  if (proyectoId) return esUuid(proyectoId) ? proyectoId : undefined;
+  const desdeRuta = proyectoDesdeRuta(modulo, proyectoId, splat);
+  // null = identificador inválido en la URL: nunca juzgar el acceso contra el activo.
+  if (desdeRuta === null) return undefined;
+  if (desdeRuta) return desdeRuta;
   try {
     const activo =
       modulo === 'flow'
         ? getActiveProyectoId()
         : window.localStorage.getItem('cm_proyecto_activo_id');
-    if (activo && UUID.test(activo)) return activo;
+    if (activo && esUuid(activo)) return activo;
   } catch {
     // Un navegador sin acceso al almacenamiento puede seguir enlaces con el proyecto explícito.
   }
@@ -170,7 +173,7 @@ function ConfirmarAcceso({
             </Link>
           )}
           {!puedeLeer && (
-            <Link className="mx-2 text-primary underline" to="/perfil">
+            <Link className="mx-2 text-primary underline" to={rutaPerfil()}>
               Volver al perfil
             </Link>
           )}
@@ -191,13 +194,47 @@ function ConfirmarAcceso({
   );
 }
 
+/** ¿La ruta trae UUID inválido o combo incompatible? Ej: /flow/no-uuid → true (banner, nunca editor). Delega en el validador compartido de siteOrigins (lo mismo que el resolvedor y el parser). */
+function enlaceInvalido(modulo: ModuloId, proyectoId?: string, splat?: string): boolean {
+  return !esSplatAreaTrabajoValida(modulo, proyectoId, splat);
+}
+
+/** Banner estable ante enlace inválido (UUID falso o combo incompatible): sin editor ni redirección silenciosa al activo. Ej: /flow/abc → «El enlace no es válido». */
+function EnlaceInvalido() {
+  return (
+    <div className="grid min-h-[60vh] place-items-center p-6 text-center">
+      <div className="space-y-3">
+        <p role="alert" className="text-sm text-on-surface">
+          El enlace no es válido o está incompleto. No se abrió ningún proyecto.
+        </p>
+        <Link className="text-primary underline" to={rutaPerfil()}>
+          Volver al perfil
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 /** Comprueba la vigencia al entrar y detiene guardados si el proyecto pierde permiso. Ej: un puesto vencido retira el proyecto compartido. */
 export default function RequireModule({ modulo, children }: Props) {
   const { user, loading } = useAuth();
+  const { pathname, search, hash } = useLocation();
   const { proyectoId, '*': splat } = useParams<{ proyectoId?: string; '*': string }>();
-  if (!SUSCRIPCIONES_ACTIVAS) return <>{children}</>;
+  if (!SUSCRIPCIONES_ACTIVAS) {
+    // Pep-talking de suscripción apagado: la sesión sigue exigiéndose fuera del visor (ProtectedRoute).
+    if (!loading && !user && !enlaceInvalido(modulo, proyectoId, splat)) {
+      guardarIntencionNavegacion(`${pathname}${search}${hash}`);
+      return <Navigate to="/login" replace />;
+    }
+    if (enlaceInvalido(modulo, proyectoId, splat)) return <EnlaceInvalido />;
+    return <>{children}</>;
+  }
   if (loading) return <SpinnerVerificacion />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    guardarIntencionNavegacion(`${pathname}${search}${hash}`);
+    return <Navigate to="/login" replace />;
+  }
+  if (enlaceInvalido(modulo, proyectoId, splat)) return <EnlaceInvalido />;
   const proyecto = proyectoParaAcceso(modulo, proyectoId, splat);
   return (
     <ConfirmarAcceso

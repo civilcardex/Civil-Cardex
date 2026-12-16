@@ -1,16 +1,12 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import type { ComponentType } from 'react';
 import ModulePageLayout from '../components/ModulePageLayout.tsx';
 import FlowHero from '../modules/civilflow/components/modulePage/FlowHero.tsx';
 import ManageHero from '../components/modulePage/ManageHero.tsx';
 import { usePageMeta } from '../hooks/usePageMeta.ts';
 import { docsPath, metaDeRuta } from '../seo/routeMeta.ts';
 import { MODULES_DATA, PAISES_PROYECTO_TEXTO, type ModuleHeroProps } from './moduleData.ts';
-import ProjectCreateDialog from '../modules/civilflow/components/shared/ProjectCreateDialog.tsx';
-import ProjectCreateDialogCM from '../modules/civilmanager/components/shared/ProjectCreateDialogCM.tsx';
-import { useAuth } from '../context/AuthContext.tsx';
-import { Link, useNavigate } from 'react-router';
-import { useSuscripciones } from '../hooks/useSubscriptions.ts';
-import { verificarAccesoModulo } from '../lib/subscriptions/subscriptionsService.ts';
+import { Link } from 'react-router';
+import { enlaceAbsoluto, enlaceEntreHosts } from '../lib/siteOrigins.ts';
 
 interface ModulePageProps {
   moduleId: 'flow' | 'structure' | 'terrain' | 'manage' | 'roads';
@@ -31,22 +27,9 @@ const SPECS_COLS = [
   'Contra Incendio',
 ];
 
-/** Página pública de cada módulo (hero + features + specs + normas + CTA "Nuevo proyecto" con gating de suscripción). Ej: /civilflow pinta MODULES_DATA.flow con FlowHero. */
+/** Página pública de cada módulo (hero + features + specs + normas + CTA "Nuevo proyecto" en app). Ej: /civilflow pinta MODULES_DATA.flow con FlowHero. */
 export default function ModulePage({ moduleId }: ModulePageProps) {
   const cfg = MODULES_DATA[moduleId];
-  const { user, loading: cargandoSesion } = useAuth();
-  const navigate = useNavigate();
-  const { bloqueando, decidido } = useSuscripciones();
-  const [showCreate, setShowCreate] = useState(false);
-  const [showCreateCM, setShowCreateCM] = useState(false);
-  const [verificandoAcceso, setVerificandoAcceso] = useState(false);
-  const [errorAcceso, setErrorAcceso] = useState(false);
-  const comprobacion = useRef<AbortController | null>(null);
-  const userId = user?.id;
-
-  useEffect(() => {
-    return () => comprobacion.current?.abort();
-  }, [moduleId, userId]);
   // Las metas salen de la fuente ÚNICA (ROUTE_META): el prerender usa la misma tabla, así que
   // el crawler y el navegador ven lo mismo.
   // ROUTE_META cubre las 5 rutas de módulo (test routeMeta): el fallback es '' por si
@@ -112,49 +95,16 @@ export default function ModulePage({ moduleId }: ModulePageProps) {
   }
 
   const Hero = HERO_BY_LAYOUT[cfg.customLayout ?? 'flow'];
-  const ctaDisabled = cargandoSesion || (!!userId && !decidido) || verificandoAcceso;
-
-  /** Abre el diálogo de creación del módulo: sin sesión va a login guardando el destino; con el candado activo re-verifica la licencia al pulsar (`null` = error reintentable visible, `false` = sin acceso → /pricing del módulo).
-   *  Solo con acceso confirmado abre el diálogo que corresponde al módulo (flow o manage). */
-  async function iniciarProyecto() {
-    if (ctaDisabled || comprobacion.current || (moduleId !== 'flow' && moduleId !== 'manage'))
-      return;
-    if (!userId) {
-      navigate('/login', { state: { from: cfg.ruta } });
-      return;
-    }
-    setErrorAcceso(false);
-    if (bloqueando) {
-      const consulta = new AbortController();
-      comprobacion.current = consulta;
-      setVerificandoAcceso(true);
-      const acceso = await verificarAccesoModulo(moduleId);
-      comprobacion.current = null;
-      setVerificandoAcceso(false);
-      if (consulta.signal.aborted) return;
-      if (acceso === null) {
-        setErrorAcceso(true);
-        return;
-      }
-      if (!acceso) {
-        navigate(`/pricing?modulo=${moduleId}`);
-        return;
-      }
-    }
-    if (moduleId === 'flow') setShowCreate(true);
-    else setShowCreateCM(true);
+  // La sesión y el diálogo viven en app. Su ruta protegida conserva el módulo durante el acceso.
+  function iniciarProyecto() {
+    window.location.href = enlaceAbsoluto('app', `/proyectos?crear=${moduleId}`);
   }
 
   return (
     <ModulePageLayout title={cfg.title} mainClassName="flex flex-col w-full" moduleId={moduleId}>
       <script type="application/ld+json">{JSON.stringify(softwareAppJsonLd)}</script>
       {/* Hero Section */}
-      <Hero cfg={cfg} ctaDisabled={ctaDisabled} onCtaClick={() => void iniciarProyecto()} />
-      {errorAcceso && (
-        <p role="alert" className="px-6 py-3 text-center text-sm text-on-surface">
-          No pudimos comprobar tu suscripción. Vuelve a pulsar Iniciar nuevo proyecto.
-        </p>
-      )}
+      <Hero cfg={cfg} ctaDisabled={false} onCtaClick={iniciarProyecto} />
 
       {/* Features / Details Section */}
       <section
@@ -335,7 +285,7 @@ export default function ModulePage({ moduleId }: ModulePageProps) {
           ).map(([path, label]) => (
             <li key={path}>
               <Link
-                to={path}
+                to={enlaceEntreHosts('docs', path)}
                 className="inline-block border border-outline-variant rounded-md px-3 py-2 text-primary hover:bg-surface-container-low"
               >
                 {label}
@@ -344,9 +294,6 @@ export default function ModulePage({ moduleId }: ModulePageProps) {
           ))}
         </ul>
       </section>
-
-      <ProjectCreateDialog open={showCreate} onClose={() => setShowCreate(false)} />
-      <ProjectCreateDialogCM open={showCreateCM} onClose={() => setShowCreateCM(false)} />
     </ModulePageLayout>
   );
 }

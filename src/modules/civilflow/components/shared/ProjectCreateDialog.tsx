@@ -11,6 +11,7 @@ import { clearAllPDFs } from '../../services/idbStorage.ts';
 import { clearLocalWorkspace } from '../../services/workspaceReset.ts';
 import { saveToStorage, setActiveProyectoId } from '../../services/storageService.ts';
 import { devError } from '../../../../utils/devError.ts';
+import { rutaFlow } from '../../../../lib/workspaceRoutes.ts';
 import { useSuscripciones } from '../../../../hooks/useSubscriptions.ts';
 import { ModalShell } from '../../../../components/shared/ModalShell.tsx';
 import { NORMAS_PAIS } from '../../constants/countryStandards.ts';
@@ -140,7 +141,7 @@ export default function ProjectCreateDialog({ open, onClose }: Props) {
       projectCtx?.setP('uso', uso);
       projectCtx?.resumeCloudSync();
       plansCtx?.resumeCloudSync();
-      navigate('/civilflowareatrabajo');
+      navigate(rutaFlow(proyecto.id, undefined));
     } catch (err) {
       devError('Error creando proyecto:', err);
       setError('No se pudo abrir el proyecto. Revisa si aparece en tu perfil.');

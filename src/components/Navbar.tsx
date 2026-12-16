@@ -3,14 +3,19 @@ import { Link, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useAyudaContext, usePeticionAyuda } from './help/helpContext.ts';
 import AyudaPanel from './help/HelpPanel.tsx';
+import { enlaceEntreHosts } from '../lib/siteOrigins.ts';
+// Cada responsabilidad vive en su host: docs y aprender se enlazan absolutos desde app
+// (una navegación de React Router no ejecuta las reglas de _redirects de Pages).
 const NAV_LINKS = [
-  { to: '/', label: 'INICIO' },
-  { to: '/pricing', label: 'PRECIOS' },
-  { to: '/docs', label: 'DOCUMENTACIÓN' },
-  { to: '/aprender', label: 'APRENDE' },
+  { to: enlaceEntreHosts('www', '/'), label: 'INICIO' },
+  { to: enlaceEntreHosts('www', '/pricing'), label: 'PRECIOS' },
+  { to: enlaceEntreHosts('docs', '/'), label: 'DOCUMENTACIÓN' },
+  { to: enlaceEntreHosts('www', '/aprender'), label: 'APRENDE' },
 ];
 
 function esRutaActiva(path: string, to: string) {
+  // Un enlace a otro subdominio no puede estar "activo" aquí.
+  if (to.startsWith('http')) return false;
   if (to === '/aprender')
     return path === '/aprender' || path.startsWith('/aprender/') || path.startsWith('/aprende/');
   return path === to;
@@ -152,7 +157,7 @@ function Navbar() {
             <span className="text-on-surface-variant text-xs font-mono">...</span>
           ) : user ? (
             <Link
-              to="/perfil"
+              to={enlaceEntreHosts('app', '/proyectos')}
               className="navbar-chip flex items-center gap-2 px-3 py-1.5 rounded-md transition-all hover:bg-white/5"
             >
               <div className="navbar-avatar">
@@ -163,12 +168,12 @@ function Navbar() {
               </span>
             </Link>
           ) : (
-            <Link
-              to="/login"
+            <a
+              href={enlaceEntreHosts('app', '/login')}
               className="navbar-login bg-primary-container text-on-primary-container px-3 md:px-4 py-1.5 uppercase text-[10px] md:text-xs tracking-[0.08em] font-bold border border-primary hover:bg-primary hover:text-on-primary transition-all"
             >
               INGRESAR
-            </Link>
+            </a>
           )}
         </div>
 

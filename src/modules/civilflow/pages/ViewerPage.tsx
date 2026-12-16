@@ -32,6 +32,7 @@ import { EV_STORAGE } from '../utils/fixtureEvents.ts';
 import { CargandoProyecto } from '../components/shared/LoadingProject';
 import { useProyectoCargado } from '../hooks/useProjectLoaded';
 import { useProyectoPorUrl } from '../../../hooks/useProyectoPorUrl.ts';
+import { rutaFlow, rutaVisor } from '../../../lib/workspaceRoutes.ts';
 import { useTour } from '../../../components/tour/useTour.tsx';
 import { ViewerPage_S2, ViewerPage_S3, VIEWER_JSONLD } from './viewerStyles.ts';
 import { ViewerPlanList } from './ViewerPlanList.tsx';
@@ -122,17 +123,22 @@ export default function ViewerPage() {
   const dropdownNavRef = useRef<HTMLElement>(null);
   const navigate = useNavigate();
 
-  // Ruteo /visor/:proyectoId? (igual que el área de trabajo): sin parámetro se redirige al
+  // Ruteo del visor (igual que el área de trabajo): sin parámetro se redirige al
   // uuid activo (cosmético, SPA); con id distinto se cambia de proyecto con reload completo.
+  // Se pasa el UUID YA validado: un identificador inválido nunca dispara un cambio de
+  // proyecto (el banner legacy de abajo lo muestra sin montar el visor).
   const { proyectoId } = useParams<{ proyectoId?: string }>();
   const wantsCrudo = proyectoId ?? null;
   const wantsId = wantsCrudo && ES_UUID.test(wantsCrudo) ? wantsCrudo : null;
   const enlaceLegacy = wantsCrudo != null && wantsId == null;
   const projectCtx = useContext(ProjectContext);
   const plansCtx = useContext(PlansContext);
-  const { switching } = useProyectoPorUrl(proyectoId, (id) => `/dibujoRedes/${id}`, {
+  const { switching } = useProyectoPorUrl(wantsId ?? undefined, (id) => rutaVisor(id), {
     projectCtx,
     plansCtx,
+    // Un identificador inválido se queda en el banner: el hook no debe resolverlo como
+    // "sin id" y navegar al proyecto activo.
+    deshabilitado: enlaceLegacy,
   });
 
   useEffect(() => {
@@ -221,8 +227,7 @@ export default function ViewerPage() {
   }, []);
 
   const onIrPlanosInline = () => {
-    const pid = getActiveProyectoId();
-    navigate(pid ? `/civilflowareatrabajo/${pid}` : '/civilflowareatrabajo');
+    navigate(rutaFlow(getActiveProyectoId() ?? undefined, undefined));
   };
 
   // Datos globales: gate compartido con el workarea (planos+trazos+sync+tramos).

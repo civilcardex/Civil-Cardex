@@ -32,6 +32,8 @@ function WorkAreaCivilFlowPage() {
   const { switching } = useProyectoPorUrl(proyectoId, (id) => rutaFlow(id, tabUrl), {
     projectCtx,
     plansCtx,
+    // Enlace legacy: el banner manda; no resolver el activo como si faltara el id.
+    deshabilitado: enlaceLegacy,
   });
 
   // Hook ANTES de cualquier early return (reglas-de-hooks), incluido el banner legacy de

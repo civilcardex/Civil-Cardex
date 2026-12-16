@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router';
+import { rutaCatalogo } from '../../../lib/workspaceRoutes.ts';
 import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import EditButton from './shared/EditButton.tsx';
 import { fmt } from '../utils/formatUtils.ts';
@@ -181,7 +182,7 @@ export function DesignLevelFields({
           </tbody>
         </table>
       </div>
-      <Link to="/catalogomaestro" className="dp-cta">
+      <Link to={rutaCatalogo()} className="dp-cta">
         <img
           src="/iconos_civilflow/parametros_de_diseno/catalogo_maestro.webp"
           alt=""

@@ -14,6 +14,7 @@ import {
   ManningCanalesLlTable,
 } from './catalog/CatalogTables.tsx';
 const RejillasCatalogTable = lazy(() => import('./catalog/RejillasCatalogTable.tsx'));
+import { rutaFlow } from '../../../lib/workspaceRoutes.ts';
 import { usePageMeta } from '../../../hooks/usePageMeta.ts';
 import { useTour } from '../../../components/tour/useTour.tsx';
 import { useIsMobile } from '../../../hooks/useMediaQuery.ts';
@@ -122,7 +123,7 @@ export default function CatalogMasterPage() {
             className="td-mono"
             onClick={() => {
               sessionStorage.setItem(OPEN_TAB_KEY, 'datos');
-              navigate('/civilflowareatrabajo');
+              navigate(rutaFlow(undefined, 'datos'));
             }}
             style={CatalogMasterPage_S1}
           >

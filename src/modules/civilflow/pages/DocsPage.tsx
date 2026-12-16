@@ -4,7 +4,12 @@ import { docData } from './docs/data';
 import { practicalGuides, type DocCategory } from './docs/data/practicalGuides.ts';
 import SectionAccordion from './docs/SectionAccordion.tsx';
 import { usePageMeta } from '../../../hooks/usePageMeta.ts';
-import { DOC_CATEGORIES, docsPath, metaDeRuta } from '../../../seo/routeMeta.ts';
+import {
+  DOC_CATEGORIES,
+  categoriaDocsDeRuta,
+  docsPath,
+  metaDeRuta,
+} from '../../../seo/routeMeta.ts';
 import { sinAcentos } from '../constants/helpers.ts';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -148,13 +153,12 @@ const searchableText = new Map<string, string>(
 );
 
 function categoryFromLocation(pathname: string, hash: string): DocCategory {
-  const segment = pathname.startsWith('/docs/') ? pathname.slice('/docs/'.length) : hash.slice(1);
-  return (
-    DOC_CATEGORIES.find((item) => item.slug === segment || item.id === segment)?.id ?? 'hidraulica'
-  );
+  // docs.civilcardex.com: /flow/<slug>, /manager/<slug> y /:category desde la raíz,
+  // además de los alias /docs/<slug> y /docs/<id> y los fragmentos #categoria.
+  return categoriaDocsDeRuta(pathname, hash) ?? 'hidraulica';
 }
 
-/** Documentación por módulo, con una URL por subpestaña. Ej.: /docs/flow-red-de-gas. */
+/** Documentación por módulo, con una URL por subpestaña. Ej.: /flow/gas (docs.civilcardex.com). */
 function DocsPage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -166,16 +170,21 @@ function DocsPage() {
     'Civil Flow': !activeCat.startsWith('manager'),
     'Civil Manager': activeCat.startsWith('manager'),
   }));
-  const routeMeta = metaDeRuta(location.pathname) ?? metaDeRuta('/docs');
+  // En docs la raíz '/' es el índice de documentación, no la home comercial: usar su meta.
+  const routeMeta =
+    location.pathname === '/'
+      ? metaDeRuta('/docs')
+      : (metaDeRuta(location.pathname) ?? metaDeRuta('/docs'));
   usePageMeta(routeMeta?.title, routeMeta?.description, false, routeMeta?.titleOnly);
 
   useEffect(() => {
-    const oldPath =
-      location.pathname.startsWith('/docs/') && location.pathname !== docsPath(activeCat);
-    const oldHash =
-      location.pathname === '/docs' &&
-      DOC_CATEGORIES.some((item) => item.id === location.hash.slice(1));
-    if (oldPath || oldHash) navigate(docsPath(activeCat), { replace: true });
+    // Alias (302 temporal en cliente, replace sin entrada de historial): /docs/<slug>,
+    // /docs/<id>, /:category desde la raíz y fragmentos #categoria en los índices.
+    const canonica = docsPath(activeCat);
+    const esIndice = location.pathname === '/' || location.pathname === '/docs';
+    const esCanon = location.pathname === canonica;
+    const oldHash = esIndice && DOC_CATEGORIES.some((item) => item.id === location.hash.slice(1));
+    if (oldHash || (!esIndice && !esCanon)) navigate(canonica, { replace: true });
   }, [activeCat, location.pathname, location.hash, navigate]);
 
   const activeCategory = categories.find((c) => c.id === activeCat);

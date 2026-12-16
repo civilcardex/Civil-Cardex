@@ -13,6 +13,7 @@ import {
   setActiveProyectoId,
 } from '../../modules/civilflow/services/storageService.ts';
 import { ACTIVE_NETS_KEY, PLANS_META_KEY } from '../../modules/civilflow/constants/storage-keys.ts';
+import { rutaFlow } from '../../lib/workspaceRoutes.ts';
 import type { ProyectoRow } from '../../modules/civilflow/services/projectsService.ts';
 
 interface AbrirProyectoCfArgs {
@@ -114,7 +115,7 @@ export async function abrirProyectoCf({
     if (plansMeta.length > 0) saveToStorage(PLANS_META_KEY, plansMeta);
 
     // Deep-link tipo CM por slug uuid (fallback numérico si la migración aún no corre).
-    navigate(`/civilflowareatrabajo/${proy.id}`);
+    navigate(rutaFlow(proy.id, undefined));
 
     void (async () => {
       // H-05: además del proyecto activo, la sesión debe ser la misma que arrancó la precarga —

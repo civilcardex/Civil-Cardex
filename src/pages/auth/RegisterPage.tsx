@@ -8,6 +8,8 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { mensajeAuthGenerico } from '../../utils/authMessage.ts';
 import { usePageMeta } from '../../hooks/usePageMeta.ts';
 import { hayPedidoPendiente } from '../../lib/subscriptions/pendingOrder.ts';
+import { rutaPerfil } from '../../lib/workspaceRoutes.ts';
+import { consumirIntencionNavegacion, enlaceEntreHosts } from '../../lib/siteOrigins.ts';
 
 import { AUTH_ERROR_STYLE } from '../../components/shared/sharedStyles.ts';
 const REGISTER_JSONLD = {
@@ -106,8 +108,15 @@ function RegisterPage() {
       });
       // Con confirmación de correo activa signUp no devuelve sesión y navega igual (el usuario
       // confirma desde el email). Borrador de compra pendiente → destino /pricing: la compra
-      // que vino a iniciar va primero que el perfil.
-      navigate(hayPedidoPendiente() ? '/pricing' : '/perfil');
+      // que vino a iniciar va primero que el perfil. Si no, la intención pre-login (una vez).
+      if (!hayPedidoPendiente()) {
+        const intencion = consumirIntencionNavegacion();
+        if (intencion && intencion.startsWith('/')) {
+          navigate(intencion);
+          return;
+        }
+      }
+      navigate(hayPedidoPendiente() ? '/pricing' : rutaPerfil());
     } catch (err) {
       // Mensajes genéricos: "User already registered" confirma existencia de cuenta.
       setError(mensajeAuthGenerico(err, 'Error al crear la cuenta'));
@@ -233,7 +242,7 @@ function RegisterPage() {
             <span className="text-[13px] leading-snug" style={{ color: '#8AB4D6' }}>
               Acepto los{' '}
               <Link
-                to="/terminos"
+                to={enlaceEntreHosts('www', '/terminos')}
                 className="cursor-pointer hover:underline"
                 style={{
                   color: '#00dce5',
@@ -245,7 +254,7 @@ function RegisterPage() {
               </Link>{' '}
               y la{' '}
               <Link
-                to="/privacidad"
+                to={enlaceEntreHosts('www', '/privacidad')}
                 className="cursor-pointer hover:underline"
                 style={{
                   color: '#00dce5',

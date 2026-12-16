@@ -12,6 +12,7 @@ import TopographyBackground from '../components/landing/TopographyBackground.tsx
 import RotatingWireframe from '../components/landing/RotatingWireframe.tsx';
 import SiteFooter from '../components/landing/SiteFooter.tsx';
 import { PAISES_PROYECTO_TEXTO } from './moduleData.ts';
+import { enlaceEntreHosts } from '../lib/siteOrigins.ts';
 
 const MODULOS_HERO = [
   {
@@ -395,7 +396,7 @@ function LandingPage() {
                 Disponible solo en escritorio
               </span>
               <Link
-                to="/docs"
+                to={enlaceEntreHosts('docs', '/')}
                 className="landing-cta-ghost border border-outline-variant px-10 py-4 uppercase text-[11px] tracking-[0.1em] font-bold hover:border-primary hover:text-primary transition-all"
               >
                 DOCUMENTACIÓN TÉCNICA

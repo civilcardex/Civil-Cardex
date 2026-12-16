@@ -30,6 +30,7 @@ import { PlansCalibracion } from './plansTab/PlansCalibracion.tsx';
 import { PlansRequirements } from './plansTab/PlansRequirements.tsx';
 import { PlansUpload } from './plansTab/PlansUpload.tsx';
 import { devError } from '../../../../utils/devError.ts';
+import { rutaVisor } from '../../../../lib/workspaceRoutes.ts';
 import type { CalibrationData } from './plansTabCalibration.ts';
 import {
   calDataDePlan,
@@ -228,7 +229,7 @@ function PlanosTab({ state }: PlanosTabProps) {
       }
     }
     const pid = getActiveProyectoId();
-    navigate(pid ? `/dibujoRedes/${pid}` : '/dibujoRedes');
+    navigate(rutaVisor(pid ?? undefined));
   };
 
   // Modo calibración: PlansCalibracion a ancho completo con botón volver

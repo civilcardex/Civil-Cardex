@@ -3,6 +3,7 @@
 import { useNavigate } from 'react-router';
 import { NAV_TABS } from '../constants';
 import { getActiveProyectoId } from '../services/storageService.ts';
+import { rutaVisor } from '../../../lib/workspaceRoutes.ts';
 import { prefetchRedesInicial } from './workareaContent/networksTab.tsx';
 
 interface WorkAreaSidebarProps {
@@ -23,7 +24,7 @@ function WorkAreaSidebar({ tab, setTab }: WorkAreaSidebarProps) {
               onClick={() => {
                 if (t.id === 'visor') {
                   const pid = getActiveProyectoId();
-                  navigate(pid ? `/dibujoRedes/${pid}` : '/dibujoRedes');
+                  navigate(rutaVisor(pid ?? undefined));
                 } else setTab(t.id);
               }}
               onMouseEnter={() => {

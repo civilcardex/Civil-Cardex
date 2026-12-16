@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
+import { enlaceEntreHosts } from '../../lib/siteOrigins.ts';
 
 /** Enlaces internos del pie del sitio. */
 const LINKS: [string, string][] = [
-  ['/docs', 'Documentación'],
+  [enlaceEntreHosts('docs', '/'), 'Documentación'],
   ['/pricing', 'Precios'],
   ['/cookies', 'Cookies'],
   ['/terminos', 'Términos'],

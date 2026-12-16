@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { clasificarRecovery } from '../../lib/legacyEntries.ts';
+import { SITE_TARGET, enlaceAbsoluto } from '../../lib/siteOrigins.ts';
 import AuthLayout from './AuthLayout.tsx';
 import PwdField from './PwdField.tsx';
 import FormField from '../../components/FormField.tsx';
@@ -22,22 +24,11 @@ const PAGE_OK: React.CSSProperties = {
 /** Espejo de la config GoTrue del proyecto; mantener sincronizado. */
 const MIN_PWD = 6;
 
-/** Resultado de clasificar la URL al llegar desde el correo de recovery. */
-type EstadoRecovery =
-  { tipo: 'sin-link' } | { tipo: 'recovery' } | { tipo: 'invalido'; razon: string };
-
-/** Clasifica el fragment de la URL (implicit flow) sin timer: hash con `error` = link vencido/usado; `type=recovery` = sesión en camino (esperar
- * loading); sin hash = llegada normal al formulario de pedir correo. */
-function clasificarRecovery(): EstadoRecovery {
-  const h = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  if (h.get('error')) {
-    return {
-      tipo: 'invalido',
-      razon: h.get('error_description') ?? 'El enlace no es válido o ya fue utilizado.',
-    };
-  }
-  return h.get('type') === 'recovery' ? { tipo: 'recovery' } : { tipo: 'sin-link' };
-}
+// Supabase puede limpiar el fragmento antes del primer render. Solo conservamos el tipo y el error.
+const entradaInicial =
+  typeof window !== 'undefined' && window.location.pathname === '/restablecer'
+    ? clasificarRecovery(window.location.search, window.location.hash)
+    : null;
 
 /** Restablecimiento de contraseña, doble modo en una página: sin sesión = solicitar el correo de recuperación; con sesión (el link del correo vuelve con sesión
  * recovery y el cliente la detecta en la URL) = formulario de nueva contraseña. */
@@ -55,7 +46,17 @@ function ResetPasswordPage() {
   usePageMeta('Restablecer contraseña', 'Recupere el acceso a su cuenta de CivilCardex.', true);
 
   // La URL se clasifica UNA vez al montar (lazy init): el hash no cambia durante la vida de la página.
-  const [estado] = useState<EstadoRecovery>(clasificarRecovery);
+  const { search, hash, key } = useLocation();
+  const [estado] = useState(() => {
+    const actual = clasificarRecovery(search, hash);
+    return actual.tipo === 'sin-link' && key === 'default' && entradaInicial
+      ? entradaInicial
+      : actual;
+  });
+  const solicitarEnApp = SITE_TARGET === 'www' && estado.tipo === 'sin-link';
+  React.useEffect(() => {
+    if (solicitarEnApp) window.location.replace(enlaceAbsoluto('app', '/restablecer'));
+  }, [solicitarEnApp]);
 
   const pedirCorreo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,6 +99,8 @@ function ResetPasswordPage() {
     const t = window.setTimeout(() => navigate('/login'), 1500);
     return () => window.clearTimeout(t);
   }, [cambiada, navigate]);
+
+  if (solicitarEnApp) return null;
 
   return (
     <AuthLayout
@@ -146,6 +149,11 @@ function ResetPasswordPage() {
             </div>
           )}
         </form>
+      ) : estado.tipo === 'recovery' ? (
+        <div role="alert" className="px-8 pb-10 text-sm text-center" style={AUTH_ERROR_STYLE}>
+          El enlace no es válido o ya fue utilizado.{' '}
+          <a href={enlaceAbsoluto('app', '/restablecer')}>Solicitar otro enlace</a>
+        </div>
       ) : enviado ? (
         <p role="status" className="px-8 pb-10 text-sm text-center" style={PAGE_OK}>
           Si el correo está registrado, recibirá un link de restablecimiento en los próximos

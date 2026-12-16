@@ -12,7 +12,7 @@ import { WorkAreaSidebar } from './WorkAreaSidebar.tsx';
 import WorkAreaContent from './WorkAreaContent.tsx';
 import { useTour } from '../../../components/tour/useTour.tsx';
 import { useNavigate } from 'react-router';
-import { parseFlowSplat, rutaFlow } from './workarea/tabRoute.ts';
+import { parseFlowPath, rutaFlow, rutaPerfil } from './workarea/tabRoute.ts';
 import { ErrorBoundary } from '../../../components/ErrorBoundary.tsx';
 import { REDES } from '../constants';
 const WorkAreaCivilFlow_S1: React.CSSProperties = {
@@ -103,7 +103,7 @@ function NetworkBar({ redesActivas, tab, redActiva, setTab, setRedActiva }: Netw
 
 function CivilFlowInner({ tabInicial }: { tabInicial?: string | null }) {
   const navigate = useNavigate();
-  const url = parseFlowSplat(window.location.pathname);
+  const url = parseFlowPath(window.location.pathname);
   const state = useWorkAreaState(tabInicial ?? url.tab, (t) =>
     navigate(rutaFlow(getActiveProyectoId() ?? undefined, t)),
   );
@@ -204,7 +204,7 @@ function CivilFlowInner({ tabInicial }: { tabInicial?: string | null }) {
           }}
         >
           <span>Sin proyecto activo: el área está vacía y no se guarda nada en la nube.</span>
-          <Link to="/perfil" style={{ color: '#f59e0b', fontWeight: 600, flexShrink: 0 }}>
+          <Link to={rutaPerfil()} style={{ color: '#f59e0b', fontWeight: 600, flexShrink: 0 }}>
             Selecciona un proyecto en Perfil
           </Link>
         </div>
