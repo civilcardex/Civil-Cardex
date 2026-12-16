@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { ReactNode } from 'react';
@@ -7,6 +7,7 @@ import { renderEnJsdom } from '../render.tsx';
 import { resultadoFrom } from './supabaseFromFixture.ts';
 import EstadoPago, { type EstadoPagoResuelto } from '../../components/subscriptions/EstadoPago.tsx';
 import WelcomePage from '../../pages/WelcomePage.tsx';
+import PricingOrderStatus from '../../pages/pricing/PricingOrderStatus.tsx';
 import {
   guardarPagoPendiente,
   leerPagoPendiente,
@@ -81,6 +82,25 @@ function EstadoPagoSujeto(props: PropsSujeto) {
       maxIntentos={props.maxIntentos}
       intervaloMs={props.intervaloMs}
     />
+  );
+}
+
+/** Padre tipo /pricing: cambia la referencia en el MISMO montaje vía PricingOrderStatus
+ *  (el que pasa key={referencia} de F3), como al navegar ?ref=A → ?ref=B. */
+function BannerPorReferencia() {
+  const [referencia, setReferencia] = useState('REF-F3-A');
+  return (
+    <>
+      <button type="button" onClick={() => setReferencia('REF-F3-B')}>
+        cambiar-a-ref-b
+      </button>
+      <PricingOrderStatus
+        referencia={referencia}
+        orden={referencia === 'REF-F3-A' ? { ...ORDEN, referencia: 'REF-F3-A' } : null}
+        onResuelta={() => {}}
+        onDescartar={() => {}}
+      />
+    </>
   );
 }
 
@@ -346,6 +366,77 @@ describe('EstadoPago: descarte de órdenes viejas', () => {
   });
 });
 
+describe('EstadoPago: cambio de referencia en el mismo montaje (F3)', () => {
+  it('REF-A aprobada → REF-B: no muestra lo aprobado de A y sondea B limpio', async () => {
+    const fechaFin = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    mockSuscripciones = [
+      { id: 1, modulo: 'flow', periodo: 'anual', estado: 'activa', fecha_fin: fechaFin },
+    ];
+    mockInvoke.mockImplementation((...args: unknown[]) => {
+      const cuerpo = args[1] as { body?: { referencia?: string } } | undefined;
+      return Promise.resolve(
+        cuerpo?.body?.referencia === 'REF-F3-A'
+          ? { data: { aprobado: true, estado: 'aprobado', entorno: 'sandbox' }, error: null }
+          : RESP_PENDIENTE,
+      );
+    });
+    const { container, flush, unmount } = await montar(<BannerPorReferencia />);
+    expect(bannerDe(container)?.getAttribute('data-estado-pago')).toBe('aprobado');
+    expect(bannerDe(container)?.textContent).toContain('¡Pago aprobado!');
+    expect(bannerDe(container)?.textContent).toContain('Activo hasta');
+
+    await act(async () => {
+      botonPorTexto(container, /cambiar-a-ref-b/)?.click();
+    });
+    await flush();
+    await flush();
+
+    const banner = bannerDe(container);
+    expect(banner?.getAttribute('data-estado-pago')).toBe('verificando');
+    expect(banner?.textContent).toContain('REF-F3-B');
+    expect(banner?.textContent).not.toContain('¡Pago aprobado!');
+    expect(banner?.textContent).not.toContain('Activo hasta');
+    expect(mockInvoke).toHaveBeenCalledWith('verificar-pago', {
+      body: { referencia: 'REF-F3-B' },
+    });
+
+    await unmount();
+  });
+
+  it('REF-A agotada (tope 20) → REF-B no hereda intentos: verificando y sigue sondeando', async () => {
+    vi.useFakeTimers();
+    const vista = await renderEnJsdom(
+      <MemoryRouter>
+        <BannerPorReferencia />
+      </MemoryRouter>,
+    );
+    const flush = async () => {
+      for (let i = 0; i < 4; i++) await vista.flush();
+    };
+    await flush();
+    for (let i = 0; i < 19; i++) {
+      await vi.advanceTimersByTimeAsync(15_000);
+      await flush();
+    }
+    expect(mockInvoke).toHaveBeenCalledTimes(20);
+    expect(bannerDe(vista.container)?.getAttribute('data-estado-pago')).toBe('agotado');
+
+    await act(async () => {
+      botonPorTexto(vista.container, /cambiar-a-ref-b/)?.click();
+    });
+    await flush();
+    expect(mockInvoke).toHaveBeenCalledTimes(21);
+    expect(bannerDe(vista.container)?.getAttribute('data-estado-pago')).toBe('verificando');
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    await flush();
+    expect(mockInvoke).toHaveBeenCalledTimes(22);
+    expect(bannerDe(vista.container)?.getAttribute('data-estado-pago')).toBe('verificando');
+
+    await vista.unmount();
+  });
+});
+
 describe('WelcomePage con ?ref=', () => {
   it('monta el MISMO banner de estado y enlaza al perfil; al aprobar limpia la orden local', async () => {
     const fechaFin = new Date(Date.now() + 10 * 86_400_000).toISOString();
@@ -366,6 +457,28 @@ describe('WelcomePage con ?ref=', () => {
     expect(container.querySelector<HTMLAnchorElement>('a[href="/perfil"]')).not.toBeNull();
     // onResuelta del Welcome es limpiarPagoPendiente: la orden quedó resuelta y fuera.
     expect(leerPagoPendiente()).toBeNull();
+
+    await unmount();
+  });
+
+  it('con ?ref=A y otra orden B ya guardada: pasa sin atribuirle módulos ni borrar B al resolver', async () => {
+    const fechaFin = new Date(Date.now() + 10 * 86_400_000).toISOString();
+    mockSuscripciones = [
+      { id: 4, modulo: 'flow', periodo: 'anual', estado: 'activa', fecha_fin: fechaFin },
+    ];
+    mockInvoke.mockResolvedValue({
+      data: { aprobado: true, estado: 'aprobado', entorno: 'sandbox' },
+      error: null,
+    });
+    // B ya estaba guardada (otra pestaña/compra): el banner sigue a A del URL y al
+    // resolverse A la limpieza condicional NO debe borrar B.
+    guardarPagoPendiente({ referencia: 'REF-B', modulos: ['flow'], periodo: 'anual' });
+    const { container, unmount } = await montar(<WelcomePage />, '/welcome?ref=REF-A');
+
+    const banner = bannerDe(container);
+    expect(banner?.getAttribute('data-estado-pago')).toBe('aprobado');
+    expect(banner?.textContent).not.toContain('Activo hasta'); // módulos de B no son de A
+    expect(leerPagoPendiente()?.referencia).toBe('REF-B');
 
     await unmount();
   });

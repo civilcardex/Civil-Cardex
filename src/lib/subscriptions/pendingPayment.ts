@@ -149,12 +149,21 @@ export function leerPagoPendiente(
   return heredado;
 }
 
-/** Borra la orden local: al RESOLVER (aprobado/revisión/anulada) o cuando el usuario la
- *  descarta desde el banner. Con `cuenta` borra solo la de esa cuenta (y la histórica).
- *  Ej: onResuelta('aprobado') → limpiarPagoPendiente(user.id). */
-export function limpiarPagoPendiente(cuenta?: string | null): void {
-  almacen(cuenta).borrar();
-  if (cuenta) almacen(null).borrar();
+/** Borra la orden local al RESOLVER (aprobado/revisión/anulada) o al descartarla: con
+ *  `referencia` solo borra, EN CADA clave (cuenta y histórica), si la guardada es EXACTAMENTE
+ *  esa — otra pestaña pudo guardar otra orden mientras tanto y no debe perderse (al comprobar
+ *  tampoco se migra la histórica a la cuenta). Omitir `referencia` conserva la limpieza
+ *  incondicional histórica para cierres explícitos.
+ *  Ej: resuelta REF-42 → limpiarPagoPendiente(user.id, 'REF-42') solo la borra si sigue siendo REF-42. */
+export function limpiarPagoPendiente(cuenta?: string | null, referencia?: string): void {
+  // Un solo recorrido (cuenta y, si la hay, la histórica): sin referencia se borra todo
+  // sin leer; con referencia, solo si la guardada en ESA clave es exactamente esa.
+  // Se lee por almacén, nunca con leerPagoPendiente: al comprobar no se migra (H-10).
+  for (const c of cuenta ? [cuenta, null] : [cuenta]) {
+    if (referencia === undefined || almacen(c).leer()?.referencia === referencia) {
+      almacen(c).borrar();
+    }
+  }
 }
 
 /** ¿Ya puede el usuario descartar el banner? Solo si lleva ≥24 h sin resolver: antes vale la

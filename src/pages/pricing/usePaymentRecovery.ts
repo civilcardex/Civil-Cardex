@@ -34,9 +34,7 @@ export function usePaymentRecovery(
   const [ordenActual, setOrdenActual] = useState<PagoGuardado | null>(() =>
     leerPagoPendiente(Date.now(), userId),
   );
-  const [refSinUrl, setRefSinUrl] = useState<string | null>(
-    () => leerPagoPendiente(Date.now(), userId)?.referencia ?? null,
-  );
+  const [refSinUrl, setRefSinUrl] = useState<string | null>(() => ordenActual?.referencia ?? null);
   // H-08: AuthContext arranca con user=null/loading=true e hidrata ASÍNCRONO; la lectura
   // inicial de arriba corre con la clave global. Cuando la sesión se resuelve (o cambia
   // la cuenta) se RELEE la orden de ESA cuenta antes de pintar efectos, para que ni
@@ -47,6 +45,10 @@ export function usePaymentRecovery(
   // Referencia ya RESUELTA en esta montada: si resolvió antes de conocer la cuenta, su
   // limpieza cayó sobre la clave base; al hidratar la sesión se limpia la clave por cuenta.
   const resueltaRef = useRef<string | null>(null);
+  // Adopción de ?ref= cerrada en este montaje (escritura FALLIDA, o referencia ya resuelta/
+  // descartada): sin este guard, releer la orden previa (objeto nuevo) re-dispara el efecto
+  // en bucle y, tras descartar, la adopción re-escribiría la orden descartada sobre otra nueva.
+  const adopcionCerradaRef = useRef<string | null>(null);
   if (!authLoading && (cargandoPrevio || userId !== cuentaPrevia)) {
     setCargandoPrevio(false);
     setCuentaPrevia(userId);
@@ -57,8 +59,9 @@ export function usePaymentRecovery(
   // Si la orden resolvió ANTES de conocer la cuenta, su limpieza cayó sobre la clave
   // base: al conocerla (hidratación o cambio de cuenta) se limpia también la suya.
   useEffect(() => {
-    if (resueltaRef.current && ordenActual?.referencia === resueltaRef.current) {
-      limpiarPagoPendiente(userId);
+    const resuelta = resueltaRef.current;
+    if (resuelta && ordenActual?.referencia === resuelta) {
+      limpiarPagoPendiente(userId, resuelta);
     }
   }, [ordenActual, userId]);
   const refPagoActiva = refUrl ?? refSinUrl;
@@ -72,12 +75,31 @@ export function usePaymentRecovery(
     // H-08: con la sesión aún cargando, `userId` es null y adoptar aquí escribiría la
     // clave GLOBAL con módulos vacíos, bloqueando luego la lectura de la cuenta real.
     if (authLoading || !refUrl || ordenActual?.referencia === refUrl) return;
+    const intento = `${userId ?? ''}|${refUrl}`;
+    if (adopcionCerradaRef.current === intento) return;
     let ignorar = false;
     void (async () => {
       await Promise.resolve();
       if (ignorar) return;
-      guardarPagoPendiente({ referencia: refUrl, modulos: [], periodo: 'mensual' }, userId);
-      setOrdenActual(leerPagoPendiente(Date.now(), userId));
+      const guardo = guardarPagoPendiente(
+        { referencia: refUrl, modulos: [], periodo: 'mensual' },
+        userId,
+      );
+      if (!guardo) {
+        // Escritura fallida (cuota/bloqueo): no releer la orden previa ni reintentar en bucle;
+        // ordenActual queda null para no atribuir sus módulos a esta referencia.
+        adopcionCerradaRef.current = intento;
+        setOrdenActual(null);
+        return;
+      }
+      const leida = leerPagoPendiente(Date.now(), userId);
+      if (leida?.referencia !== refUrl) {
+        // Otra pestaña pisó la clave entre guardar y leer: sus módulos no son de esta orden.
+        adopcionCerradaRef.current = intento;
+        setOrdenActual(null);
+        return;
+      }
+      setOrdenActual(leida);
     })();
     return () => {
       ignorar = true;
@@ -92,11 +114,14 @@ export function usePaymentRecovery(
 
   // Decisión: `ordenActual` sigue en memoria (el mensaje aprobado los nombra y «Intentar de
   // nuevo» de una anulada la reusa); la referencia vive en `refSinUrl` y se pierde solo al desmontar.
-  /** Al resolverse la orden (aprobado/revisión/anulada): limpia la orden local y el ?ref= del enlace, conservando la referencia para que el banner siga visible.
+  /** Al resolverse la orden (aprobado/revisión/anulada): limpia la orden local SOLO si sigue siendo esta referencia (otra pestaña pudo guardar otra) y el ?ref= del enlace, conservando la referencia para que el banner siga visible.
    *  Ej: aprobado → el banner sigue nombrando sus módulos tras quitar el ?ref=. */
   const alResolverOrden = (): void => {
     resueltaRef.current = refPagoActiva;
-    limpiarPagoPendiente(userId);
+    if (refPagoActiva) {
+      adopcionCerradaRef.current = `${userId ?? ''}|${refPagoActiva}`;
+      limpiarPagoPendiente(userId, refPagoActiva);
+    }
     setRefSinUrl(refPagoActiva);
     if (searchParams.has('ref')) navigate('/pricing', { replace: true });
   };
@@ -104,7 +129,10 @@ export function usePaymentRecovery(
   /** Descarte manual del banner (solo se ofrece pasadas 24 h sin resolver): quita la orden
    *  local y el banner; la fila real sigue en app_pagos visible en «Mis pagos» del perfil. */
   const alDescartarOrden = (): void => {
-    limpiarPagoPendiente(userId);
+    if (refPagoActiva) {
+      adopcionCerradaRef.current = `${userId ?? ''}|${refPagoActiva}`;
+      limpiarPagoPendiente(userId, refPagoActiva);
+    }
     setOrdenActual(null);
     setRefSinUrl(null);
     if (searchParams.has('ref')) navigate('/pricing', { replace: true });

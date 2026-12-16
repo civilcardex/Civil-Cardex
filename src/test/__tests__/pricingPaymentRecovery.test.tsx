@@ -3,8 +3,20 @@ import { act, useEffect, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { renderEnJsdom } from '../render.tsx';
-import { guardarPagoPendiente, leerPagoPendiente } from '../../lib/subscriptions/pendingPayment.ts';
-import { sesion, SondaRuta, montarPricing, rutaDe, bannerDe } from './pricingPaymentFixture.tsx';
+import {
+  CLAVE_PAGO_PENDIENTE,
+  guardarPagoPendiente,
+  leerPagoPendiente,
+} from '../../lib/subscriptions/pendingPayment.ts';
+import {
+  sesion,
+  SondaRuta,
+  montarPricing,
+  rutaDe,
+  bannerDe,
+  botonPorTexto,
+  mockInvoke,
+} from './pricingPaymentFixture.tsx';
 
 /**
  * Recuperación de la ORDEN de pago en /pricing: hidratación y referencia.
@@ -142,5 +154,82 @@ describe('PricingSuscripciones: orden de pago recuperable', () => {
     expect(leerPagoPendiente()).toBeNull();
 
     await unmount();
+  });
+
+  it('descartar A no borra B guardada en otra pestaña mientras tanto', async () => {
+    localStorage.setItem(
+      CLAVE_PAGO_PENDIENTE,
+      JSON.stringify({
+        referencia: 'REF-A',
+        modulos: ['flow'],
+        periodo: 'anual',
+        guardadoEn: Date.now() - 25 * 60 * 60 * 1000, // >24 h: ofrecible descartar
+      }),
+    );
+    const { container, flush, unmount } = await montarPricing('/pricing?ref=REF-A');
+    const descartar = botonPorTexto(container, /Descartar esta orden/);
+    expect(descartar).not.toBeNull();
+
+    guardarPagoPendiente({ referencia: 'REF-B', modulos: ['manage'], periodo: 'mensual' });
+    await act(async () => {
+      descartar?.click();
+    });
+    await flush();
+
+    expect(leerPagoPendiente()?.referencia).toBe('REF-B');
+    expect(bannerDe(container)).toBeNull();
+    expect(rutaDe(container)).toBe('/pricing');
+    await unmount();
+  });
+
+  it('al resolverse A no borra B guardada en otra pestaña mientras tanto', async () => {
+    guardarPagoPendiente({ referencia: 'REF-A', modulos: ['flow'], periodo: 'mensual' });
+    const { container, flush, unmount } = await montarPricing('/pricing?ref=REF-A');
+    expect(bannerDe(container)?.getAttribute('data-estado-pago')).toBe('verificando');
+
+    mockInvoke.mockResolvedValue({
+      data: { aprobado: true, estado: 'aprobado', entorno: 'sandbox' },
+      error: null,
+    });
+    guardarPagoPendiente({ referencia: 'REF-B', modulos: ['manage'], periodo: 'anual' });
+    await act(async () => {
+      botonPorTexto(container, /Volver a consultar/)?.click();
+    });
+    await flush();
+    await flush();
+
+    expect(bannerDe(container)?.getAttribute('data-estado-pago')).toBe('aprobado');
+    expect(leerPagoPendiente()?.referencia).toBe('REF-B');
+    await unmount();
+  });
+
+  it('adopción ?ref= con escritura fallida: un solo intento, sin módulos de la previa ni borrarla', async () => {
+    guardarPagoPendiente({ referencia: 'REF-B', modulos: ['flow'], periodo: 'anual' });
+    const original = localStorage.setItem.bind(localStorage);
+    let intentos = 0;
+    // Spy sobre el prototipo: espiar la instancia de Storage de jsdom no intercepta las llamadas.
+    const espia = vi
+      .spyOn(Object.getPrototypeOf(localStorage) as Storage, 'setItem')
+      .mockImplementation((clave, valor) => {
+        if (clave === CLAVE_PAGO_PENDIENTE && String(valor).includes('REF-A')) {
+          intentos += 1;
+          throw new Error('QuotaExceededError');
+        }
+        original(clave, valor);
+      });
+    try {
+      const { container, flush, unmount } = await montarPricing('/pricing?ref=REF-A');
+      await flush();
+      await flush();
+      await flush();
+
+      expect(intentos).toBe(1); // sin bucle de efectos por relectura de objetos distintos
+      expect(bannerDe(container)?.textContent).toContain('REF-A');
+      expect(bannerDe(container)?.textContent).not.toContain('Civil Flow');
+      expect(leerPagoPendiente()?.referencia).toBe('REF-B');
+      await unmount();
+    } finally {
+      espia.mockRestore();
+    }
   });
 });

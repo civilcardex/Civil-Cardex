@@ -120,6 +120,51 @@ describe('limpiarPagoPendiente', () => {
     expect(leerPagoPendiente()).toBeNull();
     expect(() => limpiarPagoPendiente()).not.toThrow();
   });
+
+  it('condicional por referencia: no borra otra orden guardada después (otra pestaña)', () => {
+    guardarPagoPendiente(BASE, 'u-1'); // REF-42
+    guardarPagoPendiente({ referencia: 'REF-B', modulos: ['manage'], periodo: 'anual' }, 'u-1');
+    limpiarPagoPendiente('u-1', 'REF-42');
+    expect(leerPagoPendiente(Date.now(), 'u-1')?.referencia).toBe('REF-B');
+    limpiarPagoPendiente('u-1', 'REF-B');
+    expect(leerPagoPendiente(Date.now(), 'u-1')).toBeNull();
+  });
+
+  it('condicional comprueba CADA clave por separado y no migra la histórica', () => {
+    guardarPagoPendiente(BASE, 'u-1'); // REF-42 en la clave de la cuenta
+    guardarPagoPendiente({ referencia: 'REF-LEGADO', modulos: ['manage'], periodo: 'anual' });
+    limpiarPagoPendiente('u-1', 'REF-42');
+    expect(localStorage.getItem(`${CLAVE_PAGO_PENDIENTE}_u-1`)).toBeNull();
+    // La histórica sigue en SU clave, intacta (leer por cuenta la migraría: se mira el raw).
+    const legada = () => JSON.parse(localStorage.getItem(CLAVE_PAGO_PENDIENTE) ?? '{}').referencia;
+    expect(legada()).toBe('REF-LEGADO');
+    // Una referencia que no coincide en ninguna clave no borra nada.
+    limpiarPagoPendiente('u-1', 'REF-OTRA');
+    expect(legada()).toBe('REF-LEGADO');
+    limpiarPagoPendiente('u-1', 'REF-LEGADO');
+    expect(localStorage.getItem(CLAVE_PAGO_PENDIENTE)).toBeNull();
+  });
+
+  it('sin referencia conserva la limpieza incondicional histórica (cuenta + histórica)', () => {
+    guardarPagoPendiente(BASE, 'u-1');
+    guardarPagoPendiente({ referencia: 'REF-LEGADO', modulos: ['manage'], periodo: 'anual' });
+    limpiarPagoPendiente('u-1');
+    expect(localStorage.getItem(`${CLAVE_PAGO_PENDIENTE}_u-1`)).toBeNull();
+    expect(localStorage.getItem(CLAVE_PAGO_PENDIENTE)).toBeNull();
+  });
+
+  it('con referencia ajena NO borra ni la de la cuenta ni la histórica; sin referencia borra ambas', () => {
+    guardarPagoPendiente(BASE, 'u-1'); // REF-42 en la cuenta
+    guardarPagoPendiente({ referencia: 'REF-LEGADO', modulos: ['manage'], periodo: 'anual' });
+    const cruda = (clave: string) => JSON.parse(localStorage.getItem(clave) ?? '{}').referencia;
+    limpiarPagoPendiente('u-1', 'REF-AJENA');
+    // Raw por clave (leer por cuenta migraría la histórica): las dos siguen intactas.
+    expect(cruda(`${CLAVE_PAGO_PENDIENTE}_u-1`)).toBe('REF-42');
+    expect(cruda(CLAVE_PAGO_PENDIENTE)).toBe('REF-LEGADO');
+    limpiarPagoPendiente('u-1');
+    expect(localStorage.getItem(`${CLAVE_PAGO_PENDIENTE}_u-1`)).toBeNull();
+    expect(localStorage.getItem(CLAVE_PAGO_PENDIENTE)).toBeNull();
+  });
 });
 
 describe('sePuedeDescartar (24 h sin resolver)', () => {

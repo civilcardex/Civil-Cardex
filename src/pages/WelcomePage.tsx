@@ -22,7 +22,11 @@ export default function WelcomePage() {
     const p = leerPagoPendiente(undefined, userId);
     return p?.referencia === referencia ? p : null;
   }, [referencia, userId]);
-  const limpiarOrden = () => limpiarPagoPendiente(userId);
+  // Solo si la guardada sigue siendo ESTA referencia: otra pestaña pudo guardar B mientras
+  // esta página resuelve o descarta A (y ?ref=A debe mostrarse aunque B ya estuviera guardada).
+  const limpiarOrden = () => {
+    if (referencia) limpiarPagoPendiente(userId, referencia);
+  };
   const destino = referencia ? `/pricing?${new URLSearchParams({ ref: referencia })}` : '/perfil';
 
   return (
@@ -34,6 +38,8 @@ export default function WelcomePage() {
           <>
             <div className="mt-8">
               <EstadoPago
+                /* key por referencia (F3): remontar limpio al cambiar de orden. */
+                key={referencia}
                 referencia={referencia}
                 orden={ordenGuardada}
                 onResuelta={limpiarOrden}
