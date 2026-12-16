@@ -22,6 +22,12 @@ export {
 } from './rowsModel/rows.ts';
 export type { FilaTipologia, FilaRamalRci, FilaTramoRci } from './rowsModel/rows.ts';
 export { GRUPOS_CHECK, grupoDeCheck, filasVerificaciones } from './rowsModel/checksNavigation.ts';
-export { brazoAccessories } from './rowsModel/brazoAccessories.ts';
+export {
+  brazoAccessories,
+  detalleAccesoriosBrazo,
+  espDesdeConteos,
+  type AccDetalle,
+  type AccDetalleFila,
+} from './rowsModel/brazoAccessories.ts';
 export { kvRociadorDiseno, kvRociadorCobertura, kvSiamesa } from './rowsModel/kvResults.ts';
 export type { KvRci } from './rowsModel/kvResults.ts';

@@ -1,35 +1,23 @@
 /**
- * Nudos y detalle nudo a nudo del modelo de filas RCI (Red Contra Incendio), contra el
- * «ejemplo de verificación» del motor: si estos números se rompen, la tabla de nudos que
- * ve el diseñador se desvió del motor. Tolerancias ±0.05 (±0.5 en presiones grandes).
- * Escindido de rowsModel.test.ts.
+ * Nudos definidos y mezcla con estado viejo del modelo de filas RCI (Red Contra Incendio):
+ * etiquetas del registro de nudos y la tee extremo a extremo contra el «ejemplo de
+ * verificación» del motor. El equilibrio vive en rowsModelBalance.test.ts y los ramales
+ * sueltos en rowsModelLooseBranches.test.ts (geometrías comunes en rowsModelNodeFixtures.ts).
  */
 import { describe, expect, it } from 'vitest';
-import { computeRed, type Red } from '../../../lib/rci/index.ts';
+import { computeRed } from '../../../lib/rci/index.ts';
 import { extraerGris, mezclarOverrides } from '../extract.ts';
-import type { DrawingData, RawElement } from '../../drawingSyncTypes.ts';
-import { filasRamales, filasTramos } from '../RCIRowsModel.ts';
-import { filasDetalleNudo, filasNudos } from '../RCIRowsModel2.ts';
+import type { DrawingData } from '../../drawingSyncTypes.ts';
+import { filasNudos } from '../RCIRowsModel2.ts';
 import { montanteRci, ramalRci } from './extractTestHelpers.ts';
-import { cerca, ejemploRows } from './rowsModelTestHelpers.ts';
+import {
+  R,
+  calcularRed,
+  docTroncoColinealCon,
+  docTroncoVertical20,
+} from './rowsModelNodeFixtures.ts';
 
-const { R } = ejemploRows();
-
-function calcularRed(redP1: Red) {
-  return computeRed(redP1, redP1.raiz || 'A', R.roc, {
-    K: R.roc.K,
-    Pmin: R.roc.Pmin,
-    sistema: 'Húmedo',
-    Vmax: 6,
-    Pcomp: 175,
-    PreqSP: 0,
-    claseSP: 'Clase III',
-    branches: {},
-    hD: 2.5,
-  });
-}
-
-describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
+describe('rowsModelNodes · nudos definidos y mezcla con estado viejo', () => {
   it('encadena D con la derivación A por las tees de C y B', () => {
     const doc: DrawingData = {
       scaleM: 37.8,
@@ -111,90 +99,6 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     expect(rd.rt?.Q).toBeGreaterThan(0);
   });
 
-  it('filasNudos: A 19.70, B 26.89 y la derivación C con 311.17 gpm @ 45.08 psi', () => {
-    const nds = filasNudos(R.red!);
-    expect(nds.map((n) => n.nudo)).toEqual(['A', 'B', 'C']);
-    const a = nds[0];
-    cerca(a.Preq, 19.7);
-    expect(a.gobierna).toBe('R1');
-    expect(a.esRaiz).toBe(false);
-    expect(a.seAlimentaDe).toBe('B');
-    expect(a.alimenta.map((x) => x.nombre)).toEqual(['R2', 'R1']);
-    cerca(a.alimenta[0].Q, 87.87);
-    cerca(a.alimenta[0].P, 13.84);
-    cerca(a.alimenta[0].Qb!, 104.83);
-    cerca(a.alimenta[1].Qb!, 87.87);
-    cerca(nds[1].Preq, 26.89);
-    expect(nds[1].gobierna).toBe('T1 (A → B)');
-    const c = nds[2];
-    expect(c.esRaiz).toBe(true);
-    cerca(c.Preq, 45.08, 0.5);
-    cerca(c.Qtotal, 311.17);
-    cerca(c.Pequilibrada, 45.08, 0.5);
-    expect(c.seAlimentaDe).toBe('Montante');
-    expect(c.gobierna).toBe('T2 (B → C)');
-  });
-
-  it('red sin conectar: sin piezas entre dos nudos definidos no hay Tramos; todo va a Ramales', () => {
-    /* Montante presente pero ningún ramal lo toca y no hay nudos definidos: ninguna pieza
-     * está entre dos nudos, así que Tramos sale vacío y tronco/huérfano/ramal suelto van
-     * a Ramales del piso; el detalle trae los pasos del ramal con flujo igual. */
-    const doc: DrawingData = {
-      ramales: [
-        {
-          id: 't1',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [0, 0],
-            [5.79, 0],
-          ],
-          totalL: 5.79,
-        },
-        {
-          id: 'suelto',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [-50, -10],
-            [-40, -10],
-            [-40, 0],
-          ],
-          totalL: 20,
-          accMed: { accMed0: 'rociador', accMed1: 'rociador' },
-        },
-        {
-          id: 'h1',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [30, -20],
-            [40, -20],
-          ],
-          totalL: 10,
-        },
-      ],
-      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 5.79, y: 0 }],
-    };
-    const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
-    const redP1 = estado.redes['p1'];
-    const rd = calcularRed(redP1);
-    const tramos = filasTramos(redP1, rd, 5.3, 2.5);
-    expect(tramos).toEqual([]);
-    const porId = (id: string) => redP1.ramales.find((r) => r.id === id)!;
-    cerca(Number(porId('p1|t1').Lr), 8.59); // tronco: planta 5.79 + bajada 2.80 (llegada)
-    expect(porId('p1|suelto').con).toBe('');
-    cerca(Number(porId('p1|suelto').Lr), 20);
-    cerca(Number(porId('p1|h1').Lr), 10);
-    const nds = filasNudos(rd);
-    expect(nds.length).toBeGreaterThanOrEqual(1);
-    expect(nds[nds.length - 1].esRaiz).toBe(true);
-    expect(nds[nds.length - 1].Preq).toBeNull();
-    const det = filasDetalleNudo(rd);
-    expect(det.map((d) => d.nombre)).toEqual(['R1']);
-    expect(det[0].pasos).toHaveLength(2);
-  });
-
   it('filasNudos: las letras del registro del dibujo que el solver no creó también salen', () => {
     const rdMin = {
       root: 'A',
@@ -226,67 +130,6 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
       C: { z: '', def: false },
     });
     expect(nds.map((n) => n.nudo)).toEqual(['B1']);
-  });
-
-  it('filasNudos: ramal suelto en nudo DEFINIDO aparece como aporte con equilibrio local', () => {
-    /* Vertical con rociadores cuya punta apoya en el cuerpo de un horizontal suelto con
-     * ini='N1' digitado: el extractor le asigna con='N1' y Nudos lo lista como aporte del
-     * nudo N1 con su Q/P calculados y gobierna/Preq/Qtotal locales, aunque la red no
-     * cierre al montante. Sin nombre propio no habría nudo (ver extract.test). */
-    const roc = (id: string, pts: number[][], totalL: number, ini?: string): RawElement => ({
-      id,
-      net: 'rci',
-      tipo: 'ramal',
-      pts,
-      totalL,
-      ...(ini ? { ini } : {}),
-      accMed: { accMed0: 'rociador', accMed1: 'rociador' },
-    });
-    const doc: DrawingData = {
-      ramales: [
-        {
-          id: 't1',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [9000, 0],
-            [10000, 0],
-          ],
-          totalL: 10,
-        },
-        roc(
-          'host',
-          [
-            [-2000, 0],
-            [2000, 0],
-          ],
-          40,
-        ),
-        roc(
-          'vert',
-          [
-            [0, 3],
-            [0, -1000],
-          ],
-          10.03,
-          'N1',
-        ),
-      ],
-      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 10000, y: 0 }],
-    };
-    const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
-    const redP1 = estado.redes['p1'];
-    const rd = calcularRed(redP1);
-    const nds = filasNudos(rd, redP1.nodos);
-    const b = nds.find((n) => n.nudo === 'N1')!;
-    expect(b).toBeTruthy();
-    expect(b.alimenta.map((a) => a.nombre)).toEqual(['R2']);
-    expect(b.alimenta[0].Q).toBeGreaterThan(0);
-    expect(b.alimenta[0].P).toBeGreaterThan(0);
-    expect(b.gobierna).toBe('R2');
-    cerca(b.Preq, b.alimenta[0].P as number);
-    cerca(b.Qtotal, b.alimenta[0].Q as number);
-    expect(b.Pequilibrada).toBeNull();
   });
 
   it('flujo UI completo: mezclar con estado viejo no resucita nudos no definidos y sí muestra aportes', () => {
@@ -362,45 +205,32 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
        * RRCI7 vertical con rociador apoya su punta fin='B' sobre el CUERPO de RRCI8 a mitad.
        * El anfitrión debe partirse en B: su tramo aguas arriba descarga en B, el de abajo es
        * T real B→A, RRCI7 conecta en B y la derivación cierra sin «ningún ramal llega». */
-      const doc: DrawingData = {
-        ramales: [
-          {
-            id: 'tronco',
-            net: 'rci',
-            tipo: 'ramal',
-            pts: [
-              [20, 0],
-              [20, 10],
-            ],
-            totalL: 10,
-          },
-          {
-            id: 'host',
-            net: 'rci',
-            tipo: 'ramal',
-            pts: [
-              [0, 5],
-              [16, 5],
-              [20, 5],
-            ],
-            totalL: 20,
-            accMed: { accMed0: 'rociador', ...(rocAbajo ? { accMed1: 'rociador' } : {}) },
-          },
-          {
-            id: 'tip',
-            net: 'rci',
-            tipo: 'ramal',
-            pts: [
-              [10, 9],
-              [10, 5],
-            ],
-            totalL: 4,
-            fin: 'B',
-            accMed: { accMed0: 'rociador' },
-          },
-        ],
-        bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 20, y: 10 }],
-      };
+      const doc = docTroncoVertical20([
+        {
+          id: 'host',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [0, 5],
+            [16, 5],
+            [20, 5],
+          ],
+          totalL: 20,
+          accMed: { accMed0: 'rociador', ...(rocAbajo ? { accMed1: 'rociador' } : {}) },
+        },
+        {
+          id: 'tip',
+          net: 'rci',
+          tipo: 'ramal',
+          pts: [
+            [10, 9],
+            [10, 5],
+          ],
+          totalL: 4,
+          fin: 'B',
+          accMed: { accMed0: 'rociador' },
+        },
+      ]);
       const { estado, avisos } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
       const redP1 = estado.redes['p1'];
       const claveB = Object.keys(redP1.nodos || {}).find(
@@ -446,56 +276,43 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
      * fin='B'. Ambos ramales de la izquierda conectan en la clave de B y el anfitrión
      * entero del derecho entra desde B (nudoEntrada) hacia su conexión, sin tramo
      * duplicado (H-18): la raíz cierra sin aviso y sin error R-02. */
-    const doc: DrawingData = {
-      ramales: [
-        {
-          id: 'tronco',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [20, 0],
-            [20, 10],
-          ],
-          totalL: 10,
-        },
-        {
-          id: 'left',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [0, 5],
-            [10, 5],
-          ],
-          totalL: 10,
-          fin: 'B',
-          accMed: { accMed0: 'rociador' },
-        },
-        {
-          id: 'host',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [10, 5],
-            [20, 5],
-          ],
-          totalL: 10,
-          accMed: { accMed0: 'rociador' },
-        },
-        {
-          id: 'tip',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [10, 9],
-            [10, 5],
-          ],
-          totalL: 4,
-          fin: 'B',
-          accMed: { accMed0: 'rociador' },
-        },
-      ],
-      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 20, y: 10 }],
-    };
+    const doc = docTroncoVertical20([
+      {
+        id: 'left',
+        net: 'rci',
+        tipo: 'ramal',
+        pts: [
+          [0, 5],
+          [10, 5],
+        ],
+        totalL: 10,
+        fin: 'B',
+        accMed: { accMed0: 'rociador' },
+      },
+      {
+        id: 'host',
+        net: 'rci',
+        tipo: 'ramal',
+        pts: [
+          [10, 5],
+          [20, 5],
+        ],
+        totalL: 10,
+        accMed: { accMed0: 'rociador' },
+      },
+      {
+        id: 'tip',
+        net: 'rci',
+        tipo: 'ramal',
+        pts: [
+          [10, 9],
+          [10, 5],
+        ],
+        totalL: 4,
+        fin: 'B',
+        accMed: { accMed0: 'rociador' },
+      },
+    ]);
     const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
     const redP1 = estado.redes['p1'];
     const claveB = Object.keys(redP1.nodos || {}).find(
@@ -523,168 +340,21 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     expect(b.alimenta.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('brazo de resultados = distancia real desde el último rociador que fluye hasta la intersección', () => {
-    /* Ramal de 10 m con cabeza NF, uno que fluye a 3 m de la punta (7 m de la intersección
-     * en A) y otro NF a 6 m de la punta: el brazo (Resultados) debe ser 10 − 3 = 7,00 m
-     * (del último que fluye a la intersección), no el aproximado L − (n−1)·S. Dibujados
-     * cuenta los 3 sembrados. */
-    const doc: DrawingData = {
-      ramales: [
-        {
-          id: 't1',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [0, 0],
-            [3.87, 0],
-          ],
-          totalL: 3.87,
-        },
-        {
-          id: 't2',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [3.87, 0],
-            [5.79, 0],
-          ],
-          totalL: 1.92,
-        },
-        {
-          id: 'r1',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [0, -10],
-            [0, -7],
-            [0, -4],
-            [0, 0],
-          ],
-          totalL: 10,
-          accesorioInicio: 'rociadorNF#1',
-          accMed: { accMed1: 'rociador#2', accMed2: 'rociadorNF#3' },
-        },
-      ],
-      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 5.79, y: 0 }],
-    };
-    const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
-    const redP1 = estado.redes['p1'];
-    const rd = calcularRed(redP1);
-    const f = filasRamales(redP1, rd).find((x) => x.id === 'p1|r1')!;
-    expect(f.dib).toBe(3);
-    expect(f.fluyen).toBe(1);
-    cerca(f.brazo, 7);
-    /* Rociadores n.º = rango DIBUJADO (ROC-1…3), no el del cálculo (sería solo «1»). */
-    expect(f.rocIni).toBe(1);
-    expect(f.rocFin).toBe(3);
-  });
-
-  it('lista de ramales ascendente por primer número de rociador (sin número al final)', () => {
-    const fila = (id: string, rocDibIni?: number) =>
-      ({
-        id,
-        nombre: id,
-        con: 'A',
-        dib: rocDibIni ? 2 : 0,
-        fluDib: 0,
-        dn: 'auto',
-        Lr: 10,
-        ...(rocDibIni ? { rocDibIni, rocDibFin: rocDibIni + 1 } : {}),
-      }) as never;
-    const red = {
-      ramales: [fila('p1|RRCI10'), fila('p1|RRCI3', 12), fila('p1|RRCI1', 1), fila('p1|RRCI9')],
-    } as never;
-    const orden = filasRamales(red, null).map((f) => f.id);
-    expect(orden).toEqual(['p1|RRCI1', 'p1|RRCI3', 'p1|RRCI9', 'p1|RRCI10']);
-  });
-
-  it('Ø usado: sin cálculo muestra el Ø ASIGNADO (no «auto»); con auto sigue vacío', () => {
-    const red = {
-      raiz: 'B',
-      ramales: [
-        { id: 'p1|a', nombre: 'RA', con: 'A', dn: '1/2"', Lr: 10 },
-        { id: 'p1|b', nombre: 'RB', con: 'A', dn: 'auto', Lr: 10 },
-      ],
-      tramos: [
-        { id: 'p1|t1', nombre: 'T1', de: 'A', a: 'B', dn: '2"', L: 3 },
-        { id: 'p1|t2', nombre: 'T2', de: 'B', a: 'C', dn: 'auto', L: 3 },
-      ],
-    } as never;
-    const rams = filasRamales(red, null);
-    expect(rams.find((f) => f.id === 'p1|a')?.dnUsado).toBe('1/2"');
-    expect(rams.find((f) => f.id === 'p1|b')?.dnUsado).toBeNull();
-    const trams = filasTramos(red, null, 5.3, 2.5);
-    expect(trams.find((f) => f.id === 'p1|t1')?.dnUsado).toBe('2"');
-    expect(trams.find((f) => f.id === 'p1|t2')?.dnUsado).toBeNull();
-  });
-
-  it('filasTramos copia los accesorios del tramo (conteos, especiales y Leq adicional)', () => {
-    const red = {
-      raiz: 'B',
-      ramales: [],
-      tramos: [
-        {
-          id: 'p1|t1',
-          nombre: 'T1',
-          de: 'A',
-          a: 'B',
-          dn: '4"',
-          mat: 'Acero SCH 40',
-          L: 3,
-          c90: 1,
-          tee: 1,
-          esp: 'DF',
-          leqOtros: 2.5,
-        },
-      ],
-    } as never;
-    const f = filasTramos(red, null, 5.3, 2.5)[0];
-    expect(f.c90).toBe(1);
-    expect(f.tee).toBe(1);
-    expect(f.esp).toBe('DF');
-    expect(f.leqOtros).toBe(2.5);
-  });
-
   it('nudo con ramal conectado SIN flujo: aparece como aporte (sin valores) y no gobierna', () => {
     /* Orig. usuario: «todos conectados pero la tabla vacía» — el ramal llega al nudo con
      * todos sus rociadores NF (fluyen 0): debe listarse como aporte con —, sin gobernar. */
-    const doc: DrawingData = {
-      ramales: [
-        {
-          id: 't1',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [0, 0],
-            [3.87, 0],
-          ],
-          totalL: 3.87,
-        },
-        {
-          id: 't2',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [3.87, 0],
-            [5.79, 0],
-          ],
-          totalL: 1.92,
-        },
-        {
-          id: 'r1',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [0, -10],
-            [0, 0],
-          ],
-          totalL: 10,
-          accesorioInicio: 'rociadorNF#1',
-          accMed: { accMed0: 'rociadorNF#2' },
-        },
+    const doc = docTroncoColinealCon({
+      id: 'r1',
+      net: 'rci',
+      tipo: 'ramal',
+      pts: [
+        [0, -10],
+        [0, 0],
       ],
-      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 5.79, y: 0 }],
-    };
+      totalL: 10,
+      accesorioInicio: 'rociadorNF#1',
+      accMed: { accMed0: 'rociadorNF#2' },
+    });
     const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
     const redP1 = estado.redes['p1'];
     const rd = calcularRed(redP1);
@@ -696,118 +366,5 @@ describe('rowsModelRci2 · nudos y detalle nudo a nudo', () => {
     expect(aporte.P).toBeNull();
     expect(a.gobierna).toBe('—');
     expect(a.Preq).toBeNull();
-  });
-
-  it('brazo NO se invierte si el ramal se dibujó del extremo remoto hacia la intersección', () => {
-    /* La cola (remota) queda en difusa lejana junto al paralelo superior y la cabeza apoya
-     * a 0 sobre el anfitrión: entre difusas manda la más cercana (la cabeza), así el brazo
-     * se mide del último que fluye a la intersección (3,00 m) y no desde el extremo libre. */
-    const doc: DrawingData = {
-      ramales: [
-        {
-          id: 'tronco',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [20, 0],
-            [20, 10],
-          ],
-          totalL: 10,
-        },
-        {
-          id: 'host1',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [0, 5],
-            [20, 5],
-          ],
-          totalL: 20,
-          accMed: { accMed0: 'rociador' },
-        },
-        {
-          id: 'host2',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [0, 9],
-            [20, 9],
-          ],
-          totalL: 20,
-          accMed: { accMed0: 'rociador' },
-        },
-        {
-          id: 'tip',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [10, 12],
-            [10, 8],
-            [10, 5],
-          ],
-          totalL: 7,
-          accMed: { accMed0: 'rociador', accMed1: 'rociador' },
-        },
-      ],
-      bajantes: [{ id: 'm1', net: 'rci', tipo: 'montante', code: 'MRCI1', x: 20, y: 10 }],
-    };
-    const { estado } = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
-    const redP1 = estado.redes['p1'];
-    const rd = calcularRed(redP1);
-    const f = filasRamales(redP1, rd).find((x) => x.id === 'p1|tip')!;
-    expect(f.fluyen).toBe(2);
-    cerca(f.brazo, 3);
-  });
-
-  it('filasDetalleNudo: R2 con pasos q 16.34 → P 8.51 → 13.84 (ramales en orden ascendente)', () => {
-    const det = filasDetalleNudo(R.red!);
-    expect(det.map((d) => d.nombre)).toEqual(['R1', 'R2', 'R3']);
-    const r2 = det.find((d) => d.nombre === 'R2')!;
-    expect(r2.rociadores).toBe('1–5');
-    expect(r2.dn).toBe('1 1/2"');
-    expect(r2.C).toBe(120);
-    /* Los 5 rociadores que fluyen generan 5 pasos + el de llegada al nudo A. */
-    expect(r2.pasos).toHaveLength(5);
-    const p0 = r2.pasos[0];
-    cerca(p0.Pini!, 8.51);
-    cerca(p0.q!, 16.34);
-    cerca(p0.Q!, 16.34);
-    cerca(p0.L!, 4.3);
-    cerca(p0.Pfin!, 8.67);
-    expect(p0.ni).toBe('1');
-    expect(p0.nf).toBe('2');
-    const pFin = r2.pasos[r2.pasos.length - 1];
-    expect(pFin.nf).toBe('A');
-    cerca(pFin.Pfin!, 13.84);
-    cerca(pFin.Q!, 87.87);
-    expect(r2.pasos.every((p) => p.ok)).toBe(true);
-    /* Cada ramal con res aparece una vez y con sus rociadores. */
-    expect(det[2].rociadores).toBe('11–16');
-  });
-
-  it('filasDetalleNudo: el último paso rotula el nudo de conexión con su nombre visible', () => {
-    const det = filasDetalleNudo(R.red!, { A: { def: true, nombre: 'Nudo A' } });
-    const r2 = det.find((d) => d.nombre === 'R2')!;
-    const pFin = r2.pasos[r2.pasos.length - 1];
-    /* El rociador final del tramo (ni) queda numérico; el fin ya no es la clave interna. */
-    expect(pFin.nf).toBe('Nudo A');
-    expect(pFin.ni).toBe('5');
-    expect(r2.pasos[0].ni).toBe('1');
-    expect(r2.pasos[0].nf).toBe('2');
-    /* El rótulo es la etiqueta del dibujo (RRCI1), no el código interno R1 del extractor. */
-    const redEtiqueta = {
-      ...R.red!,
-      rams: R.red!.rams.map((x, i) => (i === 0 ? { ...x, r: { ...x.r, id: 'p1|RRCI1#s2r' } } : x)),
-    };
-    expect(filasDetalleNudo(redEtiqueta).some((d) => d.nombre === 'RRCI1')).toBe(true);
-  });
-
-  it('filasDetalleNudo: los ramales van en orden ascendente por su número aunque el cálculo los emita al revés', () => {
-    const redAlReves = {
-      ...R.red!,
-      rams: [...R.red!.rams].reverse(),
-    };
-    const det = filasDetalleNudo(redAlReves);
-    expect(det.map((d) => d.nombre)).toEqual(['R1', 'R2', 'R3']);
   });
 });

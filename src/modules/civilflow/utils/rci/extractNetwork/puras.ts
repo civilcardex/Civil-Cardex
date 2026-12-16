@@ -205,6 +205,21 @@ export function contarAcc(acc: readonly { tipo: string }[], re: RegExp): number 
   return n;
 }
 
+/** Códigos de especiales del catálogo por defecto (ESP_DEF) colocados como MARCA accMed en el
+ *  trazo (desplegable Fase 4) → texto esp de la fila («VA+2DF»). Los códigos de usuario fuera
+ *  del catálogo por defecto entran por el modal de accesorios, no por el dibujo. */
+const RE_ESP_MED = /^(VA|DF|CW|VG|VAN|FY)$/i;
+export function espDesdeAccMed(acc: readonly { tipo: string }[]): string {
+  const conteo = new Map<string, number>();
+  for (const a of acc) {
+    const cod = String(a.tipo || '')
+      .trim()
+      .toUpperCase();
+    if (RE_ESP_MED.test(cod)) conteo.set(cod, (conteo.get(cod) ?? 0) + 1);
+  }
+  return [...conteo.entries()].map(([cod, n]) => `${n > 1 ? n : ''}${cod}`).join('+');
+}
+
 /** Tees dibujadas en un vértice concreto (para no auto-asignar donde el dibujo ya puso una). */
 export function teesEnVertice(acc: readonly AccDib[], idx: number): number {
   let n = 0;

@@ -11,6 +11,7 @@ import {
   UMBRAL_GIRO,
   anguloEntre,
   contarAcc,
+  espDesdeAccMed,
   teesEnVertice,
 } from './puras.ts';
 
@@ -63,7 +64,7 @@ export function filaDeConector(
     mar: '',
     comp: '',
     ret: '',
-    esp: '',
+    esp: espDesdeAccMed(c.t.acc),
     leqOtros: '',
     id: c.t.id,
     desgPlanta: c.t.L,

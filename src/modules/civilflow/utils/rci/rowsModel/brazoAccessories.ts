@@ -118,3 +118,106 @@ export function brazoAccessories(
     vacio: !algo,
   };
 }
+
+/** Fila del detalle editable de accesorios (modal): cantidad, Leq unitaria corregida y subtotal. */
+export interface AccDetalleFila {
+  cod: string;
+  nombre: string;
+  n: number;
+  /** Leq unitaria corregida (m); en especiales `dp`, la pérdida unitaria en psi. null = sin tabla. */
+  unit: number | null;
+  subtotal: number | null;
+  esDp?: boolean;
+}
+
+export interface AccDetalle {
+  fit: AccDetalleFila[];
+  esp: AccDetalleFila[];
+  total: number | null;
+  dpTotal: number;
+  dn: string;
+  idMm: number | null;
+  C: number | null;
+  mat: string | null;
+  factor: number | null;
+  leqOtros: number;
+}
+
+type FilaAcc = Pick<FilaRamalRci, 'dn' | 'dnUsado' | 'mat' | 'esp'> &
+  Partial<Pick<FilaRamalRci, 'c45' | 'c90' | 'clr' | 'tee' | 'mar' | 'comp' | 'ret' | 'leqOtros'>>;
+
+/** Detalle por accesorio para el modal (mismo factor y totales que brazoAccessories):
+ *  filas FIT completas (con cantidad 0) + especiales del catálogo con su conteo actual. */
+export function detalleAccesoriosBrazo(fila: FilaAcc, sistema: string, cat?: EspAcc[]): AccDetalle {
+  const dn = fila.dnUsado || (fila.dn !== 'auto' ? fila.dn : '');
+  const leqArr = LEQ[dn];
+  const mat = canonicalRciPipeMaterial(fila.mat || undefined);
+  const pipe = (PIPES[mat] && dn && PIPES[mat][dn]) || null;
+  const id = pipe ? pipe.id : null;
+  const ref40 = dn && PIPES['Acero SCH 40'][dn] ? PIPES['Acero SCH 40'][dn].id : null;
+  const C = cOf(mat || undefined, sistema);
+  const factor = C !== null && id !== null && ref40 ? cfOf(C) * Math.pow(id / ref40, 4.87) : null;
+
+  const fit: AccDetalleFila[] = FIT_INFO.map(({ cod, corto }, i) => {
+    const n = num(fila[cod]) ?? 0;
+    const base = leqArr?.[i] ?? null;
+    const unit = base !== null && factor !== null ? base * factor : null;
+    return { cod, nombre: corto, n, unit, subtotal: unit !== null ? n * unit : null };
+  });
+
+  const counts = new Map<string, number>();
+  parseEsp(fila.esp).forEach(({ n, cod, bad }) => {
+    if (!bad) counts.set(cod, n);
+  });
+  const vistos = new Set<string>();
+  const esp: AccDetalleFila[] = [];
+  let espSuma = 0;
+  let dpTotal = 0;
+  (cat || ESP_DEF()).forEach((it) => {
+    const cod = String(it.cod).toUpperCase();
+    if (!cod || vistos.has(cod)) return;
+    vistos.add(cod);
+    const n = counts.get(cod) ?? 0;
+    const v = num(it.valor) || 0;
+    const nombre = ESP_CORTOS[cod] || it.nombre || cod;
+    if (it.modo === 'dp') {
+      dpTotal += n * v;
+      esp.push({ cod, nombre, n, unit: v, subtotal: n * v, esDp: true });
+    } else {
+      const unit = it.modo === 'Leq' ? v : id !== null ? (v * id) / 1000 : null;
+      if (unit !== null) espSuma += n * unit;
+      esp.push({ cod, nombre, n, unit, subtotal: unit !== null ? n * unit : null });
+    }
+  });
+
+  const leqOtros = num(fila.leqOtros) ?? 0;
+  const fitSuma = fit.reduce(
+    (s, f) => s + f.n * (leqArr?.[FIT_INFO.findIndex((x) => x.cod === f.cod)] ?? 0),
+    0,
+  );
+  return {
+    fit,
+    esp,
+    total: factor !== null ? fitSuma * factor + espSuma + leqOtros : null,
+    dpTotal,
+    dn,
+    idMm: id,
+    C,
+    mat,
+    factor,
+    leqOtros,
+  };
+}
+
+/** Reconstruye el texto `esp` («VA+2DF») desde conteos por código del catálogo, conservando
+ *  los tokens sin catálogo que ya trajera la fila. */
+export function espDesdeConteos(conteos: Record<string, number>, espActual = ''): string {
+  const partes: string[] = [];
+  for (const [cod, n] of Object.entries(conteos)) {
+    if (n > 0) partes.push(`${n > 1 ? n : ''}${cod.toUpperCase()}`);
+  }
+  parseEsp(espActual).forEach(({ cod, bad }) => {
+    if (bad) partes.push(cod);
+  });
+  return partes.join('+');
+}

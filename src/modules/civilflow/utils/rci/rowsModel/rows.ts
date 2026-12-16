@@ -183,6 +183,9 @@ export interface FilaRamalRci {
   /** Caudal/presión EQUILIBRADOS del ramal con la presión real de su nudo. */
   Qeq: number | null;
   Peq: number | null;
+  /** Nombre del aporte que GOBIERNA el nudo de conexión (mayor presión requerida): a su
+   *  presión se equilibran Qeq/Peq de esta fila. Vacío sin cálculo. */
+  gobiernaEn?: string;
   /** true si la ruta del ramal cerró con datos completos. */
   ok: boolean;
   /* Accesorios del BRAZO (los que consume brazoAccessories): las 7 estándar en el orden
@@ -248,6 +251,31 @@ export function filasRamales(red: Red | undefined, rd: RedResult | null): FilaRa
       Vmax: res?.valid && res.Vmax !== undefined ? res.Vmax : null,
       Qeq: x?.Qeq ?? null,
       Peq: x?.Peq ?? null,
+      /* Quién gobierna el nudo de conexión (su presión equilibra esta fila): se muestra con
+       * la ETIQUETA DEL DIBUJO (RRCI4, sufijo del id estable), la misma que la columna Ramal
+       * — no el nombre de cálculo R# del extractor, que confundía (ped. usuario). */
+      gobiernaEn: (() => {
+        const nodoCon = con ? rd?.nodes?.[con] : undefined;
+        /* Gobernante global del solver; si el nudo no resolvió, el local (mayor P entre
+         * aportes), misma regla que la tabla de Nudos. */
+        let gov = nodoCon?.gov;
+        if (!gov && nodoCon?.inflows?.length) {
+          gov = nodoCon.inflows[0];
+          for (const f of nodoCon.inflows) if (f.P > gov.P) gov = f;
+        }
+        if (!gov) return undefined;
+        const rotuloDe = (id: unknown, fallback: string): string => {
+          const s = String(id || '');
+          return s.includes('|') ? s.slice(s.indexOf('|') + 1) : fallback;
+        };
+        return gov.tipo === 'ramal'
+          ? rotuloDe(gov.x.r.id, gov.x.nombre)
+          : gov.y.ramal
+            ? rotuloDe(gov.y.ramal.r.id, gov.y.ramal.nombre)
+            : gov.y.t?.nombre
+              ? String(gov.y.t.nombre)
+              : `T${gov.y.i + 1}`;
+      })(),
       ok: !!res?.valid,
       /* Accesorios del brazo tal como los trae la fila del estado (TuberiaRow). */
       c45: num(r.c45),
@@ -370,7 +398,10 @@ export function filasTramos(
     const esLlegada = txtDe(t.a) === raiz;
     const desg = desgloseDeTramo(t, esLlegada, techo, altDeriv);
     const dnTramo = txtDe(t.dn) || 'auto';
-    /* Q propio vs de otros en el nudo de inicio (los aportes que este tramo RECIBE). */
+    /* Q propio vs de otros en el nudo de inicio (los aportes que este tramo RECIBE).
+     * Equilibrado (Qb), no el Q crudo de cada aporte: el tramo aguas abajo (hacia la raíz,
+     * sentido inverso a las flechas) lleva la SUMA equilibrada del nudo — ej: en A llegan
+     * RRCI1+RRCI3 y RRCI4 lleva Q1eq+Q3eq, no Q1+Q3 sin equilibrar. */
     let qPropio: number | null = null;
     let qOtros: number | null = null;
     const nudo = nodosRes[txtDe(t.de)];
@@ -378,8 +409,8 @@ export function filasTramos(
       let a = 0;
       let b = 0;
       for (const f of nudo.inflows) {
-        if (f.tipo === 'ramal') a += f.Q;
-        else b += f.Q;
+        if (f.tipo === 'ramal') a += f.Qb ?? f.Q;
+        else b += f.Qb ?? f.Q;
       }
       qPropio = a;
       qOtros = b;

@@ -3,13 +3,12 @@
  * verificación» del motor (mismo contrato que rciEngine.test): si estos números se rompen, la
  * tabla que ve el diseñador se desvió del motor. Tolerancias ±0.05 (±0.5 en presiones grandes).
  * Los escenarios de nudos y de perfil/siembra viven en rowsModelNodes.test.ts y
- * rowsModelProfile.test.ts.
+ * rowsModelProfile.test.ts. Gabinetes y bomba/tanque viven en rowsModelEquipment.test.ts.
+ * Cada prueba crea su entrada desde rowsModelFixtures.ts: sin estado compartido por mutación.
  */
 import { describe, expect, it } from 'vitest';
 import { compute, clasificar } from '../../../lib/rci/index.ts';
-import { ejemploVerificacion } from '../../../lib/rci/example.ts';
 import { extraerGris } from '../extract.ts';
-import type { DrawingData, RawElement } from '../../drawingSyncTypes.ts';
 import {
   desgloseDeTramo,
   filasRamales,
@@ -23,28 +22,29 @@ import {
   resumenTipologias,
   sembrarRci,
 } from '../RCIRowsModel.ts';
-import { filasGabinete } from '../RCIRowsModel2.ts';
 import {
   datosRectangulo,
   inchOf,
-  kvCuarto,
-  kvDemandas,
-  kvJockey,
-  kvSeleccion,
-  kvSuccion,
-  kvTanque,
   RUTA_DE,
   rangoTipologia,
   sismoConteo,
   stripDerivacion,
   SUBS_POR_TAB,
 } from '../RCIRowsModelExtras.ts';
-import { cerca, ejemploRows } from './rowsModelTestHelpers.ts';
+import { cerca } from './rowsModelTestHelpers.ts';
+import { crearDocumentoPlantaRci, crearEstadoEjemplo } from './rowsModelFixtures.ts';
 
-const { st, tips, R } = ejemploRows();
+/** Ejemplo de verificación (entrada literal) ya clasificado y calculado, nuevo por prueba. */
+function ejemploCalculado() {
+  const st = crearEstadoEjemplo();
+  const tips = clasificar(st);
+  const R = compute(st, tips);
+  return { st, tips, R };
+}
 
 describe('rowsModel · tablas del piso activo contra el ejemplo de verificación', () => {
   it('ramales: R1 cierra con 87.87 gpm @ 19.70 psi y R2 se equilibra a la presión del nudo A', () => {
+    const { st, R } = ejemploCalculado();
     /* Doctrine: fluyen todos los dibujados (16), no solo los del área de diseño (7). */
     const filas = filasRamales(st.redes.A, R.red);
     expect(filas.map((f) => f.nombre)).toEqual(['R2', 'R1', 'R3']);
@@ -63,6 +63,7 @@ describe('rowsModel · tablas del piso activo contra el ejemplo de verificación
   });
 
   it('tramos: T2 con desglose 1.92 planta + 2.80 bajada; la derivación C queda en 311.17 @ 45.08', () => {
+    const { st, R } = ejemploCalculado();
     const filas = filasTramos(st.redes.A, R.red, 5.3, 2.5);
     expect(filas.map((f) => f.nombre)).toEqual(['T1', 'T2']);
     const t1 = filas[0];
@@ -90,6 +91,7 @@ describe('rowsModel · tablas del piso activo contra el ejemplo de verificación
   });
 
   it('criterios de rociadores: área de diseño 1066.24 ft², 7 rociadores y remoto 16.34 @ 8.51', () => {
+    const { R } = ejemploCalculado();
     const diseno = kvRociadorDiseno(R.roc, R.roc.hz.qr ? 'Sí' : 'No', 'Húmedo');
     const porL = new Map(diseno.map((k) => [k.l, k]));
     expect(porL.get('Área de diseño adoptada')!.v).toContain('1.066,2');
@@ -105,6 +107,7 @@ describe('rowsModel · tablas del piso activo contra el ejemplo de verificación
   });
 
   it('tipologías: una T1 con los 3 pisos, representativo P3 y derivación 45.08 psi / 311.17 gpm', () => {
+    const { st, tips, R } = ejemploCalculado();
     const filas = filasTipologias(st, tips);
     expect(filas.map((f) => f.nombre)).toEqual(['P3', 'P2', 'P1']);
     expect(filas.map((f) => f.esRep)).toEqual([true, false, false]);
@@ -120,6 +123,7 @@ describe('rowsModel · tablas del piso activo contra el ejemplo de verificación
   });
 
   it('montante y siamesa: ruta 500 gpm @ 127.36 psi y siamesa 125.1 psi', () => {
+    const { R } = ejemploCalculado();
     const sia = kvSiamesa(R.sia);
     expect(sia[0].v).toBe('125,1');
   });
@@ -127,6 +131,7 @@ describe('rowsModel · tablas del piso activo contra el ejemplo de verificación
 
 describe('rowsModel · verificaciones agrupadas', () => {
   it('las verificaciones del ejemplo quedan repartidas entre los grupos y todas CUMPLE', () => {
+    const { R } = ejemploCalculado();
     const grupos = filasVerificaciones(R.checks);
     const total = grupos.reduce((a, g) => a + g.items.length, 0);
     expect(total).toBe(43);
@@ -198,78 +203,9 @@ describe('rowsModel · verificaciones agrupadas', () => {
 });
 
 describe('rowsModel · flujo completo dibujo → sembrar → compute', () => {
-  /** El trazo de una ramal con `n` rociadores en sus vértices (igual que el test del extractor). */
-  function ramalRci(id: string, pts: number[][], totalL: number, rociadores: number): RawElement {
-    const accMed: Record<string, string> = {};
-    for (let i = 0; i < rociadores; i++) accMed[`accMed${i}`] = 'rociador';
-    return { id, net: 'rci', tipo: 'ramal', pts, totalL, accMed, material: 'Acero SCH 40' };
-  }
-
   it('la planta extraída, sembrada con planta = planId, computa: la red cierra en la derivación', () => {
     /* Planta mínima: T1 (planta) → T2 (a la derivación del montante), 2 ramales con rociadores. */
-    const doc: DrawingData = {
-      ramales: [
-        {
-          id: 't1',
-          material: 'Acero SCH 40',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [0, 0],
-            [3.87, 0],
-          ],
-          totalL: 3.87,
-        },
-        {
-          id: 't2',
-          material: 'Acero SCH 40',
-          net: 'rci',
-          tipo: 'ramal',
-          pts: [
-            [3.87, 0],
-            [5.79, 0],
-          ],
-          totalL: 1.92,
-        },
-        ramalRci(
-          'r1',
-          [
-            [0, -22.2],
-            [0, -17.76],
-            [0, -13.32],
-            [0, -8.88],
-            [0, -4.44],
-            [0, 0],
-          ],
-          22.2,
-          5,
-        ),
-        ramalRci(
-          'r2',
-          [
-            [-18.67, 0],
-            [-14.936, 0],
-            [-11.202, 0],
-            [-7.468, 0],
-            [-3.734, 0],
-            [0, 0],
-          ],
-          18.67,
-          5,
-        ),
-      ],
-      bajantes: [
-        {
-          id: 'm1',
-          net: 'rci',
-          tipo: 'montante',
-          code: 'MRCI1',
-          x: 5.79,
-          y: 0,
-          material: 'Acero SCH 10',
-        },
-      ],
-    };
+    const doc = crearDocumentoPlantaRci();
     const gris = extraerGris([{ planId: '9', label: 'P1', npt: 0, doc }]);
     const est = sembrarRci(gris.estado, 'Torre');
     est.clas.sistema = 'Húmedo';
@@ -297,7 +233,7 @@ describe('rowsModel · flujo completo dibujo → sembrar → compute', () => {
     /* Orig. usuario: Piso 2 completo en la tabla pero chip «Sin red» — la fila quedó con
      * planta='A' (fallback de antes de tener plano) y la red vive bajo su planId real.
      * La semilla la calienta y clasificar resuelve la planta desde el planId. */
-    const est = ejemploVerificacion();
+    const est = crearEstadoEjemplo();
     const redBuena = est.redes['A'];
     delete est.redes['A'];
     est.redes['77'] = redBuena;
@@ -319,88 +255,9 @@ describe('rowsModel · flujo completo dibujo → sembrar → compute', () => {
   });
 });
 
-describe('rowsModelRci2 · gabinetes', () => {
-  it('filasGabinete: 4 tramos, salidas de 250 gpm arriba y 500 gpm @ 127.36 psi en la brida', () => {
-    const gab = filasGabinete(R.edif, R.gab);
-    expect(gab).toHaveLength(4);
-    expect(gab[0].desde).toBe('Gab P3');
-    expect(gab[0].hasta).toBe('Gab P2');
-    expect(gab[0].salida).toBe(true);
-    cerca(gab[0].qSalida!, 250, 0.01);
-    expect(gab[2].salida).toBe(false);
-    expect(gab[3].desde).toBe('Base');
-    expect(gab[3].hasta).toBe('CB');
-    cerca(gab[3].Q!, 500, 0.01);
-    cerca(gab[3].Pfin!, 127.36, 0.5);
-    cerca(gab[3].Leq!, 34.53, 0.05);
-    cerca(gab[3].Ltotal!, 37.53, 0.05);
-    expect(gab[3].dnUsado).toBe('4"');
-    /* Estado del HTML: OK / REGULAR → "Válv. reguladora". */
-    expect(gab[0].estado).toBe('OK');
-    expect(gab[1].estado).toBe('Válv. reguladora');
-    expect(gab[0].acc).toBe('');
-    expect(gab[3].acc).toBe('3 tee · 2 comp · 1 ret');
-  });
-
-  it('sin ruta de gabinetes (exigeSP No) devuelve []', () => {
-    const est2 = ejemploVerificacion();
-    est2.local.exigeSP = 'No';
-    const tips2 = clasificar(est2);
-    const R2 = compute(est2, tips2);
-    expect(R2.gab).toBeNull();
-    expect(filasGabinete(R2.edif, R2.gab)).toEqual([]);
-  });
-});
-
-describe('rowsModelRci2 · cards de bomba y tanque (renderBomba)', () => {
-  it('kvDemandas: D1 411.2 gpm y D2 500 gpm @ 128.16 psi netos', () => {
-    const dem = kvDemandas(R.bomba);
-    const m = new Map(dem.map((k) => [k.l, k]));
-    expect(m.get('D1 · Rociadores + mangueras')!.v).toBe('411,2');
-    expect(m.get('D1 · Rociadores + mangueras')!.nota).toContain('69,84');
-    expect(m.get('D2 · Montantes (gabinetes)')!.v).toBe('500,0');
-    expect(m.get('D2 · Montantes (gabinetes)')!.nota).toContain('128,16');
-  });
-
-  it('kvSeleccion: 500 gpm @ 141 psi, motor 75 HP y piso que gobierna P3 (T1)', () => {
-    const sel = kvSeleccion(R.bomba, R.edif, st.bomba.qrManual, st.bomba.margen);
-    const m = new Map(sel.map((k) => [k.l, k]));
-    expect(m.get('Caudal nominal')!.v).toBe('500');
-    expect(m.get('Caudal nominal')!.nota).toBe('Tamaño estándar NFPA 20');
-    expect(m.get('Presión neta nominal')!.v).toBe('141');
-    expect(m.get('Presión neta nominal')!.nota).toContain('10 %');
-    expect(m.get('Motor comercial mínimo')!.v).toBe('75,0');
-    expect(m.get('Presión a caudal cero (churn)')!.v).toBe('169,2');
-    expect(m.get('Piso que gobierna')!.v).toBe('P3 (T1)');
-    expect(m.get('Succión / descarga mínimas')!.v).toBe('5" / 5"');
-  });
-
-  it('kvCuarto: la brida exige 69.84 psi (D1) y 127.36 psi (D2)', () => {
-    const cb = kvCuarto(R.edif, R.gab);
-    const m = new Map(cb.map((k) => [k.l, k]));
-    expect(m.get('Presión exigida en la brida (CB) D1 / D2')!.v).toBe('69,8 / 127,4');
-    expect(m.get('Caudal D1 / D2')!.v).toBe('311,2 / 500,0');
-    /* El cuarto trae accesorios: Leq 34.53 m en D2. */
-    expect(m.get('Ø usado · Leq D1 / D2')!.v).toContain('34,53');
-  });
-
-  it('kvSuccion / kvJockey / kvTanque: NPSH 7.2, jockey 170/160/155 y tanque 56.8 m³', () => {
-    const suc = kvSuccion(R.bomba, st.bomba.npshr, st.bomba.margenNpsh);
-    const m = new Map(suc.map((k) => [k.l, k]));
-    cerca(parseFloat(m.get('NPSH disponible')!.v.replace(',', '.')), 7.2, 0.05);
-    expect(m.get('NPSH disponible')!.nota).toContain('3,5');
-    expect(m.get('Velocidad en succión al 150 %')!.nota).toBe('≤ 4,57 m/s');
-    const jk = kvJockey(R.bomba);
-    expect(jk.map((k) => k.v)).toEqual(['170', '160', '155']);
-    const tq = kvTanque(R.bomba, R.tanque);
-    expect(tq[2].v).toBe('56,8');
-    expect(tq[2].nota).toContain('T1');
-    expect(tq[1].nota).toBe('30 min');
-  });
-});
-
 describe('rowsModelRci2 · rectángulo de fuego y sismo', () => {
   it('datosRectangulo: 11.94 × 8.29 m con 7 rociadores (3 + 3 + 1)', () => {
+    const { R } = ejemploCalculado();
     const r = datosRectangulo(R.roc);
     cerca(r.Llargo, 11.94, 0.05);
     cerca(r.Acorto, 8.29, 0.05);
@@ -421,6 +278,7 @@ describe('rowsModelRci2 · rectángulo de fuego y sismo', () => {
   });
 
   it('sismoConteo: montante 14.7 m, four = 1 (losaRestr Sí), acop = 6 y holgura de 100 mm desde 4"', () => {
+    const { st, R } = ejemploCalculado();
     const k = sismoConteo(R.edif, st.pisos.rows, st.sp, st.local, st.redes)!;
     cerca(k.hM, 14.7, 0.05);
     expect(k.nPen).toBe(2);
@@ -449,6 +307,7 @@ describe('rowsModelRci2 · rectángulo de fuego y sismo', () => {
   });
 
   it('rangoTipologia y caso losaRestr "No": fourInt pasa a 1 y four a 2', () => {
+    const { st, tips, R } = ejemploCalculado();
     expect(rangoTipologia(tips.groups[0], st.pisos.rows)).toBe('P1, P2, P3');
     const localNo = { ...st.local, losaRestr: 'No' };
     const k2 = sismoConteo(R.edif, st.pisos.rows, st.sp, localNo, st.redes)!;
@@ -461,11 +320,12 @@ describe('rowsModelRci2 · rectángulo de fuego y sismo', () => {
 
 describe('rowsModelRci2 · strip de derivación', () => {
   it('stripDerivacion: 311.17 gpm @ 45.08 psi; null sin red o con avisos', () => {
+    const { R } = ejemploCalculado();
     const s = stripDerivacion(R.red);
     cerca(s!.Q, 311.17);
     cerca(s!.P, 45.08, 0.5);
     expect(stripDerivacion(null)).toBeNull();
-    const est2 = ejemploVerificacion();
+    const est2 = crearEstadoEjemplo();
     est2.redes.A.ramales = [];
     const R2 = compute(est2, clasificar(est2));
     expect(R2.red!.errs.length).toBeGreaterThan(0);
@@ -524,6 +384,7 @@ describe('rowsModelRci2 · mapa de navegación (RUTA_DE + SUBS_POR_TAB)', () => 
   });
 
   it('los go reales del ejemplo caen todos en una sub-pestaña del mapa (sin huérfanas)', () => {
+    const { R } = ejemploCalculado();
     const subs = new Set(Object.keys(SUBS_POR_TAB));
     const subIds = new Map(
       Object.entries(SUBS_POR_TAB).map(([t, ss]) => [t, new Set(ss.map((s) => s.id))]),

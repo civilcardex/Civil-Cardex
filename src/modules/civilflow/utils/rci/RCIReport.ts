@@ -4,6 +4,7 @@
  * misma forma en que gas agrega su tabla y ep la suya.
  */
 import { clasificar, compute, num } from '../../lib/rci/index.ts';
+import { fmtEs } from '../../lib/rci/fmtEs.ts';
 import type { PisoRow, RciState, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
 import {
   evaluarZona,
@@ -23,9 +24,8 @@ export interface RciInforme {
   fallos: string[];
 }
 
-/** Num con 2 decimales o '—' cuando el dato no llegó (0 legítimo se muestra como 0.00). */
-const f2 = (n: number | null | undefined): string =>
-  typeof n === 'number' && isFinite(n) ? n.toFixed(2) : '—';
+/** Num con 2 decimales o '—' cuando el dato no llegó (0 legítimo se muestra como 0,00). */
+const f2 = (n: number | null | undefined): string => fmtEs(n);
 
 /** Entero o '—'. Ej: gpm de la bomba cuando el estado aún no cierra la hidráulica. */
 const f0 = (n: number | null | undefined): string =>

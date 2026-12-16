@@ -182,13 +182,21 @@ export function mezclarOverrides(gris: GrisRci, prev?: RciState | null): MezclaR
   for (const key of Object.keys(g.redes)) {
     const grisRed = g.redes[key];
     const prevRed = prevRedes[key];
-    /* Raíz guardada con clave muerta en el grafo fresco (esquema viejo remapeado, ej. la «D»
-     * del estado anterior, hoy clave de otro nudo o inexistente) cede ante la detección
-     * fresca: siPrev la conservaba para siempre y el piso quedaba anclado a un nudo fantasma
-     * con aviso permanente (ped. usuario). Override manual con clave VIVA sigue persistiendo. */
+    /* La derivación del piso es el MONTE detectado (raíz fresca): la guardada solo se
+     * conserva si sigue viva Y sin tramo de salida en el grafo fresco (una derivación con
+     * salida no puede ser raíz — el aviso «tiene tramo de salida» la delata). Clave muerta
+     * (esquema viejo remapeado, ej. la «D» anterior) o con salida → manda la detección
+     * fresca del montante, de donde salen todos los cálculos (ped. usuario). */
     const raizPrev = prevRed?.raiz ?? '';
+    const prevTieneSalida =
+      (grisRed.tramos || []).some((t) => String(t.de || '') === raizPrev) ||
+      (grisRed.ramales || []).some(
+        (r) => String(r.nudoEntrada || '') === raizPrev && String(r.con || '') !== raizPrev,
+      );
     const raiz =
-      raizPrev && Object.prototype.hasOwnProperty.call(grisRed.nodos || {}, raizPrev)
+      raizPrev &&
+      !prevTieneSalida &&
+      Object.prototype.hasOwnProperty.call(grisRed.nodos || {}, raizPrev)
         ? raizPrev
         : (grisRed.raiz ?? '');
     est.redes[key] = {
@@ -282,6 +290,8 @@ function mezclarFilas(
   for (const grisFila of grises) grisPorId.set(idDe(grisFila), grisFila);
   const mezclada = (grisFila: TuberiaRow): TuberiaRow => {
     const p = prevPorId.get(idDe(grisFila));
+    /* Accesorios digitados en el modal (accManual): sus conteos ganan sobre los del dibujo. */
+    const manual = p?.accManual === true || p?.accManual === 'true';
     if (tipo === 'ramal') {
       return {
         ...grisFila,
@@ -299,6 +309,11 @@ function mezclarFilas(
         ret: siPrev(p?.ret, ''),
         troc: siPrev(p?.troc, ''),
         zr: siPrev(p?.zr, ''),
+        c45: manual ? siPrev(p?.c45, grisFila.c45) : grisFila.c45,
+        c90: manual ? siPrev(p?.c90, grisFila.c90) : grisFila.c90,
+        clr: manual ? siPrev(p?.clr, grisFila.clr) : grisFila.clr,
+        tee: manual ? siPrev(p?.tee, grisFila.tee) : grisFila.tee,
+        accManual: manual ? true : grisFila.accManual,
       };
     }
     return {
@@ -310,6 +325,11 @@ function mezclarFilas(
       mar: siPrev(p?.mar, ''),
       comp: siPrev(p?.comp, ''),
       ret: siPrev(p?.ret, ''),
+      c45: manual ? siPrev(p?.c45, grisFila.c45) : grisFila.c45,
+      c90: manual ? siPrev(p?.c90, grisFila.c90) : grisFila.c90,
+      clr: manual ? siPrev(p?.clr, grisFila.clr) : grisFila.clr,
+      tee: manual ? siPrev(p?.tee, grisFila.tee) : grisFila.tee,
+      accManual: manual ? true : grisFila.accManual,
     };
   };
   const salidas: TuberiaRow[] = [];

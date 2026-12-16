@@ -142,16 +142,16 @@ describe('mezclarOverrides — lo amarillo sobrevive por id estable', () => {
     expect(Number(m3.estado.mont.hD)).toBe(2.2);
   });
 
-  it('raiz/zRam/cota de derivación digitados en la red sobreviven; nudo nuevo del gris se añade', () => {
+  it('raiz guardada CON salida cede al montante fresco; zRam/cota digitados sobreviven', () => {
     const m1 = mezclarOverrides(extraerGris(pisosEjemplo()), null);
     const prev = m1.estado;
-    prev.redes['p1'].raiz = 'B';
+    prev.redes['p1'].raiz = 'B'; /* B tiene tramo de salida (B→C): no puede ser derivación */
     prev.redes['p1'].zRam = 4.2;
     prev.redes['p1'].nodos!['C'].z = 2.9;
     delete prev.redes['p1'].nodos!.B; // nudo nuevo para el merge: lo aporta el gris
 
     const m2 = mezclarOverrides(extraerGris(pisosEjemplo()), prev);
-    expect(m2.estado.redes['p1'].raiz).toBe('B');
+    expect(m2.estado.redes['p1'].raiz).toBe('C');
     expect(Number(m2.estado.redes['p1'].zRam)).toBe(4.2);
     expect(Number(m2.estado.redes['p1'].nodos?.C?.z)).toBe(2.9);
     /* El nudo B reaparece con la cota del dibujo (vacía) y A sigue sin cota digitada. */
@@ -166,6 +166,28 @@ describe('mezclarOverrides — lo amarillo sobrevive por id estable', () => {
     prev.redes['p1'].raiz = 'ZZ'; /* clave de esquema viejo: ya no existe en nodos frescos */
     const m2 = mezclarOverrides(extraerGris(pisosEjemplo()), prev);
     expect(m2.estado.redes['p1'].raiz).toBe(raizGris);
+  });
+
+  it('accesorios digitados en el modal (accManual) ganan sobre los del dibujo al re-mezclar', () => {
+    const m1 = mezclarOverrides(extraerGris(pisosEjemplo()), null);
+    const prev = m1.estado;
+    const ram = prev.redes['p1'].ramales[0];
+    ram.accManual = true;
+    ram.c90 = 3;
+    ram.tee = 2;
+    const tra = prev.redes['p1'].tramos[0];
+    if (tra) {
+      tra.accManual = true;
+      tra.c90 = 4;
+    }
+    const m2 = mezclarOverrides(extraerGris(pisosEjemplo()), prev);
+    const ram2 = m2.estado.redes['p1'].ramales.find((r) => r.id === ram.id);
+    expect(Number(ram2?.c90)).toBe(3);
+    expect(Number(ram2?.tee)).toBe(2);
+    if (tra) {
+      const tra2 = m2.estado.redes['p1'].tramos.find((t) => t.id === tra.id);
+      expect(Number(tra2?.c90)).toBe(4);
+    }
   });
 
   it('red sin prev en el merge (clave nueva) sale completa del gris', () => {

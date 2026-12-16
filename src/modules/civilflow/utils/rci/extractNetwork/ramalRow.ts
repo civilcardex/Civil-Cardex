@@ -10,6 +10,7 @@ import {
   RE_TEE,
   codoEnVertice,
   contarAcc,
+  espDesdeAccMed,
   teesEnVertice,
 } from './puras.ts';
 
@@ -83,7 +84,7 @@ export function filaDeRamal(a: ArgsFilaRamal, d: DepsFilaRamal): TuberiaRow {
     mar: '',
     comp: '',
     ret: '',
-    esp: '',
+    esp: espDesdeAccMed(t.acc),
     leqOtros: '',
     zr: '',
     con,
