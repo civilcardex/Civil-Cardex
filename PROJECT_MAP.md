@@ -16,6 +16,8 @@ Persistencia: **Supabase** (Postgres con RLS + RPCs SECURITY DEFINER + Edge Func
 
 ## Raíz — configuración
 
+- `docs/` — [Ocho planes de modularización](docs/README.md) con controles de regresión para los 63 archivos del inventario.
+
 | Archivo | Propósito |
 |---|---|
 | `package.json` | scripts: dev / build (cliente + prerender SSR en postbuild) / test / lint / typecheck / bundle:budget + simple-git-hooks (pre-commit lint-staged) |
