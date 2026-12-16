@@ -143,9 +143,9 @@ test('las 17 subpestañas de /docs tienen URL en español y guía práctica', as
   await expect(page.getByRole('heading', { name: 'Manual de usuario' })).toBeVisible();
 });
 
-test('/docs muestra solo «Documentación» en la pestaña', async ({ page }) => {
+test('/docs muestra el título completo con marca en la pestaña', async ({ page }) => {
   await page.goto('/docs');
-  await expect(page).toHaveTitle('Documentación');
+  await expect(page).toHaveTitle('Documentación de Civil Flow y Civil Manager | Civil Cardex');
 });
 
 test('los enlaces antiguos de documentación abren su nueva URL', async ({ page }) => {
