@@ -136,7 +136,15 @@ async function aplicarCadena(db) {
     }
   }
   // El bloque PK de la excluida 20261005000025 se reaplica verbatim tras el fix del trigger.
-  await db.exec(bloquePkProyectos());
+  // Desde 20261217000000 las FKs de las tablas hijas referencian la PK (antes, el único de
+  // slug): volver a soltarla aquí fallaría con 2BP01. Si la PK ya es la correcta no hay nada
+  // que rehacer; el bloque solo corre en el caso histórico que lo necesitaba.
+  const pk = await db.query(`
+    select 1 from pg_constraint
+     where conrelid = 'public.cf_proyectos'::regclass and contype = 'p'
+      and conname = 'cf_proyectos_pkey' and pg_get_constraintdef(oid) = 'PRIMARY KEY (id)'
+  `);
+  if (pk.rows.length === 0) await db.exec(bloquePkProyectos());
 
   if (fallos.length > 0) {
     throw new Error(`migraciones de la cadena que no aplicaron:\n  - ${fallos.join('\n  - ')}`);
