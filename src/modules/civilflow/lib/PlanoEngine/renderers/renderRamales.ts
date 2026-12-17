@@ -99,11 +99,41 @@ function pintaTextosExtremosRci(ctx: CanvasRenderingContext2D, engine: IPlanoEng
     posX: number;
     posY: number;
   }[] = [];
+  // Grid espacial (celda = radio 0.5 px): un grupo a <0.5 px solo puede vivir en la celda
+  // propia o una vecina, así que el find lineal se reduce a esas 9 celdas. Se conserva la
+  // equivalencia exacta: el punto del grupo sigue siendo el del PRIMER miembro (no hay
+  // encadenamiento por miembros) y si varios grupos quedan a <0.5 px gana el creado antes.
+  const CELDA_NUDO = 0.5;
+  const gridNudos = new Map<string, number[]>();
+  const claveCelda = (x: number, y: number): string =>
+    `${Math.floor(x / CELDA_NUDO)},${Math.floor(y / CELDA_NUDO)}`;
   for (const cand of candidatos) {
-    const g = gruposNudo.find((g) => Math.hypot(g.pt[0] - cand.pt[0], g.pt[1] - cand.pt[1]) < 0.5);
-    if (!g)
-      gruposNudo.push({ pt: cand.pt, miembros: [cand], ganador: cand, posX: cand.x, posY: cand.y });
-    else {
+    let g: (typeof gruposNudo)[number] | undefined;
+    let mejorIdx = Infinity;
+    const cx = Math.floor(cand.pt[0] / CELDA_NUDO);
+    const cy = Math.floor(cand.pt[1] / CELDA_NUDO);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const bucket = gridNudos.get(`${cx + dx},${cy + dy}`);
+        if (!bucket) continue;
+        for (const idx of bucket) {
+          if (idx >= mejorIdx) continue;
+          const gg = gruposNudo[idx];
+          if (Math.hypot(gg.pt[0] - cand.pt[0], gg.pt[1] - cand.pt[1]) < CELDA_NUDO) {
+            g = gg;
+            mejorIdx = idx;
+          }
+        }
+      }
+    }
+    if (!g) {
+      g = { pt: cand.pt, miembros: [cand], ganador: cand, posX: cand.x, posY: cand.y };
+      gruposNudo.push(g);
+      const clave = claveCelda(cand.pt[0], cand.pt[1]);
+      const bucket = gridNudos.get(clave);
+      if (bucket) bucket.push(gruposNudo.length - 1);
+      else gridNudos.set(clave, [gruposNudo.length - 1]);
+    } else {
       g.miembros.push(cand);
       if (cand.r.id === engine.selId && g.ganador.r.id !== engine.selId) g.ganador = cand;
     }
