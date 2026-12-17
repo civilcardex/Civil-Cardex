@@ -152,8 +152,11 @@ export function cmPatchDePresupuestos(
  * Sin base confirmada pero con alcance recuperado (borrador abierto sin red tras reiniciar la
  * pestaña: la base en memoria se perdió): conserva los IDs de ese alcance y les suma lo que
  * cambió desde el estado recuperado, sin volver a las listas vacías — un guardado posterior de
- * otra colección (p. ej. `config`) ya no los descarta. Sin base ni alcance devuelve listas
- * vacías (el borrador es completo). Ej: borrar `P0` → `{ editados: [], eliminados: ['P0'] }`.
+ * otra colección (p. ej. `config`) ya no los descarta. Un alcance recuperado con
+ * `presupuestos: null` (borrador de solo colecciones) se trata como listas vacías: igual se
+ * compara contra `rec.base` (el estado del borrador) para no perder presupuestos editados
+ * después de recuperar. Sin base ni alcance devuelve listas vacías (el borrador es completo).
+ * Ej: borrar `P0` → `{ editados: [], eliminados: ['P0'] }`.
  */
 export function cmPresupuestosPendientesDe(
   scope: CmStorageScope,
@@ -163,16 +166,17 @@ export function cmPresupuestosPendientesDe(
   const base = key ? basesConfirmadas.get(key) : undefined;
   if (!base) {
     const rec = key ? alcanceRecuperadoDe(scope) : null;
-    if (!rec?.presupuestos) return { editados: [], eliminados: [] };
+    if (!rec) return { editados: [], eliminados: [] };
+    // H-4: presupuestos:null (solo colecciones) cuenta como vacío, pero igual se compara
+    // contra rec.base: lo editado DESPUÉS de recuperar se registra en vez de perderse.
+    const previo = rec.presupuestos ?? { editados: [], eliminados: [] };
     const patch = cmPatchDePresupuestos(
       (state as unknown as Record<string, unknown>).presupuestos as Record<string, unknown>[],
       (rec.base as unknown as Record<string, unknown>).presupuestos as Record<string, unknown>[],
     );
     return {
-      editados: [
-        ...new Set([...rec.presupuestos.editados, ...patch.upserts.map((p) => String(p.id))]),
-      ],
-      eliminados: [...new Set([...rec.presupuestos.eliminados, ...patch.deleteIds])],
+      editados: [...new Set([...previo.editados, ...patch.upserts.map((p) => String(p.id))])],
+      eliminados: [...new Set([...previo.eliminados, ...patch.deleteIds])],
     };
   }
   const patch = cmPatchDePresupuestos(

@@ -444,4 +444,50 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     // Sin base confirmada NO vuelven las 11 claves: manda el alcance recuperado + el diff real.
     expect(drafts.get(key(scope))?.scope).toEqual(['config']);
   });
+
+  it('H-4: presupuestos editados tras recuperar offline no pierden su marca al cerrar/reabrir', async () => {
+    // Borrador de solo colecciones (config) SIN marca de presupuestos: al recuperar offline el
+    // alcance queda con presupuestos null; editar P1 y luego config debe conservar {P1}.
+    const semilla = defaultState();
+    rpc.mockResolvedValue({ data: null, error: null });
+    await civilManagerSave(semilla, scope);
+    const borrador = {
+      ...semilla,
+      config: { ...semilla.config, salario_base: semilla.config.salario_base + 5 },
+    };
+    await saveCmDraft(scope, borrador);
+    expect(drafts.get(key(scope))?.scope).toEqual(['config']);
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'sin conexión' } });
+    const recuperado = await civilManagerLoad(scope);
+    expect(recuperado).toEqual(borrador);
+    const editado = {
+      ...recuperado!,
+      presupuestos: [
+        { id: 'P1', codigo: 'B1', nombre: 'Presupuesto 1' },
+      ] as unknown as CivilManagerState['presupuestos'],
+    };
+    await saveCmDraft(scope, editado);
+    expect(drafts.get(key(scope))?.presupuestos).toEqual({ editados: ['P1'], eliminados: [] });
+    // Cierra/reabre sin red y cambia solo config: la marca de P1 sigue en IDB.
+    fijarBaseCm(scope, null);
+    limpiarAlcanceRecuperado(scope);
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'sin conexión' } });
+    expect(await civilManagerLoad(scope)).toEqual(editado);
+    await saveCmDraft(scope, {
+      ...editado!,
+      config: { ...editado!.config, salario_base: editado!.config.salario_base + 1 },
+    });
+    expect(drafts.get(key(scope))?.presupuestos).toEqual({ editados: ['P1'], eliminados: [] });
+    // Al volver la red, P1 se superpone y P2 ajeno sobrevive.
+    rpc.mockResolvedValueOnce({
+      data: {
+        proyectos: [{ id: scope.proyectoId, updated_at: '2026-01-07T10:00:00Z' }],
+        config: {},
+        presupuestos: [{ id: 'P2', codigo: 'B2', nombre: 'De otra sesión' }],
+      },
+      error: null,
+    });
+    const cargado = await civilManagerLoad(scope);
+    expect(cargado?.presupuestos.map((p) => p.id).sort()).toEqual(['P1', 'P2']);
+  });
 });
