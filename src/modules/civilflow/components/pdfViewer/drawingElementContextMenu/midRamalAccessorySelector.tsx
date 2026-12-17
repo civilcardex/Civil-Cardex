@@ -60,12 +60,6 @@ export function MidRamalAccessorySelector({
     };
   }, []);
 
-  /* Una acción realizada (elegir/quitar) mantiene la sección visible aunque el punto clicado
-   *  sea una punta y el campo haya quedado vacío (ped. usuario 2026-11-19: al borrar el
-   *  rociador el desplegable desaparecía — no se podía elegir otro). Se resetea al reabrir
-   *  (el menú remonta este componente). DEBE ir antes del return de abajo (hooks). */
-  const [actuado, setActuado] = useState(false);
-
   /* rci: al abrir el menú estampa el consecutivo ROC-N de los rociadores del piso (un
    *  'rociador' pelado de un guardado viejo se normaliza a 'rociador#N' al instante —
    *  ped. usuario: el desplegable muestra el tipo y el glifo su número). Idempotente. */
@@ -96,31 +90,38 @@ export function MidRamalAccessorySelector({
       return undefined;
     }
   })();
-  const options = getAccessoryOptions(element.net, catEspRci).filter(
-    (o) => o.value !== 'llaveTerminal' && !SUBE_BAJA.has(o.value),
-  );
-  if (options.length === 0) return null;
-
-  // Clic sobre un EXTREMO (orig. usuario): el punto coincide con una PUNTA del trazo
-  // (pts[0] o la última) — el menú de extremo ofrece SOLO aparatos; el accesorio de cuerpo
-  // (y su vértice accMed) es de clics a mitad del trazo. Los VÉRTICES INTERIORES no cuentan:
-  // un rociador borrado deja el vértice huérfano y sin esto el desplegable no volvía a salir
-  // (ped. usuario 2026-11-19).
+  // Clic sobre un vértice (o punta): el accesorio de cuerpo y su vértice accMed se editan en el
+  // punto clicado. Los VÉRTICES INTERIORES cuentan: un rociador borrado deja el vértice
+  // huérfano y el desplegable debe volver a salir para reponerlo (ped. usuario 2026-11-19).
+  // En una PUNTA también se ofrece aunque el campo esté vacío: poner → quitar («Ninguno») →
+  // volver a poner (ped. usuario 2026-12-17).
   // Si ya existe un vértice accMed (casi) exactamente en el punto clicado, se edita ese
   // en lugar de insertar un vértice nuevo. Umbral 12 px = radio del glifo del rociador
   // (ped. usuario 2026-11-13: clic sobre el símbolo debe EDITARLO y mostrar «Rociador
   // colgante», no "Ninguno" + duplicado). Rociador en EXTREMO (ped. usuario 2026-11-19):
   // vive en accesorioInicio/Fin, no en accMed — el clic sobre la punta detecta cuál.
   // La resolución va desde el snapshot `element` del menú; las escrituras usan `fresh`.
-  const { clicEnExtremo, existingKey, campoExtremo, valExistente, currentVal } =
-    resolverObjetivoMidAcc({ element, hit: midRamalHit });
+  const { existingKey, campoExtremo, valExistente, currentVal } = resolverObjetivoMidAcc({
+    element,
+    hit: midRamalHit,
+  });
+  /* En rci un quiebre es un vértice del trazo y una tee nace al conectar otro ramal: los codos
+   * y la tee no se ponen a mano en el cuerpo (ped. usuario 2026-12-17). La excepción es el que
+   * YA está en ese punto: sigue listado para editarlo o quitarlo. */
+  const RCI_SOLO_GEOMETRIA = new Set(['codo45rc', 'codo90rc', 'codo90rl', 'teeDirecto']);
+  const options = getAccessoryOptions(element.net, catEspRci).filter(
+    (o) =>
+      o.value !== 'llaveTerminal' &&
+      !SUBE_BAJA.has(o.value) &&
+      !(element.net === 'rci' && RCI_SOLO_GEOMETRIA.has(o.value) && o.value !== valExistente),
+  );
+  if (options.length === 0) return null;
 
   return (
     <div style={{ padding: '4px 8px', borderTop: '1px solid #3a494a', marginTop: 4 }}>
-      {/* Bug (orig. usuario): al asignar, el vértice insertado cae EXACTO al clic → al reabrir,
-          clicEnExtremo salía true y el desplegable desaparecía sin poder eliminar. Si hay un
-          accMed/extremo existente en el punto, el desplegable se muestra igual. */}
-      {element.net !== 'san' && (!clicEnExtremo || valExistente || actuado) && (
+      {/* Siempre disponible en el punto clicado (también en la punta, aunque esté vacío):
+          poner → quitar → volver a poner sin que el desplegable desaparezca. */}
+      {element.net !== 'san' && (
         <>
           <div className="dcm-section-label-row">Accesorio en cuerpo del ramal</div>
           <select
@@ -141,7 +142,6 @@ export function MidRamalAccessorySelector({
               // Suelta el foco: si queda en el <select>, el Ctrl+Z del motor no llega (el
               // keydown se aborta sobre selects) y el usuario no puede deshacer la asignación.
               e.target.blur();
-              setActuado(true);
               const eng = engineRef.current;
               if (!eng) return;
               const fresh = ramalVivoDelPlanoCargado(eng, element.id);
