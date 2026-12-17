@@ -7,7 +7,8 @@ import { RciAccessoriesModal, type AccChanges } from './RCIAccessoriesModal.tsx'
 import { anchoValor, celdaEditable } from './RCIEditableCell.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
 import { TH10 } from '../../styles/sharedTableStyles.ts';
-import { DIAMETROS, MATERIALES, brazoAccessories } from '../../utils/rci/RCIRowsModel.ts';
+import { MATERIALES, brazoAccessories } from '../../utils/rci/RCIRowsModel.ts';
+import { diamOpcionesDe } from '../../utils/rci/diamOptions.ts';
 import type { FilaTramoRci } from '../../utils/rci/RCIRowsModel.ts';
 import { TDC, CELDA } from './RCIEditableCell.tsx';
 import { fmt } from '../../utils/rci/RCIRowsModel2.ts';
@@ -274,7 +275,7 @@ export function RciTramosTable({
                         onChange={(e) => setTramo(i, 'dn')(e.target.value)}
                         style={{ ...CELDA, width: anchoValor(f.dn) }}
                       >
-                        {DIAMETROS.map((o) => (
+                        {diamOpcionesDe(f.mat).map((o) => (
                           <option key={o} value={o}>
                             {o}
                           </option>

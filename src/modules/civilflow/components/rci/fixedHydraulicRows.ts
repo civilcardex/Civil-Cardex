@@ -6,6 +6,20 @@ export interface FijosFila {
   mat: boolean;
 }
 
+/** Id del trazo del dibujo desde el id de fila de tramo (formato `plan|trazoId#sufijo`
+ *  o `trazoId#sufijo`): el sufijo «#…» (s0t, sendt, número) se recorta; un doble `#`
+ *  (sufijo corrupto) no declara trazo y devuelve vacío (no se escribe el dibujo).
+ *  Ej: idTrazoDeFilaTramo('p1|RRCI4#s0t', 'p1') -> 'RRCI4'. */
+export function idTrazoDeFilaTramo(id: string, plan: string): string {
+  const texto = (id ?? '').trim();
+  if (!texto) return '';
+  const ultimo = texto.slice(texto.lastIndexOf('|') + 1) || texto;
+  if (texto.includes('|') && plan && texto.slice(0, texto.lastIndexOf('|')) !== plan) return '';
+  const [trazo, ...resto] = ultimo.split('#');
+  if (!trazo || resto.some((x) => x === '' || x.includes('#'))) return '';
+  return trazo;
+}
+
 /** Candados por id para ramales o tramos de la red gris. */
 export function fijosPorId(
   filas: readonly { id?: unknown; dn?: unknown; mat?: unknown }[] | undefined,

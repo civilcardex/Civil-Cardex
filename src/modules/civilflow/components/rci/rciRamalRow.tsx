@@ -10,7 +10,7 @@ import type { FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
 import { brazoAccessories } from '../../utils/rci/RCIRowsModel.ts';
 import { fmtEs } from '../../lib/rci/fmtEs.ts';
 import type { EspAcc } from '../../lib/rci/types.ts';
-import { DIAM_BY_MAT, diamListPorMaterial } from '../../constants/engineeringDataMaterials.ts';
+import { diamOpcionesDe } from '../../utils/rci/diamOptions.ts';
 
 /** Texto de la celda Accesorios del brazo: DOS LÍNEAS de solo lectura — la lista de partes
  *  («1 codo 90° · 1 tee») y debajo la longitud equivalente total, solo del cálculo y de
@@ -35,16 +35,6 @@ const nombreDibujoDe = (f: FilaRamalRci): string => {
   const id = String(f.id || '');
   return id.includes('|') ? id.slice(id.indexOf('|') + 1) : f.nombre;
 };
-/** Opciones del desplegable Ø = MISMAS del dibujo (diamListPorMaterial resuelve el alias de
- *  migración rci); material vacío/desconocido → la default rci (Acero SCH 40). La primera
- *  opción es «Auto» (HTML v1.7.82): sin asignar, el motor elige el Ø por velocidad máxima. */
-const diamOpcionesDe = (mat: string): string[] => [
-  'auto',
-  ...(diamListPorMaterial(mat).length
-    ? diamListPorMaterial(mat).map((d) => d.n)
-    : (DIAM_BY_MAT['Acero SCH 40'] || []).map((d) => d.n)),
-];
-
 /** Tipos de rociador del ramal (v1.7.80) y su abreviatura en la celda. */
 const TROC = ['Colgante', 'Montante', 'Oculto', 'Colgante seco'] as const;
 const TROC_C: Record<string, string> = {
