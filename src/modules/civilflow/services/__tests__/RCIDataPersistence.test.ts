@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 
 // PERSISTENCIA RCI (Fase 5): el estado del motor (RciState) sobrevive entre sesiones vía
 // cf_rci_datos_proyecto (1:1 con el proyecto).
@@ -12,6 +15,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 //  D) Blob guardado que NO parece un RciState (dato viejo/otra fase) → null, sin crashear.
 //  E) Error real de guardado → sí avisa al canal.
 //  F) LWW (ped. usuario 2026-11-24): el save NO manda p_cliente_ts — el local siempre pisa.
+//  H) H-1/H-9: error REAL de lectura (red/permisos) LANZA (no `null`): la pantalla no
+//     crea defaults ni autoguardado sobre el diseño existente. Ausencia/inválido siguen `null`.
 
 const { mockFrom, mockRpc, mockGetSession, alertas } = vi.hoisted(() => ({
   mockFrom: vi.fn(),
@@ -30,6 +35,17 @@ vi.mock('../../../../lib/supabase', () => ({
 
 vi.mock('../../../../utils/saveEvents.ts', () => ({
   emitErrorGuardado: alertas,
+}));
+
+// La pantalla RCI necesita contexto/storage para el test H-9 de componente (timer de
+// autoguardado): planos/pisos vacíos y proyecto activo fijo, sin tocar los tests de servicio.
+vi.mock('../../context/PlansContext.tsx', () => ({ usePlans: () => ({ plans: [] }) }));
+vi.mock('../../context/ProjectContext.tsx', () => ({
+  useProject: () => ({ pisos: [], proy: { nombre: 'P', pais: 'CO' } }),
+}));
+vi.mock('../storageService.ts', () => ({
+  getActiveProyectoId: () => 'p1',
+  saveToStorage: vi.fn(),
 }));
 
 import { loadRciDatos, saveRciDatos } from '../projectDataService.ts';
@@ -189,5 +205,60 @@ describe('persistencia RCI por proyecto', () => {
     fila = { datos: { de: 'otra-sesion' }, updated_at: '2020-01-01T00:00:00Z' };
     await expect(saveRciDatos('p-sin-lectura', ejemploVerificacion())).resolves.toBe(true);
     expect(fila.datos).toEqual(JSON.parse(JSON.stringify(ejemploVerificacion())));
+  });
+
+  it('H: error real de lectura (red) LANZA, no devuelve null: con diseño existente en BD, sin write', async () => {
+    // Diseño existente guardado; la lectura falla de verdad (código no-ausencia).
+    fila = {
+      datos: JSON.parse(JSON.stringify(ejemploVerificacion())),
+      updated_at: '2026-11-01T10:00:00Z',
+    };
+    errorDeLectura = { code: 'PGRST301', message: 'conexión perdida' };
+    await expect(loadRciDatos('p1')).rejects.toThrow('conexión perdida');
+    // Sin lectura exitosa la pantalla nunca llega a crear defaults ni a disparar el
+    // autoguardado: el RPC de guardado jamás se invoca en este camino.
+    expect(mockRpc).not.toHaveBeenCalledWith('save_rci_datos', expect.anything());
+  });
+
+  it('H: excepción del cliente de lectura también LANZA (no se disfraza de ausencia)', async () => {
+    mockFrom.mockImplementation(() => {
+      throw new Error('red caída');
+    });
+    await expect(loadRciDatos('p1')).rejects.toThrow('red caída');
+  });
+});
+
+describe('H-9 RCI: read fallido no dispara el autoguardado (600 ms)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('carga diseño existente, read falla, avanza el timer y NO hay write', async () => {
+    // Diseño existente en BD; la lectura falla de verdad.
+    fila = {
+      datos: JSON.parse(JSON.stringify(ejemploVerificacion())),
+      updated_at: '2026-11-01T10:00:00Z',
+    };
+    errorDeLectura = { code: 'PGRST301', message: 'conexión perdida' };
+    vi.useFakeTimers();
+    const { default: RciDesign } = await import('../../components/rci/RCIDesign.tsx');
+    const cont = document.createElement('div');
+    const root = createRoot(cont);
+    try {
+      await act(async () => {
+        root.render(createElement(RciDesign));
+      });
+      // Aviso visible en vez de defaults editables…
+      expect(cont.textContent).toContain('No se pudo cargar el diseño guardado');
+      // …y tras avanzar el debounce de autoguardado (600 ms) sigue sin haber write.
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(mockRpc).not.toHaveBeenCalledWith('save_rci_datos', expect.anything());
+      // La fila existente sigue intacta.
+      expect(fila?.datos).toEqual(JSON.parse(JSON.stringify(ejemploVerificacion())));
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 });

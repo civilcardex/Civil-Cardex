@@ -14,7 +14,7 @@ import {
   loadFromStorage,
   saveToStorage,
 } from '../../services/storageService.ts';
-import { saveRciDatos } from '../../services/projectDataService.ts';
+import { encolarSaveRci } from '../../services/rciSaveQueue.ts';
 import { RCI_ESTADO_VIVO_KEY } from '../../constants/storage-keys.ts';
 import { devError } from '../../../../utils/devError.ts';
 import type { PisoRow, RciState, Tips, Tipologia } from '../../lib/rci/types.ts';
@@ -39,8 +39,10 @@ export interface RciStripLectura {
   globalL: string;
 }
 
-/** Resultado de escribir S/L: el valor aceptado o el motivo por el que no se guardó
- *  (fuera de rango, piso sin tipología…). El motivo va al title del input. */
+/** Resultado de escribir S/L: `ok:true` SOLO si el guardado quedó CONFIRMADO en local
+ *  y en servidor (edición aceptada + save confirmado, H-6); `ok:false` con el motivo
+ *  si algo falló (fuera de rango, piso sin tipología, copia local o servidor caídos)
+ *  — el llamador conserva el borrador del input y no limpia. El motivo va al title. */
 export type RciStripEscritura =
   { ok: true; valor: number; nombreTipologia: string } | { ok: false; motivo: string };
 
@@ -154,14 +156,16 @@ export function rangoSl(campo: 'S' | 'L', riesgo: string): { min?: number; max: 
  * Escribe S o L desde la franja del visor EN LA TIPOLOGÍA BASE del piso del planId: valida
  * rango (S: 1,8 – máximo del riesgo; L: solo máximo), toca la fila ★ del «Nivel tipo» (o el piso
  * base del grupo automático), propaga a los herederos y refresca las celdas de los miembros del
- * grupo. Persiste espejo + BD (fire-and-forget) y avisa con EV_RCI_VIVO_SAVED. Devuelve el motivo
- * sin escribir si algo falla (fuera de rango, piso sin tipología…). Ej: escribirSl('12','S','3,5').
+ * grupo. Persiste espejo + BD y avisa con EV_RCI_VIVO_SAVED. Si la copia local o el
+ * servidor rechazan (H-6), devuelve `ok:false` sin dar el guardado por hecho: el
+ * llamador conserva el borrador del input y puede reintentar. Devuelve el motivo sin
+ * escribir si algo falla (fuera de rango, piso sin tipología…). Ej: escribirSl('12','S','3,5').
  */
-export function escribirSl(
+export async function escribirSl(
   planIdRaw: string | number | null | undefined,
   campo: 'S' | 'L',
   valorTxt: string,
-): RciStripEscritura {
+): Promise<RciStripEscritura> {
   const planId = planIdRaw != null ? String(planIdRaw) : '';
   if (!planId) return { ok: false, motivo: 'Sin plano activo.' };
   const est = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
@@ -216,10 +220,29 @@ export function escribirSl(
   );
   const final: RciState = { ...propagado, pisos: { ...propagado.pisos, rows: filas } };
 
-  saveToStorage(RCI_ESTADO_VIVO_KEY, final, { sinDiario: true });
+  /* H-6: el resultado LOCAL manda primero — si la cuota (espacio de navegador) rechaza,
+     no se emite ni se va al servidor; el borrador del input queda intacto. */
+  const localOk = saveToStorage(RCI_ESTADO_VIVO_KEY, final, { sinDiario: true });
+  if (!localOk) {
+    return {
+      ok: false,
+      motivo: 'No se pudo guardar la copia local (almacenamiento lleno) — no se guarda.',
+    };
+  }
   emitRciVivoSaved();
   const proyectoId = getActiveProyectoId();
-  if (proyectoId) void saveRciDatos(proyectoId, final).catch(() => {});
+  if (!proyectoId) {
+    return { ok: false, motivo: 'Sin proyecto activo — la edición local queda sin confirmar.' };
+  }
+  /* H-6: el remoto manda en la cola serial (H-5); si falla, `ok:false` — el input no
+     se limpia y el usuario reintenta (el espejo local ya trae la edición). */
+  const remotoOk = await encolarSaveRci(proyectoId, final);
+  if (!remotoOk) {
+    return {
+      ok: false,
+      motivo: 'No se pudo guardar en el servidor — reintente; la edición local se conserva.',
+    };
+  }
 
   return {
     ok: true,

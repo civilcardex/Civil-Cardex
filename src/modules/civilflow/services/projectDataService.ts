@@ -217,8 +217,8 @@ function esObjetoAusente(err: { message?: string; code?: string }): boolean {
   return /does not exist|could not find the (table|function)/i.test(err.message ?? '');
 }
 
-/** Carga el estado RCI (RciState completo) guardado en la BD (cf_rci_datos_proyecto, 1:1); `null` si la fila no existe, el blob no parece un RciState o la migración no está aplicada (el llamador decide usar defaults).
- *  Ej: proyecto sin fila RCI aún → `null`, sin romper la apertura. */
+/** Carga el estado RCI (RciState completo) guardado en la BD (cf_rci_datos_proyecto, 1:1); `null` solo en ausencia confirmada (sin fila, blob inválido o migración sin aplicar, el llamador decide usar defaults) y LANZA ante error real de lectura (red, permisos): con un solo `null` la pantalla creaba defaults y el autoguardado pisaba el diseño existente al volver la conexión.
+ *  Ej: proyecto sin fila RCI aún → `null`; corte de red → lanza, sin defaults que se guarden. */
 export async function loadRciDatos(proyectoId: string): Promise<RciState | null> {
   try {
     const { data, error } = await supabase
@@ -227,8 +227,10 @@ export async function loadRciDatos(proyectoId: string): Promise<RciState | null>
       .eq('proyecto_id', proyectoId)
       .maybeSingle();
     if (error) {
-      if (!esObjetoAusente(error)) devError('proyectoDataService loadRciDatos:', error.message);
-      return null;
+      // Tabla/función ausente (migración sin aplicar) = ausencia confirmada, no fallo de lectura.
+      if (esObjetoAusente(error)) return null;
+      devError('proyectoDataService loadRciDatos:', error.message);
+      throw new Error(error.message);
     }
     if (!data) return null;
     const fila = data as { datos: unknown };
@@ -249,8 +251,11 @@ export async function loadRciDatos(proyectoId: string): Promise<RciState | null>
     }
     return fila.datos;
   } catch (e) {
+    // El `throw` de arriba (Error real) se re-lanza tal cual; una excepción del cliente
+    // de lectura también es fallo real, nunca ausencia: no debe volverse `null`.
+    if (e instanceof Error) throw e;
     devError('proyectoDataService loadRciDatos exception:', e);
-    return null;
+    throw new Error(String(e));
   }
 }
 

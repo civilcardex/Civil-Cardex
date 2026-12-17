@@ -78,9 +78,9 @@ describe('rciStripState', () => {
     vi.mocked(saveRciDatos).mockClear();
   });
 
-  it('escribir S en el piso HEREDERO actualiza la BASE (★) y propaga al heredero', () => {
+  it('escribir S en el piso HEREDERO actualiza la BASE (★) y propaga al heredero', async () => {
     sembrar(semillaTipo());
-    const res = escribirSl('PB', 'S', '3,5');
+    const res = await escribirSl('PB', 'S', '3,5');
     expect(res.ok).toBe(true);
     expect(res.ok && res.valor).toBe(3.5);
     expect(res.ok && res.nombreTipologia).toContain('OFICINAS');
@@ -111,23 +111,23 @@ describe('rciStripState', () => {
     expect(leerEstadoRci('')).toBeNull();
   });
 
-  it('rechaza valores fuera de rango o no numéricos sin escribir nada', () => {
+  it('rechaza valores fuera de rango o no numéricos sin escribir nada', async () => {
     sembrar(semillaTipo());
     const antes = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
-    expect(escribirSl('PB', 'S', '6').ok).toBe(false); // riesgo leve: S máx 4,6
-    expect(escribirSl('PB', 'L', '5').ok).toBe(false); // riesgo leve: L máx 4,6 (sin mínimo)
-    expect(escribirSl('PB', 'S', 'abc').ok).toBe(false);
+    expect((await escribirSl('PB', 'S', '6')).ok).toBe(false); // riesgo leve: S máx 4,6
+    expect((await escribirSl('PB', 'L', '5')).ok).toBe(false); // riesgo leve: L máx 4,6 (sin mínimo)
+    expect((await escribirSl('PB', 'S', 'abc')).ok).toBe(false);
     const despues = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
     expect(despues).toEqual(antes);
     expect(saveRciDatos).not.toHaveBeenCalled();
   });
 
-  it('sin tipología (riesgo «Sin rociadores») no escribe y devuelve motivo', () => {
+  it('sin tipología (riesgo «Sin rociadores») no escribe y devuelve motivo', async () => {
     const est = semillaTipo();
     const heredero = est.pisos.rows.find((r) => r.nombre === 'P2');
     if (heredero) heredero.riesgo = 'Sin rociadores';
     sembrar(est);
-    const res = escribirSl('PB', 'S', '3');
+    const res = await escribirSl('PB', 'S', '3');
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.motivo).toContain('tipología');
     const despues = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
@@ -135,14 +135,48 @@ describe('rciStripState', () => {
     expect(saveRciDatos).not.toHaveBeenCalled();
   });
 
-  it('en grupo automático (sin «Nivel tipo») actualiza también las celdas de los miembros', () => {
+  it('en grupo automático (sin «Nivel tipo») actualiza también las celdas de los miembros', async () => {
     sembrar(semillaAuto());
-    const res = escribirSl('PB', 'L', '2,5');
+    const res = await escribirSl('PB', 'L', '2,5');
     expect(res.ok).toBe(true);
     const est = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
     expect(filaDe(est as RciState, 'P3')?.L).toBe(2.5); // BASE del grupo automático
     expect(filaDe(est as RciState, 'P2')?.L).toBe(2.5); // MIEMBRO
     expect(filaDe(est as RciState, 'P2')?.S).toBe(4.3); // S sin tocar
+  });
+
+  it('H-6: si el servidor rechaza, ok:false (el input conserva el borrador) aunque el espejo local sí trae la edición', async () => {
+    sembrar(semillaTipo());
+    vi.mocked(saveRciDatos).mockResolvedValueOnce(false);
+    const res = await escribirSl('PB', 'S', '3,5');
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.motivo).toMatch(/servidor/i);
+    const est = loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null);
+    expect(filaDe(est as RciState, 'P3')?.S).toBe(3.5);
+  });
+
+  it('H-5: dos guardados encolados del mismo proyecto corren en SERIE (el viejo no pisa al nuevo)', async () => {
+    sembrar(semillaTipo());
+    const orden: string[] = [];
+    const compuerta: { liberar: (() => void) | null } = { liberar: null };
+    vi.mocked(saveRciDatos).mockImplementation(async (_p: unknown, est: unknown) => {
+      const s = String((est as RciState).pisos.rows[0]?.S);
+      orden.push(`ini:${s}`);
+      if (orden.length === 1)
+        await new Promise<void>((r) => {
+          compuerta.liberar = r;
+        });
+      orden.push(`fin:${s}`);
+      return true;
+    });
+    const p1 = escribirSl('PB', 'S', '3,5');
+    const p2 = escribirSl('PB', 'S', '2,5');
+    /* Un tick de macrotarea: la cola encadena varios microticks antes del 1er RPC. */
+    await new Promise((r) => setTimeout(r, 0));
+    expect(orden).toEqual(['ini:3.5']); // el segundo aún NO arrancó: serial
+    compuerta.liberar?.();
+    await Promise.all([p1, p2]);
+    expect(orden).toEqual(['ini:3.5', 'fin:3.5', 'ini:2.5', 'fin:2.5']);
   });
 
   it('faltaGabineteDibujado: aviso solo con salida definida y sin GAB en el plano', () => {

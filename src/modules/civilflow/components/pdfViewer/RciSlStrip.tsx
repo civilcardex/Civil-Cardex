@@ -33,9 +33,10 @@ export function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuen
     return v === undefined || v === null || v === '' ? '' : String(v);
   };
   /** Confirma el borrador de S (m, entre rociadores) o L (m, entre ramales) llamando a escribirSl.
-   * Devuelve false si se rechaza por fuera del rango admitido: no guarda, deja el error visible
-   * y Escape cancela volviendo al valor vigente. */
-  const comprometer = (k: 'S' | 'L'): boolean => {
+   * Resuelve `false` si se rechaza (fuera de rango, copia local o servidor caídos, H-6):
+   * el borrador NO se limpia, el error queda visible y Escape cancela volviendo al valor
+   * vigente. Solo con `ok:true` (save confirmado) se limpia el input. */
+  const comprometer = async (k: 'S' | 'L'): Promise<boolean> => {
     if (!borrador || borrador.k !== k) return true;
     const txt = borrador.val.trim();
     if (txt === '') {
@@ -44,7 +45,7 @@ export function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuen
       setError(null);
       return true;
     }
-    const res = escribirSl(lectura.planId, k, txt);
+    const res = await escribirSl(lectura.planId, k, txt);
     if (!res.ok) {
       setError({ k, msg: res.motivo });
       return false;
@@ -84,15 +85,20 @@ export function RciSlStrip({ lectura, cuenta }: { lectura: RciStripLectura; cuen
           }
           /* Sin re-enfocar al fallar (trampa de teclado, WCAG 2.1.2): el error queda
            * visible y el usuario sale del campo cuando quiera; el borrador no se guardó. */
-          comprometer(k);
+          void comprometer(k);
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            if (comprometer(k)) {
-              salidaRef.current = 'enter';
-              e.currentTarget.blur();
-            }
+            /* Capturar el input ANTES del await: el evento sintético (currentTarget null)
+               ya no existe cuando la promesa resuelve. */
+            const input = e.currentTarget;
+            void comprometer(k).then((ok) => {
+              if (ok) {
+                salidaRef.current = 'enter';
+                input.blur();
+              }
+            });
           } else if (e.key === 'Escape') {
             salidaRef.current = 'escape';
             setBorrador(null);

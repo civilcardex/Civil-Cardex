@@ -7,7 +7,8 @@ import { focusRciInput } from './RCIInputTableScroll.tsx';
 import { usePlans } from '../../context/PlansContext.tsx';
 import { useProject } from '../../context/ProjectContext.tsx';
 import { saveToStorage, getActiveProyectoId } from '../../services/storageService.ts';
-import { loadRciDatos, saveRciDatos } from '../../services/projectDataService.ts';
+import { loadRciDatos } from '../../services/projectDataService.ts';
+import { encolarSaveRci } from '../../services/rciSaveQueue.ts';
 import { RCI_ESTADO_VIVO_KEY, VISOR_ACTIVE_PLAN_ID_KEY } from '../../constants/storage-keys.ts';
 import {
   EV_TRAZOS_SAVED,
@@ -57,6 +58,9 @@ function RciDesign() {
   const [planActivo, setPlanActivo] = useState<string | null>(null);
   /** Mensajes de huérfanos del último merge (avisos, jamás borrado silencioso). */
   const [huerfanos, setHuerfanos] = useState<string[]>([]);
+  /** Error de lectura BD (Base de Datos): mientras exista, el autoguardado queda apagado y
+   *  la pantalla muestra el aviso en vez de defaults que pisarían el diseño guardado. */
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [guiaOpen, setGuiaOpen] = useState(false);
   /** Pestaña activa + la sub-pestaña abierta de cada una (se recuerda al volver). */
   const [tab, setTab] = useState<TabRci>('entradas');
@@ -110,51 +114,72 @@ function RciDesign() {
     const proyectoId = getActiveProyectoId();
     if (!proyectoId) return;
     let cancelled = false;
-    void loadRciDatos(proyectoId).then((prev: RciState | null) => {
-      if (cancelled) return;
-      const base = cargadoRef.current && estadoRef.current ? estadoRef.current : prev;
-      const mezcla = mezclarOverrides(gris, base);
-      const sembrado = aplicarPerfilPais(sembrarRci(mezcla.estado, proy.nombre), proy.pais);
-      const est = sembrado.pisos.rows.reduce(
-        (actual, _, i) => inicializarZonasDeTipo(actual, i),
-        sembrado,
-      );
-      estadoRef.current = est;
-      setEstado(est);
-      cargadoRef.current = true;
-      setHuerfanos(
-        mezcla.huerfanos.map((h) => {
-          const nombre = h.nombre.trim();
-          const nombreLegible = nombre && !/^\d+$/.test(nombre) ? ` "${nombre}"` : '';
-          return `${TIPO_HUERFANO[h.tipo] || 'El dato'}${nombreLegible} ya no está en el dibujo; sus datos digitados NO se conservan automáticamente. Redibuje el elemento y vuelva a digitarlos.`;
-        }),
-      );
-      setPlanActivo((cur) => {
-        if (cur) return cur;
-        const claves = Object.keys(est.redes);
-        return claves.length ? claves[0] : null;
+    void loadRciDatos(proyectoId)
+      .then((prev: RciState | null) => {
+        if (cancelled) return;
+        setErrorCarga(null);
+        const base = cargadoRef.current && estadoRef.current ? estadoRef.current : prev;
+        const mezcla = mezclarOverrides(gris, base);
+        const sembrado = aplicarPerfilPais(sembrarRci(mezcla.estado, proy.nombre), proy.pais);
+        const est = sembrado.pisos.rows.reduce(
+          (actual, _, i) => inicializarZonasDeTipo(actual, i),
+          sembrado,
+        );
+        estadoRef.current = est;
+        setEstado(est);
+        cargadoRef.current = true;
+        setHuerfanos(
+          mezcla.huerfanos.map((h) => {
+            const nombre = h.nombre.trim();
+            const nombreLegible = nombre && !/^\d+$/.test(nombre) ? ` "${nombre}"` : '';
+            return `${TIPO_HUERFANO[h.tipo] || 'El dato'}${nombreLegible} ya no está en el dibujo; sus datos digitados NO se conservan automáticamente. Redibuje el elemento y vuelva a digitarlos.`;
+          }),
+        );
+        setPlanActivo((cur) => {
+          if (cur) return cur;
+          const claves = Object.keys(est.redes);
+          return claves.length ? claves[0] : null;
+        });
+      })
+      .catch((e: unknown) => {
+        // Fallo real de lectura: cargadoRef queda en false (autoguardado apagado, sin
+        // defaults que se guarden) y la pantalla muestra el aviso. Reintenta al
+        // cambiar el dibujo o reabrir la pantalla, cuando la carga puede succeed.
+        if (cancelled) return;
+        setErrorCarga(e instanceof Error ? e.message : String(e));
       });
-    });
     return () => {
       cancelled = true;
     };
   }, [gris, proy.nombre, proy.pais]);
 
+  /* Pendiente capturado AL EDITAR (H-3): snapshot + proyecto de ese momento. Si el
+     usuario cambia de red/pestaña antes de que corra el debounce (600 ms), el timer se
+     cancela — el pendiente guarda qué proyecto y qué estado tocaron, y el flush al
+     salir (flushOnUnmount) guarda ESE, no el proyecto activo ya cambiado. */
+  const pendienteRef = useRef<{ proyectoId: string; est: RciState } | null>(null);
+  const guardadoRef = useRef<RciState | null>(null);
+
   /* Persistencia debounced: cada edición recalcula y guarda 600 ms después de la última tecla.
      Espejo LOCAL junto al guardado: el visor (dibujo automático S/L) lee el valor FRESCO de la
-     tabla de Pisos del edificio sin esperar la BD. */
+     tabla de Pisos del edificio sin esperar la BD. Al salir de pantalla, el cleanup dispara
+     el último pendiente (H-3); guardadoRef evita doble guardado si timer y cleanup coinciden.
+     Con errorCarga/cargadoRef=false (H-9) no se guarda nada, como antes. */
   useDebouncedEffect(
     () => {
-      const proyectoId = getActiveProyectoId();
-      const est = estadoRef.current;
-      if (!proyectoId || !est || !cargadoRef.current) return;
+      const pendiente = pendienteRef.current;
+      const proyectoId = pendiente?.proyectoId ?? getActiveProyectoId();
+      const est = pendiente?.est ?? estadoRef.current;
+      if (!proyectoId || !est || !cargadoRef.current || est === guardadoRef.current) return;
+      guardadoRef.current = est;
       saveToStorage(RCI_ESTADO_VIVO_KEY, est);
       /* El espejo local cambió → el visor re-inyecta Dmuro al motor (motor no lee storage). */
       emitRciVivoSaved();
-      void saveRciDatos(proyectoId, est);
+      void encolarSaveRci(proyectoId, est);
     },
     600,
     [estado],
+    { flushOnUnmount: true },
   );
 
   const editar = useCallback((fn: (e: RciState) => RciState) => {
@@ -162,6 +187,14 @@ function RciDesign() {
     if (!cur) return;
     const next = fn(cur);
     estadoRef.current = next;
+    /* Registro inmediato (H-3): proyecto capturado ahora, antes de cualquier cambio de
+       pestaña; el espejo local se escribe al instante para que el visor no lea viejo. */
+    const proyectoId = getActiveProyectoId();
+    if (proyectoId) {
+      pendienteRef.current = { proyectoId, est: next };
+      saveToStorage(RCI_ESTADO_VIVO_KEY, next);
+      emitRciVivoSaved();
+    }
     setEstado(next);
   }, []);
 
@@ -271,6 +304,19 @@ function RciDesign() {
   const nav = useMemo(() => ({ tab, sub: subActiva, irA }), [tab, subActiva, irA]);
 
   if (!estado || !tips || !R) {
+    // Fallo real de lectura: aviso visible, jamás defaults editables que el autoguardado
+    // pudiera pisar sobre el diseño guardado. Ej: corte de red al abrir la pantalla.
+    if (errorCarga) {
+      return (
+        <div
+          role="alert"
+          style={{ minHeight: 300, padding: 24, color: 'var(--txt2)', fontSize: 13 }}
+        >
+          No se pudo cargar el diseño guardado ({errorCarga}). Reintente al reabrir la pantalla;
+          mientras tanto no se guardará nada.
+        </div>
+      );
+    }
     return (
       <div
         role="status"
