@@ -7,7 +7,63 @@ import { BTN, INC, NOTAC, TDCC, TH_TUBERIA, type EditarRci } from './RCIInputTab
 import { RciInputTableScroll } from './RCIInputTableScroll.tsx';
 import type { EspAcc } from '../../lib/rci/tables.ts';
 import type { RciState } from '../../lib/rci/types.ts';
+import { CODIGOS_RESERVADOS_RCI } from '../../lib/PlanoEngine/renderers/accRciSpecial.ts';
+import { RciSymbolPreview } from './RciSymbolPreview.tsx';
 /* ---------------- Catálogo de accesorios especiales ---------------- */
+
+/** Avisos del código en modo edición (no bloquean el guardado): vacío, reservado o duplicado.
+ *  Ej: ['VA','VA'] en dos filas → «Código duplicado» en ambas. */
+function avisosCodigo(a: EspAcc, esp: EspAcc[]): string[] {
+  const cod = String(a.cod ?? '')
+    .trim()
+    .toUpperCase();
+  if (!cod) return ['Código vacío'];
+  const avisos: string[] = [];
+  if (CODIGOS_RESERVADOS_RCI.has(cod)) avisos.push('Código reservado: usará el símbolo estándar');
+  if (
+    esp.filter(
+      (r) =>
+        String(r.cod ?? '')
+          .trim()
+          .toUpperCase() === cod,
+    ).length > 1
+  )
+    avisos.push('Código duplicado');
+  return avisos;
+}
+
+/** Símbolos estándar de RCI (Red Contra Incendio) por familia, con su código de dibujo. La
+ *  leyenda los pinta con el MISMO motor del plano, y suma los especiales del proyecto. */
+const GRUPOS_SIMBOLOS: { grupo: string; items: { cod: string; nombre: string }[] }[] = [
+  {
+    grupo: 'Válvulas',
+    items: [
+      { cod: 'valvMariposa', nombre: 'Válvula mariposa' },
+      { cod: 'VG', nombre: 'Válvula de globo (VG)' },
+      { cod: 'VA', nombre: 'Válvula de alarma (VA)' },
+      { cod: 'FY', nombre: 'Filtro en Y (FY)' },
+    ],
+  },
+  {
+    grupo: 'Control y detección',
+    items: [
+      { cod: 'DF', nombre: 'Detector de flujo (DF)' },
+      { cod: 'CW', nombre: 'Cheque wafer (CW)' },
+      { cod: 'VAN', nombre: 'Válvula angular (VAN)' },
+    ],
+  },
+  {
+    grupo: 'Rociadores',
+    items: [
+      { cod: 'rociador', nombre: 'Rociador colgante' },
+      { cod: 'rociadorMontante', nombre: 'Rociador montante' },
+    ],
+  },
+  {
+    grupo: 'Riostras',
+    items: [{ cod: 'riostra4v', nombre: 'Riostra de cuatro vías' }],
+  },
+];
 
 /** Modos de pérdida de un accesorio especial (select del HTML). */
 const MODOS_ESP: [string, string][] = [
@@ -71,6 +127,9 @@ function TablaEsp({ estado, editar }: { estado: RciState; editar: EditarRci }) {
                   Accesorio
                 </th>
                 <th scope="col" style={TH_TUBERIA}>
+                  Vista previa
+                </th>
+                <th scope="col" style={TH_TUBERIA}>
                   Cómo se da la pérdida
                 </th>
                 <th scope="col" style={TH_TUBERIA}>
@@ -92,10 +151,24 @@ function TablaEsp({ estado, editar }: { estado: RciState; editar: EditarRci }) {
                         type="text"
                         value={String(a.cod ?? '')}
                         aria-label={`Código del accesorio ${i + 1}`}
-                        onChange={(e) => setE(i, 'cod')(e.target.value)}
+                        onChange={(e) => setE(i, 'cod')(e.target.value.toUpperCase())}
                         style={{ ...INC, width: 54 }}
                       />,
                     )}
+                    {edit &&
+                      avisosCodigo(a, esp).map((m) => (
+                        <div key={m} style={{ ...NOTAC, color: '#f5a623', margin: 0 }}>
+                          {m}
+                        </div>
+                      ))}
+                  </td>
+                  <td style={TDCC}>
+                    <RciSymbolPreview
+                      accType={String(a.cod ?? '')}
+                      label={a.nombre ? `Símbolo de ${a.nombre}` : 'Símbolo sin código'}
+                      width={40}
+                      height={40}
+                    />
                   </td>
                   <td style={TDCC}>
                     {celdaEditable(
@@ -182,6 +255,41 @@ function TablaEsp({ estado, editar }: { estado: RciState; editar: EditarRci }) {
           L/D: la longitud equivalente es L/D × diámetro interior del tramo. Δp: pérdida del
           fabricante a un caudal de referencia, escalada con (Q/Qref)^1,85.
         </p>
+        <div style={{ marginTop: 8 }}>
+          <div style={{ ...NOTAC, fontWeight: 700, color: 'var(--txt2)' }}>Símbolos RCI</div>
+          {GRUPOS_SIMBOLOS.map((g) => (
+            <div key={g.grupo} style={{ marginTop: 4 }}>
+              <div style={NOTAC}>{g.grupo}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {g.items.map((it) => (
+                  <figure key={it.cod} style={{ margin: 0, textAlign: 'center' }}>
+                    <RciSymbolPreview accType={it.cod} label={it.nombre} width={44} height={44} />
+                    <figcaption style={NOTAC}>{it.nombre}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div style={{ marginTop: 4 }}>
+            <div style={NOTAC}>Especiales del proyecto</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {esp.map((a, i) => {
+                const etiqueta = `${a.nombre || 'Especial'} (${a.cod || '—'})`;
+                return (
+                  <figure key={i} style={{ margin: 0, textAlign: 'center' }}>
+                    <RciSymbolPreview
+                      accType={String(a.cod ?? '')}
+                      label={etiqueta}
+                      width={44}
+                      height={44}
+                    />
+                    <figcaption style={NOTAC}>{etiqueta}</figcaption>
+                  </figure>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );
