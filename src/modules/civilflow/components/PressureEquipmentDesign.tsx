@@ -25,35 +25,46 @@ import { loadEpDatos, saveEpDatos } from '../services/epService.ts';
 function useEpSincronizado(): {
   ep: EPData;
   updEP: (field: keyof EPData, val: EPData[keyof EPData]) => void;
+  errorCarga: string | null;
 } {
   const { proy } = useProyecto();
   const [ep, setEP] = usePersistedState<EPData>('ep', EP_DEFAULTS, (saved) => ({
     ...EP_DEFAULTS,
     ...(saved as Partial<EPData>),
   }));
+  /** Error de lectura BD (Base de Datos): mientras exista, hydratedRef queda en false. */
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
 
   const hydratedRef = useRef(false);
   useEffect(() => {
     const proyectoId = getActiveProyectoId();
     if (!proyectoId) return;
     let cancelled = false;
-    void loadEpDatos(proyectoId).then((d) => {
-      if (cancelled) return;
-      // El loader omite las claves EPC ausentes/vacías: este spread conserva sus defaults
-      // (dif, margen, usos…). Mandarlas como '' rompía el cálculo del tanque al recargar.
-      if (d) setEP({ ...EP_DEFAULTS, ...d });
-      else {
-        // Proyecto nuevo sin datos: pmin/pmax del país (pMinRed/pMax del perfil).
-        // Solo si siguen en el default — nunca se pisa lo que el usuario ya editó.
-        const perfil = perfilDe(proy?.pais);
-        setEP((prev) => ({
-          ...prev,
-          pmin: prev.pmin === EP_DEFAULTS.pmin ? String(perfil.af.pMinRed) : prev.pmin,
-          pmax: prev.pmax === EP_DEFAULTS.pmax ? String(perfil.af.pMax) : prev.pmax,
-        }));
-      }
-      hydratedRef.current = true;
-    });
+    void loadEpDatos(proyectoId)
+      .then((d) => {
+        if (cancelled) return;
+        setErrorCarga(null);
+        // El loader omite las claves EPC ausentes/vacías: este spread conserva sus defaults
+        // (dif, margen, usos…). Mandarlas como '' rompía el cálculo del tanque al recargar.
+        if (d) setEP({ ...EP_DEFAULTS, ...d });
+        else {
+          // Proyecto nuevo sin datos: pmin/pmax del país (pMinRed/pMax del perfil).
+          // Solo si siguen en el default — nunca se pisa lo que el usuario ya editó.
+          const perfil = perfilDe(proy?.pais);
+          setEP((prev) => ({
+            ...prev,
+            pmin: prev.pmin === EP_DEFAULTS.pmin ? String(perfil.af.pMinRed) : prev.pmin,
+            pmax: prev.pmax === EP_DEFAULTS.pmax ? String(perfil.af.pMax) : prev.pmax,
+          }));
+        }
+        hydratedRef.current = true;
+      })
+      .catch((e: unknown) => {
+        // Fallo real de lectura: hydratedRef queda en false (autoguardado apagado, sin
+        // defaults que se guarden) y la pantalla muestra el aviso. Ej: corte de red.
+        if (cancelled) return;
+        setErrorCarga(e instanceof Error ? e.message : String(e));
+      });
     return () => {
       cancelled = true;
     };
@@ -79,12 +90,12 @@ function useEpSincronizado(): {
     [setEP],
   );
 
-  return { ep, updEP };
+  return { ep, updEP, errorCarga };
 }
 
 export default function PressureEquipmentDesign() {
   const [page, setPage] = useState(1);
-  const { ep, updEP } = useEpSincronizado();
+  const { ep, updEP, errorCarga } = useEpSincronizado();
   const cisterna = ep.modo === 'cisterna';
   /* Unidad de presentación del EPC (ped. usuario 2026-11-20): convierte lo que se VE en
    *  todas las páginas; el motor y la BD siguen en m.c.a. Persistida por navegador. */
@@ -132,6 +143,14 @@ export default function PressureEquipmentDesign() {
       className="fu"
       style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minHeight: 0 }}
     >
+      {/* Fallo real de lectura: aviso visible, jamás defaults editables que el autoguardado
+       *  pudiera pisar sobre el diseño guardado. Ej: corte de red al abrir la pantalla. */}
+      {errorCarga ? (
+        <div role="alert" style={{ padding: 12, color: 'var(--txt2)', fontSize: 13 }}>
+          No se pudo cargar el diseño guardado ({errorCarga}). Reintente al reabrir la pantalla;
+          mientras tanto no se guardará nada.
+        </div>
+      ) : null}
       <PageNav
         page={pagina}
         setPage={setPage}

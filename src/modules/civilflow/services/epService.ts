@@ -118,8 +118,8 @@ function epRowToData(row: EpDatosRow): EPData {
   return salida as unknown as EPData;
 }
 
-/** Carga el EP (Equipo de Presion) desde la BD (Base de Datos) y rellena claves faltantes de `extra` con `EP_DEFAULTS`; `null` si no hay fila o falla la lectura (no lanza).
- *  Ej: `loadEpDatos('uuid-p1')` → `{ qac, pmin, dif: '5', ... } | null`. */
+/** Carga el EP (Equipo de Presion) desde la BD (Base de Datos) y rellena claves faltantes de `extra` con `EP_DEFAULTS`; `null` solo si no hay fila (ausencia confirmada) y LANZA ante error real de lectura (red, permisos): con un solo `null` el componente aplicaba defaults, marcaba hidratado y el autoguardado pisaba el diseño existente.
+ *  Ej: `loadEpDatos('uuid-p1')` → `{ qac, pmin, dif: '5', ... } | null`; corte de red → lanza. */
 export async function loadEpDatos(proyectoId: string): Promise<EPData | null> {
   try {
     const { data, error } = await supabase
@@ -129,7 +129,7 @@ export async function loadEpDatos(proyectoId: string): Promise<EPData | null> {
       .maybeSingle();
     if (error) {
       devError('epService load:', error.message);
-      return null;
+      throw new Error(error.message);
     }
     if (!data) return null;
     const row = data as unknown as EpDatosRow;
@@ -142,8 +142,11 @@ export async function loadEpDatos(proyectoId: string): Promise<EPData | null> {
     /* Bloque extra: el loader ya rellenó con EP_DEFAULTS las claves ausentes/vacías. */
     return { ...epRowToData(row), ...extraGuardado };
   } catch (e) {
+    // El `throw` de arriba (Error real) se re-lanza tal cual; una excepción del cliente
+    // de lectura también es fallo real, nunca ausencia: no debe volverse `null`.
+    if (e instanceof Error) throw e;
     devError('epService load exception:', e);
-    return null;
+    throw new Error(String(e));
   }
 }
 
