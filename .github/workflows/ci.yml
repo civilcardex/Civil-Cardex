@@ -78,7 +78,8 @@ jobs:
       # scripts/selectVitestTests.mjs calcula el diff contra el SHA base del PR
       # (github.event.pull_request.base.sha, con fetch-depth: 0 en Checkout), une los
       # archivos de src/** cambiados con sus tests relacionados, deduplica y ejecuta
-      # Vitest una sola vez; si el diff toca vitest.config.*/vitest.setup.*,
+      # Vitest una sola vez (las suites migradas a Bun se excluyen del related: Bun ya
+      # las corrió, H-06); si el diff toca vitest.config.*/vitest.setup.*,
       # package.json/lockfile, la config de Playwright o hay eliminaciones/renombrados
       # en src/**, corre la SUITE COMPLETA (fallback fail-safe dentro del script).
       # En push a main se conserva la suite completa CON cobertura: un push a main
@@ -111,10 +112,16 @@ jobs:
           trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Contratos SQL | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
           echo "Inicio segmento Contratos SQL: $(date -Is)"
           npm install --prefix "${RUNNER_TEMP}/civilcardex-sql" --no-package-lock --ignore-scripts @electric-sql/pglite@0.6.0
+          # Guard de inventario (H-02): todo contrato *.test.mjs de supabase/tests debe
+          # estar listado explícitamente en este workflow; uno nuevo sin ejecutor rompe CI
+          # en vez de quedar en silencio fuera de la validación.
+          for f in supabase/tests/*.test.mjs; do
+            grep -q "$f" .github/workflows/ci.yml || { echo "Contrato SQL sin ejecutor en CI: $f (añádelo a la pasada de abajo)"; exit 1; }
+          done
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node supabase/tests/saveContracts.mjs
           # cfProyectoDataNombre.test.mjs (TF-2/T-02): contrato del nombre del proyecto
           # (get_proyecto_data.proyecto_nombre) incorporado a esta misma pasada SQL.
-          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs supabase/tests/vigenciaEscrituraContracts.test.mjs supabase/tests/vigenciaTramosContracts.test.mjs supabase/tests/apsLecturaUnicaPolicyContracts.test.mjs supabase/tests/savePlanoImplRealContracts.test.mjs supabase/tests/circulosDefectoContracts.test.mjs supabase/tests/cfProyectoDataNombre.test.mjs supabase/tests/eliminarCuentaContracts.test.mjs
+          NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --test supabase/tests/projectProfileContracts.test.mjs supabase/tests/aparatosProyectoContracts.test.mjs supabase/tests/paisCodigoContracts.test.mjs supabase/tests/cmCountryEconomyContracts.test.mjs supabase/tests/cmPresupuestosPatch.test.mjs supabase/tests/vigenciaEscrituraContracts.test.mjs supabase/tests/vigenciaTramosContracts.test.mjs supabase/tests/apsLecturaUnicaPolicyContracts.test.mjs supabase/tests/savePlanoImplRealContracts.test.mjs supabase/tests/circulosDefectoContracts.test.mjs supabase/tests/cfProyectoDataNombre.test.mjs supabase/tests/eliminarCuentaContracts.test.mjs supabase/tests/auditoriaPagosContracts.test.mjs
           # compraTipos/ajustesPagos/reservaCreacion importan fuentes .ts puras
           # (pricing/purchaseType/ordenAbierta/creacionTransaccion/adjustmentEvent): strip-types
           NODE_PATH="${RUNNER_TEMP}/civilcardex-sql/node_modules" node --experimental-strip-types --test supabase/tests/paymentContracts.test.mjs supabase/tests/subscriptionEmails.test.mjs supabase/tests/ordenesRecuperablesContracts.test.mjs supabase/tests/compraTiposContracts.test.mjs supabase/tests/compraTiposSqlContracts.test.mjs supabase/tests/ajustesPagosContracts.test.mjs supabase/tests/ajustesPagosSqlContracts.test.mjs supabase/tests/reservaCreacionContracts.test.mjs

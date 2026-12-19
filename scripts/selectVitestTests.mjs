@@ -250,6 +250,25 @@ export function particionarFiltros(filtros, manifiesto) {
   return { bun, vitest };
 }
 
+/**
+ * Argumentos de la invocación única de Vitest related: excluye las suites que el reparto
+ * ya ejecutó en Bun, para no correrlas dos veces (H-06). Sin filtros Bun es la lista de
+ * siempre. Ej: argumentosVitestRelated(['src/a.ts'], ['src/b.test.ts'])
+ *   -> ['related', '--run', 'src/a.ts', '--exclude', 'src/b.test.ts'].
+ * @param {string[]} filtrosVitest Filtros que resuelve Vitest related.
+ * @param {string[]} filtrosBun Suites migradas que `bun test` ya ejecutó.
+ * @returns {string[]} Argumentos para ejecutarVitest (sin el binario).
+ */
+export function argumentosVitestRelated(filtrosVitest, filtrosBun) {
+  return [
+    'related',
+    '--run',
+    ...filtrosVitest,
+    // Ruta normalizada a '/' (glob de Vitest) para que el exclude case en Windows también.
+    ...filtrosBun.flatMap((ruta) => ['--exclude', ruta.replace(/\\/g, '/')]),
+  ];
+}
+
 /** Manifiesto Bun junto a este script + su validación; si no se puede leer, vacío sin
  *  problemas (todo Vitest, fail-safe). Las rutas se comprueban contra el cwd (raíz del repo). */
 export function cargarManifiestoValidado() {
@@ -367,7 +386,7 @@ function principal() {
     codigoBun = rb.status;
   }
   if (filtrosVitest.length === 0) return codigoBun;
-  const codigoVitest = ejecutarVitest(['related', '--run', ...filtrosVitest]);
+  const codigoVitest = ejecutarVitest(argumentosVitestRelated(filtrosVitest, filtrosBun));
   return codigoBun !== 0 ? codigoBun : codigoVitest;
 }
 

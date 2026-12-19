@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  argumentosVitestRelated,
   decidirSeleccion,
   leerManifiesto,
   parseNameStatusZ,
@@ -97,6 +98,25 @@ test('particionarFiltros con manifiesto vacío deja todo en Vitest (fail-safe)',
   const { bun, vitest } = particionarFiltros(['src/b.test.ts'], new Set());
   assert.deepEqual(bun, []);
   assert.deepEqual(vitest, ['src/b.test.ts']);
+});
+
+test('H-06: argumentosVitestRelated excluye las suites que Bun ya ejecutó', () => {
+  assert.deepEqual(argumentosVitestRelated(['src/a.ts'], ['src/b.test.ts']), [
+    'related',
+    '--run',
+    'src/a.ts',
+    '--exclude',
+    'src/b.test.ts',
+  ]);
+  // Sin suites de Bun, la invocación es la de siempre.
+  assert.deepEqual(argumentosVitestRelated(['src/a.ts'], []), ['related', '--run', 'src/a.ts']);
+  // Ruta Windows normalizada a '/' para el glob de Vitest.
+  assert.deepEqual(argumentosVitestRelated([], ['src\\c.test.ts']), [
+    'related',
+    '--run',
+    '--exclude',
+    'src/c.test.ts',
+  ]);
 });
 
 test('validarManifiesto detecta duplicadas, inválidas e inexistentes', () => {
