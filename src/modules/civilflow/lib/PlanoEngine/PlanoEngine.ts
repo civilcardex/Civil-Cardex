@@ -107,6 +107,8 @@ export class PlanoEngine implements IPlanoEngineCore {
   dmuroRci: number | null = null;
   /** S (m) del piso activo para los círculos guía de rociadores. null = sin S. */
   sRci: number | null = null;
+  /** L (m) del piso activo para el radio de cobertura sqrt((S/2)²+(L/2)²). null = se usa S. */
+  lRci: number | null = null;
 
   private _bajantes: PlanoBajante[] = [];
   get bajantes(): PlanoBajante[] {

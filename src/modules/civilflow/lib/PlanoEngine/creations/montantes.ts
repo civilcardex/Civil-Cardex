@@ -186,24 +186,51 @@ export function handleCreateMontanteMidBody(
   if (!aceptaMaterialMontante(engine, r.net)) return;
 
   const newIdx = segmentIdx + 1;
-  const newPts = r.pts.map((p) => [...p]);
-  newPts.splice(newIdx, 0, [x, y]);
-  const shiftedAccMed: Record<string, string> = {};
-  for (const [k, v] of Object.entries(r.accMed || {})) {
-    const m = k.match(/^accMed(\d+)$/);
-    if (!m) continue;
-    const idx = parseInt(m[1], 10);
-    shiftedAccMed[`accMed${idx >= newIdx ? idx + 1 : idx}`] = v as string;
+  // Clic justo sobre un vértice interior vacío (PlanoEngineHitTesting reporta
+  // segmentIdx = vértice − 1 con las coordenadas del vértice): se reutiliza ese
+  // vértice en vez de insertar un punto duplicado de longitud cero — misma
+  // tolerancia (1e-6) que prepararCambioMidAcc (midAccessoryChange.ts).
+  const enVertice = r.pts[newIdx];
+  const reutilizaVertice =
+    enVertice != null && Math.hypot(enVertice[0] - x, enVertice[1] - y) < 1e-6;
+  // Tee ocupada en el vértice destino: la UI ya oculta el botón (isOccupiedTee en
+  // ramalMenu.tsx, misma lista); aquí se re-chequea como defensa en profundidad.
+  const accExistente = r.accMed?.[`accMed${newIdx}`];
+  const esTeeOcupada =
+    accExistente === 'teeDirecto' ||
+    accExistente === 'teeSube' ||
+    accExistente === 'teeBaja' ||
+    accExistente === 'teeTapon' ||
+    accExistente === 'teeLlaveTerminal';
+  if (esTeeOcupada) {
+    engine._emitStatus('Ya hay una tee en este punto');
+    return;
   }
-  // 'teeSube' para coincidir con la dirección por defecto propia del montante ('sube', fijada
-  // abajo) — antes estaba hardcodeado a 'teeDirecto', así que el glifo de tee del montante nunca
-  // mostraba de verdad el círculo+marca de sube/baja que la dirección debe transmitir. Se
-  // mantiene sincronizado con la dirección del montante después por BajanteDirectionSelector
-  // (drawingElementContextMenu/index.tsx).
-  shiftedAccMed[`accMed${newIdx}`] = 'teeSube';
-  r.pts = newPts;
-  r.accMed = shiftedAccMed;
-  r.totalL = calculateRamalLength(newPts, engine);
+  if (reutilizaVertice) {
+    // Sin splice ni desplazamiento: los accMed posteriores conservan su índice y
+    // pts/longitud quedan intactos; solo se concentra la tee en este vértice.
+    r.accMed = { ...(r.accMed || {}), [`accMed${newIdx}`]: 'teeSube' };
+    r.totalL = calculateRamalLength(r.pts, engine);
+  } else {
+    const newPts = r.pts.map((p) => [...p]);
+    newPts.splice(newIdx, 0, [x, y]);
+    const shiftedAccMed: Record<string, string> = {};
+    for (const [k, v] of Object.entries(r.accMed || {})) {
+      const m = k.match(/^accMed(\d+)$/);
+      if (!m) continue;
+      const idx = parseInt(m[1], 10);
+      shiftedAccMed[`accMed${idx >= newIdx ? idx + 1 : idx}`] = v as string;
+    }
+    // 'teeSube' para coincidir con la dirección por defecto propia del montante ('sube', fijada
+    // abajo) — antes estaba hardcodeado a 'teeDirecto', así que el glifo de tee del montante nunca
+    // mostraba de verdad el círculo+marca de sube/baja que la dirección debe transmitir. Se
+    // mantiene sincronizado con la dirección del montante después por BajanteDirectionSelector
+    // (drawingElementContextMenu/index.tsx).
+    shiftedAccMed[`accMed${newIdx}`] = 'teeSube';
+    r.pts = newPts;
+    r.accMed = shiftedAccMed;
+    r.totalL = calculateRamalLength(newPts, engine);
+  }
 
   const netDef = NETS.find((n) => n.id === r.net);
   const pfx = netDef?.bmPfx || 'MON';

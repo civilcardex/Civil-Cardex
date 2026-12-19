@@ -159,13 +159,19 @@ export function hitTestRightClick(
           );
           if (d <= 12) {
             hitOnRamal = true;
-            // Solo ofrecer un punto de inserción a mitad de ramal cuando no esté efectivamente
-            // encima de uno de los extremos propios del segmento (esos los cubren ramalEndpoint
-            // / el chequeo de un segmento adyacente).
+            const [ax, ay] = r.pts[i],
+              [bx, by] = r.pts[i + 1];
             if (t > 0.05 && t < 0.95) {
-              const [ax, ay] = r.pts[i],
-                [bx, by] = r.pts[i + 1];
               midRamalHit = { segmentIdx: i, x: ax + t * (bx - ax), y: ay + t * (by - ay) };
+            } else {
+              // Clic sobre un VÉRTICE interior: las puntas ya las cubre ramalEndpoint, pero un
+              // vértice del medio no tenía hit y la sección de accesorio no se montaba al
+              // reabrir el menú donde se borró el accesorio. segmentIdx = vértice − 1
+              // (misma convención que accMedIdx = segmentIdx + 1).
+              const vIdx = t <= 0.05 ? i : i + 1;
+              if (vIdx > 0 && vIdx < r.pts.length - 1) {
+                midRamalHit = { segmentIdx: vIdx - 1, x: r.pts[vIdx][0], y: r.pts[vIdx][1] };
+              }
             }
             break;
           }

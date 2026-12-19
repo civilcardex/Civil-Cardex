@@ -155,9 +155,11 @@ export interface IPlanoEngineCore {
   /** Distancia máxima muro–rociador (m) que el visor pasa al motor por piso.
    *  Ej.: 1,7 m activa el chequeo; null indica que falta S (separación entre rociadores). */
   dmuroRci?: number | null;
-  /** Separación S (m) del piso activo: dibuja los círculos guía de radio S alrededor de cada
-   *  rociador estándar. null = sin S (no se pintan y el aviso de muro queda pendiente). */
+  /** Separación S (m) del piso activo: con L forma el radio de los círculos guía de cobertura
+   *  sqrt((S/2)²+(L/2)²). null = sin S (no se pintan y el aviso de muro queda pendiente). */
   sRci?: number | null;
+  /** Separación L (m) del piso activo para el radio de cobertura; null = se usa S. */
+  lRci?: number | null;
   canv: HTMLCanvasElement;
   cw: HTMLElement;
   dpr: number;

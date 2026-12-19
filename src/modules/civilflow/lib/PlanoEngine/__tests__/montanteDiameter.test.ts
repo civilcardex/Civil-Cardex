@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { updateElementById, updateSelected } from '../PlanoEngineSelectionEdit.ts';
+import { handleCreateMontanteMidBody } from '../creations/montantes.ts';
 import type { PlanoRamal, PlanoBajante } from '../PlanoState.ts';
 import { ramalConDefaults } from './ramalFixtures.ts';
 import { makeStubEngine } from './engineTestKit.ts';
@@ -126,6 +127,89 @@ describe('montante af: diámetro ligado al ramal conectado', () => {
     expect(engine.bajantes[0].dNominal).toBe('2"');
     expect(alertas.length).toBeGreaterThan(0);
   });
+});
+
+describe('montante a mitad de cuerpo: vértice vacío se reutiliza (H-02)', () => {
+  for (const net of ['af', 'ac', 'rci'] as const) {
+    it(`${net}: clic sobre vértice interior vacío conserva puntos, longitud y accesorios posteriores`, () => {
+      const ramal = R({
+        id: `R${net}`,
+        net,
+        pts: [
+          [0, 0],
+          [50, 0],
+          [100, 0],
+          [150, 0],
+        ],
+        accMed: { accMed2: 'codo45' },
+        totalL: 150,
+      });
+      const { engine } = makeEngine([ramal], []);
+      // HitTesting: segmentIdx = vértice − 1, coordenadas del vértice (50,0).
+      handleCreateMontanteMidBody(engine, ramal.id, 50, 0, 0);
+      expect(ramal.pts).toEqual([
+        [0, 0],
+        [50, 0],
+        [100, 0],
+        [150, 0],
+      ]);
+      expect(ramal.accMed).toEqual({ accMed1: 'teeSube', accMed2: 'codo45' });
+      expect(ramal.totalL).toBe(150);
+      expect(engine.bajantes).toHaveLength(1);
+      expect(engine.bajantes[0]).toMatchObject({ tipo: 'montante', net, x: 50, y: 0 });
+      if (net === 'rci') expect(engine.bajantes[0].direccion).toBe('sube');
+    });
+
+    it(`${net}: mitad de segmento libre añade exactamente un punto y desplaza accesorios posteriores`, () => {
+      const ramal = R({
+        id: `R${net}`,
+        net,
+        pts: [
+          [0, 0],
+          [100, 0],
+          [150, 0],
+          [200, 0],
+        ],
+        accMed: { accMed2: 'codo45' },
+      });
+      const { engine } = makeEngine([ramal], []);
+      handleCreateMontanteMidBody(engine, ramal.id, 50, 0, 0);
+      expect(ramal.pts).toEqual([
+        [0, 0],
+        [50, 0],
+        [100, 0],
+        [150, 0],
+        [200, 0],
+      ]);
+      expect(ramal.accMed).toEqual({ accMed1: 'teeSube', accMed3: 'codo45' });
+      expect(ramal.totalL).toBe(200);
+      expect(engine.bajantes).toHaveLength(1);
+    });
+
+    it(`${net}: tee ocupada en el vértice bloquea (no crea montante ni toca el ramal)`, () => {
+      const ramal = R({
+        id: `R${net}`,
+        net,
+        pts: [
+          [0, 0],
+          [50, 0],
+          [100, 0],
+          [150, 0],
+        ],
+        accMed: { accMed1: 'teeDirecto' },
+      });
+      const { engine } = makeEngine([ramal], []);
+      handleCreateMontanteMidBody(engine, ramal.id, 50, 0, 0);
+      expect(engine.bajantes).toHaveLength(0);
+      expect(ramal.pts).toEqual([
+        [0, 0],
+        [50, 0],
+        [100, 0],
+        [150, 0],
+      ]);
+      expect(ramal.accMed).toEqual({ accMed1: 'teeDirecto' });
+    });
+  }
 });
 
 describe('montante RCI: dirección siempre sube (no editable)', () => {

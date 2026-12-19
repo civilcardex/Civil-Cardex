@@ -28,10 +28,7 @@ vi.stubGlobal('localStorage', {
 vi.stubGlobal('window', { dispatchEvent: () => {}, addEventListener: () => {} });
 
 import { saveToStorage, loadFromStorage } from '../../../services/storageService.ts';
-import {
-  APARATOS_BY_TRAMO_KEY,
-  HYDRO_DATA_STORAGE_KEY,
-} from '../../../constants/storage-keys.ts';
+import { APARATOS_BY_TRAMO_KEY, HYDRO_DATA_STORAGE_KEY } from '../../../constants/storage-keys.ts';
 import { _renumberMontantes } from '../networkRenumber.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 
