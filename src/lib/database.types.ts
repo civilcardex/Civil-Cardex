@@ -2696,8 +2696,8 @@ export interface Database {
         Returns: unknown;
       };
       save_rci_datos: {
-        Args: { p_proyecto_id: string; p_datos: unknown };
-        Returns: unknown;
+        Args: { p_proyecto_id: string; p_datos: unknown; p_cliente_ts?: string };
+        Returns: string;
       };
       save_redes_activas: {
         Args: { p_proyecto_id: string; p_redes: string[] };

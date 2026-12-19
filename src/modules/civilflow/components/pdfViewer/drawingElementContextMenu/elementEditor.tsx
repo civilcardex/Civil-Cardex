@@ -23,9 +23,8 @@ import {
   saveToStorage,
   saveTrazosToDB,
 } from '../../../services/storageService.ts';
-import { TRAZOS_PREFIX, RCI_ESTADO_VIVO_KEY } from '../../../constants/storage-keys.ts';
-import { emitTrazosSaved, emitRciVivoSaved, trazosDe } from '../../../utils/fixtureEvents.ts';
-import { encolarSaveRci } from '../../../services/rciSaveQueue.ts';
+import { TRAZOS_PREFIX } from '../../../constants/storage-keys.ts';
+import { emitTrazosSaved, trazosDe } from '../../../utils/fixtureEvents.ts';
 import { getActiveProyectoId } from '../../../services/storageService.ts';
 import type { PlanoArea, PlanoElement, PlanoRamal } from '../../../lib/PlanoEngine/PlanoState.ts';
 import type { PlanItem } from '../../../context/PlansContext.tsx';
@@ -33,11 +32,8 @@ import type { MaterialItem } from '../../../context/ProjectContext.tsx';
 import { type ContextMenuState, type ProbedElement } from './context.ts';
 import { RamalSlopeInput } from './RamalSlopeInput.tsx';
 import { PointElementFields } from './PointElementFields.tsx';
-import {
-  materialUpdateFields,
-  resolveRciFloorMaterialPropagation,
-  rciEstadoMatApplies,
-} from './floorMaterialUpdate.ts';
+import { materialUpdateFields, resolveRciFloorMaterialPropagation } from './floorMaterialUpdate.ts';
+import { guardarMaterialPisoRci } from './rciMaterialMirror.ts';
 
 /** Cada tipo muestra solo SUS campos; escribe vía engine.updateElementById y refresca menú/panel. Ej: contador muestra solo su diámetro, sin campos de ramal. */
 export function ElementCodeEditor({
@@ -192,17 +188,12 @@ export function ElementCodeEditor({
                         }
                       }
                       /* Espejo del estado RCI: red.mat = material del piso (el desplegable de
-                       * la pestaña «Material de los ramales» muestra lo mismo). */
-                      const est = loadFromStorage<{
-                        redes?: Record<string, { mat?: string }>;
-                      } | null>(RCI_ESTADO_VIVO_KEY, null);
-                      if (est?.redes && rciEstadoMatApplies(est.redes, String(planId))) {
-                        est.redes[String(planId)].mat = val;
-                        saveToStorage(RCI_ESTADO_VIVO_KEY, est);
-                        emitRciVivoSaved();
-                        const proyectoId = getActiveProyectoId();
-                        if (proyectoId) void encolarSaveRci(proyectoId, est as never);
-                      }
+                       * la pestaña «Material de los ramales» muestra lo mismo). Local + BD
+                       * confirmados (H-01): un fallo se avisa, nunca se descarta en silencio. */
+                      void guardarMaterialPisoRci(String(planId), val).then((aviso) => {
+                        if (aviso)
+                          engineRef.current?.triggerAlert('Estado RCI sin confirmar', aviso);
+                      });
                     }
                   }
                   const fresh = eng.ramales.find((x) => x.id === ramalEl.id);

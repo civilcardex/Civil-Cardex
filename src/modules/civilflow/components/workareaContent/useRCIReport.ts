@@ -18,6 +18,22 @@ import type { RciState } from '../../lib/rci/index.ts';
 import type { DrawingData } from '../../utils/drawingSyncTypes.ts';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
 
+/** ¿Hay un borrador RCI (Red Contra Incendio) pendiente de confirmación en esta pestaña?
+ *  La clave es `rci_pendiente:<cuenta>:<proyecto>` (sessionStorage, escrita por el diseño en
+ *  cada edición; se borra al confirmar el guardado). Ej: proyecto p1 con borrador → true. */
+function borradorRciPendiente(proyectoId: string | null): boolean {
+  if (!proyectoId) return false;
+  try {
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const partes = (sessionStorage.key(i) ?? '').split(':');
+      if (partes[0] === 'rci_pendiente' && partes[2] === proyectoId) return true;
+    }
+  } catch {
+    // sessionStorage no disponible: sin señal de borrador (la lectura de la BD manda).
+  }
+  return false;
+}
+
 /** Estado RCI + informe calculado; null = red inactiva, sin datos guardados o no calculable. */
 export function useRciInforme(hasRci: boolean) {
   const { plans } = usePlans();
@@ -84,8 +100,12 @@ export function useRciInforme(hasRci: boolean) {
         ? 'Cargando diseño'
         : lectura.error
           ? 'Error de lectura. Reabra el informe.'
-          : prev && !informe
-            ? 'No se pudo calcular el diseño'
-            : null;
+          : // H-03: el informe lee la BD; si el diseño tiene un borrador sin confirmar, la
+            // memoria podría no corresponder a lo editado → se bloquea la descarga.
+            borradorRciPendiente(id)
+            ? 'Cambios RCI sin guardar: confirme el guardado antes de descargar la memoria.'
+            : prev && !informe
+              ? 'No se pudo calcular el diseño'
+              : null;
   return { informe, aviso };
 }

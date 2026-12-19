@@ -323,6 +323,26 @@ describe('Informe de la red contra incendio', () => {
   );
 });
 
+it('H-03: bloquea la memoria mientras haya un borrador RCI pendiente en esta pestaña', async () => {
+  fila = { datos: ejemploVerificacion(), updated_at: '2026-11-01T10:00:00Z' };
+  const clave = 'rci_pendiente:u1:p1';
+  sessionStorage.setItem(clave, JSON.stringify({ est: {}, id: 'a' }));
+  const { useRciInforme } = await import('../../components/workareaContent/useRCIReport.ts');
+  function Informe() {
+    const { aviso } = useRciInforme(true);
+    return createElement('span', null, aviso ?? 'sin aviso');
+  }
+  const cont = document.createElement('div');
+  const root = createRoot(cont);
+  try {
+    await act(async () => root.render(createElement(Informe)));
+    expect(cont.textContent).toContain('sin guardar');
+  } finally {
+    await act(async () => root.unmount());
+    sessionStorage.removeItem(clave);
+  }
+});
+
 it('recupera el borrador de esta cuenta, conserva el fallo y confirma al volver la conexión', async () => {
   const { default: RciDesign } = await import('../../components/rci/RCIDesign.tsx');
   const scroll = HTMLElement.prototype.scrollIntoView;
