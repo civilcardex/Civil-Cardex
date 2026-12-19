@@ -30,7 +30,21 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: npm
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      # Cache del registro global de Bun: `bun install --frozen-lockfile` resuelve igual
+      # desde bun.lock; solo evita re-descargar los paquetes en cada corrida.
+      - name: Cache Bun (instalación de dependencias)
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.5.0-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-1.5.0-
 
       # T-05: cada segmento mide su duración (segundos) y la deja en el step summary
       # del job (tabla compartida creada por el primer paso cronometrado). El trap
@@ -39,14 +53,18 @@ jobs:
         shell: bash
         run: |
           SEG_START=$(date +%s)
-          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| npm ci | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
-          echo "Inicio segmento npm ci: $(date -Is)"
-          npm ci
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| bun install --frozen-lockfile | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento bun install --frozen-lockfile: $(date -Is)"
+          bun install --frozen-lockfile
 
       - name: Typecheck
+        shell: bash
         run: |
-          npm run typecheck
-          npm run typecheck:e2e
+          SEG_START=$(date +%s)
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Typecheck | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento Typecheck: $(date -Is)"
+          bun run typecheck
+          bun run typecheck:e2e
 
       - name: Lint
         shell: bash
@@ -54,7 +72,7 @@ jobs:
           SEG_START=$(date +%s)
           trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Lint | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
           echo "Inicio segmento Lint: $(date -Is)"
-          npm run lint
+          bun run lint
 
       # Tests (TF-2/T-02): UNA sola pasada de Vitest por PR. El script
       # scripts/selectVitestTests.mjs calcula el diff contra el SHA base del PR
@@ -77,10 +95,14 @@ jobs:
           echo "Inicio segmento Vitest: $(date -Is)"
           if [ "$EVENT_NAME" = "push" ]; then
             echo "Push a main: suite completa (pre-release) con cobertura — los thresholds de vitest.config.ts (ratchet) solo aplican cuando corre coverage."
-            npx vitest run --coverage.enabled
+            bunx vitest run --coverage.enabled
           else
             node scripts/selectVitestTests.mjs --base "$PR_BASE_SHA" --head HEAD
           fi
+
+      # La equivalencia Bun/Vitest del manifiesto completo se comprueba en el workflow
+      # manual bun-parity.yml: en corridas ordinarias el selector reparte lo cambiado
+      # a Bun y Vitest conserva la cobertura oficial en main (sin duplicar las suites).
 
       - name: Contratos de persistencia SQL y Paddle (sin servicios externos)
         shell: bash
@@ -101,7 +123,7 @@ jobs:
           node --test scripts/schemaGate.test.mjs
           # TF-2/T-02: lógica pura de selección de suites por PR (sin red ni Vitest).
           node --test scripts/selectVitestTests.test.mjs
-          # Las Edge Functions usan imports npm: propios. npm ci gestiona el frontend.
+          # Las Edge Functions usan imports npm: propios. bun install --frozen-lockfile gestiona el frontend.
           DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 check --no-lock --node-modules-dir=none supabase/functions/paddle-webhook/index.ts supabase/functions/crear-checkout/index.ts supabase/functions/verificar-pago/index.ts supabase/functions/subscription-emails/index.ts supabase/functions/paddle-portal/index.ts supabase/functions/eliminar-cuenta/index.ts
           # Contratos reales del SDK Paddle (firma de webhook, enrutado del espejo y registro
           # de eventos): --allow-env porque payment_utils lee Deno.env al importar.
@@ -116,16 +138,25 @@ jobs:
           SEG_START=$(date +%s)
           trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Build | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
           echo "Inicio segmento Build: $(date -Is)"
-          npm run build
+          bun run build
 
       # Presupuesto de bundle ENFORZADO: falla si el entry o algún chunk supera su tope.
       - name: Bundle budget
+        shell: bash
         run: |
+          SEG_START=$(date +%s)
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Bundle budget | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento Bundle budget: $(date -Is)"
           node --test scripts/bundleBudget.test.mjs
-          npm run bundle:budget
+          bun run bundle:budget
 
       - name: Audit dependencies
-        run: npm audit --audit-level=high
+        shell: bash
+        run: |
+          SEG_START=$(date +%s)
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Audit | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento Audit: $(date -Is)"
+          bun audit --audit-level=high
 
   # Deploy producción: SOLO si el job ci (typecheck+lint+tests+build+budget), el job e2e
   # Y los deploys de app/docs salieron verdes (orden 2026-12: www publica _redirects nuevos
@@ -157,9 +188,23 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: npm
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      # Cache del registro global de Bun: `bun install --frozen-lockfile` resuelve igual
+      # desde bun.lock; solo evita re-descargar los paquetes en cada corrida.
+      - name: Cache Bun (instalación de dependencias)
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.5.0-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-1.5.0-
       - name: Install dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
       # Verdad del esquema = mayor prefijo del repo (sin números hardcoded aquí);
       # schemaGate.mjs verifica la versión remota y el RPC de patch con mensajes accionables.
       - name: Verify Supabase schema before frontend deploy
@@ -167,12 +212,12 @@ jobs:
         run: |
           test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY"
           node scripts/schemaGate.mjs --remote "$VITE_SUPABASE_URL" "$VITE_SUPABASE_ANON_KEY"
-      # Build local = el artefacto que se publica (npm run build incluye el prerender vía postbuild).
+      # Build local = el artefacto que se publica (bun run build incluye el prerender vía postbuild).
       - name: Build the artifact to publish
-        run: npm run build
+        run: bun run build
       - name: Verify the artifact (bundle budget + fingerprint)
         run: |
-          npm run bundle:budget
+          bun run bundle:budget
           test -d dist
           # www no emite categorías de docs con origen www (viven en docs.civilcardex.com)
           ! grep -q '<loc>https://www.civilcardex.com/\(flow\|manager\)/' dist/sitemap.xml
@@ -212,16 +257,30 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: npm
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      # Cache del registro global de Bun: `bun install --frozen-lockfile` resuelve igual
+      # desde bun.lock; solo evita re-descargar los paquetes en cada corrida.
+      - name: Cache Bun (instalación de dependencias)
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.5.0-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-1.5.0-
       - name: Install dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
       - name: Verify Supabase schema before frontend deploy
         shell: bash
         run: |
           test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY"
           node scripts/schemaGate.mjs --remote "$VITE_SUPABASE_URL" "$VITE_SUPABASE_ANON_KEY"
       - name: Build the app artifact to publish
-        run: npm run build
+        run: bun run build
       - name: Verify the artifact
         run: test -d dist-app && test -f dist-app/index.html && test -f dist-app/_headers
       - name: Deploy the SAME artifact (Cloudflare Pages direct upload)
@@ -248,16 +307,30 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: npm
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      # Cache del registro global de Bun: `bun install --frozen-lockfile` resuelve igual
+      # desde bun.lock; solo evita re-descargar los paquetes en cada corrida.
+      - name: Cache Bun (instalación de dependencias)
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.5.0-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-1.5.0-
       - name: Install dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
       - name: Verify Supabase schema before frontend deploy
         shell: bash
         run: |
           test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY"
           node scripts/schemaGate.mjs --remote "$VITE_SUPABASE_URL" "$VITE_SUPABASE_ANON_KEY"
       - name: Build the docs artifact to publish
-        run: npm run build
+        run: bun run build
       - name: Verify the artifact
         run: |
           test -d dist-docs && test -f dist-docs/index.html && test -f dist-docs/_headers
@@ -283,15 +356,39 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: npm
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      # Cache del registro global de Bun: `bun install --frozen-lockfile` resuelve igual
+      # desde bun.lock; solo evita re-descargar los paquetes en cada corrida.
+      - name: Cache Bun (instalación de dependencias)
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.5.0-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-1.5.0-
 
       - name: Install dependencies
         shell: bash
         run: |
           SEG_START=$(date +%s)
-          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| npm ci | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
-          echo "Inicio segmento npm ci: $(date -Is)"
-          npm ci
+          trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| bun install --frozen-lockfile | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          echo "Inicio segmento bun install --frozen-lockfile: $(date -Is)"
+          bun install --frozen-lockfile
+
+      # Cache de navegadores: con hit, `playwright install` salta la descarga del browser
+      # pero el comando no cambia — sigue instalando las librerías del sistema (apt).
+      - name: Cache navegadores Playwright
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
 
       # Chromium + librerías del sistema del runner (apt) para que el navegador arranque.
       - name: Install Chromium

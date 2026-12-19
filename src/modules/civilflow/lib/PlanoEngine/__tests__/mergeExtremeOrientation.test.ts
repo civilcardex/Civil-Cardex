@@ -96,15 +96,13 @@ describe('construirUnionExtremo: orientación de puntos', () => {
       ],
     ],
   ];
-  it.each(casos)(
-    '%s → efectivo %s con el flujo del anfitrión intacto',
-    (modo, host, inc, eff, merged) => {
+  for (const [modo, host, inc, eff, merged] of casos)
+    it(modo + ' → efectivo ' + eff + ' con el flujo del anfitrión intacto', () => {
       const plan = construirUnionExtremo(entrada({ modo, ptsAnfitrion: host, ptsEntrantes: inc }));
       expect(plan?.effMode).toBe(eff);
       expect(plan?.mergedPts).toEqual(merged);
       expect(plan?.junctionIdx).toBe(1);
-    },
-  );
+    });
 
   it('mismo-extremo: effInc es copia revertida, el entrante original queda igual', () => {
     const inc = [

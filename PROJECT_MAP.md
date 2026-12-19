@@ -23,7 +23,7 @@ Persistencia: **Supabase** (Postgres con RLS + RPCs SECURITY DEFINER + Edge Func
 | `vite.config.js` | Vite + React; relaja la CSP solo para el dev server (HMR) |
 | `vitest.config.ts` | Vitest node-env; coverage v8 con ratchet (42/35/33); excluye civilmanager y pages del conteo |
 | `vitest.setup.ts` | Setup global de tests |
-| `eslint.config.js` | ESLint 9 flat: typescript-eslint + jsx-a11y en `error` + react-hooks + prettier; `--max-warnings 0` |
+| `eslint.config.js` | ESLint 9 flat: typescript-eslint + jsx-a11y en `error` + react-hooks + formato apagado (bun fmt manda); `--max-warnings 0` |
 | `playwright.config.ts` | e2e en puerto 5200, Chromium, 90 s/test |
 | `public/_headers` + `public/_redirects` | CSP estricta, cache inmutable y redirects permanentes de Pages (fuente única) |
 | `tsconfig.json` | strict, bundler mode, noEmit |

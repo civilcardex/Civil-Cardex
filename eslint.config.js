@@ -4,7 +4,7 @@
 //   plugin:@typescript-eslint/recommended     -> typescript-eslint recommended (mismo nivel, sin type-checking)
 //   plugin:react-hooks/recommended            -> configs.flat.recommended (mismas reglas + void-use-memo del preset flat)
 //   plugin:jsx-a11y/recommended               -> flatConfigs.recommended
-//   prettier                                  -> eslint-config-prettier (al final, como en extends)
+//   prettier                                  -> reglas de formato apagadas sin paquete (manda bun fmt)
 //   env browser + es2023 / parserOptions      -> languageOptions con globals.browser + globals.es2023
 //   overrides por globs                       -> objetos con `files`
 import js from '@eslint/js';
@@ -18,7 +18,7 @@ export default [
   { ignores: ['dist', 'node_modules', '*.config.*'] },
   // no-unexpected-multiline off (H ponytail 2026-12-01): era la ÚNICA regla activa que
   // eslint-config-prettier apagaba (verificado contra los presets de arriba) — sin el paquete,
-  // se apaga explícito para que Prettier siga mandando el formato.
+  // se apaga explícito para que bun fmt (formato estilo Prettier) siga mandando.
   {
     rules: { 'no-unexpected-multiline': 'off' },
   },

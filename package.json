@@ -6,6 +6,7 @@
   "engines": {
     "node": "22.x"
   },
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "vite",
     "build": "node scripts/separateArtefacts.mjs",
@@ -13,26 +14,27 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "lint": "eslint \"src/**/*.{ts,tsx}\" --no-warn-ignored --max-warnings 0 --concurrency=auto",
-    "lint:fix": "eslint \"src/**/*.{ts,tsx}\" --fix",
-    "typecheck": "tsc --noEmit",
-    "typecheck:e2e": "tsc -p tsconfig.e2e.json --noEmit",
-    "format": "prettier --write \"src/**/*.{ts,tsx,css,json}\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,css,json}\"",
-    "check": "tsc --noEmit && vitest run && npm run build",
+    "test:bun": "bun scripts/bunTest.mjs",
+    "lint": "bun lint --no-script \"src/**/*.{ts,tsx}\" --max-warnings 0",
+    "lint:fix": "bun lint --no-script \"src/**/*.{ts,tsx}\" --fix",
+    "typecheck": "bun check",
+    "typecheck:e2e": "bun check -p tsconfig.e2e.json",
+    "format": "bun fmt \"src/**/*.{ts,tsx,css,json}\"",
+    "format:check": "bun fmt --check \"src/**/*.{ts,tsx,css,json}\"",
+    "validate": "bun check && vitest run && node scripts/separateArtefacts.mjs",
     "prepare": "simple-git-hooks",
-    "bundle:budget": "node scripts/bundleBudget.mjs"
+    "bundle:budget": "bun scripts/bundleBudget.mjs"
   },
   "simple-git-hooks": {
-    "pre-commit": "npx lint-staged"
+    "pre-commit": "bunx lint-staged"
   },
   "lint-staged": {
     "*.{ts,tsx}": [
-      "eslint --fix --no-warn-ignored --max-warnings 0",
-      "prettier --write"
+      "bun lint --no-script --fix --max-warnings 0",
+      "bun fmt"
     ],
     "*.{css,json}": [
-      "prettier --write"
+      "bun fmt"
     ]
   },
   "devDependencies": {
@@ -51,7 +53,6 @@
     "globals": "^17.14.0",
     "jsdom": "^26.1.0",
     "lint-staged": "^16.4.0",
-    "prettier": "^3.9.10",
     "simple-git-hooks": "^2.14.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",

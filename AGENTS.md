@@ -9,7 +9,12 @@ Rules:
 - Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- When closing a block of code changes, run `graphify update .` once after the last code edit (AST-only, no API cost).
+- Run `graphify update .` and `npm run build` **only when preparing the commit/push** (with an explicit user order to commit/push, after the last code edit) — never at the end of each task/block.
+
+## Bun (gestor de paquetes)
+
+- Instala y ejecuta scripts Bun: `bun install --frozen-lockfile`, `bun run <script>`. El gate de tipos es el checker nativo `bun check` (12,7 s vs 29,4 s de `tsc` 5.9.3 sobre el mismo árbol, ambos limpios al migrar); el script integral es `bun run validate`. El formato es `bun fmt` (lee `.prettierrc`/`.prettierignore`; salida byte-idéntica a Prettier verificada al migrar y paquete retirado de devDependencies). El lint es `bun lint --no-script` (lee `eslint.config.js` tal cual, overrides incluidos; paridad con ESLint verificada con sondas al migrar — mismos hallazgos, 2,3 s vs 60,6 s —; las dependencias ESLint/plugin permanecen porque la config las importa y las 31 reglas jsx-a11y corren en JS). Las suites puras con paridad probada (manifiesto `scripts/bunTests.txt`) corren con `bun run test:bun` — `bun test --parallel` (aislamiento por archivo como Vitest; sin `--parallel` hay contaminación entre suites, medido: 80 fallos fantasma) vía el preload de `bunfig.toml` que registra el módulo `vitest` sobre `bun:test`. Vitest conserva la cobertura oficial en main; el selector de PR reparte esas suites a Bun y degrada a Vitest si Bun no arranca. `bundle:budget` corre con Bun (paridad Node verificada, incluido el caso sobre-presupuesto); el resto de scripts críticos (schema gate, build/prerender, selector) sigue en Node porque derivan hijos de `process.execPath`. El build oficial sigue en Vite (`bun run build` = Vite + prerender SSR): el `bun build` experimental muere en el entry — los assets absolutos de `public/` referenciados desde el HTML no resuelven y los imports `?url` del worker de pdf.js no existen en Bun —; no cablearlo a CI sin resolver eso más la equivalencia de artefactos (splitting vendor-supabase, PostCSS/Tailwind, `_headers`/`_redirects` por target). Lockfile: `bun.lock` (convive con `package-lock.json` histórico). `typecheck` requiere Bun en PATH aunque se lance con npm.
+- Node 22 sigue siendo el runtime de build y de los CLI externos en CI (wrangler/deno/playwright vía `npx`); no sustituirlos por `bunx` sin verificar.
 
 ## Mapa y arquitectura del repo
 
@@ -27,7 +32,7 @@ Rules:
 
 ## Verificaciones locales y CI antes de publicar
 
-Aplica todas las filas que correspondan al alcance del cambio. Reserva lint, typecheck y build para preparar el commit. Adelanta uno de estos controles si hace falta diagnosticar un problema durante la tarea.
+Aplica todas las filas que correspondan al alcance del cambio. `graphify update .` y `npm run build` se corren **solo al preparar el commit/push** (con orden explícita del usuario), no al terminar cada tarea; durante la tarea corren solo los tests afectados (y lint/typecheck solo si hace falta diagnosticar).
 
 | Cambio | Durante la tarea | Al preparar el commit |
 | --- | --- | --- |

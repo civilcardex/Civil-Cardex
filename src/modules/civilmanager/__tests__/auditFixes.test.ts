@@ -143,13 +143,14 @@ describe('findContadorBajante con objetivo de fila', () => {
 });
 
 describe('parseNum', () => {
-  it.each([
+  for (const [input, expected] of [
     ['3,5', 3.5],
     ['', 0],
     ['abc', 0],
-  ])('parseNum(%p) → %p', (input, expected) => {
-    expect(parseNum(input)).toBe(expected);
-  });
+  ] as const)
+    it('parseNum(' + input + ') → ' + expected, () => {
+      expect(parseNum(input)).toBe(expected);
+    });
 });
 
 describe('validación completa de importes', () => {

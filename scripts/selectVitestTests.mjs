@@ -5,9 +5,12 @@
 // que la invocación única es `vitest related --run <filtros>`: incluye los propios
 // test files cambiados y deduplica internamente. Fallback a suite completa si el
 // diff toca config/setup/deps de test o hay eliminaciones/renombrados en src/**.
+// Reparto Bun (migración por fases): los test files cambiados que estén en
+// scripts/bunTests.txt corren con `bun test --parallel`; el resto sigue en la
+// invocación única de Vitest related. Si Bun no arranca, todo degrada a Vitest.
 // El push a main (suite completa con cobertura) NO pasa por aquí: lo decide ci.yml.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +49,15 @@ function motivoCompleta(ruta) {
   if (/^vitest\.config\./.test(base)) return 'toca vitest.config.* (configuración de los tests)';
   if (/^vitest\.setup\./.test(base)) return 'toca vitest.setup.* (setup global de los tests)';
   if (/^playwright\.config\./.test(base)) return 'toca playwright.config.* (configuración de Playwright)';
+  if (
+    ruta === 'bun.lock' ||
+    ruta === 'bunfig.toml' ||
+    ruta === 'scripts/bunTests.txt' ||
+    ruta === 'scripts/bunTestPreload.ts' ||
+    ruta === 'scripts/bunTest.mjs'
+  ) {
+    return 'toca infraestructura Bun de tests (bun.lock/bunfig.toml/bunTests.txt/bunTestPreload.ts/bunTest.mjs)';
+  }
   return null;
 }
 
@@ -162,6 +174,137 @@ function ejecutarVitest(argumentos) {
 }
 
 /**
+ * Lee el manifiesto de suites migradas a Bun (scripts/bunTests.txt): una ruta por línea,
+ * ignora vacías y comentarios `#`; normaliza separadores a '/'.
+ * Ej: leerManifiesto('src/a.test.ts\n# nota\n') -> Set { 'src/a.test.ts' }.
+ * @param {string} texto Contenido crudo del manifiesto.
+ * @returns {Set<string>} Rutas migradas normalizadas.
+ */
+function lineasManifiesto(texto) {
+  return texto
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((linea) => linea.trim().replace(/\\/g, '/'))
+    .filter((linea) => linea.length > 0 && !linea.startsWith('#'));
+}
+
+export function leerManifiesto(texto) {
+  return new Set(lineasManifiesto(texto));
+}
+
+/**
+ * Valida el manifiesto Bun: rutas duplicadas, fuera de src/** o sin patrón de test, e
+ * inexistentes en disco. Ej: dos líneas iguales -> duplicadas con esa ruta.
+ * @param {string} texto Contenido crudo del manifiesto.
+ * @param {(ruta: string) => boolean} existe Comprobación de existencia (inyectable en tests).
+ * @returns {{ duplicadas: string[], invalidas: string[], inexistentes: string[] }} Problemas por clase.
+ */
+export function validarManifiesto(texto, existe) {
+  const lineas = lineasManifiesto(texto);
+  const conteo = new Map();
+  for (const linea of lineas) conteo.set(linea, (conteo.get(linea) ?? 0) + 1);
+  return {
+    duplicadas: [...conteo.entries()].filter(([, n]) => n > 1).map(([ruta]) => ruta),
+    invalidas: lineas.filter((ruta) => ruta.split('/').includes('..') || !/^src\/.+\.(test|spec)\.(ts|tsx)$/.test(ruta)),
+    inexistentes: [...new Set(lineas)].filter((ruta) => !existe(ruta)),
+  };
+}
+
+/**
+ * ¿La salida de `bun --version` es un Bun apto para el reparto (--parallel + preload)?
+ * Ej: '1.5.0' -> true; '1.2.9' o '' -> false.
+ * @param {string} salida Salida cruda de `bun --version`.
+ * @returns {boolean} True si hay versión >= 1.3 legible.
+ */
+export function versionBunAceptable(salida) {
+  const m = String(salida || '')
+    .trim()
+    .match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!m) return false;
+  const mayor = Number(m[1]);
+  const menor = Number(m[2]);
+  return mayor > 1 || (mayor === 1 && menor >= 3);
+}
+
+/**
+ * Reparte los filtros del plan: los test files que están en el manifiesto van a Bun
+ * (`bun test`); todo lo demás (fuentes y tests restantes) va a Vitest related.
+ * Una fuente nunca va a Bun: sus relacionados los resuelve Vitest como siempre.
+ * Ej: particionarFiltros(['src/a.ts', 'src/b.test.ts'], new Set(['src/b.test.ts']))
+ *   -> { bun: ['src/b.test.ts'], vitest: ['src/a.ts'] }.
+ * @param {string[]} filtros Filtros del plan (rutas cambiadas).
+ * @param {Set<string>} manifiesto Rutas migradas a Bun.
+ * @returns {{ bun: string[], vitest: string[] }} Reparto de filtros.
+ */
+export function particionarFiltros(filtros, manifiesto) {
+  const bun = [];
+  const vitest = [];
+  for (const ruta of filtros) {
+    const normalizada = ruta.replace(/\\/g, '/');
+    if (manifiesto.has(normalizada) && /\.(test|spec)\.(ts|tsx)$/.test(normalizada)) {
+      bun.push(ruta);
+    } else {
+      vitest.push(ruta);
+    }
+  }
+  return { bun, vitest };
+}
+
+/** Manifiesto Bun junto a este script + su validación; si no se puede leer, vacío sin
+ *  problemas (todo Vitest, fail-safe). Las rutas se comprueban contra el cwd (raíz del repo). */
+export function cargarManifiestoValidado() {
+  try {
+    const texto = readFileSync(new URL('./bunTests.txt', import.meta.url), 'utf8');
+    return {
+      manifiesto: leerManifiesto(texto),
+      problemas: validarManifiesto(texto, (ruta) => existsSync(ruta)),
+    };
+  } catch {
+    return {
+      manifiesto: new Set(),
+      problemas: { duplicadas: [], invalidas: [], inexistentes: [] },
+    };
+  }
+}
+
+/**
+ * Preflight de disponibilidad (H-05): con shell:true, si Bun no está en el PATH la
+ * shell sale con código != 0 SIN resultado.error — indistinguible de un test fallido.
+ * Preguntar primero por `bun --version` separa «no disponible» (degrada a Vitest) de
+ * «las pruebas fallaron» (bloquea, jamás se reintenta con otro motor).
+ */
+function bunDisponible() {
+  const r = spawnSync(process.platform === 'win32' ? 'bun.cmd' : 'bun', ['--version'], {
+    shell: true,
+    encoding: 'utf8',
+  });
+  return !r.error && r.status === 0 && versionBunAceptable(r.stdout || '');
+}
+
+/**
+ * Lanza `bun test --parallel` sobre las suites migradas (el preload de bunfig.toml
+ * registra el módulo 'vitest'). Devuelve { status } o { error: true } si Bun no está
+ * disponible (preflight) o no arranca (en ese caso principal degrada a Vitest related).
+ * Un status != 0 con Bun disponible es un fallo real de pruebas: se respeta tal cual.
+ */
+function ejecutarBunTest(archivos) {
+  if (!bunDisponible()) {
+    console.error('[selectVitestTests] Bun no disponible o versión < 1.3 en PATH (preflight --version)');
+    return { error: true, status: 1 };
+  }
+  const resultado = spawnSync(
+    process.platform === 'win32' ? 'bun.cmd' : 'bun',
+    ['test', '--parallel', ...archivos],
+    { stdio: 'inherit', shell: true },
+  );
+  if (resultado.error) {
+    console.error(`[selectVitestTests] no se pudo lanzar Bun test: ${resultado.error.message}`);
+    return { error: true, status: 1 };
+  }
+  return { status: resultado.status ?? 1 };
+}
+
+/**
  * Punto de entrada cuando se ejecuta como programa: sin --base, o si `git diff` falla, degrada
  * a suite completa; --dry-run solo imprime el plan (JSON en stdout, resumen en stderr) sin correr Vitest.
  * Ej: `node scripts/selectVitestTests.mjs --base <sha-base> --dry-run` -> imprime `"modo": ...` sin ejecutar tests.
@@ -193,11 +336,39 @@ function principal() {
     return 0;
   }
   if (plan.modo === 'completa') return ejecutarVitest(['run']);
-  // Una única invocación: `vitest related` corre los filtros (fuentes src/** y los
-  // test files cambiados, que se incluyen a sí mismos) más sus relacionados, sin
-  // duplicados. Estricta a propósito: si un cambio de código no tiene relacionados,
-  // Vitest sale con error y el PR se ve en rojo (nunca cero tests en silencio).
-  return ejecutarVitest(['related', '--run', ...plan.filtros]);
+  // Reparto Bun/Vitest: los test files cambiados que están en el manifiesto corren con
+  // `bun test`; el resto sigue en UNA invocación `vitest related` (fuentes src/** y los
+  // test files cambiados restantes, que se incluyen a sí mismos) más sus relacionados,
+  // sin duplicados. Ningún test se pierde: lo que no va a Bun, lo cubre Vitest related
+  // como siempre (una fuente relacionada con una suite migrada la corre Vitest).
+  // Estricta a propósito: si un cambio de código no tiene relacionados, Vitest sale
+  // con error y el PR se ve en rojo (nunca cero tests en silencio).
+  const { manifiesto, problemas: problemasManifiesto } = cargarManifiestoValidado();
+  const nProblemas =
+    problemasManifiesto.duplicadas.length +
+    problemasManifiesto.invalidas.length +
+    problemasManifiesto.inexistentes.length;
+  if (nProblemas > 0) {
+    console.error(
+      `[selectVitestTests] manifiesto Bun inválido (duplicadas=[${problemasManifiesto.duplicadas.slice(0, 5).join(', ')}] invalidas=[${problemasManifiesto.invalidas.slice(0, 5).join(', ')}] inexistentes=[${problemasManifiesto.inexistentes.slice(0, 5).join(', ')}]): se degrada todo el plan a Vitest related`,
+    );
+    return ejecutarVitest(['related', '--run', ...plan.filtros]);
+  }
+  const { bun: filtrosBun, vitest: filtrosVitest } = particionarFiltros(plan.filtros, manifiesto);
+  let codigoBun = 0;
+  if (filtrosBun.length > 0) {
+    console.error(`[selectVitestTests] ${filtrosBun.length} suite(s) migrada(s) a Bun test: ${filtrosBun.join(', ')}`);
+    const rb = ejecutarBunTest(filtrosBun);
+    if (rb.error) {
+      // Fail-safe: sin Bun disponible, Vitest related corre TODO el plan original.
+      console.error('[selectVitestTests] Bun no disponible: se degrada el reparto completo a Vitest');
+      return ejecutarVitest(['related', '--run', ...plan.filtros]);
+    }
+    codigoBun = rb.status;
+  }
+  if (filtrosVitest.length === 0) return codigoBun;
+  const codigoVitest = ejecutarVitest(['related', '--run', ...filtrosVitest]);
+  return codigoBun !== 0 ? codigoBun : codigoVitest;
 }
 
 const esPrincipal = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));

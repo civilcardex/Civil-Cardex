@@ -116,9 +116,10 @@ describe('arbitrarCarga: qué copia prevalece', () => {
     },
   ];
 
-  it.each(casos)('$nombre → $esperado', ({ local, bd, localTs, dbTs, esperado }) => {
-    expect(arbitrarCarga(local, bd, localTs, dbTs)).toBe(esperado);
-  });
+  for (const { nombre, local, bd, localTs, dbTs, esperado } of casos)
+    it(nombre + ' → ' + esperado, () => {
+      expect(arbitrarCarga(local, bd, localTs, dbTs)).toBe(esperado);
+    });
 });
 
 describe('trazosDocHasContent (movido, misma regla)', () => {

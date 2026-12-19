@@ -10,12 +10,13 @@ describe('entradas históricas de www', () => {
     );
   });
 
-  it.each(DOC_CATEGORIES)('conserva la guía $id', ({ id, slug }) => {
-    for (const alias of [id, slug]) {
-      expect(destinoDocs('/docs/' + alias, '', '')).toBe(docsPath(id));
-      expect(destinoDocs('/docs', '', '#' + alias)).toBe(docsPath(id));
-    }
-  });
+  for (const { id, slug } of DOC_CATEGORIES)
+    it('conserva la guía ' + id, () => {
+      for (const alias of [id, slug]) {
+        expect(destinoDocs('/docs/' + alias, '', '')).toBe(docsPath(id));
+        expect(destinoDocs('/docs', '', '#' + alias)).toBe(docsPath(id));
+      }
+    });
 
   it('distingue solicitudes nuevas de las respuestas de recuperación', () => {
     expect(clasificarRecovery('?origen=correo', '').tipo).toBe('sin-link');
