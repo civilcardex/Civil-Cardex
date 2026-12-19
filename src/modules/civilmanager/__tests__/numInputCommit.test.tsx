@@ -82,6 +82,30 @@ describe('NumInput · edición completa', () => {
     }
   });
 
+  it('H-04: dos campos con error simultáneo tienen ids de error únicos y bien asociados', async () => {
+    const r = await renderEnJsdom(
+      <>
+        <NumInput value={0} onChange={vi.fn()} error="Error del campo A" />
+        <NumInput value={0} onChange={vi.fn()} error="Error del campo B" />
+      </>,
+    );
+    try {
+      const inputs = [...r.container.querySelectorAll<HTMLInputElement>('input')];
+      const errores = [...r.container.querySelectorAll<HTMLSpanElement>('.cm-num-error')];
+      expect(inputs).toHaveLength(2);
+      expect(errores).toHaveLength(2);
+      expect(errores[0]!.id).not.toBe(errores[1]!.id);
+      // Cada control describe SOLO su propio mensaje (aria-describedby -> ese id).
+      expect(inputs[0]!.getAttribute('aria-describedby')).toBe(errores[0]!.id);
+      expect(inputs[1]!.getAttribute('aria-describedby')).toBe(errores[1]!.id);
+      expect(errores[0]!.textContent).toBe('Error del campo A');
+      expect(errores[1]!.textContent).toBe('Error del campo B');
+      expect(r.container.querySelectorAll('[id="cm-num-error"]')).toHaveLength(0);
+    } finally {
+      await r.unmount();
+    }
+  });
+
   it('confirma con Enter sin esperar al blur (1.234,56 pegado)', async () => {
     const onChange = vi.fn();
     const r = await renderEnJsdom(<NumInput value={0} onChange={onChange} />);

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type InputHTMLAttributes } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes } from 'react';
 import { fmt, fmtMoneda, parseNumInput } from '../calc.ts';
 
 /** Texto sin foco del input cuando no hay formato pedido: normaliza la coma decimal a punto; con `format`, agrupa miles estilo en-US. */
@@ -38,6 +38,9 @@ export function NumInput({
   const [raw, setRaw] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // H-04: id de error único por instancia (varias instancias en el mismo formulario no
+  // pueden compartir `id`: aria-describedby apuntaría al mensaje equivocado).
+  const errorId = useId().replace(/:/g, '') + '-num-error';
   const invalid = (raw !== null && raw !== '' && parseNumInput(raw) === null) || Boolean(error);
   useLayoutEffect(() => {
     if (focused && input.current === document.activeElement) input.current?.select();
@@ -104,7 +107,7 @@ export function NumInput({
       className="cm-ni"
       inputMode="decimal"
       aria-invalid={invalid || undefined}
-      aria-describedby={errorVisible ? 'cm-num-error' : undefined}
+      aria-describedby={errorVisible ? errorId : undefined}
       {...rest}
       /* Borde rojo del rechazo (H-04): antes el importe ambiguo se descartaba sin señal.
        *  Va DESPUÉS del spread: gana al style del llamador solo cuando hay error. */
@@ -132,7 +135,7 @@ export function NumInput({
         <span className="cm-ni-placeholder">{placeholder}</span>
       ) : null}
       {errorVisible ? (
-        <span id="cm-num-error" role="alert" className="cm-num-error">
+        <span id={errorId} role="alert" className="cm-num-error">
           {errorVisible}
         </span>
       ) : null}
