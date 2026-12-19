@@ -9,7 +9,7 @@ Rules:
 - Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- Run `graphify update .` and `npm run build` **only when preparing the commit/push** (with an explicit user order to commit/push, after the last code edit) — never at the end of each task/block.
+- Run `graphify update .` and `npm run build` **only when preparing a commit/push or running the `/super-commit` command** (with an explicit user order to commit/push, after the last code edit) — never at the end of each task/block.
 
 ## Bun (gestor de paquetes)
 
@@ -32,7 +32,7 @@ Rules:
 
 ## Verificaciones locales y CI antes de publicar
 
-Aplica todas las filas que correspondan al alcance del cambio. `graphify update .` y `npm run build` se corren **solo al preparar el commit/push** (con orden explícita del usuario), no al terminar cada tarea; durante la tarea corren solo los tests afectados (y lint/typecheck solo si hace falta diagnosticar).
+Aplica todas las filas que correspondan al alcance del cambio. `graphify update .` y `npm run build` se corren **solo al preparar el commit/push o al ejecutar `/super-commit`** (con orden explícita del usuario), no al terminar cada tarea; durante la tarea corren solo los tests afectados (y lint/typecheck solo si hace falta diagnosticar).
 
 | Cambio | Durante la tarea | Al preparar el commit |
 | --- | --- | --- |
