@@ -99,7 +99,8 @@ export function calcularBushing(
           break;
         }
       } else {
-        const p = diamPulgFromLabel(found.diametro) || pulgById[rid] || 0;
+        const p =
+          diamPulgFromLabel(found.diametro) || pulgById[`${rid}-${b.planId}`] || pulgById[rid] || 0;
         if (p <= 0) {
           missing = true;
           break;
@@ -209,11 +210,14 @@ export function calcularBushing(
     for (const r of [...drawingRamales, ...tribDrawing]) {
       const key = `${net}_${r.id}_${r.planId}`;
       const srcAcc = hidroData[key]?.accesorios || {};
-      const mainDiamStr = fmtPulg(diamPulgFromLabel(r.diametro) || pulgById[r.id] || 0);
+      const fallbackPulg = pulgById[`${r.id}-${r.planId}`] || pulgById[r.id] || 0;
+      const mainDiamStr = fmtPulg(diamPulgFromLabel(r.diametro) || fallbackPulg);
       const dI = fmtPulg(
-        diamPulgFromLabel(r.diametroInicio || '') || diamPulgFromLabel(r.diametro),
+        diamPulgFromLabel(r.diametroInicio || '') || diamPulgFromLabel(r.diametro) || fallbackPulg,
       );
-      const dF = fmtPulg(diamPulgFromLabel(r.diametroFin || '') || diamPulgFromLabel(r.diametro));
+      const dF = fmtPulg(
+        diamPulgFromLabel(r.diametroFin || '') || diamPulgFromLabel(r.diametro) || fallbackPulg,
+      );
       const taper = dI !== dF;
       const yaEnPunto = new Set<string>();
       /* RCI: cada ROCIADOR lleva su tee de reducción a ½" (ped. usuario): la conexión del
@@ -289,7 +293,9 @@ export function calcularBushing(
       });
     const piezas = [...drawingRamales, ...tribDrawing];
     for (const r of piezas) {
-      const rD = fmtPulg(diamPulgFromLabel(r.diametro) || pulgById[r.id] || 0);
+      const rD = fmtPulg(
+        diamPulgFromLabel(r.diametro) || pulgById[`${r.id}-${r.planId}`] || pulgById[r.id] || 0,
+      );
       if (!rD || rD === '—') continue;
       for (const [ext, pt] of [
         [r.accesorioInicio, r.pts[0]],
@@ -343,7 +349,9 @@ export function calcularBushing(
     };
 
     for (const r of drawingRamales) {
-      const mainDiamStr = fmtPulg(diamPulgFromLabel(r.diametro) || pulgById[r.id] || 0);
+      const mainDiamStr = fmtPulg(
+        diamPulgFromLabel(r.diametro) || pulgById[`${r.id}-${r.planId}`] || pulgById[r.id] || 0,
+      );
       if (!mainDiamStr || mainDiamStr === '—') continue;
       if (r.accMed) {
         for (const [key, accId] of Object.entries(r.accMed)) {
@@ -381,7 +389,12 @@ export function calcularBushing(
     // Tributarios: sus tees de extremo no tienen derivación (la tee cierra la línea), así que
     // siempre van con una sola medida.
     for (const child of tribDrawing) {
-      const mainDiamStr = fmtPulg(diamPulgFromLabel(child.diametro) || pulgById[child.id] || 0);
+      const mainDiamStr = fmtPulg(
+        diamPulgFromLabel(child.diametro) ||
+          pulgById[`${child.id}-${child.planId}`] ||
+          pulgById[child.id] ||
+          0,
+      );
       if (!mainDiamStr || mainDiamStr === '—') continue;
       if (child.accMed) {
         for (const accId of Object.values(child.accMed)) {

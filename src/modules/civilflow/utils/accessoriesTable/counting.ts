@@ -9,6 +9,7 @@ import { distToSegment, proyectarEnSegmento } from '../../lib/shared/geometry.ts
 import type { RamalDibujo, TribDibujo } from './collection';
 import type { Tramo } from '../../context/tramosReducer';
 import { contarTramo, pulgDeTramo } from './tramoAccessoryCounts.ts';
+import { rciAutoPulgById, type RciAutoContexto } from './rciAutoDiameters.ts';
 
 /** Añade un accesorio al total de un diámetro. */
 export type AddAcc = (diam: string, accId: string, count: number) => void;
@@ -27,6 +28,7 @@ export function contarAccesorios(
   ventCodoCombos: Record<string, string[]>,
   hidroData: Record<string, HidroEntry>,
   tramos: Tramo[],
+  rciCtx?: RciAutoContexto,
 ): {
   totals: Record<string, Record<string, number>>;
   pulgById: Record<string, number>;
@@ -93,6 +95,11 @@ export function contarAccesorios(
     pulgById[t.id] = p;
     pulgById[`${t.id}-${t.planId}`] = p;
   }
+  if (net === 'rci') {
+    for (const [k, p] of Object.entries(rciAutoPulgById(rciCtx))) {
+      if (!pulgById[k]) pulgById[k] = p;
+    }
+  }
 
   // Extremos con aparato por tramo (del dibujo): el símbolo de aparato (inodoro, lavamanos...)
   // representa la conexión física — cada uno lleva un codo 90 del diámetro del extremo. Los
@@ -135,7 +142,7 @@ export function contarAccesorios(
     const TOL_TEE = 4;
     const ptsDe = (r: RamalDibujo | TribDibujo): Pt[] => (r.pts || []).map(([x, y]) => ({ x, y }));
     const diamDe = (r: RamalDibujo | TribDibujo): string =>
-      fmtPulg(pulgDeTramo(r.diametro, pulgById[`${r.id}-${r.planId}`]));
+      fmtPulg(pulgDeTramo(r.diametro, pulgById[`${r.id}-${r.planId}`] || pulgById[r.id]));
     const masCercano = (p: Pt, pts: Pt[]): { frac: number; dist: number } => {
       let mejor = { frac: 0, dist: Infinity };
       let acum = 0;

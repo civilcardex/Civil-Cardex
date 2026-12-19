@@ -4,6 +4,7 @@ import { drawSifonSymbol } from './accTraps';
 import { drawCodoSymbols } from './accElbows';
 import { drawTeeSymbols } from './accTees';
 import { drawValveSymbols } from './accValves';
+import { drawRciSpecialSymbols } from './accRciSpecial';
 import { drawRciSymbols } from './accRCI';
 import { drawFallbackSymbol } from './accFallback';
 export { drawCornerCodoArc } from './cornerElbowArc.ts';
@@ -39,6 +40,7 @@ export function drawExtremeAccessorySymbol(a: AccSimboloArgs): void {
   if (drawCodoSymbols(a)) return;
   if (drawTeeSymbols(a)) return;
   if (drawValveSymbols(a)) return;
+  if (drawRciSpecialSymbols(a)) return;
   if (drawRciSymbols(a)) return;
   drawFallbackSymbol(a);
 }

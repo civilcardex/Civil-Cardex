@@ -214,6 +214,22 @@ export const ACCESORIOS_HIDRO = [
     cat: 'Válvulas',
   },
   {
+    // Colgante soporte transversal: diagonal que cruza la tubería (ped. usuario 2026-12-17).
+    id: 'colganteTransversal',
+    emoji: '🔩',
+    nombre: 'Colgante transversal',
+    icono: '/iconos_civilflow/accesorios/otros.webp',
+    cat: 'Válvulas',
+  },
+  {
+    // Colgante soporte longitudinal: barra perpendicular que cruza la tubería, con remates.
+    id: 'colganteLongitudinal',
+    emoji: '🔩',
+    nombre: 'Colgante longitudinal',
+    icono: '/iconos_civilflow/accesorios/otros.webp',
+    cat: 'Válvulas',
+  },
+  {
     id: 'reduccion',
     emoji: '🔽',
     nombre: 'Reducción',

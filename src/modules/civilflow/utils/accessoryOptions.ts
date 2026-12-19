@@ -17,6 +17,8 @@ export const RCI_ACCESORIOS = new Set<string>([
   'riostraLat',
   'riostraLon',
   'riostra4v',
+  'colganteTransversal',
+  'colganteLongitudinal',
 ]);
 
 /**
@@ -59,7 +61,7 @@ export function getAccessoryOptions(netId: string, catEsp?: EspAcc[]) {
   }
   if (netId === 'rci') {
     /* RCI en cuerpo de ramal (ped. usuario): MISMA lista que el modal de accesorios del
-     * brazo (NFPA 13 · longitudes equivalentes): primero los 7 estáticos (FIT_INFO en
+     * brazo (NFPA 13 · longitudes equivalentes): primero los 6 estáticos (FIT_INFO en
      * brazoAccessories.ts), después los especiales del catálogo del proyecto (Entradas,
      * dinámicos; sin catEsp explícito, los de ESP_DEF como hace el modal) con la misma
      * etiqueta «Nombre (COD)», y al final los rociadores y riostras propios de rci, que
@@ -70,7 +72,7 @@ export function getAccessoryOptions(netId: string, catEsp?: EspAcc[]) {
       { value: 'codo90rc', label: 'Codo 90°' },
       { value: 'codo90rl', label: 'Codo 90° radio largo' },
       { value: 'teeDirecto', label: 'Tee' },
-      { value: 'valvMariposa', label: 'Válvula mariposa' },
+      /* La mariposa va como especial del catálogo (VM): una sola entrada en el desplegable. */
       { value: 'valvCompuerta', label: 'Válvula compuerta' },
       { value: 'valvCheque', label: 'Válvula retención' },
     ];

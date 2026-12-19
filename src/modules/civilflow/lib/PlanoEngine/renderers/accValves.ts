@@ -309,7 +309,8 @@ export function drawValveSymbols(a: AccSimboloArgs): boolean {
     ctx.stroke();
     return true;
   }
-  if (accType === 'valvMariposa') {
+  /* 'VM' = la mariposa del catálogo de especiales: mismo glifo bowtie que valvMariposa. */
+  if (accType === 'valvMariposa' || accType === 'VM') {
     // Válvula mariposa (estático del modal NFPA 13, dropdown de cuerpo rci): dos triángulos
     // base contra base a lo largo del trazo + vástago perpendicular con palanca. Misma
     // geometría que el glifo provisional del ramal final (accDerivacion.ts).

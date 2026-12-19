@@ -4,6 +4,7 @@ import { catalogoDeRed, resumenCatalogo } from './catalog.ts';
 import { coleccionarPiezas } from './collection';
 import { detectarYees } from './yees';
 import { contarAccesorios } from './counting.ts';
+import type { RciAutoContexto } from './rciAutoDiameters.ts';
 import { calcularBushing } from './bushing';
 import { armarTabla } from './rows.ts';
 import { diamPulgFromLabel } from '../diamInchesFromLabel.ts';
@@ -19,6 +20,7 @@ export function computeAccesoriosTable(
   net: 'san' | 'll' | 'af' | 'ac' | 'gas' | 'rci',
   tramos: Tramo[],
   plans: PlanItem[],
+  rciCtx?: RciAutoContexto,
 ): MemoriaTable | null {
   const { catalog, title } = catalogoDeRed(net);
   const { drawingRamales, ventRamales, tribDrawing, bajanteDrawing } = coleccionarPiezas(
@@ -50,6 +52,7 @@ export function computeAccesoriosTable(
     ventCodoCombos,
     hidroData,
     tramos,
+    rciCtx,
   );
   const { bajanteBushing } = calcularBushing(
     net,
@@ -87,8 +90,9 @@ export function computeAccesoriosTableLarga(
   net: 'san' | 'll' | 'af' | 'ac' | 'gas' | 'rci',
   tramos: Tramo[],
   plans: PlanItem[],
+  rciCtx?: RciAutoContexto,
 ): MemoriaTable | null {
-  const matriz = computeAccesoriosTable(net, tramos, plans);
+  const matriz = computeAccesoriosTable(net, tramos, plans, rciCtx);
   if (!matriz) return null;
   const out: Array<[string, string, number]> = [];
   const headers = matriz.headers;

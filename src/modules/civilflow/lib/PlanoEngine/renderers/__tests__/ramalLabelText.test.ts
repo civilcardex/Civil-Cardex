@@ -53,7 +53,7 @@ describe('buildRamalLabelParts (formato por red, Ítem 1)', () => {
     expect(v.lblPart).toBe('L=2.00m');
   });
 
-  it('rci en Auto: la etiqueta muestra el Ø RESUELTO marcado (auto), no el digitado vacío', () => {
+  it('rci en Auto: la etiqueta muestra el Ø RESUELTO sin sufijo (auto)', () => {
     const auto = buildRamalLabelParts(
       {
         net: 'rci',
@@ -65,7 +65,7 @@ describe('buildRamalLabelParts (formato por red, Ítem 1)', () => {
       null,
     );
     expect(auto.dPart).toContain('1');
-    expect(auto.dPart).toContain('(auto)');
+    expect(auto.dPart).not.toContain('(auto)');
     const digitado = buildRamalLabelParts(
       { net: 'rci', diametro: '1/2"', _dnAutoUsado: '1 1/2"', label: 'RRCI2' },
       null,

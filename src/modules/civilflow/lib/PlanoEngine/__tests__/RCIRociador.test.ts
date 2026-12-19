@@ -49,14 +49,13 @@ describe('rociador: visibilidad SOLO rci en el dropdown de accesorios', () => {
     const ids = getAccessoryOptions('rci').map((o) => o.value);
     for (const id of RCI_NUEVOS) expect(ids).toContain(id);
   });
-  it("getAccessoryOptions('rci') ofrece los 7 estáticos del modal NFPA 13 con las mismas etiquetas", () => {
+  it("getAccessoryOptions('rci') ofrece los 6 estáticos del modal NFPA 13 (la mariposa va como especial VM)", () => {
     const ops = getAccessoryOptions('rci');
     for (const op of [
       { value: 'codo45rc', label: 'Codo 45°' },
       { value: 'codo90rc', label: 'Codo 90°' },
       { value: 'codo90rl', label: 'Codo 90° radio largo' },
       { value: 'teeDirecto', label: 'Tee' },
-      { value: 'valvMariposa', label: 'Válvula mariposa' },
       { value: 'valvCompuerta', label: 'Válvula compuerta' },
       { value: 'valvCheque', label: 'Válvula retención' },
     ])
@@ -65,6 +64,9 @@ describe('rociador: visibilidad SOLO rci en el dropdown de accesorios', () => {
     expect(ids).not.toContain('teeLado');
     expect(ids).not.toContain('teeLlaveTerminal');
     expect(ids).not.toContain('codo90rm');
+    /* VM por defecto (ESP_DEF): una sola mariposa en el desplegable, con etiqueta de especial. */
+    expect(ids).not.toContain('valvMariposa');
+    expect(ops).toContainEqual({ value: 'VM', label: 'Válvula mariposa (VM)' });
   });
   it("getAccessoryOptions('rci', catEsp) suma los especiales de Entradas con etiqueta «Nombre (COD)» del modal", () => {
     const ops = getAccessoryOptions('rci', [

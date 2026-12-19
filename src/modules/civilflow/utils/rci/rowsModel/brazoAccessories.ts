@@ -17,18 +17,21 @@ import {
 } from '../../../lib/rci/tables.ts';
 import type { FilaRamalRci } from './rows.ts';
 
-/** Etiquetas de las siete columnas de accesorios, en el orden de la tabla. */
+/** Etiquetas de las siete columnas de accesorios, en el orden de la tabla. `corto` = resumen
+ *  de la columna Accesorios (HTML lo acorta igual); `nombre` = nombre del modal, el FITN del
+ *  HTML («Codo 90° estándar», «Tee o cruz con giro de 90°»…, ped. usuario). */
 const FIT_INFO: {
   cod: 'c45' | 'c90' | 'clr' | 'tee' | 'mar' | 'comp' | 'ret';
   corto: string;
+  nombre: string;
 }[] = [
-  { cod: 'c45', corto: 'codo 45°' },
-  { cod: 'c90', corto: 'codo 90°' },
-  { cod: 'clr', corto: 'codo 90° radio largo' },
-  { cod: 'tee', corto: 'tee' },
-  { cod: 'mar', corto: 'válvula mariposa' },
-  { cod: 'comp', corto: 'válvula compuerta' },
-  { cod: 'ret', corto: 'válvula retención' },
+  { cod: 'c45', corto: 'codo 45°', nombre: 'Codo 45°' },
+  { cod: 'c90', corto: 'codo 90°', nombre: 'Codo 90° estándar' },
+  { cod: 'clr', corto: 'codo 90° rl', nombre: 'Codo 90° radio largo' },
+  { cod: 'tee', corto: 'tee giro', nombre: 'Tee o cruz con giro de 90°' },
+  { cod: 'mar', corto: 'v. mariposa', nombre: 'Válvula de mariposa' },
+  { cod: 'comp', corto: 'v. compuerta', nombre: 'Válvula de compuerta' },
+  { cod: 'ret', corto: 'v. retención (cheque)', nombre: 'Válvula de retención (cheque)' },
 ];
 
 /** Etiqueta corta de los especiales del catálogo por defecto;
@@ -42,6 +45,7 @@ export const ESP_CORTOS: Record<string, string> = {
   VG: 'válvula de globo',
   VAN: 'válvula angular',
   FY: 'filtro en Y',
+  VM: 'válvula mariposa',
 };
 
 interface BrazoAccessoriesRes {
@@ -50,12 +54,15 @@ interface BrazoAccessoriesRes {
   vacio: boolean;
 }
 
-/** Lista los accesorios del brazo y su longitud equivalente total. Ej: en acero húmedo de 4 pulgadas, un codo y una tee suman 9,15 m. */
+/** Lista los accesorios del brazo y su longitud equivalente total. Ej: en acero húmedo de 4 pulgadas, un codo y una tee suman 9,15 m.
+ *  `teePaso` (tee de paso recto del extractor): la columna cuenta una tee por ramal aunque la
+ *  unión sea compartida (ped. usuario) — en el conteo por diámetro / hidráulica la tee se
+ *  carga una sola vez, en el tramo que gira (fila.tee). Aquí solo se LISTA y suma su Leq. */
 export function brazoAccessories(
   fila: Pick<FilaRamalRci, 'dn' | 'dnUsado' | 'mat' | 'esp'> &
     Partial<
       Pick<FilaRamalRci, 'c45' | 'c90' | 'clr' | 'tee' | 'mar' | 'comp' | 'ret' | 'leqOtros'>
-    >,
+    > & { teePaso?: boolean },
   sistema: string,
   cat?: EspAcc[],
 ): BrazoAccessoriesRes {
@@ -82,6 +89,14 @@ export function brazoAccessories(
     fitSuma += n * (leqArr?.[i] ?? 0);
     partes.push({ nombre: corto, n });
   });
+
+  /* Tee de paso recto (ped. usuario: se cuenta por ramal en la columna): si la fila además ya
+   * trae tee cargada (la que gira), no se duplica. */
+  if (fila.teePaso === true && (num(fila.tee) ?? 0) <= 0) {
+    algo = true;
+    fitSuma += leqArr?.[3] ?? 0;
+    partes.push({ nombre: 'tee giro', n: 1 });
+  }
 
   /* Índice del catálogo por código en MAYÚSCULAS (mismo primer-match que espLoss). */
   const catIdx = new Map<string, EspAcc>();
@@ -160,11 +175,11 @@ export function detalleAccesoriosBrazo(fila: FilaAcc, sistema: string, cat?: Esp
   const C = cOf(mat || undefined, sistema);
   const factor = C !== null && id !== null && ref40 ? cfOf(C) * Math.pow(id / ref40, 4.87) : null;
 
-  const fit: AccDetalleFila[] = FIT_INFO.map(({ cod, corto }, i) => {
+  const fit: AccDetalleFila[] = FIT_INFO.map(({ cod, nombre }, i) => {
     const n = num(fila[cod]) ?? 0;
     const base = leqArr?.[i] ?? null;
     const unit = base !== null && factor !== null ? base * factor : null;
-    return { cod, nombre: corto, n, unit, subtotal: unit !== null ? n * unit : null };
+    return { cod, nombre, n, unit, subtotal: unit !== null ? n * unit : null };
   });
 
   const counts = new Map<string, number>();

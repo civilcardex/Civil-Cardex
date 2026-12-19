@@ -75,14 +75,19 @@ export function renderGuideLines(ctx: CanvasRenderingContext2D, engine: IPlanoEn
     }
   });
 
-  /* CÍRCULOS GUÍA DE RADIO S (RCI, ped. usuario): con muro marcado se dibuja un círculo tenue
-   * alrededor de cada rociador estándar (colgante/montante). Es una AYUDA VISUAL para sembrar el
-   * siguiente rociador en el siguiente segmento y para leer la distancia al muro; la verificación
-   * real mide el centro, no el círculo (ver checks/drawingWalls.ts). Cada ramal decide si los
-   * pinta con su flag circulosOcultos (persistido en BD). */
+  /* CÍRCULOS GUÍA DE COBERTURA (RCI, ped. usuario): radio = sqrt((S/2)²+(L/2)²) — la distancia
+   * del centro a la esquina del rectángulo teórico de cobertura (sin L se usa S). Con muro
+   * marcado se dibuja un círculo tenue alrededor de cada rociador estándar (colgante/montante).
+   * Es una AYUDA VISUAL para sembrar el siguiente rociador en el siguiente segmento y para leer
+   * la distancia al muro; la verificación real mide el centro, no el círculo (ver
+   * checks/drawingWalls.ts). Cada ramal decide si los pinta con su flag circulosOcultos. */
   const s = engine.sRci;
   if (s == null || !(s > 0) || !engine.guideLines.some((g) => g.esMuro)) return;
-  const r = cmToCanvasPx({ scaleM: engine.scaleM, zoom: engine.zoom }, s * 100);
+  const l = engine.lRci != null && engine.lRci > 0 ? engine.lRci : s;
+  const r = cmToCanvasPx(
+    { scaleM: engine.scaleM, zoom: engine.zoom },
+    Math.hypot(s / 2, l / 2) * 100,
+  );
   ctx.save();
   ctx.strokeStyle = 'rgba(34,211,238,0.55)';
   ctx.fillStyle = 'rgba(34,211,238,0.04)';

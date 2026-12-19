@@ -28,10 +28,12 @@ vi.stubGlobal('localStorage', {
 vi.stubGlobal('window', { dispatchEvent: () => {} });
 
 import { saveToStorage } from '../../services/storageService.ts';
+import { HYDRO_DATA_STORAGE_KEY } from '../../constants/storage-keys.ts';
 import { catalogoDeRed } from '../accessoriesTable/catalog.ts';
 import { coleccionarPiezas } from '../accessoriesTable/collection';
 import { detectarYees } from '../accessoriesTable/yees';
 import { contarAccesorios } from '../accessoriesTable/counting.ts';
+import { rciAutoPulgById } from '../accessoriesTable/rciAutoDiameters.ts';
 import { calcularBushing } from '../accessoriesTable/bushing';
 import { armarTabla } from '../accessoriesTable/rows.ts';
 import { computeAccesoriosTable, computeAccesoriosTableLarga } from '../accessoriesTable/index';
@@ -290,6 +292,47 @@ describe('conteo · el total por di\u00e1metro', () => {
     expect(busc('Tee')).toBe(4);
     expect(busc('Codo medio')).toBe(2);
   });
+
+  it('rci en Auto: resuelve el diámetro calculado para codos, tees y soportes sin quedar en «—»', () => {
+    saveToStorage('trazos_1', {
+      ramales: [
+        {
+          id: 'RRCI2-P1',
+          net: 'rci',
+          tipo: 'ramal',
+          label: 'RRCI2-P1',
+          diametro: '',
+          pts: [
+            [0, 0],
+            [50, 0],
+            [50, 50],
+          ],
+        },
+      ],
+      bajantes: [],
+    });
+    saveToStorage(HYDRO_DATA_STORAGE_KEY, {
+      'rci_RRCI2-P1_1': { accesorios: { colganteTransversal: 1 } },
+    });
+    const tabla = computeAccesoriosTableLarga('rci', [], [plan], {
+      R: {
+        edif: {
+          groups: [{ id: 'T1', planta: '1', pisos: [0] }],
+          typ: {
+            T1: {
+              rd: {
+                rams: [{ r: { id: '1|RRCI2-P1', dn: 'auto' }, res: { valid: true, dn: '1″' } }],
+                tramos: [],
+              },
+            },
+          },
+        },
+      } as never,
+    });
+    expect(tabla?.rows).toContainEqual(['1"', 'Codo medio 90°', 1]);
+    expect(tabla?.rows).toContainEqual(['1"', 'Colgante transversal', 1]);
+    expect(tabla?.rows.some((r) => r[0] === '—')).toBe(false);
+  });
 });
 
 describe('bushing · accesorios de bajante', () => {
@@ -369,5 +412,40 @@ describe('tabla larga · memorias finales (Diámetro | Accesorio | Cantidad)', (
       const diams = larga.rows.map((r) => diamPulgFromLabel(String(r[0]).split('×')[0].trim()));
       for (let i = 1; i < diams.length; i++) expect(diams[i - 1]).toBeGreaterThanOrEqual(diams[i]);
     }
+  });
+});
+
+describe('rciAutoDiameters · secciones del mismo trazo (HIP-01)', () => {
+  const resSeccion = (id: string, dn: string) =>
+    ({
+      red: {
+        rams: [{ r: { id, dn: 'auto' }, res: { valid: true, dn } }],
+        tramos: [],
+      },
+    }) as never;
+
+  it('con una sola sección, la clave pelada del trazo sí resuelve su diámetro', () => {
+    const out = rciAutoPulgById({ R: resSeccion('p1|RRCI2#s1r', '1"') });
+    expect(out['RRCI2']).toBe(1);
+    expect(out['RRCI2-p1']).toBe(1);
+  });
+
+  it('dos secciones con diámetros distintos: la pelada queda ambigua y las exactas conservan el suyo', () => {
+    const res = {
+      red: {
+        rams: [
+          { r: { id: 'p1|RRCI2#s1r', dn: 'auto' }, res: { valid: true, dn: '1"' } },
+          { r: { id: 'p1|RRCI2#s2r', dn: 'auto' }, res: { valid: true, dn: '1-1/2"' } },
+        ],
+        tramos: [],
+      },
+    } as never;
+    const out = rciAutoPulgById({ R: res });
+    expect(out['RRCI2']).toBeUndefined();
+    expect(out['RRCI2-p1']).toBeUndefined();
+    expect(out['p1|RRCI2#s1r']).toBe(1);
+    expect(out['RRCI2#s1r']).toBe(1);
+    expect(out['p1|RRCI2#s2r']).toBe(1.5);
+    expect(out['RRCI2#s2r']).toBe(1.5);
   });
 });

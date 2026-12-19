@@ -141,6 +141,49 @@ export function drawRciSymbols(a: AccSimboloArgs): boolean {
     return true;
   }
 
+  if (accType === 'colganteTransversal') {
+    // Colgante transversal (ped. usuario 2026-12-17): diagonal a 45° que cruza la tubería,
+    // larga y gruesa. Negro como los demás símbolos (el magenta era solo referencia).
+    estilo(ctx, engine, 2.2);
+    ctx.fillStyle = '#000000';
+    const len = Math.hypot(dx + px, dy + py) || 1;
+    const ux = (dx + px) / len;
+    const uy = (dy + py) / len;
+    const largo = r * 2.1;
+    ctx.beginPath();
+    ctx.moveTo(c.x - ux * largo, c.y - uy * largo);
+    ctx.lineTo(c.x + ux * largo, c.y + uy * largo);
+    ctx.stroke();
+    return true;
+  }
+
+  if (accType === 'colganteLongitudinal') {
+    // Colgante longitudinal (ped. usuario 2026-12-17, imagen de referencia): barra perpendicular
+    // a la tubería con un tick diagonal a 45° en CADA extremo, ambos paralelos — el del extremo
+    // −p sale hacia (+dx+px) y el del extremo +p hacia (−dx−px). Negro como los demás símbolos.
+    estilo(ctx, engine, 1.8);
+    ctx.fillStyle = '#000000';
+    const brazo = r * 2.6;
+    const e1x = c.x - px * brazo;
+    const e1y = c.y - py * brazo;
+    const e2x = c.x + px * brazo;
+    const e2y = c.y + py * brazo;
+    ctx.beginPath();
+    ctx.moveTo(e1x, e1y);
+    ctx.lineTo(e2x, e2y);
+    ctx.stroke();
+    const tick = r * 1.3;
+    const tx = (dx + px) * DIAG;
+    const ty = (dy + py) * DIAG;
+    ctx.beginPath();
+    ctx.moveTo(e1x, e1y);
+    ctx.lineTo(e1x + tx * tick, e1y + ty * tick);
+    ctx.moveTo(e2x, e2y);
+    ctx.lineTo(e2x - tx * tick, e2y - ty * tick);
+    ctx.stroke();
+    return true;
+  }
+
   return false;
 }
 

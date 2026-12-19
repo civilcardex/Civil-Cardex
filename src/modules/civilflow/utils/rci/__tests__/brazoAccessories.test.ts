@@ -24,9 +24,22 @@ describe('brazoAccessories', () => {
     expect(res.total).toBeCloseTo(3.05 + 6.1, 6);
     expect(res.partes).toEqual([
       { nombre: 'codo 90°', n: 1 },
-      { nombre: 'tee', n: 1 },
+      { nombre: 'tee giro', n: 1 },
     ]);
     expect(res.vacio).toBe(false);
+  });
+
+  it('tee de paso recto (teePaso): se cuenta por ramal en la columna, con su Leq de tee', () => {
+    /* Ped. usuario: intersección compartida → una tee por ramal en la columna. La fila no
+     * carga tee en fila.tee (la paga el que gira), pero el resumen la lista y suma su Leq. */
+    const res = brazoAccessories({ ...filaBase, teePaso: true }, 'Húmedo');
+    expect(res.partes).toEqual([{ nombre: 'tee giro', n: 1 }]);
+    expect(res.total).toBeCloseTo(6.1, 6);
+    expect(res.vacio).toBe(false);
+    /* Con tee ya cargada no se duplica. */
+    const conTee = brazoAccessories({ ...filaBase, tee: 1, teePaso: true }, 'Húmedo');
+    expect(conTee.partes).toEqual([{ nombre: 'tee giro', n: 1 }]);
+    expect(conTee.total).toBeCloseTo(6.1, 6);
   });
 
   it('sistema seco (C=100) corrige por cfOf: 9,15 × 0,713 = 6,52 m', () => {
@@ -44,7 +57,7 @@ describe('brazoAccessories', () => {
 
   it('ret guardada aparece en partes y en el total', () => {
     const res = brazoAccessories({ ...filaBase, ret: 1 }, 'Húmedo');
-    expect(res.partes).toEqual([{ nombre: 'válvula retención', n: 1 }]);
+    expect(res.partes).toEqual([{ nombre: 'v. retención (cheque)', n: 1 }]);
     expect(res.total).toBeCloseTo(6.71, 6);
   });
 

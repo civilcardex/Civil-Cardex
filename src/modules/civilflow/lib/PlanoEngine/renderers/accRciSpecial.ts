@@ -20,44 +20,15 @@ export const CODIGOS_RESERVADOS_RCI: ReadonlySet<string> = new Set([
   'VG',
   'VAN',
   'FY',
+  'VM',
 ]);
 
-/** ¿El código puede dibujarse como especial personalizado rci (Red Contra Incendio)? Contrato común
- *  catálogo → selector → renderer: admite lo que el catálogo ya guarda (numéricos de inicio como
- *  '123A', con puntos/guion/bajo como 'MED.01', largos hasta 32), sin espacios ni otros símbolos.
- *  No decide cobertura de familia (eso lo hace esTipoCubierto): solo la forma del código.
- *  Ej: esCodigoEspecialRci('MED.01') = true; esCodigoEspecialRci('MED 01') = false (respaldo). */
+/** ¿El código puede dibujarse como especial personalizado rci (Red Contra Incendio)? Contrato
+ *  con el catálogo: código del usuario de hasta 3 caracteres alfanuméricos, el mismo que se
+ *  lee dentro del círculo del símbolo. Los códigos viejos más largos no entran aquí: los pinta
+ *  el respaldo con sus 3 primeras letras. Ej: esCodigoEspecialRci('PRV') = true. */
 export function esCodigoEspecialRci(cod: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(cod);
-}
-
-/** Parte el código en líneas que caben en el hexágono conservando TODOS los caracteres (nunca
- *  recorta a 3 letras como el respaldo accFallback): corto en una línea; si hay separador (., -, _)
- *  cerca del medio, corta ahí (incluido en la primera línea); si no, a la mitad; muy largos en 3.
- *  Ej: 'MED.01' -> ['MED.', '01'] (distinguible de 'MED.02'); 'PRV' -> ['PRV']. */
-function partirCodigo(cod: string): string[] {
-  if (cod.length <= 6) return [cod];
-  let mejor = -1;
-  let mejorDist = Infinity;
-  for (let i = 2; i < cod.length - 1; i++) {
-    if (cod[i] === '.' || cod[i] === '-' || cod[i] === '_') {
-      const dist = Math.abs(i - cod.length / 2);
-      if (dist < mejorDist) {
-        mejorDist = dist;
-        mejor = i;
-      }
-    }
-  }
-  if (mejor > 0) {
-    const partes = [cod.slice(0, mejor + 1), cod.slice(mejor + 1)];
-    if (Math.max(partes[0].length, partes[1].length) <= 10) return partes;
-  }
-  if (cod.length > 12) {
-    const trozo = Math.ceil(cod.length / 3);
-    return [cod.slice(0, trozo), cod.slice(trozo, trozo * 2), cod.slice(trozo * 2)];
-  }
-  const mitad = Math.ceil(cod.length / 2);
-  return [cod.slice(0, mitad), cod.slice(mitad)];
+  return /^[A-Za-z0-9]{1,3}$/.test(cod);
 }
 
 /** Tipos ya cubiertos por las familias previas de la cadena (sifón → codo → tee → válvula → rci): el genérico personalizado nunca los tapa. */
@@ -82,8 +53,8 @@ function esTipoCubierto(accType: string): boolean {
   );
 }
 
-/** Símbolos especiales rci (Red Contra Incendio): VA (Válvula de Alarma), DF (Detector de Flujo), CW (Cheque Wafer) y FY (Filtro en Y) del catálogo, más un hexágono con el código para los especiales personalizados de un ramal rci.
- *  Ej: drawRciSpecialSymbols({...a, accType: 'PRV', ramal: {net: 'rci'}}) pinta el hexágono «PRV»; con red af devuelve false y sigue el respaldo. true = dibujó.
+/** Símbolos especiales rci (Red Contra Incendio): VA (Válvula de Alarma), DF (Detector de Flujo), CW (Cheque Wafer) y FY (Filtro en Y) del catálogo, más un círculo con el código (≤3) para los especiales personalizados de un ramal rci.
+ *  Ej: drawRciSpecialSymbols({...a, accType: 'PRV', ramal: {net: 'rci'}}) pinta el círculo «PRV»; con red af devuelve false y sigue el respaldo. true = dibujó.
  */
 export function drawRciSpecialSymbols(a: AccSimboloArgs): boolean {
   const { ctx, engine, c, dx, dy, px, py } = a;
@@ -198,44 +169,28 @@ export function drawRciSpecialSymbols(a: AccSimboloArgs): boolean {
   }
 
   // Genérico personalizado: SOLO en ramales rci y si el código no es de una familia previa.
-  // Ej: 'PRV' en un ramal rci → hexágono «PRV»; el mismo código en af conserva el respaldo.
-  // El contrato de forma es el del catálogo (esCodigoEspecialRci): 'MED.01', '123A' y largos
-  // dibujan hexágono; sin espacios/otros símbolos caen al respaldo legacy de otras redes.
+  // Ej: 'PRV' en un ramal rci → círculo «PRV»; el mismo código en af conserva el respaldo.
+  // El código visible es el del catálogo recortado a 3 (contrato esCodigoEspecialRci).
   if (a.ramal?.net !== 'rci') return false;
   if (!esCodigoEspecialRci(accType)) return false;
   if (esTipoCubierto(accType)) return false;
 
   estilo(ctx, engine);
-  const hexR = rad * 1.15;
+  const circR = rad * 1.15;
   ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const ang = (Math.PI / 3) * i;
-    const vx = c.x + Math.cos(ang) * hexR;
-    const vy = c.y + Math.sin(ang) * hexR;
-    if (i === 0) ctx.moveTo(vx, vy);
-    else ctx.lineTo(vx, vy);
-  }
-  ctx.closePath();
+  ctx.arc(c.x, c.y, circR, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Texto horizontal legible (sin rotar con dx/dy), dimensionado para caber en el hexágono.
-  // partirCodigo conserva TODOS los caracteres (nunca recorta a 3 letras como el respaldo):
-  // 'MED.01' y 'MED.02' quedan distinguibles en dos líneas.
-  const lineas = partirCodigo(cod);
-  const lineasMasLarga = Math.max(...lineas.map((l) => l.length));
-  const anchoHex = hexR * 1.7;
-  const fs = Math.min(rad * 1.1, anchoHex / (0.62 * lineasMasLarga));
+  // Texto horizontal legible (sin rotar con dx/dy), dimensionado para caber en el círculo.
+  const texto = cod.slice(0, 3);
+  const fs = Math.min(rad * 1.1, (circR * 1.5) / (0.62 * Math.max(1, texto.length)));
   ctx.fillStyle = '#000000';
   ctx.strokeStyle = '#000000';
   ctx.font = `bold ${fs}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const paso = fs * 1.15;
-  const y0 = c.y - ((lineas.length - 1) * paso) / 2;
-  for (let i = 0; i < lineas.length; i++) {
-    ctx.fillText(lineas[i], c.x, y0 + i * paso);
-  }
+  ctx.fillText(texto, c.x, c.y);
   ctx.textAlign = 'left';
   return true;
 }

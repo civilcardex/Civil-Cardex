@@ -1,6 +1,6 @@
-/** Círculos guía de radio S por ramal: el flag `circulosOcultos` del ramal vivo debe apagar
- *  SOLO sus círculos en el render, y `updateElementById` (la vía del menú/panel) debe dejarlo
- *  escrito en ese mismo ramal. Ej: oculto → el renderer no dibuja ningún arco para él. */
+/** Círculos guía de cobertura por ramal: radio sqrt((S/2)²+(L/2)²); el flag `circulosOcultos`
+ *  del ramal vivo debe apagar SOLO sus círculos en el render, y `updateElementById` (la vía
+ *  del menú/panel) debe dejarlo escrito en ese mismo ramal. Ej: S=4, L=3 → radio 2,5 m. */
 import { describe, expect, it, vi } from 'vitest';
 import { renderGuideLines } from '../renderers/renderGuideLines.ts';
 import { updateElementById } from '../PlanoEngineSelectionEdit.ts';
@@ -79,6 +79,7 @@ function motor(ramales: PlanoRamal[]): IPlanoEngineCore {
       },
     ],
     sRci: 4,
+    lRci: 3,
     scaleM: 0.05,
     zoom: 1,
     lineWidthScale: 1,
@@ -103,6 +104,8 @@ describe('círculos guía S por ramal (render + toggle)', () => {
 
     renderGuideLines(ctx, eng);
     expect(arc).toHaveBeenCalledTimes(1); // 1 rociador de inicio
+    /* Radio de cobertura sqrt((4/2)²+(3/2)²)=2,5 m → cmToCanvasPx(250 cm) a escala 0.05. */
+    expect(arc.mock.calls[0][2]).toBeCloseTo(((250 / 100) * 96) / (2.54 * 0.05), 5);
 
     arc.mockClear();
     updateElementById(eng, 'RRCI1', { circulosOcultos: true });
