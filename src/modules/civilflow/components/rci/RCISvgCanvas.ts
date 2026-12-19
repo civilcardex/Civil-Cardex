@@ -68,18 +68,28 @@ export function dibujaCurvaBomba(
     g.fillStyle = tema.muted;
     g.fillText(t, X(q), pad.t + 10);
   });
-  g.strokeStyle = tema.ink;
-  g.lineWidth = 2.2;
-  g.beginPath();
-  for (let i = 0; i <= 60; i++) {
-    const q = (1.5 * b.Qnom * i) / 60,
-      p = b.ca * q * q + b.cb * q + b.Pchurn;
-    if (i) g.lineTo(X(q), Y(p));
-    else g.moveTo(X(q), Y(p));
+  /* Guardia NaN: con succión inválida ca/cb/Pchurn pueden ser NaN y el trazo salía invisible
+   * sin mensaje; aquí solo se dibuja si todo es finito (el aviso de abajo cubre el resto). */
+  const curvaOk =
+    Number.isFinite(b.Qnom) &&
+    b.Qnom > 0 &&
+    Number.isFinite(b.ca) &&
+    Number.isFinite(b.cb) &&
+    Number.isFinite(b.Pchurn);
+  if (curvaOk) {
+    g.strokeStyle = tema.ink;
+    g.lineWidth = 2.2;
+    g.beginPath();
+    for (let i = 0; i <= 60; i++) {
+      const q = (1.5 * b.Qnom * i) / 60,
+        p = b.ca * q * q + b.cb * q + b.Pchurn;
+      if (i) g.lineTo(X(q), Y(p));
+      else g.moveTo(X(q), Y(p));
+    }
+    g.stroke();
   }
-  g.stroke();
   const pt = (d: { Q: number; P: number } | null, col: string, lab: string) => {
-    if (!d) return;
+    if (!d || !Number.isFinite(d.Q) || !Number.isFinite(d.P)) return;
     g.fillStyle = col;
     g.beginPath();
     g.arc(X(d.Q), Y(d.P), 6, 0, Math.PI * 2);

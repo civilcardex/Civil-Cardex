@@ -73,6 +73,145 @@ interface SismoHolg {
   mm: number;
 }
 
+/* ============================ Colgantes (NFPA 13 cap. 17) ============================ */
+
+/** Separación máxima entre colgantes ≤7,6 m en montantes (base, pisos alternos y arriba). */
+export const COLG_MONT = 7.6;
+
+/** Tabla 17.4.2.2.1(a) del HTML (a confirmar en la edición vigente): [tope pulgadas, sep. máx. m]. */
+const COLG_T: Record<'acero' | 'cpvc', [number, number][]> = {
+  acero: [
+    [1.25, 3.66],
+    [99, 4.57],
+  ],
+  cpvc: [
+    [0.75, 1.68],
+    [1, 1.83],
+    [1.25, 1.98],
+    [1.5, 2.13],
+    [2, 2.44],
+    [2.5, 2.74],
+    [99, 3.05],
+  ],
+};
+
+/** Separación máxima entre colgantes (m) para material/Ø dados; null = sin criterio (PVC C900
+ *  enterrado o diámetro no resoluble). Ej: colgSep('Acero SCH 40', '1"') = 3.66. */
+export function colgSep(mat: unknown, dn: unknown): number | null {
+  const m = txt(mat) || 'Acero SCH 40';
+  if (/C900/.test(m)) return null;
+  const i = inchOf(m, dn);
+  if (!i) return null;
+  const T = /CPVC/.test(m) ? COLG_T.cpvc : COLG_T.acero;
+  return (T.find(([d]) => i <= d + 1e-9) || T[T.length - 1])[1];
+}
+
+export interface ColgTip {
+  id: string;
+  nF: number;
+  pisos?: string;
+  sin?: boolean;
+  nR?: number;
+  nT?: number;
+  nRam?: number;
+  nTr?: number;
+}
+
+export interface ColgK {
+  tips: ColgTip[];
+  hM: number;
+  nM: number;
+  abr: number;
+  nC: number;
+  tot: number;
+  used: { mat: string; dn: string; sp: number; i: number }[];
+}
+
+/** Conteo indicativo de colgantes por tipología (port de colgConteo del HTML): ramales =
+ *  max(ceil(Lr/sep), rociadores dibujados); tramos = max(1, ceil(L/sep)); montante = base +
+ *  cada ≤7,6 m. Ej: el ejemplo da el total por tipología × pisos + cuarto de bombas. */
+export function colgConteo(
+  edif: Edificio,
+  pisos: PisoRow[],
+  sp: RciSp,
+  redes?: Record<string, Red>,
+): ColgK | null {
+  if (!edif) return null;
+  const tips: ColgTip[] = [];
+  const usedMap = new Map<string, { mat: string; dn: string; sp: number; i: number }>();
+  const registrar = (mat: unknown, dn: unknown): number | null => {
+    const sp = colgSep(mat, dn);
+    if (sp) {
+      const matS = txt(mat) || 'Acero SCH 40';
+      usedMap.set(`${matS}|${dn}`, {
+        mat: matS,
+        dn: String(dn),
+        sp,
+        i: inchOf(matS, dn) as number,
+      });
+    }
+    return sp;
+  };
+  for (const t of Object.values(edif.typ)) {
+    const implicit = (t.g as Tipologia & { implicit?: boolean }).implicit;
+    if (!t.rd) {
+      tips.push({ id: t.g.id, sin: true, nF: t.g.pisos.length || 1 });
+      continue;
+    }
+    const red: Partial<Red> = (redes || {})[t.g.planta] || {};
+    const nF = implicit ? 1 : t.g.pisos.length || 1;
+    let nR = 0;
+    for (const x of t.rd.rams) {
+      const mat = txt((x.rEff || x.r).mat) || txt(red.mat) || 'Acero SCH 40';
+      const dn = x.res ? x.res.dn : x.r.dn;
+      const sp = registrar(mat, dn);
+      const L = num(x.r.Lr) || 0;
+      nR += sp && L > 0 ? Math.max(Math.ceil(L / sp), x.dib ?? x.fl ?? 1) : 0;
+    }
+    let nT = 0;
+    for (const y of t.rd.tramos) {
+      const dn = y.res && y.res.rows[0] ? (y.res.rows[0] as { dnUsed?: string }).dnUsed : y.t.dn;
+      const sp = registrar(y.t.mat || 'Acero SCH 40', dn);
+      const L = num(y.t.L) || 0;
+      nT += sp && L > 0 ? Math.max(1, Math.ceil(L / sp)) : 0;
+    }
+    tips.push({
+      id: t.g.id,
+      nF,
+      pisos: implicit ? '' : rangoTipologia(t.g, pisos),
+      nR,
+      nT,
+      nRam: t.rd.rams.length,
+      nTr: t.rd.tramos.length,
+    });
+  }
+  const zs: number[] = [];
+  for (const o of edif.pf) if (o.zT !== null) zs.push(o.zT);
+  for (const o of edif.outs) zs.push(o.zS as number);
+  const hM = zs.length ? Math.max(...zs) - edif.zBase : 0;
+  const nM = Math.max(1, num(sp.num) || 1);
+  registrar(edif.M.mat, edif.dnM);
+  const abr = hM > 0.9 ? nM * (1 + Math.ceil(hM / COLG_MONT)) : 0;
+  let nC = 0;
+  for (const r of edif.cuarto || []) {
+    const dn = r.dn === 'auto' ? edif.dnM : r.dn;
+    const sp = registrar(r.mat, dn);
+    const L = num(r.L) || 0;
+    nC += sp && L > 0 ? Math.max(1, Math.ceil(L / sp)) : 0;
+  }
+  const tot =
+    tips.filter((t) => !t.sin).reduce((a, t) => a + ((t.nR || 0) + (t.nT || 0)) * t.nF, 0) + nC;
+  return {
+    tips,
+    hM,
+    nM,
+    abr,
+    nC,
+    tot,
+    used: [...usedMap.values()].sort((a, b) => a.mat.localeCompare(b.mat) || a.i - b.i),
+  };
+}
+
 /** Conteo sísmico completo: por tipología, altura del montante, penetraciones, cuatro vías,
  *  acoples y holguras por diámetro. null sin edificio. */
 export interface SismoK {

@@ -100,8 +100,24 @@ describe('rowsModelRci2 · perfil de presiones (perfilTable + perfilSide)', () =
       true,
     );
     expect(chips.some((c) => c.txt === 'Holgura insuficiente')).toBe(false);
-    expect(chips.some((c) => c.c === 'REVISAR' && c.txt === 'Gobierna la bomba')).toBe(false);
-    expect(accionPerfil(per[0]).some((c) => c.txt === 'Gobierna la bomba')).toBe(true);
+    /* «Gobierna» NO es acción (HTML): se marca en la celda del Piso, no en Acción. */
+    expect(accionPerfil(per[0]).some((c) => c.txt === 'Gobierna la bomba')).toBe(false);
+  });
+
+  it('succión sin material/diámetro (proyecto viejo): el motor cae al defecto y rellena disponible/holgura/estática', () => {
+    /* Ped. usuario: Disp./Holg./Est. en «—» con Q/Req llenos — el diámetro interior NaN
+     * quebraba TODA la curva de la bomba. */
+    const est = ejemploVerificacion();
+    est.bomba.matSuc = '';
+    est.bomba.dnSuc = '';
+    const R2 = compute(est, clasificar(est));
+    const per = filasPerfilPiso(R2.edif);
+    for (const f of per) {
+      expect(Number.isFinite(f.disp!)).toBe(true);
+      expect(Number.isFinite(f.holg!)).toBe(true);
+      expect(Number.isFinite(f.Pst!)).toBe(true);
+    }
+    expect(per[0].gobierna).toBe(true);
   });
 
   it('sin red la fila queda pendiente: chip PENDIENTE y línea "tipología … sin red"', () => {

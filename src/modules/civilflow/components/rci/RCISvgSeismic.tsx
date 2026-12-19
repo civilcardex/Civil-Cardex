@@ -1,7 +1,7 @@
 /** Esquema de soportes sísmicos del módulo RCI: guía de riostras laterales/longitudinales en
  *  planta (NFPA 13 cap. 18). Ej: <SismoSvg losaRestr /> dibuja «la losa hace de apoyo» en
  *  lugar de la riostra intermedia. */
-import { COL_TEMA, SVG_CSS, type TemaRci } from './RCISvgTheme.tsx';
+import { COL_RCI, SVG_CSS, type TemaRci } from './RCISvgTheme.tsx';
 /* ---------------- Sismo: guía de ubicación de soportes (NFPA 13 cap. 18) ---------------- */
 
 /** Riostra lateral (L) del esquema en planta: barra roja con flecha hacia abajo y etiqueta. */
@@ -50,11 +50,21 @@ const RiostraLon = (x: number, y0: number, c: TemaRci) => (
   </g>
 );
 
+/** Paleta del esquema sísmico sobre fondo oscuro: mismos tonos de COL_RCI algo más vivos. */
+const COL_SISMO: TemaRci = {
+  ...COL_RCI,
+  fire: '#E02832',
+  warn: '#DF9116',
+  steel: '#4A89B5',
+  muted: '#94A3B2',
+  ink: '#DCE4EC',
+};
+
 /** Guía de dónde van los soportes sísmicos (NFPA 13 cap. 18): planta con riostras L/Lg y
  *  elevación del montante con la de cuatro vías y los acoples flexibles.
  *  Ej: <SismoSvg losaRestr /> — con losas que restringen, el montante NO lleva riostra intermedia. */
 export function SismoSvg({ losaRestr }: { losaRestr: boolean }) {
-  const c = COL_TEMA;
+  const c = COL_SISMO;
   const inter = !losaRestr;
   const y0 = 120;
   const mx = 600;
