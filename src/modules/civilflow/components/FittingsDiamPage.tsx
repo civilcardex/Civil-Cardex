@@ -8,7 +8,22 @@ import { computeAccesoriosTable } from '../utils/sanFittingsRows.ts';
 import { fmtPulg, fracAscii } from '../utils/formatUtils.ts';
 import { diamPulgFromLabel } from '../utils/diamInchesFromLabel.ts';
 import { SAN_ACCESORIOS, ACCESORIOS_HIDRO, GAS_ACCESORIOS } from '../constants';
-import { EV_SAN_SYNC, EV_HIDRO_SYNC, EV_STORAGE } from '../utils/fixtureEvents.ts';
+import type { RciResult, RciState } from '../lib/rci/types.ts';
+import {
+  EV_SAN_SYNC,
+  EV_HIDRO_SYNC,
+  EV_STORAGE,
+  EV_TRAZOS_SAVED,
+  EV_RCI_VIVO_SAVED,
+} from '../utils/fixtureEvents.ts';
+
+const SOPORTE_RCI_IDS = new Set([
+  'colganteTransversal',
+  'colganteLongitudinal',
+  'riostraLat',
+  'riostraLon',
+  'riostra4v',
+]);
 
 const TH: React.CSSProperties = {
   fontSize: 11,
@@ -26,8 +41,12 @@ const TD: React.CSSProperties = {
 
 const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
   net,
+  rciResult,
+  rciEstado,
 }: {
   net: 'san' | 'll' | 'af' | 'ac' | 'gas' | 'rci';
+  rciResult?: RciResult | null;
+  rciEstado?: RciState | null;
 }) {
   const { tramosSan, tramosLl, tramosAf, tramosAc } = useTramos();
   const { plans } = usePlans();
@@ -40,10 +59,14 @@ const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
     window.addEventListener(EV_STORAGE, handler);
     window.addEventListener(EV_SAN_SYNC, handler);
     window.addEventListener(EV_HIDRO_SYNC, handler);
+    window.addEventListener(EV_TRAZOS_SAVED, handler);
+    window.addEventListener(EV_RCI_VIVO_SAVED, handler);
     return () => {
       window.removeEventListener(EV_STORAGE, handler);
       window.removeEventListener(EV_SAN_SYNC, handler);
       window.removeEventListener(EV_HIDRO_SYNC, handler);
+      window.removeEventListener(EV_TRAZOS_SAVED, handler);
+      window.removeEventListener(EV_RCI_VIVO_SAVED, handler);
     };
   }, []);
 
@@ -66,10 +89,16 @@ const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
         : ACCESORIOS_HIDRO;
 
   const table = useMemo(
-    () => computeAccesoriosTable(net, tramos, plans ?? []),
+    () =>
+      computeAccesoriosTable(
+        net,
+        tramos,
+        plans ?? [],
+        net === 'rci' ? { R: rciResult, estado: rciEstado } : undefined,
+      ),
     // tick invalida a propósito el caché (localStorage no es reactivo).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [net, tramos, plans, tick],
+    [net, tramos, plans, tick, rciResult, rciEstado],
   );
 
   // Tabla vertical compacta (Diámetro | Accesorio | Cantidad) — una sola tabla sin scroll
@@ -126,6 +155,40 @@ const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
     return out;
   }, [table, catalog, net]);
 
+  /* Los soportes (colgantes/riostras) van en su propia tabla «Soportes por diámetro» para no
+   * duplicarlos dentro del resumen de accesorios RCI. */
+  const accRows = useMemo(
+    () => (net === 'rci' ? rows.filter((r) => !SOPORTE_RCI_IDS.has(r.acc.id)) : rows),
+    [rows, net],
+  );
+
+  /* Soportes por diámetro (solo rci): pivot de las filas ya contadas del dibujo — cantidades
+   * de cada tipo de colgante/riostra agrupadas por el Ø de la tubería donde están puestos. */
+  const soportes = useMemo(() => {
+    if (net !== 'rci') return [];
+    const cols = [
+      { id: 'colganteTransversal', label: 'Colg. transversal' },
+      { id: 'colganteLongitudinal', label: 'Colg. longitudinal' },
+      { id: 'riostraLat', label: 'Riostra transversal' },
+      { id: 'riostraLon', label: 'Riostra longitudinal' },
+      { id: 'riostra4v', label: 'Cuatro vías' },
+    ] as const;
+    const porDiam = new Map<string, Record<string, number>>();
+    for (const r of rows) {
+      if (!cols.some((c) => c.id === r.acc.id)) continue;
+      const fila = porDiam.get(r.diam) || {};
+      fila[r.acc.id] = (fila[r.acc.id] || 0) + r.count;
+      porDiam.set(r.diam, fila);
+    }
+    return [...porDiam.entries()]
+      .sort((a, b) => (diamPulgFromLabel(b[0]) || 0) - (diamPulgFromLabel(a[0]) || 0))
+      .map(([diam, counts]) => ({
+        diam,
+        counts,
+        total: cols.reduce((s, c) => s + (counts[c.id] || 0), 0),
+      }));
+  }, [rows, net]);
+
   return (
     <div
       style={{
@@ -151,7 +214,7 @@ const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
           </h3>
         </div>
         <TableScroll label="Resumen de accesorios por diámetro" style={{ padding: '8px 12px' }}>
-          {rows.length > 0 ? (
+          {accRows.length > 0 ? (
             <table
               className="tbl"
               style={{
@@ -175,7 +238,7 @@ const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => (
+                {accRows.map((r, i) => (
                   <tr key={i}>
                     <td className="c" style={{ ...TD, fontWeight: 700, background: 'var(--bg2)' }}>
                       {r.diam}
@@ -204,6 +267,75 @@ const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
           )}
         </TableScroll>
       </section>
+      {net === 'rci' && soportes.length > 0 ? (
+        <section className="card" style={{ maxWidth: '100%', alignSelf: 'center' }}>
+          <div className="card-h">
+            <h3 className="card-t">
+              <img
+                src="/iconos/riostras_tipologia.webp"
+                alt=""
+                width={24}
+                height={24}
+                style={{ width: 24, height: 24, verticalAlign: 'middle', marginRight: 4 }}
+                loading="lazy"
+              />
+              Soportes por diámetro
+            </h3>
+          </div>
+          <TableScroll label="Soportes por diámetro" style={{ padding: '8px 12px' }}>
+            <table className="tbl" style={{ fontSize: 13, borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  <th scope="col" className="col-h" style={{ ...TH, width: 90 }}>
+                    Diámetro
+                  </th>
+                  {(
+                    [
+                      'Colg. transversal',
+                      'Colg. longitudinal',
+                      'Riostra transversal',
+                      'Riostra longitudinal',
+                      'Cuatro vías',
+                    ] as const
+                  ).map((l) => (
+                    <th key={l} scope="col" className="col-h" style={TH}>
+                      {l}
+                    </th>
+                  ))}
+                  <th scope="col" className="col-h" style={{ ...TH, width: 70 }}>
+                    Total
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {soportes.map((s) => (
+                  <tr key={s.diam}>
+                    <td className="c" style={{ ...TD, fontWeight: 700, background: 'var(--bg2)' }}>
+                      {s.diam}
+                    </td>
+                    {(
+                      [
+                        'colganteTransversal',
+                        'colganteLongitudinal',
+                        'riostraLat',
+                        'riostraLon',
+                        'riostra4v',
+                      ] as const
+                    ).map((id) => (
+                      <td key={id} className="c" style={TD}>
+                        {s.counts[id] || '—'}
+                      </td>
+                    ))}
+                    <td className="c" style={{ ...TD, fontWeight: 700 }}>
+                      {s.total}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        </section>
+      ) : null}
     </div>
   );
 });
