@@ -274,6 +274,29 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(inc[0].limite).toBeCloseTo(2, 5);
   });
 
+  it('tres ramales paralelos: solo el de arriba responde por el muro superior (blindaje al cerrar)', () => {
+    // Muro horizontal arriba (y=0). A a 1,89 m (cumple), B a +3,53 m, C a +7,06 m: B y C no
+    // deben marcar DMR contra el muro superior porque A (y B) quedan entre ellos y el muro
+    // (ped. usuario 2026-12-17: «de arriba de ROC-5 hay otro ramal»).
+    const brazo = (id: string, yM: number) =>
+      RC({
+        id,
+        label: id,
+        pts: [
+          [400, PX(yM)],
+          [400 + PX(6), PX(yM)],
+        ],
+        accesorioInicio: 'rociador',
+      });
+    const eng = engRci([brazo('RRCI1', 1.89), brazo('RRCI2', 5.42), brazo('RRCI3', 8.95)], {
+      sRci: null,
+      dmuroRci: 2.3,
+      guideLines: [muroH(0)],
+    });
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert);
+    expect(inc.filter((i) => i.regla.includes('DMR'))).toEqual([]);
+  });
+
   it('margen de error 10 % en S: hueco 2,1 m con S=2 no reporta; 2,3 m sí (ped. usuario)', () => {
     const mk = (huecoM: number) =>
       engRci(

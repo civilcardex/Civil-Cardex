@@ -121,7 +121,8 @@ describe('revisarRciCierre por piso — herencia de nivel tipo y separaciones al
     ] as never;
     const inc = revisarRciCierre(eng, planos, 1, onAlert);
     expect(inc).toHaveLength(1);
-    expect(inc[0].piso).toBe('P1');
+    /* Rótulo del nivel del panel derecho («Piso 1»), no el nombre del archivo del plano. */
+    expect(inc[0].piso).toBe('Piso 1');
     expect(inc[0].regla).toBe('Distancia mínima a muro');
     expect(inc[0].elemento).toBe('RRCI9 · rociador');
     expect(inc[0].medida).toBeCloseTo(0.03, 5);

@@ -231,6 +231,7 @@ function describeMuro(
   ramal: RamalRciIn,
   arista: number[][] | undefined,
   punto?: number[],
+  tramo?: number[][],
 ): string | undefined {
   if (!arista || arista.length < 2) return undefined;
   const orient = orientacionMuro(arista);
@@ -245,6 +246,9 @@ function describeMuro(
   } else {
     let mejorD = Infinity;
     for (const c of centrosRociadorDe(ramal)) {
+      /* Solo rociadores DEL TRAMO que produjo la medida: si el ramal gira, el más cercano
+       * al muro puede estar en otro tramo y el detalle atribuía la distancia a un ROC ajeno. */
+      if (tramo && distToPolyline(c.pt, tramo) > 1e-6) continue;
       const d = distToPolyline(c.pt, arista);
       if (d < mejorD) {
         mejorD = d;
@@ -252,13 +256,14 @@ function describeMuro(
         refPt = c.pt;
       }
     }
-    if (!refPt && ramal.pts && ramal.pts.length >= 2) {
-      // Sin rociadores: la referencia es el punto del ramal más cercano al centro del muro.
+    const ptsRef = tramo ?? ramal.pts;
+    if (!refPt && ptsRef && ptsRef.length >= 2) {
+      // Sin rociadores en el tramo: la referencia es su punto más cercano al centro del muro.
       const mid = [
         (arista[0][0] + arista[arista.length - 1][0]) / 2,
         (arista[0][1] + arista[arista.length - 1][1]) / 2,
       ];
-      refPt = puntoMasCercanoEnPoli(mid, ramal.pts).q;
+      refPt = puntoMasCercanoEnPoli(mid, ptsRef).q;
     }
   }
   if (!refPt) return `muro ${orient} de ${ref}`;
@@ -346,7 +351,7 @@ export function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
               regla: 'Distancia máxima a muro (DMR)',
               medida: round2(an2.dPx * mPorPx),
               limite: ctx.dmM,
-              detalle: describeMuro(r, an2.arista, an2.punto),
+              detalle: describeMuro(r, an2.arista, an2.punto, an2.tramo),
             });
         }
       } else if (an.tipo === 'dmr' && supera(anM, ctx.dmM)) {
@@ -356,7 +361,7 @@ export function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
           regla: 'Distancia máxima a muro (DMR)',
           medida: round2(anM),
           limite: ctx.dmM,
-          detalle: describeMuro(r, an.arista, an.punto),
+          detalle: describeMuro(r, an.arista, an.punto, an.tramo),
         });
       }
     }

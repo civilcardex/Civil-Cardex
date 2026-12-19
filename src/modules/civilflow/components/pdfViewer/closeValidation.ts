@@ -333,6 +333,7 @@ type EstadoVivoRci = {
     rows?: Array<{
       planId?: unknown;
       planta?: unknown;
+      npt?: unknown;
       S?: unknown;
       L?: unknown;
       Dmuro?: unknown;
@@ -401,11 +402,27 @@ function riesgoDeEstado(est: EstadoVivoRci | null, planId: string): string {
   return String(celdaDeEstado(est, planId, 'riesgo') || '');
 }
 
-/** Nombre de piso para el resumen: nombre del plano, si no la etiqueta de pisoLbl(nivel), si no «Plano <id>», para que cada incidencia lleve su piso. Ej: plan sin nombre y nivel 2 → pisoLbl(2). */
-function pisoDePlan(plan: PlanItem | undefined, idKey: string): string {
+/** Cota (m) del piso en el espejo vivo, para el rótulo «Piso N (x m)» igual que el desplegable
+ *  «Seleccionar nivel» del panel derecho. Sin dato → null (solo va la etiqueta). */
+function nptDeEstado(est: EstadoVivoRci | null, planId: string): number | null {
+  const fila = filaDeEstado(est, planId) as { npt?: unknown } | undefined;
+  const n =
+    typeof fila?.npt === 'number'
+      ? fila.npt
+      : parseFloat(String(fila?.npt ?? '').replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Nombre de piso para el resumen: la etiqueta del nivel del desplegable del panel derecho
+ *  («Piso 2 (3 m)»), si no el nombre del plano, si no «Plano <id>». Ej: nivel 2 con npt 3 →
+ *  «Piso 2 (3 m)» (antes salía el nombre del archivo PDF y no se sabía en qué piso estaba). */
+function pisoDePlan(plan: PlanItem | undefined, idKey: string, npt?: number | null): string {
+  if (plan?.nivel != null) {
+    const base = pisoLbl(Number(plan.nivel));
+    return npt != null && Number.isFinite(npt) ? `${base} (${npt} m)` : base;
+  }
   const nombre = (plan?.name || '').trim();
   if (nombre) return nombre;
-  if (plan?.nivel != null) return pisoLbl(Number(plan.nivel));
   return plan || idKey ? `Plano ${String(plan?.id ?? idKey)}` : 'Este piso';
 }
 
@@ -447,7 +464,7 @@ export function revisarRciCierre(
     : (eng.dmuroRci ?? distanciaMaximaMuroRci('', null));
   evaluarPisoRci(
     {
-      piso: pisoDePlan(planActivo, activoKey),
+      piso: pisoDePlan(planActivo, activoKey, nptDeEstado(est, activoKey)),
       muros: murosDe(eng.guideLines as unknown as MuroLike[]),
       ramales: ramalesRci(eng.ramales as unknown as RamalRciIn[]),
       ramalesPlano: eng.ramales,
@@ -472,7 +489,7 @@ export function revisarRciCierre(
     const ramales = (doc.ramales || []) as unknown[];
     evaluarPisoRci(
       {
-        piso: pisoDePlan(plan, key),
+        piso: pisoDePlan(plan, key, nptDeEstado(est, key)),
         muros: murosDe(doc.guideLines),
         ramales: ramalesRci(doc.ramales),
         ramalesPlano: ramales,
