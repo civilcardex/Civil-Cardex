@@ -3,7 +3,9 @@
  *  aunque su accesorio esté vacío: poner → quitar («Ninguno») → volver a poner (ped. usuario
  *  2026-12-17). Antes, al reabrir el menú en la punta el selector desaparecía. */
 import { describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
 import { renderYVer } from '../../../../../../test/render.tsx';
+import { saveToStorage } from '../../../../services/storageService.ts';
 import { MidRamalAccessorySelector } from '../midRamalAccessorySelector.tsx';
 import type { PlanoRamal } from '../../../../lib/PlanoEngine/PlanoState.ts';
 
@@ -61,8 +63,46 @@ describe('selector de accesorio en cuerpo del ramal', () => {
     expect(valores).not.toContain('codo90rc');
     expect(valores).not.toContain('codo90rl');
     expect(valores).not.toContain('teeDirecto');
-    expect(valores).toContain('valvMariposa');
+    expect(valores).toContain('VM');
     expect(valores.some((v) => v.startsWith('rociador'))).toBe(true);
+  });
+
+  it('rci: los especiales AÑADIDOS por el usuario en el catálogo aparecen con su código «Nombre (COD)» y entran en vivo con EV_RCI_VIVO_SAVED', async () => {
+    /* Idéntico al menú real: el catálogo solo llega por el espejo vivo (sin prop). */
+    const el = {
+      id: 'RRCI1',
+      net: 'rci',
+      pts: [
+        [0, 0],
+        [100, 0],
+      ],
+    } as unknown as PlanoRamal;
+    saveToStorage('rci_estado_vivo', {
+      esp: [{ cod: 'AVM', nombre: 'avmamsmda', modo: 'Leq', valor: 50, qref: '' }],
+    });
+    try {
+      const cont = await renderYVer(<MidRamalAccessorySelector {...propsPara(el, 50, 0)} />);
+      const sel = cont.querySelector<HTMLSelectElement>(
+        'select[aria-label="Accesorio en cuerpo del ramal"]',
+      )!;
+      const etiquetas = [...sel.options].map((o) => o.text);
+      expect(etiquetas).toContain('Avmamsmda (AVM)');
+      expect([...sel.options].map((o) => o.value)).toContain('AVM');
+      /* Añadir OTRO especial en vivo: dispara EV_RCI_VIVO_SAVED (como RciDesign al guardar). */
+      saveToStorage('rci_estado_vivo', {
+        esp: [
+          { cod: 'AVM', nombre: 'avmamsmda', modo: 'Leq', valor: 50, qref: '' },
+          { cod: 'ZZ7', nombre: 'nuevo especial', modo: 'Leq', valor: 3, qref: '' },
+        ],
+      });
+      await act(async () => {
+        window.dispatchEvent(new Event('civilflow_rci_vivo_saved'));
+      });
+      const etiquetas2 = [...sel.options].map((o) => o.text);
+      expect(etiquetas2).toContain('Nuevo especial (ZZ7)');
+    } finally {
+      localStorage.removeItem('civilflow_rci_estado_vivo');
+    }
   });
 
   it('rci: un codo YA colocado en el vértice sigue en la lista para editarlo o quitarlo', async () => {

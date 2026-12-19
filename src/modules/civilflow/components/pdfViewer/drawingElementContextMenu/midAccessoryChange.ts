@@ -158,6 +158,16 @@ export function prepararCambioMidAcc({
   if (accId) {
     const newIdx = hit.segmentIdx + 1;
     const pts = fresh.pts.map((p: number[]) => [...p]);
+    const enVertice = pts[newIdx];
+    /* Clic justo sobre un vértice existente sin accesorio (p. ej. el que quedó al borrarlo):
+     * se ancla ahí en vez de insertar un punto duplicado de longitud cero. */
+    if (enVertice && Math.hypot(enVertice[0] - hit.x, enVertice[1] - hit.y) < 1e-6) {
+      return {
+        kind: 'existente',
+        accMed: { ...(fresh.accMed || {}), [`accMed${newIdx}`]: accEscrito },
+        teeDelta,
+      };
+    }
     pts.splice(newIdx, 0, [hit.x, hit.y]);
     const accMed: Record<string, string> = {};
     for (const [k, v] of Object.entries(fresh.accMed || {})) {

@@ -1,6 +1,7 @@
 /** Sección "accesorio a mitad de ramal" del menú contextual (clic sobre el cuerpo del trazo): valida polaridad y diámetros antes de insertar en el vértice. Ej: yee en el cuerpo de RAF2 o tee con llave terminal, nunca un codo sube/baja ahí. */
 import { useState, useEffect } from 'react';
 import { getAccessoryOptions } from '../../../utils/accessoryOptions.ts';
+import { useCatalogoProyecto } from '../../../utils/rci/projectAccessoryCatalog.ts';
 import type PlanoEngine from '../../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoElement, PlanoRamal } from '../../../lib/PlanoEngine/PlanoState.ts';
 import { codoPolarityOk } from '../../../lib/PlanoEngine/PlanoEngineDrawing.ts';
@@ -16,8 +17,14 @@ import {
   fijarFluyeRociador,
   valorRociadorNuevo,
 } from '../../../lib/PlanoEngine/RCIAutoDraw.ts';
-import { emitAparatosClear, EV_APARATOS_CLEAR, EV_STORAGE } from '../../../utils/fixtureEvents.ts';
+import {
+  emitAparatosClear,
+  EV_APARATOS_CLEAR,
+  EV_RCI_VIVO_SAVED,
+  EV_STORAGE,
+} from '../../../utils/fixtureEvents.ts';
 import { RCI_ESTADO_VIVO_KEY } from '../../../constants/storage-keys.ts';
+import { getActiveProyectoId, loadFromStorage } from '../../../services/storageService.ts';
 import type { EspAcc } from '../../../lib/rci/tables.ts';
 import { MidRamalAparatos } from './MidRamalAparatos.tsx';
 import {
@@ -54,9 +61,14 @@ export function MidRamalAccessorySelector({
     const bump = (): void => setMenuTick((n) => n + 1);
     window.addEventListener(EV_APARATOS_CLEAR, bump);
     window.addEventListener(EV_STORAGE, bump);
+    /* El catálogo de especiales vive en el espejo vivo (RCI lo escribe al editar Entradas):
+     * EV_RCI_VIVO_SAVED es el evento en la misma pestaña con el catálogo fresco — sin él los
+     * accesorios añadidos por el usuario (p. ej. AVM) no entraban al desplegable (ped. usuario). */
+    window.addEventListener(EV_RCI_VIVO_SAVED, bump);
     return () => {
       window.removeEventListener(EV_APARATOS_CLEAR, bump);
       window.removeEventListener(EV_STORAGE, bump);
+      window.removeEventListener(EV_RCI_VIVO_SAVED, bump);
     };
   }, []);
 
@@ -77,18 +89,15 @@ export function MidRamalAccessorySelector({
   // Cuerpo de ramal de presión (ped. usuario): SIN codos sube/baja — la polaridad solo
   // tiene sentido en extremos (el flujo pasa de largo en el cuerpo). Ni se ofrecen.
   const SUBE_BAJA = new Set(['codoSube', 'codoBaja', 'codo90rmSube', 'codo90rmBaja']);
-  /* Especiales de Entradas para rci (ped. usuario): del prop o del espejo vivo guardado
-   * (el menú remonta al abrir, así que la lectura siempre está fresca). */
+  const catalogoProyecto = useCatalogoProyecto(element.net === 'rci' && !catEsp);
   const catEspRci: EspAcc[] | undefined = (() => {
     if (element.net !== 'rci') return undefined;
     if (catEsp) return catEsp;
-    try {
-      const raw = window.localStorage.getItem(RCI_ESTADO_VIVO_KEY);
-      const est = raw ? (JSON.parse(raw) as { esp?: unknown }) : null;
-      return Array.isArray(est?.esp) ? (est.esp as EspAcc[]) : undefined;
-    } catch {
-      return undefined;
-    }
+    if (getActiveProyectoId()) return catalogoProyecto;
+    /* loadFromStorage lee la clave REAL (`civilflow_` + clave): getItem directo sin prefijo
+     * nunca encontraba el espejo y los especiales añadidos (AVM) no aparecían (ped. usuario). */
+    const est = loadFromStorage<{ esp?: unknown } | null>(RCI_ESTADO_VIVO_KEY, null);
+    return Array.isArray(est?.esp) ? (est.esp as EspAcc[]) : undefined;
   })();
   // Clic sobre un vértice (o punta): el accesorio de cuerpo y su vértice accMed se editan en el
   // punto clicado. Los VÉRTICES INTERIORES cuentan: un rociador borrado deja el vértice
