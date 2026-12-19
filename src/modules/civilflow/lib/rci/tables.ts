@@ -369,4 +369,6 @@ export const ESP_DEF = (): EspAcc[] => [
   { cod: 'VG', nombre: 'Válvula de globo', modo: 'LD', valor: 340, qref: '' },
   { cod: 'VAN', nombre: 'Válvula angular (gabinete)', modo: 'LD', valor: 150, qref: '' },
   { cod: 'FY', nombre: 'Filtro en Y', modo: 'LD', valor: 150, qref: '' },
+  /* Mariposa ≈35·Ø interior (la Leq NFPA de mariposa es ~35 diámetros en 2″–4″). */
+  { cod: 'VM', nombre: 'Válvula mariposa', modo: 'LD', valor: 35, qref: '' },
 ];

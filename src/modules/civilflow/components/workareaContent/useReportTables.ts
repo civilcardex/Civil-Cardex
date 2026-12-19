@@ -97,7 +97,7 @@ export function useInfTablas(state: WorkAreaState) {
   const { ucAcTable, heaterTables, accAcTable, accAcDiamTable, acTable } = ac;
 
   // Bloque RCI del informe: estado guardado en BD + motor corrido en fresco (useRciInforme).
-  const rciInf = useRciInforme(hasRci);
+  const { informe: rciInf, aviso: avisoRci } = useRciInforme(hasRci);
 
   // ── Cumplimiento por red ──
   // El juicio de cada red (fallos, sin verificar, OK) vive en reportTables/: este hook los
@@ -218,6 +218,7 @@ export function useInfTablas(state: WorkAreaState) {
     (!hasBom || alertasBomba === null || alertasBomba.length === 0) &&
     // RCI: sin datos guardados no bloquea (paralelo a gas con 0 filas); con datos, alguna
     // verificación NO CUMPLE sí bloquea la descarga.
+    !avisoRci &&
     (!hasRci || rciInf === null || rciInf.fallos.length === 0) &&
     normGate.ok;
 
@@ -314,7 +315,13 @@ export function useInfTablas(state: WorkAreaState) {
     if (hasRci)
       rows.push([
         'CONTRA INCENDIO',
-        rciInf === null ? '◌ Sin calcular' : rciInf.fallos.length === 0 ? '✓ OK' : '✗ Revisar',
+        avisoRci
+          ? avisoRci
+          : rciInf === null
+            ? '◌ Sin calcular'
+            : rciInf.fallos.length === 0
+              ? '✓ OK'
+              : '✗ Revisar',
         rciInf?.fallos ?? [],
       ]);
     return rows;
@@ -353,6 +360,7 @@ export function useInfTablas(state: WorkAreaState) {
     hasBom,
     alertasBomba,
     hasRci,
+    avisoRci,
     rciInf,
     sinVerificarAf,
     sinVerificarAc,

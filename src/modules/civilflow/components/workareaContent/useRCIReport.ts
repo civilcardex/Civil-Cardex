@@ -19,11 +19,18 @@ import type { DrawingData } from '../../utils/drawingSyncTypes.ts';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
 
 /** Estado RCI + informe calculado; null = red inactiva, sin datos guardados o no calculable. */
-export function useRciInforme(hasRci: boolean): RciInforme | null {
+export function useRciInforme(hasRci: boolean) {
   const { plans } = usePlans();
   const { pisos, proy } = useProject();
-  const [estado, setEstado] = useState<RciState | null>(null);
+  const id = hasRci ? getActiveProyectoId() : null;
+  const [ultima, setLectura] = useState<{
+    id: string;
+    datos: RciState | null;
+    error: boolean;
+  } | null>(null);
 
+  if (ultima && ultima.id !== id) setLectura(null);
+  const lectura = ultima?.id === id ? ultima : null;
   /** Fuentes por plano confirmado (misma construcción de RciDesign: label/NPT del piso del
    *  proyecto + doc de trazos del storage) — una sola verdad para extraer, sin duplicar. */
   const fuentes = useMemo<PisoRciFuente[]>(() => {
@@ -44,27 +51,41 @@ export function useRciInforme(hasRci: boolean): RciInforme | null {
     return out;
   }, [plans, pisos]);
 
-  /** Geometría del dibujo de HOY (la parte gris del estado). El techo de la tipología
-   *  (clas.htecho) alimenta zRam/bajada — mismo número que RciDesign, para que el desglose
-   *  del informe no discrepe de la pantalla con el default 5.30. */
-  const techoGris = useMemo(() => num(estado?.clas?.htecho) || TECHO_DEF, [estado]);
-  const gris = useMemo(() => extraerGris(fuentes, { techo: techoGris }), [fuentes, techoGris]);
-
   useEffect(() => {
-    const proyectoId = getActiveProyectoId();
-    if (!proyectoId) return;
-    let cancelled = false;
-    void loadRciDatos(proyectoId).then((prev) => {
-      if (cancelled) return;
-      // El blob guardado entra SOLO como overrides (lo digitado sobrevive por id estable):
-      // la geometría manda la extracción fresca, nunca el blob viejo.
-      const est = sembrarRci(mezclarOverrides(gris, prev).estado, proy.nombre);
-      setEstado(est);
-    });
+    if (!id) return;
+    let activa = true;
+    void loadRciDatos(id, { estricta: true }).then(
+      (datos) => {
+        if (activa) setLectura({ id, datos, error: false });
+      },
+      () => {
+        if (activa) setLectura({ id, datos: null, error: true });
+      },
+    );
     return () => {
-      cancelled = true;
+      activa = false;
     };
-  }, [gris, proy.nombre]);
+  }, [id]);
 
-  return useMemo(() => (hasRci && estado ? construirInformeRci(estado) : null), [hasRci, estado]);
+  const prev = lectura?.id === id ? lectura?.datos : null;
+  const informe = useMemo<RciInforme | null>(() => {
+    if (!lectura || lectura.id !== id || lectura.error) return null;
+    const gris = extraerGris(fuentes, {
+      techo: num(prev?.clas?.htecho) || TECHO_DEF,
+      catalogoEsp: prev?.esp,
+    });
+    return construirInformeRci(sembrarRci(mezclarOverrides(gris, prev).estado, proy.nombre));
+  }, [fuentes, prev, proy.nombre, id, lectura]);
+  const aviso = !hasRci
+    ? null
+    : !id
+      ? 'Sin proyecto activo'
+      : lectura?.id !== id
+        ? 'Cargando diseño'
+        : lectura.error
+          ? 'Error de lectura. Reabra el informe.'
+          : prev && !informe
+            ? 'No se pudo calcular el diseño'
+            : null;
+  return { informe, aviso };
 }

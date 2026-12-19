@@ -156,6 +156,18 @@ describe('rciEngine · contrato con el ejemplo de verificación del HTML', () =>
     expect(R.sia!.alto).toBe(false);
   });
 
+  it('siamesa: material y Ø vacíos usan los defaults del cálculo (4") y el chequeo no queda «Sin diámetro»', () => {
+    const est = ejemploVerificacion();
+    est.sia.mat = '';
+    est.sia.dn = '';
+    const sim = compute(est, clasificar(est));
+    expect(sim.sia!.S.mat).toBe('Acero SCH 10');
+    expect(sim.sia!.S.dn).toBe('4"');
+    const chk = sim.checks.find((c) => c.lab.startsWith('Siamesa: tubería de 4"'))!;
+    expect(chk.st).toBe('CUMPLE');
+    expect(chk.val).toBe('4"');
+  });
+
   it('perfil de presiones: sin VRP, válvula reguladora en los 3 pisos, estática máx 174.2 psi', () => {
     const pf = R.edif.pf;
     cerca(pf[0].Preq!, 45.08); // = P en la derivación C (45.08) con los 311 gpm de los 16 rociadores

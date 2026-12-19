@@ -4,7 +4,20 @@
  * NFPA 20: churn (caudal cero), nominal y 65 % al 150 %. Ej: el ejemplo cierra con 500 gpm a
  * 141 psi, churn 169.2 psi y tanque de 56.78 m³.
  */
-import { GPM_M3S, LEQ, MOT, P20, PSI_M, PIPES, PV, cfOf, type HzEntry } from './tables';
+import {
+  GPM_M3S,
+  LEQ,
+  MOT,
+  P20,
+  PSI_M,
+  PIPES,
+  PV,
+  RCI_MATERIAL_DEFECTO,
+  RCI_STANDPIPE_DEFAULT,
+  canonicalRciPipeMaterial,
+  cfOf,
+  type HzEntry,
+} from './tables';
 import { cOf, isSi, num, pfUnit, route } from './hydraulics';
 import type {
   BombaResult,
@@ -55,6 +68,11 @@ export function siamesaCalc(st: RciState, R: RciResult, ctx: CalcCtx): SiaResult
     st.sia || {},
   );
   if (S.cierre === '') S.cierre = 'No';
+  /* Los selectores de la siamesa nacen vacíos: un campo '' NO puede pisar el default del
+   * cálculo (Object.assign copiaba '' encima). Sin esto el Ø por defecto de 4" no llegaba al
+   * chequeo «tubería de 4" como mínimo» (salía PENDIENTE «Sin diámetro», ped. usuario). */
+  if (!String(S.mat || '').trim()) S.mat = 'Acero SCH 10';
+  if (!String(S.dn || '').trim()) S.dn = '4"';
   const E = R.edif,
     nOut = E.outs.length,
     up = E.gabRows.slice(0, nOut);
@@ -111,16 +129,22 @@ export function bombaPerfilCalc(
   hz: HzEntry,
 ): { alim: RouteResult; effAlim: TuberiaRow[]; bomba: BombaResult } {
   const b = st.bomba;
-  const pipeS = PIPES[b.matSuc] && PIPES[b.matSuc][b.dnSuc];
+  /* Succión sin material/diámetro (proyecto viejo o sin sembrar): el motor cae al material
+   * por defecto y al mínimo de montante (como la red sin material cae a Acero SCH 40). Sin
+   * esto el diámetro interior era NaN y TODA la curva (disponible, holgura, estática) casaba
+   * a «—» aunque Q/Req sí estuvieran (ped. usuario). */
+  const matSuc = canonicalRciPipeMaterial(b.matSuc) || RCI_MATERIAL_DEFECTO;
+  const dnSuc = String(b.dnSuc || '').trim() || RCI_STANDPIPE_DEFAULT;
+  const pipeS = PIPES[matSuc] && PIPES[matSuc][dnSuc];
   const IDs = pipeS ? pipeS.id : NaN;
-  const Cs = cOf(b.matSuc, 'Húmedo') ?? NaN;
+  const Cs = cOf(matSuc, 'Húmedo') ?? NaN;
   const leqS = pipeS
-    ? ((num(b.c90) || 0) * LEQ[b.dnSuc][1] +
-        (num(b.tee) || 0) * LEQ[b.dnSuc][3] +
-        (num(b.comp) || 0) * LEQ[b.dnSuc][5] +
-        (num(b.chq) || 0) * LEQ[b.dnSuc][6]) *
+    ? ((num(b.c90) || 0) * LEQ[dnSuc][1] +
+        (num(b.tee) || 0) * LEQ[dnSuc][3] +
+        (num(b.comp) || 0) * LEQ[dnSuc][5] +
+        (num(b.chq) || 0) * LEQ[dnSuc][6]) *
       cfOf(Cs) *
-      Math.pow(IDs / PIPES['Acero SCH 40'][b.dnSuc].id, 4.87)
+      Math.pow(IDs / PIPES['Acero SCH 40'][dnSuc].id, 4.87)
     : 0;
   const LtS = (num(b.lSuc) || 0) + leqS;
   const Hmin = num(b.hmin) || 0,

@@ -19,38 +19,48 @@ import type {
 
 /* ============================ 5. Cards de bomba y tanque ============================ */
 
-/** Card "Demandas" (demTable): D1 rociadores y D2 montantes con Q (Caudal), P de descarga/succión y neta. */
-export function kvDemandas(b: BombaResult): KvRci[] {
-  const dem = (l: string, d: Demanda): KvRci => ({
-    l,
-    v: fmt(d.Q, 1),
-    u: 'gpm',
-    nota: `P desc. ${fmt(d.Pdes, 2)} − P succ. ${fmt(d.Psuc, 2)} = ${fmt(d.P, 2)} psi netos`,
-  });
-  const filas: KvRci[] = [dem('D1 · Rociadores + mangueras', b.D1)];
-  if (b.D2) filas.push(dem('D2 · Montantes (gabinetes)', b.D2));
-  else filas.push({ l: 'D2 · Montantes (gabinetes)', v: 'No aplica' });
-  return filas;
+/** Una fila de «Demandas en la brida de descarga» (demTable del HTML): la demanda con su
+ *  caudal y las presiones de descarga, succión y neta, cada una en su columna. */
+export interface FilaDemandaBrida {
+  l: string;
+  /** Q (gpm). */
+  Q: string;
+  /** P de descarga (psi). */
+  Pdes: string;
+  /** P de succión (psi). */
+  Psuc: string;
+  /** P neta = descarga − succión (psi). */
+  P: string;
+  /** false = D2 sin montantes: la tabla escribe «No aplica» en las cuatro columnas. */
+  aplica: boolean;
+}
+
+/** Filas de "Demandas" (demTable): D1 rociadores + mangueras y D2 montantes, como el HTML. */
+export function filasDemandasBrida(b: BombaResult): FilaDemandaBrida[] {
+  const f = (l: string, d: Demanda | null | undefined): FilaDemandaBrida =>
+    d
+      ? {
+          l,
+          Q: fmt(d.Q, 1),
+          Pdes: fmt(d.Pdes, 1),
+          Psuc: fmt(d.Psuc, 1),
+          P: fmt(d.P, 1),
+          aplica: true,
+        }
+      : { l, Q: 'No aplica', Pdes: '', Psuc: '', P: '', aplica: false };
+  return [f('D1 Rociadores + mangueras', b.D1), f('D2 Montantes', b.D2)];
 }
 
 /** Card "Selección" (selTable): los puntos de la curva NFPA 20 y el motor comercial. */
-export function kvSeleccion(
-  b: BombaResult,
-  edif: Edificio,
-  qrManual?: unknown,
-  margen?: unknown,
-): KvRci[] {
+export function kvSeleccion(b: BombaResult, qrManual?: unknown, margen?: unknown): KvRci[] {
   const mg = num(margen);
   return [
-    {
-      l: 'Piso que gobierna',
-      v: edif.gov ? `${edif.gov.f.nombre} (${txt(edif.gov.tId) || '—'})` : '—',
-    },
     {
       l: 'Caudal nominal',
       v: fmt(b.Qnom, 0),
       u: 'gpm',
       nota: num(qrManual) !== null ? 'Adoptado manualmente' : 'Tamaño estándar NFPA 20',
+      hl: true,
     },
     {
       l: 'Presión neta nominal',
@@ -58,6 +68,7 @@ export function kvSeleccion(
       u: 'psi',
       nota:
         mg !== null ? `Máx. demanda × (1 + ${fmt(mg * 100, 0)} %)` : 'Máx. demanda × (1 + margen)',
+      hl: true,
     },
     {
       l: 'Presión a caudal cero (churn)',
@@ -72,13 +83,15 @@ export function kvSeleccion(
       u: 'psi',
       nota: 'Churn + estática máx. de succión',
     },
-    { l: 'Potencia al caudal nominal', v: fmt(b.HPr, 1), u: 'HP' },
-    { l: 'Potencia al 150 %', v: fmt(b.HP150, 1), u: 'HP' },
+    /* fmt del HTML sin decimales explícitos = 2 (las dos potencias). */
+    { l: 'Potencia al caudal nominal', v: fmt(b.HPr), u: 'HP' },
+    { l: 'Potencia al 150 %', v: fmt(b.HP150), u: 'HP' },
     {
       l: 'Motor comercial mínimo',
       v: fmt(b.HPmot, 1),
       u: 'HP',
       nota: 'Sin sobrecarga hasta el 150 %',
+      hl: true,
     },
     {
       l: 'Succión / descarga mínimas',
@@ -87,6 +100,19 @@ export function kvSeleccion(
     },
     { l: 'Válvulas de manguera del cabezal', v: `${b.Ncab} × 2½"`, nota: 'Tabla resumen NFPA 20' },
   ];
+}
+
+/** Una fila de «Cuarto de bombas: descarga» (cbTable del HTML): concepto con el valor de D1
+ *  (rociadores) y de D2 (montantes) en columnas separadas. */
+export interface FilaCuartoBomba {
+  l: string;
+  /** Valor de D1 (piso que gobierna); «—» sin ruta válida. */
+  d1: string;
+  /** Valor de D2 (gabinetes desde Base); «—» sin ruta válida. */
+  d2: string;
+  u: string;
+  /** Fila destacada (hl del HTML: valor en rojo). */
+  hl?: boolean;
 }
 
 /** Agregado de una ruta (la función agg del HTML): solo si TODAS las filas cerraron. */
@@ -134,7 +160,7 @@ export function rutaAgregada(rows: FilaRoute[]): RutaAgregada | null {
  * para D2 (gabinetes desde "Base" hasta "CB"). Sin ruta válida el lado muestra "—".
  * Ej: el ejemplo exige 59.34 psi (D1) y 127.36 psi (D2) en la brida de la bomba.
  */
-export function kvCuarto(edif: Edificio, gab: RouteResult | null): KvRci[] {
+export function filasCuartoBomba(edif: Edificio, gab: RouteResult | null): FilaCuartoBomba[] {
   const d1 = edif.gov && edif.gov.res ? rutaAgregada(edif.gov.res.rows.slice(1)) : null;
   let d2: RutaAgregada | null = null;
   if (gab && gab.rows.length) {
@@ -149,37 +175,33 @@ export function kvCuarto(edif: Edificio, gab: RouteResult | null): KvRci[] {
   }
   const lado = (o: RutaAgregada | null, k: keyof RutaAgregada, d = 1): string =>
     o ? fmt(o[k] as number, d) : '—';
-  const filas: KvRci[] = [
-    { l: 'Caudal D1 / D2', v: `${lado(d1, 'Q')} / ${lado(d2, 'Q')}`, u: 'gpm' },
+  const filas: FilaCuartoBomba[] = [
+    { l: 'Caudal', d1: lado(d1, 'Q'), d2: lado(d2, 'Q'), u: 'gpm' },
+    { l: 'Presión en la base del montante', d1: lado(d1, 'Pb'), d2: lado(d2, 'Pb'), u: 'psi' },
     {
-      l: 'Presión en la base del montante D1 / D2',
-      v: `${lado(d1, 'Pb')} / ${lado(d2, 'Pb')}`,
-      u: 'psi',
-    },
-    {
-      l: 'Pérdidas D1 / D2 (tubería + accesorios)',
-      v: `${lado(d1, 'Pf', 2)} / ${lado(d2, 'Pf', 2)}`,
+      l: 'Pérdidas (tubería + accesorios)',
+      d1: lado(d1, 'Pf', 2),
+      d2: lado(d2, 'Pf', 2),
       u: 'psi',
     },
   ];
   if ((d1 && Math.abs(d1.Pe) > 0.005) || (d2 && Math.abs(d2.Pe) > 0.005)) {
-    filas.push({
-      l: 'Desnivel D1 / D2',
-      v: `${lado(d1, 'Pe', 2)} / ${lado(d2, 'Pe', 2)}`,
-      u: 'psi',
-    });
+    filas.push({ l: 'Desnivel (Pe)', d1: lado(d1, 'Pe', 2), d2: lado(d2, 'Pe', 2), u: 'psi' });
   }
   filas.push(
     {
-      l: 'Presión exigida en la brida (CB) D1 / D2',
-      v: `${lado(d1, 'Pc')} / ${lado(d2, 'Pc')}`,
+      l: 'Presión exigida en la brida (CB)',
+      d1: lado(d1, 'Pc'),
+      d2: lado(d2, 'Pc'),
       u: 'psi',
-      nota: 'gobierna la mayor',
+      hl: true,
     },
-    { l: 'Velocidad máxima D1 / D2', v: `${lado(d1, 'V', 2)} / ${lado(d2, 'V', 2)}`, u: 'm/s' },
+    { l: 'Velocidad máxima', d1: lado(d1, 'V', 2), d2: lado(d2, 'V', 2), u: 'm/s' },
     {
-      l: 'Ø usado · Leq D1 / D2',
-      v: `${d1 ? `${d1.dn} · ${fmt(d1.leq)} m` : '—'} / ${d2 ? `${d2.dn} · ${fmt(d2.leq)} m` : '—'}`,
+      l: 'Ø usado · Leq accesorios',
+      d1: d1 ? `${d1.dn} · ${fmt(d1.leq)} m` : '—',
+      d2: d2 ? `${d2.dn} · ${fmt(d2.leq)} m` : '—',
+      u: '',
     },
   );
   return filas;
@@ -195,11 +217,14 @@ export function kvSuccion(b: BombaResult, npshr?: unknown, margenNpsh?: unknown)
     { l: 'Presión atmosférica', v: fmt(b.Patm), u: 'm.c.a.' },
     { l: 'Presión de vapor', v: fmt(b.pv), u: 'm.c.a.' },
     { l: 'Pérdidas en succión al 150 %', v: fmt(b.HfS), u: 'm' },
+    /* Como el HTML: la nota con el requerido + margen sale siempre (0 m si faltan datos) y
+     *  la fila va destacada (hl). */
     {
       l: 'NPSH disponible',
       v: fmt(b.NPSHd),
       u: 'm',
-      nota: req > 0 ? `Requerido + margen: ${fmt(req, 1)} m` : undefined,
+      nota: `Requerido + margen: ${fmt(req, 1)} m`,
+      hl: true,
     },
   ];
 }
@@ -219,12 +244,14 @@ export function kvJockey(b: BombaResult): KvRci[] {
       v: fmt(b.PpStart, 0),
       u: 'psi',
       nota: 'Arranque jockey − 5 psi',
+      hl: true,
     },
   ];
 }
 
-/** Card "Tanque" (tqTable): volumen de rociadores, de montantes y el útil que gobierna. */
-export function kvTanque(b: BombaResult, t: TanqueResult): KvRci[] {
+/** Card "Tanque" (tqTable): volumen de rociadores, de montantes y el útil que gobierna
+ *  (reserva + adicional, sin el consumo del edificio). */
+export function kvTanque(t: TanqueResult): KvRci[] {
   return [
     {
       l: 'Volumen rociadores + mangueras',
@@ -232,30 +259,13 @@ export function kvTanque(b: BombaResult, t: TanqueResult): KvRci[] {
       u: 'm³',
       nota: `${fmt(t.dur, 0)} min`,
     },
+    { l: 'Volumen montantes', v: fmt(t.Vsp, 1), u: 'm³', nota: '30 min' },
     {
-      l: 'Volumen montantes',
-      v: fmt(t.Vsp, 1),
+      l: 'Volumen útil del tanque',
+      v: fmt(t.V, 1),
       u: 'm³',
-      nota: b.D2 ? '30 min' : 'Sin demanda de montantes',
-    },
-    {
-      l: 'Reserva contra incendio',
-      v: fmt(t.Vincendio, 1),
-      u: 'm³',
-      nota: `Mayor de los dos${t.tip ? ` · gobierna ${t.tip}` : ''}`,
-    },
-    {
-      l: 'Consumo del edificio',
-      v: t.Vconsumo === null ? 'Pendiente' : fmt(t.Vconsumo, 1),
-      u: 'm³',
-      nota: 'Dato manual',
-    },
-    { l: 'Volumen adicional', v: fmt(t.Vextra, 1), u: 'm³', nota: 'Sin incluir consumo' },
-    {
-      l: 'Volumen útil total del tanque',
-      v: t.Vtotal === null ? 'Pendiente' : fmt(t.Vtotal, 1),
-      u: 'm³',
-      nota: 'Reserva contra incendio + consumo + volumen adicional',
+      nota: 'Mayor de los dos + reserva',
+      hl: true,
     },
   ];
 }
@@ -304,12 +314,17 @@ export function datosRectangulo(ro: Criterios): RectFuego {
 
 /** Movidos a seismicRows.ts; se re-exportan aquí para no cambiar a los consumidores. */
 export {
+  COLG_MONT,
   SIS_4V,
   SIS_LAT,
   SIS_LONG,
+  colgConteo,
+  colgSep,
   inchOf,
   rangoTipologia,
   sismoConteo,
+  type ColgK,
+  type ColgTip,
   type SismoK,
   type SismoTip,
 } from './seismicRows.ts';
@@ -376,7 +391,10 @@ export const SUBS_POR_TAB: Record<string, SubTab[]> = {
     { id: 'jockey', l: 'Jockey' },
     { id: 'tanque', l: 'Tanque' },
   ],
-  sismo: [{ id: 'criterios', l: 'Soportes sísmicos' }],
+  sismo: [
+    { id: 'colgantes', l: 'Colgantes: criterios' },
+    { id: 'riostras', l: 'Riostras: criterios por zona' },
+  ],
   verificaciones: [{ id: 'todas', l: 'Todas' }],
 };
 
@@ -475,7 +493,7 @@ export function RUTA_DE(go: string[]): RutaCheck {
     case 'bomba':
       return campo ? { tab, sub: 'demanda', campo } : { tab, sub: 'demanda' };
     case 'sismo':
-      return campo ? { tab, sub: 'criterios', campo } : { tab, sub: 'criterios' };
+      return campo ? { tab, sub: 'riostras', campo } : { tab, sub: 'riostras' };
     default:
       return { tab: 'verificaciones', sub: 'todas' };
   }
