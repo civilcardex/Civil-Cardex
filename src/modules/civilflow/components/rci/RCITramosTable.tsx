@@ -230,6 +230,9 @@ export function RciTramosTable({
           <tbody>
             {trams.map((f, i) => {
               const fij = fijosT.get(f.id) || { dn: false, mat: false };
+              const dnSel = f.dn && f.dn !== 'auto' ? f.dn : 'auto';
+              const dnOps = diamOpcionesDe(f.mat);
+              if (!dnOps.includes(dnSel)) dnOps.push(dnSel);
               return (
                 <tr key={f.id || i}>
                   <td
@@ -251,11 +254,14 @@ export function RciTramosTable({
                     {f.finDibujo || '—'}
                   </td>
                   <td className="c" style={{ padding: '1px 2px' }}>
+                    {/* Material editable igual que en Ramales: lo digitado manda sobre el dibujo. */}
                     {celdaEditable(
-                      editTram && !fij.mat,
+                      editTram,
                       <select
                         value={f.mat}
                         onChange={(e) => setTramo(i, 'mat')(e.target.value)}
+                        title={fij.mat ? 'Material del dibujo (editable)' : undefined}
+                        aria-label={`Material del tramo ${f.nombre}`}
                         style={{ ...CELDA, width: anchoValor(f.mat) }}
                       >
                         <option value="">—</option>
@@ -268,16 +274,25 @@ export function RciTramosTable({
                     )}
                   </td>
                   <td className="c" style={{ padding: '1px 2px' }}>
+                    {/* Ø editable con Auto igual que en Ramales (ped. usuario): el candado del
+                     *  dibujo solo avisaba; editar escribe también el trazo. */}
                     {celdaEditable(
-                      editTram && !fij.dn,
+                      editTram,
                       <select
-                        value={f.dn}
+                        value={dnSel}
                         onChange={(e) => setTramo(i, 'dn')(e.target.value)}
-                        style={{ ...CELDA, width: anchoValor(f.dn) }}
+                        title={
+                          fij.dn
+                            ? 'Diámetro del dibujo (editable; «Auto» lo resuelve el motor)'
+                            : undefined
+                        }
+                        aria-label={`Diámetro del tramo ${f.nombre}`}
+                        /* «Auto» necesita ~10ch (texto + flecha del select): con 6ch se veía «Aut» (ped. usuario). */
+                        style={{ ...CELDA, width: dnSel === 'auto' ? '10ch' : anchoValor(dnSel) }}
                       >
-                        {diamOpcionesDe(f.mat).map((o) => (
+                        {dnOps.map((o) => (
                           <option key={o} value={o}>
-                            {o}
+                            {o === 'auto' ? 'Auto' : o}
                           </option>
                         ))}
                       </select>,
@@ -297,27 +312,22 @@ export function RciTramosTable({
                   </td>
                   <td className="c" style={{ padding: '1px 2px' }}>
                     {(() => {
+                      /* teePaso (ped. usuario): la tee de la unión compartida se cuenta por
+                       * ramal — brazoAccessories ya la trae en partes y en la Leq. */
                       const res = brazoAccessories(f, sistema ?? '', catEsp);
-                      const partes = res.partes
+                      const texto = res.partes
                         .map((p) => `${Number.isInteger(p.n) ? p.n : fmtEs(p.n)} ${p.nombre}`)
                         .join(' · ');
-                      /* Tee de paso recto: detectada en la unión pero ya pagada por el tramo
-                       * que gira — se muestra sin Leq para no duplicar la pérdida. */
-                      const paso = f.teePaso ? '1 tee' : '';
-                      const texto = [partes, paso].filter(Boolean).join(' · ');
-                      const interior =
-                        res.vacio && !paso ? null : (
-                          <>
-                            {texto ? <span>{texto}</span> : null}
-                            {!res.vacio ? (
-                              <span style={{ color: '#fff', fontWeight: 700 }}>
-                                {res.total !== null
-                                  ? `Leq ${fmtEs(res.total)} m`
-                                  : 'Leq con el Ø usado'}
-                              </span>
-                            ) : null}
-                          </>
-                        );
+                      const interior = res.vacio ? null : (
+                        <>
+                          {texto ? <span>{texto}</span> : null}
+                          <span style={{ color: '#fff', fontWeight: 700 }}>
+                            {res.total !== null
+                              ? `Leq ${fmtEs(res.total)} m`
+                              : 'Leq con el Ø usado'}
+                          </span>
+                        </>
+                      );
                       if (!editTram || !setTramoAcc)
                         return interior ? <div style={ACC_TXT}>{interior}</div> : null;
                       return (

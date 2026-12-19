@@ -55,7 +55,9 @@ export function RciDesignPanels({
       {tab === 'perfil' ? <RciPerfil ctx={ctx} /> : null}
       {tab === 'bomba' ? <RciBombaTanque ctx={ctx} /> : null}
       {tab === 'sismo' ? <RciSismo ctx={ctx} /> : null}
-      {tab === 'accesorios' ? <AccesoriosDiamPage net="rci" /> : null}
+      {tab === 'accesorios' ? (
+        <AccesoriosDiamPage net="rci" rciResult={ctx.R} rciEstado={ctx.estado} />
+      ) : null}
       {tab === 'verificaciones' ? <RciVerificaciones ctx={ctx} /> : null}
     </div>
   );

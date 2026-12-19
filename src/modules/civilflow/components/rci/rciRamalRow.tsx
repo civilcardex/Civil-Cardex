@@ -129,7 +129,8 @@ function RciRamalRow_({ f, editRam, setRamal, zRamTxt, sistema, catEsp }: RciRam
               value={dnSel}
               onChange={(e) => setRamal(f, 'dn')(e.target.value)}
               aria-label={`Diámetro del ramal ${f.nombre}`}
-              style={{ ...CELDA, width: anchoValor(dnSel) }}
+              /* «Auto» necesita ~10ch (texto + flecha del select): con 6ch se veía «Aut» (ped. usuario). */
+              style={{ ...CELDA, width: dnSel === 'auto' ? '10ch' : anchoValor(dnSel) }}
             >
               {diamOpcionesDe(f.mat).map((o) => (
                 <option key={o} value={o}>

@@ -256,7 +256,19 @@ export function AccessoryCountRows({
                   style={IN}
                 />
               </td>
-              <td style={TD}>{fmtN(d.unit)}</td>
+              <td style={TD}>
+                {/* Leq 0 = «no tabulado» en el HTML: NFPA no tabula ese accesorio en este Ø. */}
+                {d.unit === 0 ? (
+                  <span
+                    style={{ color: 'var(--txt3)' }}
+                    title="NFPA 13 no tabula este accesorio para este diámetro: use «Otra longitud equivalente» con el dato del fabricante"
+                  >
+                    no tabulado
+                  </span>
+                ) : (
+                  fmtN(d.unit)
+                )}
+              </td>
               <td style={TD}>{d.subtotal !== null && d.n > 0 ? fmtEs(d.subtotal) : ''}</td>
             </tr>
           );

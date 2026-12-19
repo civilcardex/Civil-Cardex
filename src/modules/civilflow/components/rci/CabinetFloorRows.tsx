@@ -20,7 +20,8 @@ interface CabinetFloorRowsProps {
 
 /** Muestra los gabinetes correspondientes a cada planta, una fila por tramo de la ruta del
  *  montante, con los datos ya preparados. Ej: una planta sin salidas marcadas no genera fila
- *  inventada aquí; el aviso sin salidas lo muestra RciGabinetes en su lugar. */
+ *  inventada aquí; el aviso sin salidas lo muestra RciGabinetes en su lugar. Tabla informativa
+ *  como en el HTML: el Ø se edita en Entradas → Montantes, no aquí. */
 export function CabinetFloorRows({ filas }: CabinetFloorRowsProps) {
   return (
     <tbody>
@@ -36,7 +37,19 @@ export function CabinetFloorRows({ filas }: CabinetFloorRowsProps) {
             {f.qSalida !== null ? fmt(f.qSalida, 0) : ''}
           </td>
           <td className="c" style={TDC}>
+            {f.mat || '—'}
+          </td>
+          <td className="c" style={TDC}>
+            {f.dn || '—'}
+          </td>
+          <td className="c" style={TDC}>
             {f.dnUsado || (f.dn !== 'auto' && f.dn) || '—'}
+          </td>
+          <td className="c" style={{ ...TDC, textAlign: 'left' }}>
+            {f.acc || '—'}
+            {f.Leq !== null ? (
+              <span style={{ display: 'block', fontWeight: 700 }}>Leq {fmt(f.Leq)} m</span>
+            ) : null}
           </td>
           <td className="c" style={TDC}>
             {f.L !== null ? fmt(f.L) : '—'}

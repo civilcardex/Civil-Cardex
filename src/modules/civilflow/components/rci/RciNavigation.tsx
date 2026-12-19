@@ -16,7 +16,7 @@ export const TABS_RCI = [
   { id: 'gabinetes', lbl: 'Gabinetes' },
   { id: 'perfil', lbl: 'Perfil de presiones' },
   { id: 'bomba', lbl: 'Bomba y tanque' },
-  { id: 'sismo', lbl: 'Soportes sísmicos' },
+  { id: 'sismo', lbl: 'Soportes' },
   { id: 'verificaciones', lbl: 'Verificaciones' },
   { id: 'accesorios', lbl: 'Resumen de accesorios por diámetro' },
 ] as const;

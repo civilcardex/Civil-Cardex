@@ -7,7 +7,7 @@ import { focusRciInput } from './RCIInputTableScroll.tsx';
 import { usePlans } from '../../context/PlansContext.tsx';
 import { useProject } from '../../context/ProjectContext.tsx';
 import { saveToStorage, getActiveProyectoId } from '../../services/storageService.ts';
-import { loadRciDatos } from '../../services/projectDataService.ts';
+import { cargarEditorRci } from '../../services/projectDataService.ts';
 import { encolarSaveRci } from '../../services/rciSaveQueue.ts';
 import { RCI_ESTADO_VIVO_KEY, VISOR_ACTIVE_PLAN_ID_KEY } from '../../constants/storage-keys.ts';
 import {
@@ -50,6 +50,100 @@ function primeraSub(tab: TabRci): string | null {
  *  extraer → mezclar → calcular → guardar que describe la cabecera. Ej: <RciDesign /> extrae
  *  los pisos confirmados al montar y recalcula la bomba al marcar "Fluyen" en un ramal. */
 function RciDesign() {
+  const proyecto = getActiveProyectoId();
+  const [ciclo, setCiclo] = useState(0);
+  return (
+    <Editor
+      key={proyecto + ':' + ciclo}
+      proyecto={proyecto}
+      recargar={() => setCiclo((n) => n + 1)}
+    />
+  );
+}
+
+function Editor({ proyecto, recargar }: { proyecto: string | null; recargar: () => void }) {
+  const [aviso, setAviso] = useState('');
+  const pendienteRef = useRef<{
+    proyectoId: string;
+    est: RciState;
+    clave: string;
+    id: string;
+  } | null>(null);
+  const enviando = useRef(new WeakSet<RciState>());
+  const registrar = useCallback((est: RciState) => {
+    const rev = est.revisionLocal;
+    if (!rev) return;
+    const clave = 'rci_pendiente:' + rev.cuenta + ':' + rev.proyecto;
+    const pendiente = { clave, proyectoId: rev.proyecto, est, id: crypto.randomUUID() };
+    pendienteRef.current = pendiente;
+    try {
+      sessionStorage.setItem(clave, JSON.stringify(pendiente));
+    } catch {
+      setAviso('No se pudo conservar el borrador local.');
+    }
+  }, []);
+  const guardar = useCallback(() => {
+    const pendiente = pendienteRef.current;
+    if (!pendiente || enviando.current.has(pendiente.est)) return;
+    const { est, proyectoId, clave, id } = pendiente;
+    enviando.current.add(est);
+    void encolarSaveRci(proyectoId, est).then((ok) => {
+      enviando.current.delete(est);
+      if (ok) {
+        try {
+          const copia = JSON.parse(sessionStorage.getItem(clave) || 'null');
+          if (copia?.id === id) sessionStorage.removeItem(clave);
+          else if (
+            copia?.id === pendienteRef.current?.id &&
+            copia &&
+            copia.est.revisionLocal?.sesion === est.revisionLocal?.sesion
+          )
+            sessionStorage.setItem(clave, JSON.stringify(pendienteRef.current));
+        } catch {
+          setAviso('Revise la copia local.');
+        }
+      }
+      if (pendienteRef.current !== pendiente) return;
+      if (ok) {
+        pendienteRef.current = null;
+        setAviso('');
+      } else
+        setAviso(
+          'Guardado sin confirmar. Si otra sesión cambió el diseño, conserve el borrador y revise la versión remota.',
+        );
+    });
+  }, []);
+  function descartar() {
+    const pendiente = pendienteRef.current;
+    if (!pendiente) return;
+    if (enviando.current.has(pendiente.est)) {
+      setAviso('Espere la confirmación del guardado antes de descartar.');
+      return;
+    }
+    if (
+      !window.confirm(
+        '¿Descartar los cambios locales y cargar el diseño del servidor? Descargue el borrador antes si desea conservarlo.',
+      )
+    )
+      return;
+    try {
+      const copia = JSON.parse(sessionStorage.getItem(pendiente.clave) || 'null');
+      if (copia && copia.id !== pendiente.id) {
+        setAviso('La copia local cambió. Revísela antes de continuar.');
+        return;
+      }
+      sessionStorage.removeItem(pendiente.clave);
+      pendienteRef.current = null;
+      recargar();
+    } catch {
+      setAviso('No se pudo descartar la copia local.');
+    }
+  }
+  useEffect(() => {
+    window.addEventListener('online', guardar);
+    return () => window.removeEventListener('online', guardar);
+  }, [guardar]);
+  const [inicial, setInicial] = useState<Awaited<ReturnType<typeof cargarEditorRci>> | null>(null);
   const { plans } = usePlans();
   const { pisos, proy } = useProject();
   /** Estado RCI (Red Contra Incendio) vivo (gris + amarillo); null hasta la primera carga+mezcla. */
@@ -67,7 +161,7 @@ function RciDesign() {
   const seccionRef = useRef<HTMLDivElement>(null);
   const [subs, setSubs] = useState<Partial<Record<TabRci, string | null>>>({});
   const estadoRef = useRef<RciState | null>(null);
-  const cargadoRef = useRef(false);
+
   /* Tick que refresca TODO lo leído del doc de trazos cuando el autosave del visor escribe
    * (muros/ramales/rociadores nuevos): sin él «Ramales del piso» y las verificaciones leían el
    * doc rancio de al montar (orig. usuario). Se consume en fuentes/dibujo/rectFuego. */
@@ -106,97 +200,90 @@ function RciDesign() {
   // ponytail: con el siPrev del merge, un zRam ya mezclado no sigue al techo cuando la tipología
   // cambia de htecho — limpiar "Cota de los ramales" lo resincroniza con la cota del dibujo.
   /** La parte gris (geometría del dibujo) se re-extrae cuando cambian planos, pisos o el techo. */
-  const gris = useMemo(() => extraerGris(fuentes, { techo: techoGris }), [fuentes, techoGris]);
-
-  /* Carga BD + mezcla: al montar y cada vez que el dibujo cambia. Tras la primera carga el
-     amarillo VIVO manda de base (el BD puede quedarse detrás del debounce de guardado). */
-  useEffect(() => {
-    const proyectoId = getActiveProyectoId();
-    if (!proyectoId) return;
-    let cancelled = false;
-    void loadRciDatos(proyectoId)
-      .then((prev: RciState | null) => {
-        if (cancelled) return;
-        setErrorCarga(null);
-        const base = cargadoRef.current && estadoRef.current ? estadoRef.current : prev;
-        const mezcla = mezclarOverrides(gris, base);
-        const sembrado = aplicarPerfilPais(sembrarRci(mezcla.estado, proy.nombre), proy.pais);
-        const est = sembrado.pisos.rows.reduce(
-          (actual, _, i) => inicializarZonasDeTipo(actual, i),
-          sembrado,
-        );
-        estadoRef.current = est;
-        setEstado(est);
-        cargadoRef.current = true;
-        setHuerfanos(
-          mezcla.huerfanos.map((h) => {
-            const nombre = h.nombre.trim();
-            const nombreLegible = nombre && !/^\d+$/.test(nombre) ? ` "${nombre}"` : '';
-            return `${TIPO_HUERFANO[h.tipo] || 'El dato'}${nombreLegible} ya no está en el dibujo; sus datos digitados NO se conservan automáticamente. Redibuje el elemento y vuelva a digitarlos.`;
-          }),
-        );
-        setPlanActivo((cur) => {
-          if (cur) return cur;
-          const claves = Object.keys(est.redes);
-          return claves.length ? claves[0] : null;
-        });
-      })
-      .catch((e: unknown) => {
-        // Fallo real de lectura: cargadoRef queda en false (autoguardado apagado, sin
-        // defaults que se guarden) y la pantalla muestra el aviso. Reintenta al
-        // cambiar el dibujo o reabrir la pantalla, cuando la carga puede succeed.
-        if (cancelled) return;
-        setErrorCarga(e instanceof Error ? e.message : String(e));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [gris, proy.nombre, proy.pais]);
-
-  /* Pendiente capturado AL EDITAR (H-3): snapshot + proyecto de ese momento. Si el
-     usuario cambia de red/pestaña antes de que corra el debounce (600 ms), el timer se
-     cancela — el pendiente guarda qué proyecto y qué estado tocaron, y el flush al
-     salir (flushOnUnmount) guarda ESE, no el proyecto activo ya cambiado. */
-  const pendienteRef = useRef<{ proyectoId: string; est: RciState } | null>(null);
-  const guardadoRef = useRef<RciState | null>(null);
-
-  /* Persistencia debounced: cada edición recalcula y guarda 600 ms después de la última tecla.
-     Espejo LOCAL junto al guardado: el visor (dibujo automático S/L) lee el valor FRESCO de la
-     tabla de Pisos del edificio sin esperar la BD. Al salir de pantalla, el cleanup dispara
-     el último pendiente (H-3); guardadoRef evita doble guardado si timer y cleanup coinciden.
-     Con errorCarga/cargadoRef=false (H-9) no se guarda nada, como antes. */
-  useDebouncedEffect(
-    () => {
-      const pendiente = pendienteRef.current;
-      const proyectoId = pendiente?.proyectoId ?? getActiveProyectoId();
-      const est = pendiente?.est ?? estadoRef.current;
-      if (!proyectoId || !est || !cargadoRef.current || est === guardadoRef.current) return;
-      guardadoRef.current = est;
-      saveToStorage(RCI_ESTADO_VIVO_KEY, est);
-      /* El espejo local cambió → el visor re-inyecta Dmuro al motor (motor no lee storage). */
-      emitRciVivoSaved();
-      void encolarSaveRci(proyectoId, est);
-    },
-    600,
-    [estado],
-    { flushOnUnmount: true },
+  const catalogoEsp = estado?.esp;
+  const gris = useMemo(
+    () => extraerGris(fuentes, { techo: techoGris, catalogoEsp }),
+    [fuentes, techoGris, catalogoEsp],
   );
 
-  const editar = useCallback((fn: (e: RciState) => RciState) => {
-    const cur = estadoRef.current;
-    if (!cur) return;
-    const next = fn(cur);
-    estadoRef.current = next;
-    /* Registro inmediato (H-3): proyecto capturado ahora, antes de cualquier cambio de
+  useEffect(() => {
+    if (!proyecto) return;
+    let activa = true;
+    void cargarEditorRci(proyecto)
+      .then((carga) => {
+        if (!activa) return;
+        const { revision } = carga;
+        const clave = 'rci_pendiente:' + revision.cuenta + ':' + proyecto;
+        try {
+          const copia = JSON.parse(sessionStorage.getItem(clave) || 'null');
+          const rev = copia?.est?.revisionLocal;
+          if (rev && rev.cuenta === revision.cuenta && rev.proyecto === proyecto) {
+            carga.datos = copia.est;
+            carga.revision = rev;
+            pendienteRef.current = { ...copia, clave, proyectoId: proyecto };
+            setAviso('Borrador recuperado de esta pestaña.');
+          }
+        } catch {
+          setAviso('No se pudo leer el borrador local.');
+        }
+        setInicial(carga);
+      })
+      .catch((e) => {
+        if (activa) setErrorCarga(String(e));
+      });
+    return () => {
+      activa = false;
+    };
+  }, [proyecto]);
+  useEffect(() => {
+    if (!inicial) return;
+    const base = estadoRef.current ?? inicial.datos;
+    const mezcla = mezclarOverrides(gris, base);
+    mezcla.estado.revisionLocal = inicial.revision;
+    const sembrado = aplicarPerfilPais(sembrarRci(mezcla.estado, proy.nombre), proy.pais);
+    const est = sembrado.pisos.rows.reduce(
+      (actual, _, i) => inicializarZonasDeTipo(actual, i),
+      sembrado,
+    );
+    estadoRef.current = est;
+    setEstado(est);
+    if (pendienteRef.current) registrar(est);
+    saveToStorage(RCI_ESTADO_VIVO_KEY, est);
+    emitRciVivoSaved();
+    setHuerfanos(
+      mezcla.huerfanos.map((h) => {
+        const nombre = h.nombre.trim();
+        const nombreLegible = nombre && !/^\d+$/.test(nombre) ? ` "${nombre}"` : '';
+        return `${TIPO_HUERFANO[h.tipo] || 'El dato'}${nombreLegible} ya no está en el dibujo; sus datos digitados NO se conservan automáticamente. Redibuje el elemento y vuelva a digitarlos.`;
+      }),
+    );
+    setPlanActivo((cur) => {
+      if (cur) return cur;
+      const claves = Object.keys(est.redes);
+      return claves.length ? claves[0] : null;
+    });
+  }, [inicial, gris, proy.nombre, proy.pais, registrar]);
+
+  useDebouncedEffect(guardar, 600, [estado], { flushOnUnmount: true });
+
+  const editar = useCallback(
+    (fn: (e: RciState) => RciState) => {
+      const cur = estadoRef.current;
+      if (!cur) return;
+      const next = { ...fn(cur), revisionLocal: cur.revisionLocal };
+      estadoRef.current = next;
+      /* Registro inmediato (H-3): proyecto capturado ahora, antes de cualquier cambio de
        pestaña; el espejo local se escribe al instante para que el visor no lea viejo. */
-    const proyectoId = getActiveProyectoId();
-    if (proyectoId) {
-      pendienteRef.current = { proyectoId, est: next };
-      saveToStorage(RCI_ESTADO_VIVO_KEY, next);
-      emitRciVivoSaved();
-    }
-    setEstado(next);
-  }, []);
+      const proyectoId = getActiveProyectoId();
+      if (proyectoId) {
+        registrar(next);
+        saveToStorage(RCI_ESTADO_VIVO_KEY, next);
+        emitRciVivoSaved();
+      }
+      setEstado(next);
+    },
+    [registrar],
+  );
 
   const tips = useMemo(() => (estado ? clasificar(estado) : null), [estado]);
   const planIdActivo = planActivo;
@@ -343,10 +430,12 @@ function RciDesign() {
   /* El selector de piso activo vive donde el contenido depende del piso: desde Hidráulica en
    * adelante (ped. usuario 2026-11-18 — en Tipologías la tabla ya muestra todos los pisos y
    * el desplegable sobra allí; el rectángulo de fuego por piso se elige en su subpestaña).
-   * Entradas y Tipologías muestran TODOS los pisos, ahí el desplegable no aplica. */
+   * Entradas y Tipologías muestran TODOS los pisos, ahí el desplegable no aplica.
+   * Bomba y tanque es del edificio completo (la bomba se selecciona con la demanda que
+   * gobierna entre todas las tipologías): el HTML no tiene selector ahí (ped. usuario). */
   const idxTab = TABS_RCI.findIndex((t) => t.id === tab);
   const idxHid = TABS_RCI.findIndex((t) => t.id === 'hidraulica');
-  const verPiso = idxTab >= idxHid;
+  const verPiso = idxTab >= idxHid && tab !== 'bomba';
 
   /** Conteo por estado para el chip resumen de la barra (clic → Verificaciones/Todas). */
   const conteo: { st: string; n: number }[] = ['CUMPLE', 'NO CUMPLE', 'REVISAR', 'PENDIENTE'].map(
@@ -368,6 +457,25 @@ function RciDesign() {
          *  pestañas (captura portátil) — ahora viven en el flujo flex y nunca tapan nada. */}
         {/* Guía de diseño: la PESTAÑA abre el MODAL (ped. usuario: se comporta como modal,
          *  no como página) — la pestaña activa NO cambia. */}
+        {aviso && (
+          <div role="alert">
+            {aviso}{' '}
+            <button type="button" onClick={guardar}>
+              Reintentar
+            </button>
+            <a
+              download="rci-borrador.json"
+              href={
+                'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(estado))
+              }
+            >
+              Descargar borrador
+            </a>
+            <button type="button" onClick={descartar}>
+              Descartar borrador y recargar
+            </button>
+          </div>
+        )}
         <RciDesignTopBar
           tab={tab}
           onSelectTab={(t) => {

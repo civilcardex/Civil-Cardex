@@ -34,7 +34,7 @@ import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
 import { BTN_INL } from '../shared/buttonStyles';
 import { HydraulicSubTabs, SUBS_HID } from './HydraulicHeader.tsx';
 import { HydraulicFloorTables } from './HydraulicFloorTables.tsx';
-import { fijosPorId } from './fixedHydraulicRows.ts';
+import { fijosPorId, idTrazoDeFilaTramo } from './fixedHydraulicRows.ts';
 
 /** Guarda el dibujo editado de la red y avisa al resto: memoria, storage, BD y el evento que
  *  recalcula la RCI (Red Contra Incendio). Ej: tras cambiar el diámetro de un ramal, el panel
@@ -155,18 +155,44 @@ export function RciHidraulica({
     },
     [editar, redKey],
   );
-  const setTramo = (i: number, k: 'dn' | 'mat') => (v: string) =>
+  /* Ø/material de un tramo: además del estado, se escribe en el trazo del dibujo que lo
+   *  originó — igual que Ramales (setRamal). Sin esto el merge prefería el Ø concreto del
+   *  dibujo sobre el «Auto» digitado y el cambio no persistía al recargar (ped. usuario
+   *  2026-12-17). El id de fila lleva sufijos de sección (#s0t/#sendt/#2): idTrazoDeFilaTramo
+   *  recorta al trazo; PURAS: las secciones comparten el elemento del dibujo. */
+  const sincronizarTramoDibujo = (i: number, campo: 'diametro' | 'material', v: string): void => {
+    if (!redKey) return;
+    const idTrazo = idTrazoDeFilaTramo(String(trams[i]?.id || ''), redKey);
+    if (!idTrazo) return;
+    const trazos = leerDocDePlan<DrawingData>(redKey)?.ramales ?? [];
+    const trazo = trazos.find((r) => r.id === idTrazo);
+    if (!trazo) return;
+    const doc = prepararEdicionRamales(redKey, (r) =>
+      r.id === trazo.id && r[campo] !== v ? { ...r, [campo]: v } : r,
+    );
+    if (doc) guardarDibujoRci(redKey, doc);
+  };
+  const setTramo = (i: number, k: 'dn' | 'mat') => (v: string) => {
+    sincronizarTramoDibujo(i, k === 'dn' ? 'diametro' : 'material', v);
     editar((e) => {
       const r = e.redes[redKey];
       if (!r) return e;
+      /* Marca manual: la mezcla (mezclarFilas) da precedencia a este valor sobre el dibujo —
+       * sin ella el Ø/material del dibujo lo revertía al recargar (H-01). El espejo al dibujo
+       * solo cubre el lienzo; la autoridad es el estado hidráulico. */
+      const marca = k === 'dn' ? { dnManual: true } : { matManual: true };
       return {
         ...e,
         redes: {
           ...e.redes,
-          [redKey]: { ...r, tramos: r.tramos.map((x, j) => (j === i ? { ...x, [k]: v } : x)) },
+          [redKey]: {
+            ...r,
+            tramos: r.tramos.map((x, j) => (j === i ? { ...x, [k]: v, ...marca } : x)),
+          },
         },
       };
     });
+  };
   /* Accesorios digitados del modal (conteos + accManual): una sola escritura por fila. */
   const setTramoAcc = (i: number, cambios: Record<string, string>) =>
     editar((e) => {

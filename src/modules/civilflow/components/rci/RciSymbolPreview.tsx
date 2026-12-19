@@ -12,6 +12,17 @@ const ENGINE_PREVIEW = { zoom: 1, lineWidthScale: 1 } as unknown as IPlanoEngine
  *  con su familia rci (drawRciSpecialSymbols). Ej: { net: 'rci' }. */
 const RAMAL_PREVIEW = { net: 'rci' } as unknown as PlanoRamal;
 
+/** Radio base de la miniatura: MENOS que el 9 del plano (drawRciSpecialSymbols lo amplía ×1.5, así
+ *  que en el plano el símbolo es rad×1.5 pero en la miniatura no se sale del canvas). Con 6.5, el
+ *  efectivo es 9.75 y la campana de VA (vástago ×1.4 + círculo ×0.35 = ×1.75) baja 17.06px desde
+ *  el centro. Exportado para el test de límites (RCIRociador). Ej: RAD_PREVIEW_RCI = 6.5. */
+export const RAD_PREVIEW_RCI = 6.5;
+
+/** Desplazamiento vertical del centro de la miniatura (px, negativo = arriba): los glifos rci
+ *  cuelgan hacia +py (vástagos de VA/VG, paleta de DF), así que el centro sube 2px para compensar
+ *  y dejar margen abajo en canvas de 40/44/56px de alto. Ej: centro a 18px en canvas de 40px. */
+export const DESPLAZAMIENTO_Y_PREVIEW_RCI = -2;
+
 /** Canvas pequeño (56×56 CSS, dpr-aware) que pinta el símbolo con drawExtremeAccessorySymbol y
  *  args sintéticos centrados. Código vacío = símbolo genérico 'ESP' (fallback del motor).
  *  Ej: <RciSymbolPreview accType="DF" label="Detector de flujo (DF)" />. */
@@ -42,14 +53,14 @@ export function RciSymbolPreview({
         ctx,
         engine: ENGINE_PREVIEW,
         accType: accType.trim() || 'ESP',
-        c: { x: width / 2, y: height / 2 },
+        c: { x: width / 2, y: height / 2 + DESPLAZAMIENTO_Y_PREVIEW_RCI },
         dx: 1,
         dy: 0,
         px: 0,
         py: 1,
         outX: 0,
         outY: 1,
-        rad: 9,
+        rad: RAD_PREVIEW_RCI,
         ramal: RAMAL_PREVIEW,
       });
     } catch {

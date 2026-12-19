@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
-/** Catálogo de especiales RCI: preview por fila, validación inline del código (vacío/duplicado/
- *  reservado, sin bloquear) y leyenda «Símbolos RCI» con los especiales del proyecto. */
+/** Catálogo de especiales RCI: sin columna Vista previa ni leyenda «Símbolos RCI» (ped.
+ *  usuario 2026-12-17), nota Crane visible y validación inline del código (vacío/duplicado/
+ *  reservado/>3, sin bloquear). */
 import { useState } from 'react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import * as datos from '../../services/projectDataService.ts';
 import { renderEnJsdom } from '../../../../test/render.tsx';
 import { TablaEsp } from './RCISpecialAccTable.tsx';
+import { MidRamalAccessorySelector } from '../pdfViewer/drawingElementContextMenu/midRamalAccessorySelector.tsx';
+import { saveToStorage, setActiveProyectoId } from '../../services/storageService.ts';
+import type { PlanoRamal } from '../../lib/PlanoEngine/PlanoState.ts';
 import type { EspAcc } from '../../lib/rci/tables.ts';
 import type { RciState } from '../../lib/rci/types.ts';
 
@@ -28,38 +33,88 @@ const espBase: EspAcc[] = [
   { cod: 'XX', nombre: 'Especial proyecto', modo: 'Leq', valor: 5, qref: '' },
 ];
 
-it('pinta preview por fila y leyenda Símbolos RCI con grupos y dinámicos', async () => {
+it('el especial creado en Entradas aparece al abrir el ramal aunque la copia local esté atrasada', async () => {
+  setActiveProyectoId('11111111-1111-4111-8111-111111111111');
+  saveToStorage('rci_estado_vivo', { esp: espBase });
+  const tabla = await renderEnJsdom(<Harness espInicial={espBase} />);
+  try {
+    const boton = (texto: string) =>
+      Array.from(tabla.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes(texto),
+      )!;
+    boton('EDITAR').click();
+    await tabla.flush();
+    boton('Añadir accesorio').click();
+    await tabla.flush();
+    escribir(tabla.container.querySelector('[aria-label="Código del accesorio 3"]')!, 'avm');
+    escribir(tabla.container.querySelector('[aria-label="Nombre del accesorio 3"]')!, 'avmamsmda');
+    await tabla.flush();
+  } finally {
+    await tabla.unmount();
+  }
+  const abrir = () =>
+    renderEnJsdom(
+      <MidRamalAccessorySelector
+        element={
+          {
+            id: 'RRCI1',
+            net: 'rci',
+            pts: [
+              [0, 0],
+              [100, 0],
+            ],
+          } as unknown as PlanoRamal
+        }
+        midRamalHit={{ segmentIdx: 0, x: 50, y: 0 }}
+        engineRef={{ current: null }}
+        selElement={null}
+        setSelElement={() => {}}
+        setContextMenuState={() => {}}
+      />,
+    );
+  const menu = await abrir();
+  try {
+    expect(menu.container.querySelector('option[value="AVM"]')?.textContent).toBe(
+      'Avmamsmda (AVM)',
+    );
+    const leer = vi.spyOn(datos, 'loadRciDatos').mockResolvedValue({
+      esp: [{ cod: 'XYZ', nombre: 'Otro', modo: 'LD', valor: 10, qref: '' }],
+    } as unknown as RciState);
+    setActiveProyectoId('22222222-2222-4222-8222-222222222222');
+    const otro = await abrir();
+    try {
+      await otro.flush();
+      expect(leer).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222');
+      expect(otro.container.querySelector('option[value="AVM"]')).toBeNull();
+      expect(otro.container.querySelector('option[value="XYZ"]')?.textContent).toBe('Otro (XYZ)');
+    } finally {
+      await otro.unmount();
+      leer.mockRestore();
+    }
+  } finally {
+    await menu.unmount();
+    setActiveProyectoId(null);
+    localStorage.removeItem('civilflow_rci_estado_vivo');
+    localStorage.removeItem('civilflow_rci_catalogo_11111111-1111-4111-8111-111111111111');
+    localStorage.removeItem('civilflow_rci_catalogo_22222222-2222-4222-8222-222222222222');
+  }
+});
+
+it('sin Vista previa ni leyenda Símbolos RCI; nota Crane presente y nombre editable', async () => {
   const r = await renderEnJsdom(<Harness espInicial={espBase} />);
   try {
     await r.flush();
     const texto = document.body.textContent || '';
-    expect(texto).toContain('Vista previa');
-    expect(texto).toContain('Símbolos RCI');
-    for (const g of [
-      'Válvulas',
-      'Control y detección',
-      'Rociadores',
-      'Riostras',
-      'Especiales del proyecto',
-    ])
-      expect(texto).toContain(g);
-    for (const n of [
-      'Válvula mariposa',
-      'Válvula de globo (VG)',
-      'Válvula de alarma (VA)',
-      'Filtro en Y (FY)',
-      'Rociador colgante',
-      'Riostra de cuatro vías',
-      'Especial proyecto (XX)',
-    ])
-      expect(texto).toContain(n);
-    // Cada canvas lleva role img + aria-label con su nombre (fila y leyenda).
-    const labels = Array.from(document.querySelectorAll('canvas[role="img"]')).map((c) =>
-      c.getAttribute('aria-label'),
+    expect(texto).not.toContain('Vista previa');
+    expect(texto).not.toContain('Símbolos RCI');
+    expect(texto).toContain('Crane TP-410');
+    /* El nombre del accesorio vive en la columna Accesorio (2ª), no en una vista previa. */
+    const nombre = document.querySelector<HTMLInputElement>(
+      '[aria-label="Nombre del accesorio 1"]',
     );
-    expect(labels).toContain('Símbolo de Válvula de alarma');
-    expect(labels).toContain('Rociador colgante');
-    expect(labels).toContain('Especial proyecto (XX)');
+    expect(nombre?.value).toBe('Válvula de alarma');
+    const headers = Array.from(document.querySelectorAll('th')).map((t) => t.textContent?.trim());
+    expect(headers.slice(0, 3)).toEqual(['Código', 'Accesorio', 'Cómo se da la pérdida']);
     // Sin EDITAR no hay avisos de código.
     expect(texto).not.toContain('Código reservado');
   } finally {
@@ -97,9 +152,6 @@ it('código vacío avisa al editar', async () => {
       .click();
     await r.flush();
     expect(document.body.textContent).toContain('Código vacío');
-    expect(
-      document.querySelectorAll('canvas[role="img"]')[0]?.getAttribute('aria-label'),
-    ).toContain('sin código');
   } finally {
     await r.unmount();
   }

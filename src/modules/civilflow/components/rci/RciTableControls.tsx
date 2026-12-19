@@ -213,7 +213,8 @@ export function KvTabla({
                   borderBottom: '1px solid var(--line)',
                   fontFamily: 'var(--mono)',
                   fontWeight: 600,
-                  color: 'var(--txt)',
+                  /* hl del HTML (.kv tr.hl td.v): el valor en rojo de incendio. */
+                  color: k.hl ? 'var(--rci)' : 'var(--txt)',
                   textAlign: 'center',
                   whiteSpace: 'nowrap',
                 }}

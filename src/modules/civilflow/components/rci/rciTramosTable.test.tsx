@@ -56,7 +56,7 @@ it('tramo con 1 codo 90° + 1 tee muestra partes y Leq 9,15 m', async () => {
   try {
     expect(container.textContent).toContain('Accesorios');
     expect(container.textContent).toContain('1 codo 90°');
-    expect(container.textContent).toContain('1 tee');
+    expect(container.textContent).toContain('1 tee giro');
     expect(container.textContent).toMatch(/Leq 9[,.]15 m/);
   } finally {
     unmount();
@@ -105,14 +105,15 @@ it('muestra los giros de A–B y B–C aunque la llegada al montante sea un rama
         tr.children[6].textContent,
       ]),
     );
-    /* A–B y B–C giran en su unión: tee contada con su Leq. C–D sigue derecho hacia el
-     * montante: la tee se muestra igual, sin Leq (ya la paga el tramo que gira). */
-    expect(celdas.RRCI3).toContain('1 tee');
+    /* A–B y B–C giran en su unión: tee contada con su Leq. C–D sigue derecho (tee de paso):
+     * la columna la cuenta también con su Leq — por ramal (ped. usuario); en la hidráulica /
+     * por diámetro la tee se carga una sola vez, en el tramo que gira. */
+    expect(celdas.RRCI3).toContain('1 tee giro');
     expect(celdas.RRCI3).toMatch(/Leq [\d,]+ m/);
-    expect(celdas.RRCI9).toContain('1 tee');
+    expect(celdas.RRCI9).toContain('1 tee giro');
     expect(celdas.RRCI9).toMatch(/Leq [\d,]+ m/);
-    expect(celdas.RRCI8).toContain('1 tee');
-    expect(celdas.RRCI8).not.toMatch(/Leq \d/);
+    expect(celdas.RRCI8).toContain('1 tee giro');
+    expect(celdas.RRCI8).toMatch(/Leq [\d,]+ m/);
   } finally {
     unmount();
   }

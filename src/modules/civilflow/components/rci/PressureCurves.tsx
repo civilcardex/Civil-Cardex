@@ -4,7 +4,8 @@ import type { TemaRci } from './RCISvgSchemas';
 import type { LayoutPerfilPresion, PisoPerfilPresion } from './pressureProfileLayout';
 
 /** Curvas del perfil (ver cabecera): recibe layout, pisos y puntos ya calculados por el padre.
- *  Sin red válida (`hayRed` en falso) no se pintan las curvas de presión ni el reposo. */
+ *  Sin red válida (`hayRed` en falso) no se pintan requerida/disponible ni el reposo, pero la
+ *  estática (Pst finita y positiva) sí se dibuja: es lo único visible sin red calculada. */
 export function PressureCurves({
   c,
   layout,
@@ -21,7 +22,9 @@ export function PressureCurves({
   const { Pc, x0, x1, X, Y } = layout;
   const linea = (campo: 'Pst' | 'disp' | 'Preq', col: string, dash?: boolean) => {
     const pts = pf
-      .filter((o) => Number.isFinite(o[campo] ?? NaN))
+      .filter(
+        (o) => Number.isFinite(o[campo] ?? NaN) && (campo !== 'Pst' || (o[campo] as number) > 0),
+      )
       .map((o) => ({ z: o.zT, v: o[campo] as number }));
     if (!pts.length) return null;
     return (
@@ -76,7 +79,7 @@ export function PressureCurves({
             />
           );
         })}
-      {hayRed ? linea('Pst', c.warn, true) : null}
+      {linea('Pst', c.warn, true)}
       {hayRed ? linea('disp', c.steel) : null}
       {hayRed ? linea('Preq', c.fire) : null}
       {pf

@@ -56,8 +56,10 @@ it('edita cantidad de codo y especial DF; Guardar devuelve cambios', async () =>
     />,
   );
   try {
-    const codo = document.querySelector<HTMLInputElement>('[aria-label="Cantidad de codo 90°"]')!;
-    expect(document.body.textContent).toContain('Codo 90°');
+    const codo = document.querySelector<HTMLInputElement>(
+      '[aria-label="Cantidad de Codo 90° estándar"]',
+    )!;
+    expect(document.body.textContent).toContain('Codo 90° estándar');
     expect(codo).toBeTruthy();
     escribir(codo, '2');
     await r.flush();
@@ -87,7 +89,9 @@ it('vaciar una cantidad guarda 0 explícito (quitar accesorio persiste frente al
     />,
   );
   try {
-    const codo = document.querySelector<HTMLInputElement>('[aria-label="Cantidad de codo 90°"]')!;
+    const codo = document.querySelector<HTMLInputElement>(
+      '[aria-label="Cantidad de Codo 90° estándar"]',
+    )!;
     expect(codo.value).toBe('1');
     escribir(codo, '');
     await r.flush();

@@ -295,6 +295,8 @@ export function HydraulicFloorTables({
             catEsp={estado.esp}
             setTramoAcc={setTramoAcc}
           />
+          {/* Aviso «A garantizar en la derivación»: también en Tramos, como en el HTML (ped. usuario). */}
+          <StripRci q={strip ? strip.Q : null} p={strip ? strip.P : null} />
         </SecRci>
       ) : null}
       {/* «Red y tipología» y «Fin del piso»: tal cual el HTML v1.7.79 — la psec existe y el

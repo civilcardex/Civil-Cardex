@@ -1,19 +1,20 @@
 /** Sección 6 del diseño RCI (Red Contra Incendio): bomba principal (NFPA 20) y tanque (NFPA 22)
  *  en SOLO LECTURA; los campos editables viven en Entradas → Bomba. Ej: el ejemplo muestra D2
  *  de 500 gpm @ 127.36 psi en la brida y curva nominal a 141 psi. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { SecRci, KvTabla, SubTabsRci, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';
 import type { KvRci } from '../../utils/rci/RCIRowsModel.ts';
 import {
-  kvDemandas,
+  filasCuartoBomba,
+  filasDemandasBrida,
   kvSeleccion,
-  kvCuarto,
   kvSuccion,
   kvJockey,
   kvTanque,
 } from '../../utils/rci/RCIRowsModelExtras.ts';
 import { PumpSvg, dibujaCurvaBomba, temaResuelto } from './RCISvgSchemas.tsx';
-import type { BombaResult } from '../../lib/rci/types.ts';
+import type { BombaResult, Edificio, RouteResult } from '../../lib/rci/types.ts';
+import { TH, TD } from '../../styles/sharedTableStyles.ts';
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
 
 /** Sub-pestañas de la pestaña Bomba (los ids de SUBS_POR_TAB['bomba'] que toca RUTA_DE: los
@@ -44,6 +45,9 @@ function CardKv({
   titulo,
   nota,
   filas,
+  contenido,
+  titulos,
+  unidad,
   esquema,
   abrirEsquema,
   icono,
@@ -53,7 +57,14 @@ function CardKv({
   id: string;
   titulo: string;
   nota?: string;
-  filas: KvRci[];
+  /** Filas kv; se ignora si llega `contenido`. */
+  filas?: KvRci[];
+  /** Tabla propia (Demandas y Cuarto de bombas replican las del HTML con sus columnas). */
+  contenido?: ReactNode;
+  /** Encabezado de columnas del KV (KVH del HTML: Parámetro · Valor · Unidad · Referencia). */
+  titulos?: boolean;
+  /** Unidad en su propia columna (u del HTML) en vez de inline tras el valor. */
+  unidad?: boolean;
   esquema?: 'suc' | 'desc';
   abrirEsquema?: (m: 'suc' | 'desc') => void;
   /** Ruta pública del icono decorativo (ej. '/iconos/seleccion_bomba.webp'). */
@@ -80,8 +91,134 @@ function CardKv({
         ) : undefined
       }
     >
-      <KvTabla label={titulo} filas={filas} />
+      {contenido ?? (
+        <KvTabla
+          label={titulo}
+          filas={filas ?? []}
+          titulos={titulos}
+          unidad={unidad}
+          labels={
+            titulos ? { l: 'Parámetro', v: 'Valor', u: 'Unidad', n: 'Referencia' } : undefined
+          }
+        />
+      )}
     </SecRci>
+  );
+}
+
+/** Celdas de las tablas replicadas del HTML (Demandas y Cuarto): densidad de la tabla RCI. */
+const TH_KV = { ...TH, fontSize: 11 } as const;
+const TD_KV = { ...TD, fontSize: 13, padding: '3px 6px' } as const;
+/** Etiqueta de fila (th de la primera columna, alineada a la izquierda como el HTML). */
+const TH_ROW: CSSProperties = {
+  ...TD_KV,
+  textAlign: 'left',
+  whiteSpace: 'nowrap',
+  color: 'var(--txt2)',
+  fontWeight: 400,
+};
+
+/** Tabla «Demandas en la brida de descarga» (demTable del HTML): una fila por demanda con Q,
+ *  P descarga, P succión y P neta en columnas. Ej: D1 411,2 gpm y D2 500,0 gpm. */
+function TablaDemandas({ b }: { b: BombaResult }) {
+  return (
+    <table className="tbl" style={{ fontSize: 13, borderCollapse: 'collapse' }}>
+      <caption className="visually-hidden">Demandas en la brida de descarga</caption>
+      <thead>
+        <tr>
+          <th scope="col" style={TH_KV}>
+            Demanda
+          </th>
+          <th scope="col" style={TH_KV}>
+            Q (gpm)
+          </th>
+          <th scope="col" style={TH_KV}>
+            P desc.
+          </th>
+          <th scope="col" style={TH_KV}>
+            P succ.
+          </th>
+          <th scope="col" style={TH_KV}>
+            P neta
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {filasDemandasBrida(b).map((f) => (
+          <tr key={f.l}>
+            <th scope="row" style={TH_ROW}>
+              {f.l}
+            </th>
+            {f.aplica ? (
+              <>
+                <td style={TD_KV}>{f.Q}</td>
+                <td style={TD_KV}>{f.Pdes}</td>
+                <td style={TD_KV}>{f.Psuc}</td>
+                <td style={TD_KV}>{f.P}</td>
+              </>
+            ) : (
+              <td colSpan={4} style={{ ...TD_KV, textAlign: 'left', color: 'var(--txt3)' }}>
+                No aplica
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Tabla «Cuarto de bombas: descarga» (cbTable del HTML): concepto con D1 y D2 en columnas y
+ *  la presión exigida en la brida destacada. Ej: 59,3 psi (D1) y 127,4 psi (D2). */
+function TablaCuarto({ edif, gab }: { edif: Edificio; gab: RouteResult | null }) {
+  return (
+    <table className="tbl" style={{ fontSize: 13, borderCollapse: 'collapse' }}>
+      <caption className="visually-hidden">Cuarto de bombas: descarga</caption>
+      <thead>
+        <tr>
+          <th scope="col" style={TH_KV}>
+            Concepto
+          </th>
+          <th scope="col" style={TH_KV}>
+            D1 rociadores
+          </th>
+          <th scope="col" style={TH_KV}>
+            D2 montantes
+          </th>
+          <th scope="col" style={TH_KV}>
+            Unidad
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {filasCuartoBomba(edif, gab).map((f) => (
+          <tr key={f.l}>
+            <th scope="row" style={TH_ROW}>
+              {f.l}
+            </th>
+            <td
+              style={{
+                ...TD_KV,
+                fontWeight: f.hl ? 700 : 400,
+                color: f.hl ? 'var(--rci)' : undefined,
+              }}
+            >
+              {f.d1}
+            </td>
+            <td
+              style={{
+                ...TD_KV,
+                fontWeight: f.hl ? 700 : 400,
+                color: f.hl ? 'var(--rci)' : undefined,
+              }}
+            >
+              {f.d2}
+            </td>
+            <td style={{ ...TD_KV, color: 'var(--txt3)' }}>{f.u}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -114,7 +251,8 @@ function CurvaBomba({ bomba }: { bomba: BombaResult }) {
       ref={ref}
       role="img"
       aria-label="Curva envolvente de la bomba y puntos de demanda D1 y D2"
-      style={{ width: '100%', height: 300, display: 'block' }}
+      /* Mismo alto que el canvas del HTML (height 230). */
+      style={{ width: '100%', height: 230, display: 'block' }}
     />
   );
 }
@@ -160,7 +298,7 @@ export function RciBombaTanque({ ctx }: { ctx: RciCtx }) {
               <CardKv
                 id="bomba"
                 titulo="Demandas en la brida de descarga"
-                filas={kvDemandas(R.bomba)}
+                contenido={<TablaDemandas b={R.bomba} />}
                 esquema="desc"
                 abrirEsquema={setEsquema}
                 icono="/iconos/demandas_brida_descarga.webp"
@@ -169,7 +307,9 @@ export function RciBombaTanque({ ctx }: { ctx: RciCtx }) {
               <CardKv
                 id="seleccion"
                 titulo="Selección de la bomba"
-                filas={kvSeleccion(R.bomba, R.edif, estado.bomba.qrManual, estado.bomba.margen)}
+                filas={kvSeleccion(R.bomba, estado.bomba.qrManual, estado.bomba.margen)}
+                titulos
+                unidad
                 esquema="desc"
                 abrirEsquema={setEsquema}
                 icono="/iconos/seleccion_bomba.webp"
@@ -181,7 +321,7 @@ export function RciBombaTanque({ ctx }: { ctx: RciCtx }) {
                 id="cuarto"
                 titulo="Cuarto de bombas: descarga"
                 nota="P en la base del montante + pérdidas = P exigida en la brida"
-                filas={kvCuarto(R.edif, R.gab)}
+                contenido={<TablaCuarto edif={R.edif} gab={R.gab} />}
                 esquema="desc"
                 abrirEsquema={setEsquema}
                 icono="/iconos/cuarto_bombas_descarga.webp"
@@ -191,6 +331,8 @@ export function RciBombaTanque({ ctx }: { ctx: RciCtx }) {
                 id="succion"
                 titulo="Succión y NPSH"
                 filas={kvSuccion(R.bomba, estado.bomba.npshr, estado.bomba.margenNpsh)}
+                titulos
+                unidad
                 esquema="suc"
                 abrirEsquema={setEsquema}
                 icono="/iconos/succion_cavitacion.webp"
@@ -250,13 +392,13 @@ export function RciBombaTanque({ ctx }: { ctx: RciCtx }) {
                 </span>
               </div>
             </SecRci>
+            {/* bgrid del HTML: dos columnas iguales (Jockey | Tanque). */}
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(2, max-content)',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
                 gap: 12,
                 alignItems: 'start',
-                justifyContent: 'center',
               }}
             >
               <CardKv
@@ -269,7 +411,7 @@ export function RciBombaTanque({ ctx }: { ctx: RciCtx }) {
               <CardKv
                 id="tanque"
                 titulo="Tanque"
-                filas={kvTanque(R.bomba, R.tanque)}
+                filas={kvTanque(R.tanque)}
                 icono="/iconos/tanque.webp"
                 ayuda="Capacidad y reserva del tanque según la duración de la demanda (NFPA 22): volumen bruto, útil y de cebado"
               />

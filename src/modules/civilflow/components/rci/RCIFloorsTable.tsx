@@ -14,7 +14,7 @@ import { num } from '../../lib/rci/hydraulics.ts';
 import { fmtEs, fmtEntradaNum } from '../../lib/rci/fmtEs.ts';
 import type { PisoRow, RciState } from '../../lib/rci/types.ts';
 import { indexarZonasPorPiso, pisoDeZona } from '../../lib/rci/storageZones.ts';
-import { esRepDeTipo, normalizarTipo, repDeTipo } from '../../utils/rci/rciTypes.ts';
+import { esRepDeTipo, normalizarTipo } from '../../utils/rci/rciTypes.ts';
 
 /** Campos obligatorios de cada piso (ped. usuario): TODOS los editables de la tabla menos
  *  Zonas (y menos nombre/NPT, que llegan del plano). El botón «Listo» no guarda si falta
@@ -143,26 +143,6 @@ function TablaPisos({
   const clavesVivas = new Set(filas.map(pisoDeZona).filter(Boolean));
   const { porPiso, huerfanas } = indexarZonasPorPiso(clavesVivas, zonas);
   const zonasDe = (f: FilaTipologia) => porPiso.get(pisoDeZona(f)) ?? [];
-  /* Un piso asignado a un tipo se calcula con la RED del ★. Si su plano tiene trazos propios,
-     avisamos: siguen guardados pero el motor no los usa (nada de silencios). */
-  const estadoVivo = globalEstado ?? ctx.estado;
-  const conRedPropia = filas.filter((f) => {
-    const tipo = normalizarTipo(f.pisoTipo);
-    if (!tipo) return false;
-    /* Una VARIANTE ya se calcula con su propia red: no es una red «sin usar». */
-    const gid = ctx.tips?.tipOf[f.i];
-    if (gid && ctx.tips?.groups.find((g) => g.id === gid)?.variante) return false;
-    const nombreRep = repDeTipo(estadoVivo, tipo);
-    if (!nombreRep || nombreRep === f.nombre) return false;
-    const repFila = estadoVivo.pisos.rows.find((r) => r.nombre === nombreRep);
-    const plantaRep = String(repFila?.planta || '')
-      .trim()
-      .toUpperCase();
-    const plantaFila = String(f.planta || '')
-      .trim()
-      .toUpperCase();
-    return plantaFila !== plantaRep && !!estadoVivo.redes?.[plantaFila];
-  });
   /** Valor GLOBAL del proyecto para un campo (placeholder de K/Pmin/S/L cuando la fila está vacía). */
   const sProy = (k: 'K' | 'Pmin' | 'S' | 'L' | 'Dmuro'): string => {
     const v = globalEstado?.roc?.[k];
@@ -324,13 +304,6 @@ function TablaPisos({
         <p role="alert" className="rci-err-note rci-err-note-highlight">
           <b>Nivel tipo pendiente</b> en {sinPlanta.length} de {filas.length} piso(s):{' '}
           {sinPlanta.map((f) => f.nombre).join(', ')}. Completa la columna {FLOOR_TYPE_COLUMN}.
-        </p>
-      ) : null}
-      {conRedPropia.length > 0 ? (
-        <p role="status" className="rci-err-note rci-err-note-highlight">
-          <b>Red propia sin usar</b>: {conRedPropia.map((f) => f.nombre).join(', ')} tiene(n) trazos
-          en su plano, pero al pertenecer a un nivel tipo se calcula con la red del piso ★. Asigne
-          el tipo solo a plantas iguales.
         </p>
       ) : null}
       {/* Zonas por reasignar: fichas cuyo piso ya no existe — la reasignación es explícita

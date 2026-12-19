@@ -86,7 +86,10 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
     if (o.reg) nReg++;
   }
   const items: MetricaRci[] = [
-    { k: 'Piso que gobierna la bomba', v: gov ? `${gov.f.nombre} (${txt(gov.tId) || '—'})` : '—' },
+    {
+      k: 'Piso que gobierna la bomba',
+      v: gov ? `${gov.f.nombre} (${gov.t?.g.tipo || txt(gov.tId) || '—'})` : '—',
+    },
     {
       k: 'Demanda D1 (rociadores + mangueras)',
       v: `${fmt(b.D1.Q, 1)} gpm @ ${fmt(b.D1.P, 1)} psi netos`,
@@ -293,12 +296,17 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                       >
                         <td className="c" style={{ ...TDC, fontWeight: 700 }}>
                           {f.nombre}
+                          {f.gobierna ? (
+                            <span style={{ marginLeft: 6 }}>
+                              <ChipAccion c="NO" txt="Gobierna" />
+                            </span>
+                          ) : null}
                         </td>
                         <td className="c" style={TDC}>
                           {f.npt !== null ? fmt(f.npt, 2) : '—'}
                         </td>
                         <td className="c" style={TDC}>
-                          {f.tId !== '—' ? (
+                          {f.tipNombre !== '—' ? (
                             <span
                               style={{
                                 fontSize: 11,
@@ -308,8 +316,9 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                                 background: colorTip(f.tId),
                                 color: '#fff',
                               }}
+                              title={f.tId !== f.tipNombre ? f.tId : undefined}
                             >
-                              {f.tId}
+                              {f.tipNombre}
                             </span>
                           ) : (
                             '—'
@@ -328,19 +337,7 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                           {f.disp !== null ? fmt(f.disp, 1) : '—'}
                         </td>
                         <td className="c" style={{ ...TDC, fontWeight: 700 }}>
-                          {f.holg !== null ? (
-                            <span
-                              style={{
-                                color:
-                                  f.okH === false ? 'var(--err, #F04545)' : 'var(--succ, #5DBB83)',
-                              }}
-                            >
-                              {f.holg >= 0 ? '+' : ''}
-                              {fmt(f.holg, 1)}
-                            </span>
-                          ) : (
-                            '—'
-                          )}
+                          {f.holg !== null ? fmt(f.holg, 1) : '—'}
                         </td>
                         <td
                           className="c"
