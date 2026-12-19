@@ -217,9 +217,14 @@ function esObjetoAusente(err: { message?: string; code?: string }): boolean {
   return /does not exist|could not find the (table|function)/i.test(err.message ?? '');
 }
 
+const versionesLeidas = new WeakMap<RciState, string>();
+
 /** Carga el estado RCI (RciState completo) guardado en la BD (cf_rci_datos_proyecto, 1:1); `null` solo en ausencia confirmada (sin fila, blob inválido o migración sin aplicar, el llamador decide usar defaults) y LANZA ante error real de lectura (red, permisos): con un solo `null` la pantalla creaba defaults y el autoguardado pisaba el diseño existente al volver la conexión.
  *  Ej: proyecto sin fila RCI aún → `null`; corte de red → lanza, sin defaults que se guarden. */
-export async function loadRciDatos(proyectoId: string): Promise<RciState | null> {
+export async function loadRciDatos(
+  proyectoId: string,
+  opciones?: { estricta: boolean; version?: (ts: string) => void },
+): Promise<RciState | null> {
   try {
     const { data, error } = await supabase
       .from(CF_TABLES.rciDatos)
@@ -228,13 +233,15 @@ export async function loadRciDatos(proyectoId: string): Promise<RciState | null>
       .maybeSingle();
     if (error) {
       // Tabla/función ausente (migración sin aplicar) = ausencia confirmada, no fallo de lectura.
-      if (esObjetoAusente(error)) return null;
+      if (!opciones?.estricta && esObjetoAusente(error)) return null;
       devError('proyectoDataService loadRciDatos:', error.message);
       throw new Error(error.message);
     }
     if (!data) return null;
-    const fila = data as { datos: unknown };
+    const fila = data as { datos: unknown; updated_at: string };
+    opciones?.version?.(fila.updated_at);
     if (!pareceRciState(fila.datos)) {
+      if (opciones?.estricta) throw new Error('Diseño guardado inválido');
       devError(
         'proyectoDataService loadRciDatos: el blob guardado no parece un RciState; se ignora.',
       );
@@ -243,13 +250,17 @@ export async function loadRciDatos(proyectoId: string): Promise<RciState | null>
     // Fichas viejas: `pale` (formato anterior) → `estiba`, una sola vez al leer. Es el único
     // lector de cf_rci_datos_proyecto, así que el resto de la app ya ve el formato actual.
     const zonas = fila.datos.clas?.zonasAlmacenamiento;
-    if (Array.isArray(zonas)) {
-      return {
-        ...fila.datos,
-        clas: { ...fila.datos.clas, zonasAlmacenamiento: zonas.map(normalizarZonaAlmacenamiento) },
-      };
-    }
-    return fila.datos;
+    const estado = Array.isArray(zonas)
+      ? {
+          ...fila.datos,
+          clas: {
+            ...fila.datos.clas,
+            zonasAlmacenamiento: zonas.map(normalizarZonaAlmacenamiento),
+          },
+        }
+      : fila.datos;
+    versionesLeidas.set(estado, fila.updated_at);
+    return estado;
   } catch (e) {
     // El `throw` de arriba (Error real) se re-lanza tal cual; una excepción del cliente
     // de lectura también es fallo real, nunca ausencia: no debe volverse `null`.
@@ -259,8 +270,28 @@ export async function loadRciDatos(proyectoId: string): Promise<RciState | null>
   }
 }
 
-/** Guarda el estado RCI completo vía RPC `save_rci_datos` (upsert 1:1, LWW ultima escritura gana: sin `p_cliente_ts` el servidor pisa siempre, ped. 2026-11-24); con la migración sin aplicar devuelve `false` con devError limpio.
- *  Ej: guardar el diseño RCI desde el cliente → el servidor resuelve user_id y updated_at. */
+/** Un diseño nuevo solo puede insertar. Para editar se usa la fecha exacta del servidor. */
+export const PRIMERA_RCI = '1970-01-01T00:00:00Z';
+
+export async function cargarEditorRci(proyecto: string) {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user?.id) throw new Error('Sin sesión activa');
+  let ts = PRIMERA_RCI;
+  const datos = await loadRciDatos(proyecto, {
+    estricta: true,
+    version: (valor) => {
+      ts = valor;
+    },
+  });
+  if (!ts || (!datos && ts !== PRIMERA_RCI)) throw new Error('Diseño guardado inválido');
+  return {
+    datos,
+    revision: { ts, cuenta: session.user.id, proyecto, sesion: crypto.randomUUID() },
+  };
+}
+
 export async function saveRciDatos(proyectoId: string, estado: RciState): Promise<boolean> {
   try {
     const {
@@ -272,10 +303,18 @@ export async function saveRciDatos(proyectoId: string, estado: RciState): Promis
     }
     const scope = { modulo: 'flow', proyectoId, userId: session.user?.id } as const;
     if (getWorkspaceWriteAccess(scope) !== 'allowed') return false;
-    const { error } = await supabase.rpc('save_rci_datos', {
+    const { revisionLocal, ...datos } = estado;
+    if (
+      revisionLocal &&
+      (revisionLocal.cuenta !== session.user.id || revisionLocal.proyecto !== proyectoId)
+    )
+      return false;
+    const args = {
       p_proyecto_id: proyectoId,
-      p_datos: estado,
-    });
+      p_datos: datos,
+      p_cliente_ts: revisionLocal?.ts || versionesLeidas.get(estado) || PRIMERA_RCI,
+    };
+    const { data: ts, error } = await supabase.rpc('save_rci_datos', args);
     if (error) {
       notifyWorkspaceWriteRejected(scope, error);
       if (esObjetoAusente(error)) {
@@ -288,6 +327,9 @@ export async function saveRciDatos(proyectoId: string, estado: RciState): Promis
       emitErrorGuardado('save-rci', error.message);
       return false;
     }
+    if (typeof ts !== 'string' || !Number.isFinite(Date.parse(ts))) return false;
+    versionesLeidas.set(estado, ts);
+    if (revisionLocal) revisionLocal.ts = ts;
     return true;
   } catch (e) {
     devError('proyectoDataService saveRciDatos exception:', e);

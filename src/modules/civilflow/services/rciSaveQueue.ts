@@ -1,12 +1,8 @@
 import { saveRciDatos } from './projectDataService.ts';
 import type { RciState } from '../lib/rci/types.ts';
 
-/** Cola serial de guardados RCI (Red Contra Incendio) por proyecto: cada guardado espera
- *  a que termine el anterior del MISMO proyecto, así una respuesta tardía jamás pisa un
- *  estado más nuevo que ya llegó (H-5, último en llegar no gana si es viejo). La
- *  última escritura entre usuarios sigue ganando en el servidor (LWW). Ej: dos ediciones
- *  rápidas de RCI se mandan en orden a la BD (Base de Datos) aunque la red responda
- *  desordenado. @returns `true` solo si ese guardado confirmó en el servidor. */
+// La copia del visor se deserializa. Solo adelantar su versión dentro de la misma edición.
+const ultima = new Map<string, NonNullable<RciState['revisionLocal']>>();
 const colasPorProyecto = new Map<string, Promise<boolean>>();
 
 /** Encola el guardado RCI del proyecto y resuelve con su confirmación (`true`/`false`).
@@ -17,7 +13,12 @@ export function encolarSaveRci(proyectoId: string, estado: RciState): Promise<bo
     .catch(() => false)
     .then(async (): Promise<boolean> => {
       try {
-        return await saveRciDatos(proyectoId, estado);
+        const rev = estado.revisionLocal;
+        const anterior = ultima.get(proyectoId);
+        if (rev && anterior?.sesion === rev.sesion) rev.ts = anterior.ts;
+        const ok = await saveRciDatos(proyectoId, estado);
+        if (ok && rev) ultima.set(proyectoId, { ...rev });
+        return ok;
       } catch {
         return false;
       }

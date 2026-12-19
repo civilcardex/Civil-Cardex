@@ -14,7 +14,7 @@ import { createRoot } from 'react-dom/client';
 //     save false, SIN throw y SIN alarma al canal de guardados (el cliente sigue funcionando).
 //  D) Blob guardado que NO parece un RciState (dato viejo/otra fase) → null, sin crashear.
 //  E) Error real de guardado → sí avisa al canal.
-//  F) LWW (ped. usuario 2026-11-24): el save NO manda p_cliente_ts — el local siempre pisa.
+//  F) La versión leída protege de escrituras concurrentes.
 //  H) H-1/H-9: error REAL de lectura (red/permisos) LANZA (no `null`): la pantalla no
 //     crea defaults ni autoguardado sobre el diseño existente. Ausencia/inválido siguen `null`.
 
@@ -39,17 +39,23 @@ vi.mock('../../../../utils/saveEvents.ts', () => ({
 
 // La pantalla RCI necesita contexto/storage para el test H-9 de componente (timer de
 // autoguardado): planos/pisos vacíos y proyecto activo fijo, sin tocar los tests de servicio.
-vi.mock('../../context/PlansContext.tsx', () => ({ usePlans: () => ({ plans: [] }) }));
+const vacio = vi.hoisted(() => [] as never[]);
+vi.mock('../../context/PlansContext.tsx', () => ({ usePlans: () => ({ plans: vacio }) }));
 vi.mock('../../context/ProjectContext.tsx', () => ({
-  useProject: () => ({ pisos: [], proy: { nombre: 'P', pais: 'CO' } }),
+  useProject: () => ({ pisos: vacio, proy: { nombre: 'P', pais: 'CO' } }),
 }));
 vi.mock('../storageService.ts', () => ({
   getActiveProyectoId: () => 'p1',
   saveToStorage: vi.fn(),
+  loadFromStorage: vi.fn(),
 }));
 
 import { loadRciDatos, saveRciDatos } from '../projectDataService.ts';
-import {} from '../../lib/rci/index.ts';
+import { espLoss } from '../../lib/rci/hydraulics.ts';
+import { extraerGris, mezclarOverrides } from '../../utils/rci/extract.ts';
+import { docP1, pisosEjemplo, ramalRci } from '../../utils/rci/__tests__/extractTestHelpers.ts';
+import { construirInformeRci } from '../../utils/rci/RCIReport.ts';
+import { sembrarRci } from '../../utils/rci/RCIRowsModel.ts';
 import { ejemploVerificacion } from '../../lib/rci/example.ts';
 
 type Err = { message: string; code?: string };
@@ -95,6 +101,47 @@ beforeEach(() => {
 });
 
 describe('persistencia RCI por proyecto', () => {
+  it('dibujo, derivación, guardado y reapertura conservan dos ZZ7 hasta el informe', async () => {
+    const doc = docP1();
+    const especial = { cod: 'ZZ7', nombre: 'Personalizado', modo: 'Leq', valor: 5, qref: '' };
+    doc.ramales!.push({
+      ...ramalRci(
+        'r9',
+        [
+          [1, -3],
+          [1, -2],
+          [1, -1],
+          [1, 0],
+        ],
+        3,
+        1,
+      ),
+      accMed: { accMed0: 'rociador', accMed1: 'ZZ7', accMed2: 'ZZ7' },
+      ramalFinalDerivacion: true,
+    });
+    const gris = extraerGris(pisosEjemplo(doc), { catalogoEsp: [especial] });
+    const estado = sembrarRci(mezclarOverrides(gris, null).estado, 'Prueba');
+    estado.esp = [...estado.esp, especial];
+    expect(await saveRciDatos('p1', estado)).toBe(true);
+    const guardado = await loadRciDatos('p1');
+    const abrir = () =>
+      sembrarRci(
+        mezclarOverrides(extraerGris(pisosEjemplo(doc), { catalogoEsp: guardado?.esp }), guardado)
+          .estado,
+        'Prueba',
+      );
+    const nuevo = abrir();
+    const esp = nuevo.redes.p1.ramales.find((r) => r.id === 'p1|r9')?.esp;
+    expect(esp).toBe('2ZZ7+VM+DF');
+    expect(espLoss(esp, nuevo.esp, 50, 100).leq).toBeCloseTo(
+      espLoss('VM+DF', nuevo.esp, 50, 100).leq + 10,
+    );
+    expect(construirInformeRci(nuevo)).not.toBeNull();
+    const r = doc.ramales!.find((x) => x.id === 'r9')!;
+    r.accMed = { accMed0: 'rociador' };
+    expect(abrir().redes.p1.ramales.find((x) => x.id === 'p1|r9')?.esp).toBe('VM+DF');
+  });
+
   it('A: save + load devuelven el mismo RciState (round-trip vía jsonb)', async () => {
     const estado = ejemploVerificacion();
     await expect(saveRciDatos('p1', estado)).resolves.toBe(true);
@@ -179,32 +226,20 @@ describe('persistencia RCI por proyecto', () => {
     expect(alertas).toHaveBeenCalledWith('save-rci', 'no_autorizado');
   });
 
-  it('F: LWW — el save NO manda p_cliente_ts (el local siempre pisa)', async () => {
-    fila = {
-      datos: JSON.parse(JSON.stringify(ejemploVerificacion())),
-      updated_at: '2026-11-01T10:00:00Z',
-    };
-    await loadRciDatos('p1');
-    await expect(saveRciDatos('p1', ejemploVerificacion())).resolves.toBe(true);
-    const save = mockRpc.mock.calls.find(([name]) => name === 'save_rci_datos');
-    expect(save?.[1].p_proyecto_id).toBe('p1');
-    expect('p_cliente_ts' in (save?.[1] ?? {})).toBe(false);
+  it('dos editores: confirma guardados sucesivos y rechaza la copia vieja', async () => {
+    const { cargarEditorRci } = await import('../projectDataService.ts');
+    const a = await cargarEditorRci('p1');
+    const b = await cargarEditorRci('p1');
+    const est = { ...ejemploVerificacion(), revisionLocal: a.revision };
+    expect(await saveRciDatos('p1', est)).toBe(true);
+    expect(await saveRciDatos('p1', est)).toBe(true);
+    expect(await saveRciDatos('p1', { ...est, revisionLocal: b.revision })).toBe(false);
+    expect(alertas).toHaveBeenCalledWith('save-rci', expect.stringContaining('rci_stale'));
   });
 
-  it('F2: LWW — un remoto más nuevo NO bloquea: el guardado local lo pisa', async () => {
-    // El cliente nunca leyó la fila (o la leyó vieja): sin p_cliente_ts el servidor pisa
-    // siempre — el guardado local gana (ped. usuario 2026-11-24).
-    fila = { datos: { de: 'otra-sesion' }, updated_at: '2026-11-02T10:00:00Z' };
-    await expect(saveRciDatos('p1', ejemploVerificacion())).resolves.toBe(true);
-    expect(fila.datos).toEqual(JSON.parse(JSON.stringify(ejemploVerificacion())));
-    expect(alertas).not.toHaveBeenCalled();
-  });
-
-  it('F3: árbitro — sin lectura previa el save usa Date.now() y escribe igual (1er guardado)', async () => {
-    // Proyecto NUNCA leído en esta sesión (otro id: el árbitro recordado es por proyecto).
-    fila = { datos: { de: 'otra-sesion' }, updated_at: '2020-01-01T00:00:00Z' };
-    await expect(saveRciDatos('p-sin-lectura', ejemploVerificacion())).resolves.toBe(true);
-    expect(fila.datos).toEqual(JSON.parse(JSON.stringify(ejemploVerificacion())));
+  it('sin lectura previa no sobrescribe el diseño existente', async () => {
+    fila = { datos: ejemploVerificacion(), updated_at: '2026-11-02T10:00:00Z' };
+    expect(await saveRciDatos('p1', ejemploVerificacion())).toBe(false);
   });
 
   it('H: error real de lectura (red) LANZA, no devuelve null: con diseño existente en BD, sin write', async () => {
@@ -261,4 +296,71 @@ describe('H-9 RCI: read fallido no dispara el autoguardado (600 ms)', () => {
       await act(async () => root.unmount());
     }
   });
+});
+
+describe('Informe de la red contra incendio', () => {
+  it.each(['red', 'datos inválidos', 'tabla ausente'])(
+    'bloquea el informe sin repetir lecturas ante %s',
+    async (caso) => {
+      if (caso === 'datos inválidos') fila = { datos: {}, updated_at: '2026-11-01T10:00:00Z' };
+      else errorDeLectura = { message: caso, code: caso === 'red' ? 'PGRST301' : 'PGRST205' };
+      const { useRciInforme } = await import('../../components/workareaContent/useRCIReport.ts');
+      function Informe() {
+        const { aviso, informe } = useRciInforme(true);
+        return createElement('span', null, informe ? 'calculado' : aviso);
+      }
+      const cont = document.createElement('div');
+      const root = createRoot(cont);
+      try {
+        await act(async () => root.render(createElement(Informe)));
+        await act(async () => root.render(createElement(Informe)));
+        expect(cont.textContent).toContain('Error de lectura');
+        expect(mockFrom).toHaveBeenCalledTimes(1);
+      } finally {
+        await act(async () => root.unmount());
+      }
+    },
+  );
+});
+
+it('recupera el borrador de esta cuenta, conserva el fallo y confirma al volver la conexión', async () => {
+  const { default: RciDesign } = await import('../../components/rci/RCIDesign.tsx');
+  const scroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  const clave = 'rci_pendiente:u1:p1';
+  const est = {
+    ...ejemploVerificacion(),
+    revisionLocal: { cuenta: 'u1', proyecto: 'p1', ts: '1970-01-01T00:00:00Z', sesion: 'original' },
+  };
+  sessionStorage.setItem(clave, JSON.stringify({ est, id: 'a' }));
+  mockRpc.mockResolvedValueOnce({ error: { message: 'sin conexión' } });
+  vi.useFakeTimers();
+  const cont = document.createElement('div');
+  const root = createRoot(cont);
+  try {
+    await act(async () => root.render(createElement(RciDesign)));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(700);
+    });
+    expect(cont.textContent).toContain('Guardado sin confirmar');
+    expect(sessionStorage.getItem(clave)).toBeTruthy();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(mockRpc).toHaveBeenCalledTimes(2);
+    expect(mockFrom).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(clave)).toBeNull();
+    expect(fila).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    vi.unstubAllGlobals();
+    sessionStorage.removeItem(clave);
+  }
 });

@@ -141,7 +141,20 @@ export function fusionarEspejoRci(
   const vigentes = (actual?.pisos?.rows ?? []).filter((f) => planesDelProyecto.has(claveDe(f)));
   const existentes = new Set(vigentes.map(claveDe));
   const nuevas = (bd.pisos?.rows ?? []).filter((f) => !existentes.has(claveDe(f)));
-  return { ...bd, pisos: { ...bd.pisos, rows: [...vigentes, ...nuevas] } };
+  // Conservar la versión original de los pisos locales para detectar conflictos al guardar.
+  if (
+    bd.revisionLocal &&
+    actual?.revisionLocal &&
+    (actual.revisionLocal.cuenta !== bd.revisionLocal.cuenta ||
+      actual.revisionLocal.proyecto !== bd.revisionLocal.proyecto)
+  )
+    return bd;
+  return {
+    ...bd,
+    revisionLocal:
+      vigentes.length && actual?.revisionLocal ? actual.revisionLocal : bd.revisionLocal,
+    pisos: { ...bd.pisos, rows: [...vigentes, ...nuevas] },
+  };
 }
 
 /** Rango válido de S/L por riesgo (NFPA 13, Tabla 19.2.3.1.1): S exige mínimo 1,8 m *  (separación mínima entre rociadores) y el máximo de la fila HZ del riesgo; L solo el

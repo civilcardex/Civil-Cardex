@@ -21,7 +21,7 @@ import {
   loadFromStorage,
   saveToStorage,
 } from '../../services/storageService.ts';
-import { loadRciDatos } from '../../services/projectDataService.ts';
+import { cargarEditorRci } from '../../services/projectDataService.ts';
 import { rociadorFluye } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
 import type { RciState } from '../../lib/rci/types.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
@@ -73,9 +73,9 @@ export function useRciStripSync(args: {
           // Reserva mientras carga; si falla se libera para reintentar en el próximo refresco
           // (antes quedaba marcado para siempre y la franja se quedaba sin datos).
           rciSembrado.current.add(planId);
-          void loadRciDatos(proyectoId)
-            .then((st) => {
-              if (!st) {
+          void cargarEditorRci(proyectoId)
+            .then(({ datos: st, revision }) => {
+              if (getActiveProyectoId() !== proyectoId || !st) {
                 rciSembrado.current.delete(planId);
                 return;
               }
@@ -83,7 +83,7 @@ export function useRciStripSync(args: {
               // (su guardado falló en silencio); solo se añaden los pisos que falten.
               const fusion = fusionarEspejoRci(
                 loadFromStorage<RciState | null>(RCI_ESTADO_VIVO_KEY, null),
-                st as RciState,
+                { ...st, revisionLocal: revision },
                 new Set(planos.map((pl) => String(pl.id))),
               );
               saveToStorage(RCI_ESTADO_VIVO_KEY, fusion, { sinDiario: true });

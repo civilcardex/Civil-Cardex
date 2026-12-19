@@ -25,7 +25,7 @@ import {
 } from '../../../services/storageService.ts';
 import { TRAZOS_PREFIX, RCI_ESTADO_VIVO_KEY } from '../../../constants/storage-keys.ts';
 import { emitTrazosSaved, emitRciVivoSaved, trazosDe } from '../../../utils/fixtureEvents.ts';
-import { saveRciDatos } from '../../../services/projectDataService.ts';
+import { encolarSaveRci } from '../../../services/rciSaveQueue.ts';
 import { getActiveProyectoId } from '../../../services/storageService.ts';
 import type { PlanoArea, PlanoElement, PlanoRamal } from '../../../lib/PlanoEngine/PlanoState.ts';
 import type { PlanItem } from '../../../context/PlansContext.tsx';
@@ -201,7 +201,7 @@ export function ElementCodeEditor({
                         saveToStorage(RCI_ESTADO_VIVO_KEY, est);
                         emitRciVivoSaved();
                         const proyectoId = getActiveProyectoId();
-                        if (proyectoId) void saveRciDatos(proyectoId, est as never);
+                        if (proyectoId) void encolarSaveRci(proyectoId, est as never);
                       }
                     }
                   }
