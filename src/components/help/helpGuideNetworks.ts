@@ -67,8 +67,8 @@ export const GUIA_NETWORKS: GUIA_TYPE = {
           desc: 'UC por aparato y piso; base del caudal de diseño por tramo (curva K).',
         },
         {
-          nombre: 'Diseño de red (tabla grande)',
-          desc: '23 columnas: UC propia/others/caudal, K, diámetro estimado vs propuesto (editable), velocidad, pérdidas por fricción y presión inicial/final. Los chips "Otros Ramales" saltan a los tramos conectados.',
+          nombre: 'Diseño de red',
+          desc: '23 columnas: UC propia/caudal, K, diámetro estimado vs propuesto (editable), velocidad, pérdidas por fricción y presión inicial/final. Los chips "Otros Ramales" saltan a los tramos conectados.',
         },
         {
           nombre: 'Acometida (AF)',
@@ -271,8 +271,8 @@ export const GUIA_NETWORKS: GUIA_TYPE = {
           desc: 'UC por aparato y piso; base del caudal de diseño por tramo (curva K).',
         },
         {
-          nombre: 'Diseño de red (tabla grande)',
-          desc: 'UC propia/others/caudal, K, diámetro estimado vs propuesto (editable), velocidad y pérdidas por fricción y presión. Los chips "Otros Ramales" saltan a los tramos conectados.',
+          nombre: 'Diseño de red ',
+          desc: 'UC propia/caudal, K, diámetro estimado vs propuesto (editable), velocidad y pérdidas por fricción y presión. Los chips "Otros Ramales" saltan a los tramos conectados.',
         },
         {
           nombre: 'Acometida',
@@ -393,28 +393,40 @@ export const GUIA_NETWORKS: GUIA_TYPE = {
       titulo: 'Red contra incendio (NFPA)',
       items: [
         {
-          nombre: 'De dónde sale cada dato',
-          desc: 'Lo que dibujaste en el visor (ramales con rociadores, tramos y el montante) llega como GRIS con candado : la geometría no se edita aquí, se corrige dibujando. Lo AMARILLO es del diseñador: criterios de rociadores, tipologías, bomba, tanque y siamesa.',
+          nombre: 'Entradas',
+          desc: 'Criterios de diseño: riesgo y sistema, separación S×L y DMR, material y velocidad máxima, montantes NFPA 14 (clase, Ø mínimo, cotas), siamesa, succión y curva de la bomba, tanque y catálogo de accesorios especiales. Lo AMARILLO se digita aquí; los datos que vienen del dibujo llegan en GRIS con candado .',
         },
         {
-          nombre: 'Pestañas y Guía de diseño',
-          desc: 'La pantalla se recorre con pestañas (Entradas, Rociadores, Tipologías, Hidráulica, Gabinetes, Perfil, Bomba y tanque, Soportes sísmicos, Verificaciones), cada una con sub-secciones al costado. El botón Guía de diseño (arriba a la izquierda, disponible siempre) abre los 9 pasos del cálculo con esquemas de tu proyecto y botones para saltar a cada pestaña.',
+          nombre: 'Tipologías',
+          desc: 'Una fila por piso del plano: riesgo, sistema, techo, QR, K, P mín, S, L, DMR, salidas de manguera, válvula reguladora, VRP y zonas de almacenamiento. Asignas el nivel tipo y su piso representativo ★; los pisos con los mismos criterios y planta comparten una red.',
         },
         {
-          nombre: 'Pisos y tipologías',
-          desc: 'Una fila por piso: riesgo NFPA 13, sistema, techo, QR, K y S×L, salidas de manguera, válvula reguladora y VRP. Los pisos con los mismos criterios y planta comparten tipología: una red por tipología, calculada en su piso representativo ★.',
+          nombre: 'Hidráulica',
+          desc: 'El cálculo del piso activo en cuatro sub-tablas: Ramales, Tramos, Nudos y Detalle rociador a rociador, con el aviso «A garantizar en la derivación». Editas «Fluyen», Ø (Auto o elegido), material y cotas por nudo; el resto es resultado del motor.',
         },
         {
-          nombre: 'Hidráulica del piso activo',
-          desc: 'Tablas de Ramales y Tramos extraídas del plano (el primero es el más remoto). Editas "Fluyen", diámetro (Auto o el elegido) y material si el dibujo no lo trae; el motor calcula Q, pérdidas y presión en la derivación, y la selección de bomba se ajusta sola.',
+          nombre: 'Gabinetes',
+          desc: 'Montantes NFPA 14: demanda de las salidas, ruta del montante hasta la bomba con su Ø usado, y siamesa con la ruta del carro de bomberos y su presión requerida en las entradas.',
         },
         {
-          nombre: 'Montante y siamesa · Bomba y tanque',
-          desc: 'Material y altura del montante, clase del sistema, conexión de bomberos, y la selección de la bomba (demanda, churn, motor, jockey) con el volumen del tanque. Todo recalcula al momento.',
+          nombre: 'Perfil de presiones',
+          desc: 'Gráfico del perfil (montante, derivación y válvulas por piso; curvas requerida, disponible y estática) y tabla piso a piso con Q, P requerida, disponible, holgura, estática, salida, residual 1½" y acción sugerida.',
+        },
+        {
+          nombre: 'Bomba y tanque',
+          desc: 'Demandas en la brida (D1 rociadores + mangueras, D2 montantes), selección NFPA 20 (nominal, churn, 150 %, motor comercial), cuarto de bombas, succión y NPSH, curva envolvente, bomba jockey y volumen útil del tanque (NFPA 22).',
+        },
+        {
+          nombre: 'Soportes',
+          desc: 'Colgantes por gravedad (NFPA 13 cap. 17): separación máxima por Ø y reglas de ubicación. Con diseño sísmico, riostras por zona (cap. 18): laterales, longitudinales, de cuatro vías, acoples flexibles y holguras.',
         },
         {
           nombre: 'Verificaciones',
-          desc: 'Las 44 comprobaciones normativas agrupadas por sección (Cumple / Revisar / No cumple / Pendiente) con «Ir al dato»: te lleva a la sección y enfoca el campo a corregir.',
+          desc: 'Todas las comprobaciones normativas agrupadas por estado (Cumple / Revisar / No cumple / Pendiente) con su valor, la norma y «Ir al dato», que lleva a la sección y enfoca el campo a corregir.',
+        },
+        {
+          nombre: 'Resumen de accesorios por diámetro',
+          desc: 'Conteo de codos, tees, válvulas y accesorios especiales por Ø nominal para presupuesto, con los soportes en su propia tabla.',
         },
       ],
     },
