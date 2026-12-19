@@ -70,7 +70,13 @@ function resolverDe(estado: EstadoRciFuente, currentId: number | string | null |
     estado?.clas?.riesgo ||
     '';
   const s = Number(String(celda('S') ?? '').replace(',', '.'));
-  return { s: Number.isFinite(s) && s > 0 ? s : null, riesgo, dmuro: celda('Dmuro') };
+  const l = Number(String(celda('L') ?? '').replace(',', '.'));
+  return {
+    s: Number.isFinite(s) && s > 0 ? s : null,
+    l: Number.isFinite(l) && l > 0 ? l : null,
+    riesgo,
+    dmuro: celda('Dmuro'),
+  };
 }
 
 /** Ø usado por trazo (ramales en Auto) del plano activo, desde el cálculo completo del
@@ -116,6 +122,7 @@ export function useDmuroRciInjection(
     const aplicar = (
       d: {
         s: number | null;
+        l?: number | null;
         riesgo: string;
         dmuro: string | number | null | undefined;
       },
@@ -124,9 +131,10 @@ export function useDmuroRciInjection(
       const eng = engineRef.current;
       if (!eng) return;
       eng.sRci = d.s;
+      eng.lRci = d.l ?? null;
       eng.dmuroRci = distanciaMaximaMuroRci(d.riesgo, d.dmuro);
-      /* Ø usado en Auto (ped. usuario): estampa el resuelto del cálculo en cada trazo rci
-       * sin diámetro digitado, para que la etiqueta del plano lo muestre («D=… (auto)»). */
+      /* Ø usado en Auto: estampa el resuelto del cálculo en cada trazo rci sin diámetro digitado,
+       * para que la etiqueta del plano muestre el diámetro calculado («D=…»). */
       let cambioDn = false;
       for (const el of eng.ramales ?? []) {
         if (el.net !== 'rci') continue;

@@ -7,27 +7,28 @@
 import { expect, it } from 'vitest';
 import { criterios } from '../criteria.ts';
 
-it.each([
+for (const datos of [
   { caso: 'sin seleccionar', sistema: '', reduccion: 0, area: 1500 },
   { caso: 'húmedo', sistema: 'Húmedo', reduccion: 0.4, area: 900 },
   { caso: 'seco', sistema: 'Seco', reduccion: 0, area: 1950 },
-])('aplica el área esperada con sistema $caso y respuesta rápida', (datos) => {
-  const resultado = criterios(
-    {
-      riesgo: 'Riesgo leve',
-      sistema: datos.sistema,
-      htecho: 3,
-      qr: 'Sí',
-      constr: '',
-      techoIncl: 'No',
-      ocultoComb: 'No',
-    },
-    { K: 5.6, Pmin: 7, S: 3, L: 3, Dmuro: 1.5 },
-  );
+])
+  it('aplica el área esperada con sistema ' + datos.caso + ' y respuesta rápida', () => {
+    const resultado = criterios(
+      {
+        riesgo: 'Riesgo leve',
+        sistema: datos.sistema,
+        htecho: 3,
+        qr: 'Sí',
+        constr: '',
+        techoIncl: 'No',
+        ocultoComb: 'No',
+      },
+      { K: 5.6, Pmin: 7, S: 3, L: 3, Dmuro: 1.5 },
+    );
 
-  expect(resultado.RedQR).toBe(datos.reduccion);
-  expect(resultado.Adis).toBe(datos.area);
-});
+    expect(resultado.RedQR).toBe(datos.reduccion);
+    expect(resultado.Adis).toBe(datos.area);
+  });
 
 it('la cobertura efectiva usa max(separación, 2·Dmuro) sin cambiar el N de ramales', () => {
   const r = criterios(
@@ -68,28 +69,29 @@ it('la cobertura efectiva usa max(separación, 2·Dmuro) sin cambiar el N de ram
 /* Golden de la imagen NFPA 13 (adjunta por el usuario): reducción QR con área base leve
  * 1500 ft² y techo en m. y = 55 − 1,5·H (%) entre 10 y 20 ft; piso de 768 ft² no se alcanza
  * con las áreas HZ actuales (mínimo reducido: 1500·0,6 = 900). */
-it.each([
+for (const { hM, desc, red, adis } of [
   { hM: 3.0, desc: '≤10 ft', red: 0.4, adis: 900 },
   { hM: 4.0, desc: '14 ft', red: 0.35315, adis: 970.28 },
   { hM: 5.3, desc: '17,39 ft (el ejemplo)', red: 0.28917, adis: 1066.25 },
   { hM: 6.0, desc: '19,69 ft', red: 0.25472, adis: 1117.9 },
   { hM: 6.5, desc: '>20 ft sin reducción', red: 0, adis: 1500 },
-])('QR imagen NFPA: techo $hM m ($desc) → Adis $adis ft²', ({ hM, red, adis }) => {
-  const r = criterios(
-    {
-      riesgo: 'Riesgo leve',
-      sistema: 'Húmedo',
-      htecho: hM,
-      qr: 'Sí',
-      constr: '',
-      techoIncl: 'No',
-      ocultoComb: 'No',
-    },
-    { K: 5.6, Pmin: 7, S: 3, L: 3, Dmuro: 0 },
-  );
-  expect(r.RedQR).toBeCloseTo(red, 4);
-  expect(r.Adis).toBeCloseTo(adis, 1);
-});
+])
+  it('QR imagen NFPA: techo ' + hM + ' m (' + desc + ') → Adis ' + adis + ' ft²', () => {
+    const r = criterios(
+      {
+        riesgo: 'Riesgo leve',
+        sistema: 'Húmedo',
+        htecho: hM,
+        qr: 'Sí',
+        constr: '',
+        techoIncl: 'No',
+        ocultoComb: 'No',
+      },
+      { K: 5.6, Pmin: 7, S: 3, L: 3, Dmuro: 0 },
+    );
+    expect(r.RedQR).toBeCloseTo(red, 4);
+    expect(r.Adis).toBeCloseTo(adis, 1);
+  });
 
 it('QR bordes exactos: H=10 ft → 40 %; H=20 ft → 25 % (1500→1125)', () => {
   const base = { K: 5.6, Pmin: 7, S: 3, L: 3, Dmuro: 0 };

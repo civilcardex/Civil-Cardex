@@ -21,6 +21,20 @@ const checkMin = (L: Verificacion[]) =>
 /** Busca la verificación de cruce con muro por su rótulo exacto. */
 const checkCruce = (L: Verificacion[]) =>
   L.find((v) => v.lab === 'Cruce de tubería con muro (criterio de diseño)');
+/** Busca la verificación de separación entre colgantes por su rótulo exacto. */
+const checkColgantes = (L: Verificacion[]) =>
+  L.find((v) => v.lab === 'Separación entre colgantes según Ø');
+/** Colgantes a 4,00 m de arco sobre el trazo RRCI1, Ø según el caso. */
+const colgantesDe = (dn: string, mat: string, ramalId = 'RRCI1') => [
+  { x: 1, y: 1, ramalId, tipo: 'transversal' as const, arco: 1, dn, mat },
+  { x: 5, y: 1, ramalId, tipo: 'transversal' as const, arco: 5, dn, mat },
+];
+/** Estado con id de trazo al ramal R1 del ejemplo (dn 'auto' en la fila de la red). */
+const estadoConRRCI1 = () => {
+  const st2 = ejemploVerificacion();
+  st2.redes.A.ramales[1].id = 'A|RRCI1';
+  return st2;
+};
 
 describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es solo del dibujo)', () => {
   it('sin dibujo no aparecen las verificaciones (motor puro intacto)', () => {
@@ -134,7 +148,7 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
     expect(checkMin(L)?.st).toBe('CUMPLE'); // 0,40 m ≥ 0,10 m
   });
 
-  it('muro que cruza el ramal → se informa SOLO en la fila de cruce', () => {
+  it('muro que cruza el ramal → SIN fila de cruce (cruzar está permitido)', () => {
     const dibujo: DibujoPiso = {
       muros: [
         [
@@ -151,12 +165,10 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
     };
     const L = checks(st, R, dibujo);
     expect(checkMin(L)?.st).toBe('PENDIENTE'); // sin rociadores marcados
-    const cruce = checkCruce(L);
-    expect(cruce?.st).toBe('PENDIENTE'); // criterio de diseño, no prohibición normativa
-    expect(cruce?.val).toContain('1 cruce');
+    expect(checkCruce(L)).toBeUndefined();
   });
 
-  it('cruce de tubería–muro: se informa sin cruces aunque el ramal pase cerca', () => {
+  it('sin fila de cruce aunque el ramal pase cerca del muro', () => {
     const L = checks(st, R, {
       muros: [
         [
@@ -171,7 +183,80 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
         ],
       ],
     });
-    expect(checkCruce(L)?.st).toBe('PENDIENTE');
+    expect(checkCruce(L)).toBeUndefined();
     expect(checkMin(L)?.st).toBe('PENDIENTE');
+  });
+
+  it('COLGANTES: Ø Auto del trazo se resuelve con el Ø calculado de la tubería anfitriona', () => {
+    /* Ped. usuario: el Ø del símbolo es siempre el de la tubería donde se dibuja. R1 está en
+     * Auto en el dibujo: sin anfitriona quedaba PENDIENTE «sin Ø resoluble». */
+    const st2 = estadoConRRCI1();
+    const R2 = compute(st2);
+    const L = checks(st2, R2, {
+      planId: 'A',
+      muros: [
+        [
+          [0, 0],
+          [10, 0],
+        ],
+      ],
+      ramPts: [
+        [
+          [0, 1],
+          [10, 1],
+        ],
+      ],
+      colgantes: colgantesDe('auto', ''),
+    });
+    const v = checkColgantes(L);
+    expect(v?.st).not.toBe('PENDIENTE');
+    expect(v?.val).toMatch(/con Ø 1/);
+  });
+
+  it('COLGANTES: el Ø digitado del trazo manda sobre el calculado', () => {
+    const st2 = estadoConRRCI1();
+    const R2 = compute(st2);
+    const L = checks(st2, R2, {
+      planId: 'A',
+      muros: [
+        [
+          [0, 0],
+          [10, 0],
+        ],
+      ],
+      ramPts: [
+        [
+          [0, 1],
+          [10, 1],
+        ],
+      ],
+      colgantes: colgantesDe('1"', 'Acero SCH 40'),
+    });
+    const v = checkColgantes(L);
+    /* Hueco de 4,00 m con Ø 1″ digitado: máximo 3,66 m. */
+    expect(v?.st).toBe('NO CUMPLE');
+    expect(v?.val).toContain('Ø 1"');
+    expect(v?.val).toContain('3,66');
+  });
+
+  it('COLGANTES: sin tubería anfitriona ni Ø digitado sigue PENDIENTE', () => {
+    const L = checks(st, R, {
+      muros: [
+        [
+          [0, 0],
+          [10, 0],
+        ],
+      ],
+      ramPts: [
+        [
+          [0, 1],
+          [10, 1],
+        ],
+      ],
+      colgantes: colgantesDe('auto', '', 'NO-EXISTE'),
+    });
+    const v = checkColgantes(L);
+    expect(v?.st).toBe('PENDIENTE');
+    expect(v?.val).toContain('sin Ø de acero resoluble');
   });
 });

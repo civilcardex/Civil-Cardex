@@ -33,6 +33,21 @@ export interface DibujoPiso {
   muros: number[][][];
   ramPts: number[][][];
   rocPts?: CentroRociador[];
+  /** Colgantes soporte dibujados (transversal/longitudinal) en metros, con su posición de arco
+   *  a lo largo del ramal (m) y el Ø/material digitados del ramal anfitrión; si vienen en
+   *  «Auto»/vacíos, el chequeo usa el Ø calculado de esa tubería en la red. */
+  colgantes?: ColganteDibujo[];
+}
+
+export interface ColganteDibujo {
+  x: number;
+  y: number;
+  ramalId: string;
+  tipo: 'transversal' | 'longitudinal';
+  /** Posición de arco (m) del vértice a lo largo del ramal. */
+  arco: number;
+  dn?: string;
+  mat?: string;
 }
 
 /* Tipologías a verificar: en el edificio, todas las que tienen criterios (y red, para las de la red);

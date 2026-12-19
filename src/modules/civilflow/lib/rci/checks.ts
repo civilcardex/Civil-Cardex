@@ -133,4 +133,4 @@ export function checks(st: RciState, R: RciResult, dibujo?: DibujoPiso): Verific
   return L;
 }
 
-export type { DibujoPiso, CentroRociador } from './checks/helpers';
+export type { CentroRociador, ColganteDibujo, DibujoPiso } from './checks/helpers';

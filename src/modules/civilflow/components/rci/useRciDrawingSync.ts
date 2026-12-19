@@ -7,7 +7,7 @@ import { escalaDeDoc } from '../../utils/planScale.ts';
 import { factorMPorPx } from '../../lib/PlanoEngine/planoCoords.ts';
 import { puntoEnORectangulo } from '../../lib/shared/geometry.ts';
 import { rociadorFluye } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
-import type { CentroRociador, DibujoPiso } from '../../lib/rci/checks.ts';
+import type { CentroRociador, ColganteDibujo, DibujoPiso } from '../../lib/rci/checks.ts';
 import type { RciCtx } from './RCIUI.tsx';
 
 /** Lee del doc de trazos, en metros, la geometría del piso activo para las verificaciones y el
@@ -24,6 +24,8 @@ export function useRciDrawingSync(planIdActivo: string | null, trazosTick: numbe
         net?: string;
         tipo?: string;
         pts?: number[][];
+        diametro?: string;
+        material?: string;
         accesorioInicio?: string;
         accesorioFin?: string;
         accMed?: Record<string, string>;
@@ -37,6 +39,7 @@ export function useRciDrawingSync(planIdActivo: string | null, trazosTick: numbe
        S se trazan sobre estos centros; la verificación de muro mide la perpendicular desde
        cada centro, no desde el ramal. */
     const rocPts: CentroRociador[] = [];
+    const colgantes: ColganteDibujo[] = [];
     const tipoDe = (v: string): CentroRociador['tipo'] => {
       const base = v.split('#')[0].replace(/NF$/, '');
       if (base === 'rociadorMontante') return 'montante';
@@ -57,6 +60,35 @@ export function useRciDrawingSync(planIdActivo: string | null, trazosTick: numbe
         const m = k.match(/^accMed(\d+)$/);
         if (m) añadir(v, r.pts[+m[1]]);
       }
+      /* Colgantes soporte dibujados (transversal/longitudinal): posición de arco (m) del
+       * vértice a lo largo del ramal para medir la separación entre ellos. */
+      for (const [k, v] of Object.entries(r.accMed || {})) {
+        const tipo =
+          v === 'colganteTransversal'
+            ? 'transversal'
+            : v === 'colganteLongitudinal'
+              ? 'longitudinal'
+              : null;
+        if (!tipo) continue;
+        const m = k.match(/^accMed(\d+)$/);
+        if (!m) continue;
+        const idx = +m[1];
+        const pt = r.pts[idx];
+        if (!pt) continue;
+        let arco = 0;
+        for (let j = 0; j < idx; j++)
+          arco += Math.hypot(r.pts[j + 1][0] - r.pts[j][0], r.pts[j + 1][1] - r.pts[j][1]);
+        const [x, y] = conv([pt])[0];
+        colgantes.push({
+          x,
+          y,
+          ramalId: id,
+          tipo,
+          arco: arco * mPorPx,
+          dn: r.diametro,
+          mat: r.material,
+        });
+      }
     }
     return {
       planId: planIdActivo,
@@ -65,6 +97,7 @@ export function useRciDrawingSync(planIdActivo: string | null, trazosTick: numbe
         .filter((r) => r.net === 'rci' && r.tipo === 'ramal')
         .map((r) => conv(r.pts || [])),
       rocPts,
+      colgantes,
     };
     // ponytail: trazosTick es la dependencia viva — el doc se re-lee de localStorage por tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps

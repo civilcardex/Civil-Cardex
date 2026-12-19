@@ -231,10 +231,11 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     ).toBeTruthy();
   });
 
-  it('RED EXISTENTE lejana NO excusa: pegarse al ramal no sustituye la distancia al muro', () => {
+  it('RED EXISTENTE lejana: el trazo pegado queda BLINDADO por el ramal de arriba; el de arriba sí marca', () => {
     // Muro en y=0 y ramal rci existente en y=300 (a 3,97 m del muro). El trazo nuevo pegado
-    // AL RAMAL (y=310) queda a 4,10 m del muro: la red cercana NO cubre ese muro, así que
-    // bloquea (ped. usuario: se comprueba el eje del muro, no la cercanía entre trazos).
+    // AL RAMAL (y=310) queda a 4,10 m del muro, pero ya hay un ramal paralelo entre él y el
+    // muro: BLINDAJE (ped. usuario 2026-12-17, reemplaza la doctrina 2026-11-27 «la red
+    // cercana no excusa»). El existente sí sigue marcando contra ese muro.
     const eng = motorDe(
       [
         ramalDe('RRCI1', [
@@ -244,16 +245,27 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
       ],
       [muroHorizontal('GL1', 0, 0, 400)],
     );
-    const err = chequeoMurosTrazo(
-      eng,
-      [
-        [0, 310],
-        [400, 310],
-      ],
-      1.7,
-    );
-    expect(err).toBeTruthy();
-    expect(err).toContain('4,10 m del muro más cercano');
+    expect(
+      chequeoMurosTrazo(
+        eng,
+        [
+          [0, 310],
+          [400, 310],
+        ],
+        1.7,
+      ),
+    ).toBeNull();
+    const engSolo = motorDe([], [muroHorizontal('GL1', 0, 0, 400)]);
+    expect(
+      chequeoMurosTrazo(
+        engSolo,
+        [
+          [0, 300],
+          [400, 300],
+        ],
+        1.7,
+      ),
+    ).toContain('3,97 m del muro más cercano');
   });
 
   it('ramal multisegmento: manda el muro MÁS CERCANO de cada tramo (sin banda de distancia)', () => {
@@ -297,7 +309,9 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
     expect(err).toContain('distancia mínima a muro es de 0,10 m');
   });
 
-  it('MÍNIMO: trazo que CRUZA el muro (dist 0) → alerta', () => {
+  it('CRUCE permitido: trazo que cruza el muro (dist 0) → sin alerta', () => {
+    // El ramal puede cruzar muros (ped. usuario 2026-12-17): el par que cruza no cuenta ni como
+    // pegado (mínimo) ni como alejado (DMR). El mínimo 0,10 m sigue aplicando fuera del cruce.
     const eng = motorDe([], [muroHorizontal('GL1', 0, 0, 400)]);
     const err = chequeoMurosTrazo(
       eng,
@@ -307,8 +321,43 @@ describe('chequeoMurosTrazo (en vivo al terminar el trazo rci)', () => {
       ],
       1.7,
     );
-    expect(err).toBeTruthy();
-    expect(err).toContain('0,00 m');
+    expect(err).toBeNull();
+  });
+
+  it('BLINDAJE: con un ramal paralelo intermedio, el de abajo no responde por el muro superior', () => {
+    // Muro y=0. Intermedio a 200 px (2,65 m > Dmuro 2,3: él sí viola); el evaluado va a 400 px
+    // (5,30 m) pero ya hay un ramal paralelo entre él y el muro → sin alerta para el de abajo.
+    const eng = motorDe(
+      [
+        ramalDe('RRCI1', [
+          [0, 200],
+          [400, 200],
+        ]),
+      ],
+      [muroHorizontal('GL1', 0, 0, 400)],
+    );
+    expect(
+      chequeoMurosTrazo(
+        eng,
+        [
+          [0, 400],
+          [400, 400],
+        ],
+        2.3,
+      ),
+    ).toBeNull();
+    // El intermedio, evaluado sin el de arriba, SÍ sigue marcando.
+    const engSolo = motorDe([], [muroHorizontal('GL1', 0, 0, 400)]);
+    expect(
+      chequeoMurosTrazo(
+        engSolo,
+        [
+          [0, 200],
+          [400, 200],
+        ],
+        2.3,
+      ),
+    ).toContain('2,65 m');
   });
 
   it('sin muros marcados no necesita S', () => {

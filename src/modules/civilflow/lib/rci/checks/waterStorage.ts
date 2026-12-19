@@ -4,7 +4,6 @@
  * un piso con Sí y riesgo leve → "Riesgo NFPA 13 compatible con almacenamiento" en NO CUMPLE;
  * con Sí y sin fichas → PENDIENTE ("registre al menos una zona").
  */
-import { fmtEs as f1 } from '../fmtEs.ts';
 import { isSi } from '../hydraulics';
 import { RIESGOS_BAJO_MINIMO_ALMACENAMIENTO } from '../tables.ts';
 import type { ChecksCtx } from './helpers';
@@ -93,17 +92,4 @@ export function verificarAlmacenamiento(ctx: ChecksCtx): void {
       );
     }
   }
-
-  /* Arrume histórico del proyecto antiguo: SOLO referencia de lectura — no se copia a zonas
-   * ni se usa como máximo de un piso. */
-  const arr = Number(c.arrumeH);
-  if (Number.isFinite(arr) && arr > 0)
-    add(
-      'Altura de arrume histórica · referencia de solo lectura',
-      arr > 3.66 ? 'REVISAR' : 'PENDIENTE',
-      `${f1(arr)} m`,
-      'Datos históricos del proyecto',
-      'Referencia conservada del proyecto anterior: registre y revise cada zona sin atribuirle este dato automáticamente.',
-      ['tipologias', 'pisos'],
-    );
 }
