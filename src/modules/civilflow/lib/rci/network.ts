@@ -373,9 +373,18 @@ export function computeRed(
       `La derivación ${nombreNudoVisible(root)} tiene ${salidasRaiz.length > 1 ? 'tramos' : 'un tramo'} de salida (${salidasRaiz.map((y) => `${nombreNudoVisible(root)} → ${nombreNudoVisible(y.a)}`).join(', ')}): la red del piso termina en ${nombreNudoVisible(root)}. Elimine ${salidasRaiz.length > 1 ? 'esos tramos' : 'ese tramo'} o elija otra derivación.`,
     );
   /* La derivación ya resuelta como nudo interior (un ramal o tramo con flujo llegó a ella)
-   * cuenta como alimentada: no se re-solve ni se avisa «ningún ramal llega». */
-  if (rt && !rt.solved && !solve(rt))
-    errs.push(`Ningún ramal llega al nudo ${nombreNudoVisible(root)}.`);
+   * cuenta como alimentada: no se re-solve ni se avisa «ningún ramal llega». Si la raíz no es
+   * un nudo DEFINIDO por el usuario no se nombra con su clave interna (un «nudo D» que en el
+   * plano no existe, ped. usuario 2026-12-18): se dice «a la derivación». */
+  if (rt && !rt.solved && !solve(rt)) {
+    const regRaiz = red.nodos?.[root];
+    const nombreRaiz = regRaiz?.def === true && regRaiz.nombre ? String(regRaiz.nombre) : null;
+    errs.push(
+      nombreRaiz
+        ? `Ningún ramal llega al nudo ${nombreRaiz}.`
+        : 'Ningún ramal llega a la derivación.',
+    );
+  }
   /* Equilibrio: presión real en cada nudo y caudal real de cada aporte */
   const push = (nd: NudoCalc, P: number): void => {
     nd.Peq = P;

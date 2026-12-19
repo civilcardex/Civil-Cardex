@@ -379,6 +379,8 @@ export interface RciInf {
 /** Estado completo de entradas del proyecto RCI. Ej: clas.riesgo = "Riesgo leve" elige la fila
  *  de HZ que gobierna densidad, área y duración. */
 export interface RciState {
+  /** Versión local para no pisar a otro editor. Se excluye del documento enviado. */
+  revisionLocal?: { ts: string; cuenta: string; proyecto: string; sesion: string };
   meta: RciMeta;
   local: RciLocal;
   clas: RciClas;

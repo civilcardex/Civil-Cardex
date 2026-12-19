@@ -30,6 +30,8 @@ interface FilaPerfilPiso {
   npt: number | null;
   /** Id de la tipología del piso (T1…). */
   tId: string;
+  /** Nombre de la tipología asignado por el usuario (nivel tipo); sin él, el id. */
+  tipNombre: string;
   /** Cota de la derivación del piso (m sobre el eje de la bomba). */
   zT: number | null;
   /** Cota de la salida de manguera (m). */
@@ -84,6 +86,7 @@ export function filasPerfilPiso(edif: Edificio): FilaPerfilPiso[] {
       nombre: o.f.nombre,
       npt: o.f.npt,
       tId: txt(o.tId) || '—',
+      tipNombre: o.t?.g.tipo || txt(o.tId) || '—',
       zT: o.zT,
       zS: o.zS,
       Q: o.Q ?? null,
@@ -115,7 +118,7 @@ export function filasPerfilPiso(edif: Edificio): FilaPerfilPiso[] {
  * Chips de acción de una fila del perfil (columna "Acción" del HTML): qué corregir en ese piso.
  * Ej: con residual de 1½" sobre 100 psi → [{ c: 'REVISAR', txt: 'Válvula reguladora en gabinete' }].
  */
-export function accionPerfil(o: FilaPerfilPiso, Pc = 175): ChipPerfil[] {
+export function accionPerfil(o: FilaPerfilPiso, _Pc = 175): ChipPerfil[] {
   const a: ChipPerfil[] = [];
   if (!o.conRes)
     a.push({
@@ -124,20 +127,15 @@ export function accionPerfil(o: FilaPerfilPiso, Pc = 175): ChipPerfil[] {
     });
   else if (o.okH === false) a.push({ c: 'NO', txt: 'Holgura insuficiente' });
   if (o.vrpFalta) a.push({ c: 'NO', txt: 'Falta VRP (marcada «No»)' });
-  else if (o.vrp) {
-    const est = o.Pst !== null && o.Pst > Pc;
+  else if (o.vrp)
     a.push({
       c: 'REVISAR',
-      txt: o.vrpSet
-        ? `VRP, ajuste ≈ ${o.vrpSet} psi`
-        : est
-          ? `VRP (estática ${fmt(o.Pst)} > ${fmt(Pc, 0)} psi)`
-          : 'VRP (ajuste: falta la red)',
+      txt: o.vrpSet ? `VRP, ajuste ≈ ${o.vrpSet} psi` : 'VRP (ajuste: falta la red)',
     });
-  }
   if (o.regFalta) a.push({ c: 'NO', txt: 'Falta válvula reguladora (marcada «No»)' });
   else if (o.reg) a.push({ c: 'REVISAR', txt: 'Válvula reguladora en gabinete' });
-  if (o.gobierna) a.push({ c: 'REVISAR', txt: 'Gobierna la bomba' });
+  /* El piso que gobierna NO es acción: el HTML lo marca con el chip «Gobierna» en la celda
+   * del Piso, no en la columna Acción. */
   if (!a.length) a.push({ c: 'OK', txt: 'OK' });
   return a;
 }

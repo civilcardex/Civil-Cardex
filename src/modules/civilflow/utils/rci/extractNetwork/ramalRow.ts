@@ -10,6 +10,7 @@ import {
   RE_TEE,
   codoEnVertice,
   contarAcc,
+  espConDerivacion,
   espDesdeAccMed,
   teesEnVertice,
 } from './puras.ts';
@@ -23,6 +24,8 @@ export interface DepsFilaRamal {
   numerosRociador: () => { min: number; max: number } | null;
   /** altDeriv del montante: null = sin llegada real (no hay codos de bajada). */
   altDeriv: number | null;
+  /** Códigos especiales del catálogo del proyecto (H-02); sin él solo cuentan los estándar. */
+  codigosEsp?: ReadonlySet<string>;
 }
 
 export interface ArgsFilaRamal {
@@ -52,9 +55,9 @@ export interface ArgsFilaRamal {
 export function filaDeRamal(a: ArgsFilaRamal, d: DepsFilaRamal): TuberiaRow {
   const { t, con, esB: _esB, idxCon, esLlegada, bajada, gira, esDeriv, posDib } = a;
   const pts = t.el.pts || [];
-  /* Ramal final de derivación: SIEMPRE lleva 1 codo 90° y 1 tee (max, no suma — si el
-   * dibujo ya los contó no se duplican). Los 2 codos de llegada existen solo con bajada
-   * real (altDeriv del montante). */
+  /* Ramal final de derivación: SIEMPRE lleva 2 codos 90°, 1 tee, 1 VM y 1 DF (ped. usuario
+   *  2026-12-17; max, no suma — si el dibujo ya los contó no se duplican). Los 2 codos de
+   *  llegada existen solo con bajada real (altDeriv del montante). */
   const c90Base =
     contarAcc(t.acc, RE_CODO90) +
     (esLlegada && d.altDeriv !== null ? (codoEnVertice(t.acc, idxCon) ? 1 : 2) : 0);
@@ -79,12 +82,14 @@ export function filaDeRamal(a: ArgsFilaRamal, d: DepsFilaRamal): TuberiaRow {
     S: '',
     Lr: t.L + bajada,
     c45: contarAcc(t.acc, RE_CODO45),
-    c90: esDeriv ? Math.max(c90Base, 1) : c90Base,
+    c90: esDeriv ? Math.max(c90Base, 2) : c90Base,
     tee: esDeriv ? Math.max(teeBase, 1) : teeBase,
     mar: '',
     comp: '',
     ret: '',
-    esp: espDesdeAccMed(t.acc),
+    esp: esDeriv
+      ? espConDerivacion(espDesdeAccMed(t.acc, d.codigosEsp))
+      : espDesdeAccMed(t.acc, d.codigosEsp),
     leqOtros: '',
     zr: '',
     con,

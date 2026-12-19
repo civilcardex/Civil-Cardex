@@ -26,6 +26,7 @@ describe('mezclarOverrides — lo amarillo sobrevive por id estable', () => {
     prev.redes['p1'].ramales[0].fluyen = 3;
     prev.redes['p1'].ramales[0].dn = '1"';
     prev.redes['p1'].ramales[2].S = 3.5;
+    prev.redes['p1'].tramos[1].accManual = true;
     prev.redes['p1'].tramos[1].esp = 'DF';
     prev.tanque.vextra = 5;
     prev.notas = 'mis notas';

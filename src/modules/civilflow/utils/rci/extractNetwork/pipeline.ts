@@ -26,6 +26,7 @@ export function extraerRedDePiso(
   piso: { planId: string; label: string; doc: DrawingData | null },
   techo: number,
   avisos: AvisoRci[],
+  codigosEsp?: ReadonlySet<string>,
 ): RedDePiso {
   const vacio: RedDePiso = {
     red: null,
@@ -285,6 +286,7 @@ export function extraerRedDePiso(
     conectores,
     sinDeriv,
     flujoDesdeFin,
+    codigosEsp,
   });
 
   /* Paso 5 · Secciones sueltas (looseSections.ts): claves y agrupación de piezas
@@ -314,6 +316,7 @@ export function extraerRedDePiso(
     asignadosPorTrazo: conectadas.asignadosPorTrazo,
     nombreTDe: conectadas.nombreTDe,
     nombreR: conectadas.nombreR,
+    codigosEsp,
   });
 
   /* Paso 6 · Corrección XOR y salida (floorNetworkResult.ts): corrección de un único

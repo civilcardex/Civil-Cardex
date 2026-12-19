@@ -197,6 +197,63 @@ describe('rowsModelNodes · nudos definidos y mezcla con estado viejo', () => {
     }
   });
 
+  it('H-01: la mezcla conserva los especiales extraídos cuando el prev los trae vacíos', () => {
+    const doc: DrawingData = {
+      scaleM: 37.8,
+      ramales: [
+        ramalRci(
+          't1',
+          [
+            [0, 0],
+            [3.87, 0],
+          ],
+          3.87,
+          0,
+        ),
+        ramalRci(
+          't2',
+          [
+            [3.87, 0],
+            [5.79, 0],
+          ],
+          1.92,
+          0,
+        ),
+        ramalRci(
+          'r1',
+          [
+            [0, 0],
+            [-5, 0],
+          ],
+          5,
+          2,
+        ),
+      ],
+      bajantes: [montanteRci()],
+    };
+    const gris = extraerGris([{ planId: 'p1', label: 'P1', npt: 0, doc }]);
+    const prev = mezclarOverrides(gris, null).estado;
+    const filaGris = gris.estado.redes['p1']?.ramales[0];
+    if (!filaGris) throw new Error('la extracción no produjo ramales');
+    filaGris.esp = 'VM+DF';
+    const filaPrev = prev.redes['p1']?.ramales.find((r) => r.id === filaGris.id);
+    if (!filaPrev) throw new Error('el prev no trae la fila del gris');
+
+    filaPrev.esp = '';
+    const mezclado = mezclarOverrides(gris, prev).estado;
+    expect(mezclado.redes['p1']?.ramales.find((r) => r.id === filaGris.id)?.esp).toBe('VM+DF');
+
+    /* Lo digitado a mano (no vacío) sigue ganando sobre lo extraído del dibujo. */
+    filaPrev.esp = 'CW';
+    expect(
+      mezclarOverrides(gris, prev).estado.redes['p1'].ramales.find((r) => r.id === filaGris.id)
+        ?.esp,
+    ).toBe('VM+DF');
+    filaPrev.accManual = true;
+    const mezcladoManual = mezclarOverrides(gris, prev).estado;
+    expect(mezcladoManual.redes['p1']?.ramales.find((r) => r.id === filaGris.id)?.esp).toBe('CW');
+  });
+
   it.each([false, true])(
     'una tee conserva la salida del anfitrión con rociador aguas abajo=%s',
     (rocAbajo) => {

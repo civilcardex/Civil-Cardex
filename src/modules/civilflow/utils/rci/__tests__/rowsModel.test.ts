@@ -124,8 +124,20 @@ describe('rowsModel · tablas del piso activo contra el ejemplo de verificación
 
   it('montante y siamesa: ruta 500 gpm @ 127.36 psi y siamesa 125.1 psi', () => {
     const { R } = ejemploCalculado();
-    const sia = kvSiamesa(R.sia);
+    const sia = kvSiamesa(R.sia, R.sp.Preq);
     expect(sia[0].v).toBe('125,1');
+    /* Las seis filas de renderSiamesa del HTML (con unidad y referencia). */
+    expect(sia.map((k) => k.l)).toEqual([
+      'Presión requerida en las entradas',
+      'Caudal de diseño',
+      'Pérdidas por fricción',
+      'Cota de la siamesa',
+      'Siamesas × entradas de 2½"',
+      'Letrero',
+    ]);
+    expect(sia[1].v).toBe('500');
+    expect(sia[1].nota).toContain('psi en la salida más remota');
+    expect(sia[5].v).toContain('MONTANTE');
   });
 });
 
@@ -379,7 +391,7 @@ describe('rowsModelRci2 · mapa de navegación (RUTA_DE + SUBS_POR_TAB)', () => 
     expect(RUTA_DE(['gabinetes'])).toEqual({ tab: 'gabinetes', sub: 'ruta' });
     expect(RUTA_DE(['perfil'])).toEqual({ tab: 'perfil', sub: 'grafico' });
     expect(RUTA_DE(['bomba'])).toEqual({ tab: 'bomba', sub: 'demanda' });
-    expect(RUTA_DE(['sismo'])).toEqual({ tab: 'sismo', sub: 'criterios' });
+    expect(RUTA_DE(['sismo'])).toEqual({ tab: 'sismo', sub: 'riostras' });
     expect(RUTA_DE([])).toEqual({ tab: 'verificaciones', sub: 'todas' });
   });
 

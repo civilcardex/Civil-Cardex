@@ -2,7 +2,7 @@
 // el motor de dibujo, geometría (distancias, proyecciones sobre polilíneas, ángulos), accesorios
 // dibujados, álgebra de posiciones del tronco y la decisión de conexión de un ramal. Todo sin
 // estado: entra dibujo, sale decisión. Ej: mejorConexion dice dónde cuelga R1 del tronco.
-import { num } from '../../../lib/rci/hydraulics.ts';
+import { num, parseEsp } from '../../../lib/rci/hydraulics.ts';
 import type { RawElement } from '../../drawingSyncTypes.ts';
 import type { AccDib, Punto, TrazoDib, TramoTronco } from './types.ts';
 import { distToSegment, proyectarEnSegmento } from '../../../lib/shared/geometry.ts';
@@ -206,17 +206,50 @@ export function contarAcc(acc: readonly { tipo: string }[], re: RegExp): number 
 }
 
 /** Códigos de especiales del catálogo por defecto (ESP_DEF) colocados como MARCA accMed en el
- *  trazo (desplegable Fase 4) → texto esp de la fila («VA+2DF»). Los códigos de usuario fuera
- *  del catálogo por defecto entran por el modal de accesorios, no por el dibujo. */
-const RE_ESP_MED = /^(VA|DF|CW|VG|VAN|FY)$/i;
-export function espDesdeAccMed(acc: readonly { tipo: string }[]): string {
+ *  trazo (desplegable Fase 4) → texto esp de la fila («VA+2DF»). Los códigos personales del
+ *  catálogo del proyecto (H-02) también cuentan si vienen en `codigos` (los hilvana
+ *  extraerGris desde el catálogo activo); el motor resuelve su pérdida por ese mismo
+ *  catálogo (espLoss en hydraulics.ts), así que contarlos aquí es seguro. */
+const RE_ESP_MED = /^(VA|DF|CW|VG|VAN|FY|VM)$/i;
+
+/** Normaliza un catálogo de especiales a conjunto de códigos en MAYÚSCULAS para comparar
+ *  contra las marcas accMed. Ej: [{cod:' avm '}] -> Set {'AVM'}.
+ *  @param esp - Catálogo del proyecto (RciState.esp) o undefined.
+ *  @returns Códigos normalizados, sin vacíos. */
+export function conjuntoCodigosEsp(esp: readonly { cod?: unknown }[] | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const e of esp || []) {
+    const cod = String(e?.cod ?? '')
+      .trim()
+      .toUpperCase();
+    if (cod) out.add(cod);
+  }
+  return out;
+}
+
+export function espDesdeAccMed(
+  acc: readonly { tipo: string }[],
+  codigos?: ReadonlySet<string>,
+): string {
   const conteo = new Map<string, number>();
   for (const a of acc) {
     const cod = String(a.tipo || '')
       .trim()
       .toUpperCase();
-    if (RE_ESP_MED.test(cod)) conteo.set(cod, (conteo.get(cod) ?? 0) + 1);
+    if (RE_ESP_MED.test(cod) || codigos?.has(cod)) conteo.set(cod, (conteo.get(cod) ?? 0) + 1);
   }
+  return [...conteo.entries()].map(([cod, n]) => `${n > 1 ? n : ''}${cod}`).join('+');
+}
+
+/** El ramal final de derivación siempre lleva 1 válvula mariposa (VM) y 1 detector de flujo
+ *  (DF) en su esp (ped. usuario 2026-12-17): se suman si faltan, sin duplicar los dibujados.
+ *  El texto esp sigue el formato de parseEsp («VA+2DF»); aquí solo se garantiza VM y DF ≥ 1. */
+export function espConDerivacion(esp: string): string {
+  const conteo = new Map<string, number>();
+  for (const { cod, n } of parseEsp(esp)) {
+    conteo.set(cod, (conteo.get(cod) ?? 0) + n);
+  }
+  for (const cod of ['VM', 'DF']) if (!conteo.has(cod)) conteo.set(cod, 1);
   return [...conteo.entries()].map(([cod, n]) => `${n > 1 ? n : ''}${cod}`).join('+');
 }
 

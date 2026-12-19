@@ -61,6 +61,8 @@ export interface ArgsFilasConectadas {
   conectores: readonly ConectorResuelto[];
   sinDeriv: boolean;
   flujoDesdeFin: Map<string, boolean>;
+  /** Códigos especiales del catálogo del proyecto (H-02); undefined = solo estándar. */
+  codigosEsp?: ReadonlySet<string>;
 }
 
 /** Filas conectadas ya emitidas, con aristas, numeradores y registros que las fases
@@ -163,6 +165,9 @@ export function emitirFilasConectadas(args: ArgsFilasConectadas): ResultadoFilas
         x.orden - y.orden,
     );
   const ramalesRows: TuberiaRow[] = [];
+  /* Ramales finales de derivación sin rociadores que salen como TRAMO (ver el bucle): se
+   *  nombran con la etiqueta del dibujo al cerrar el bloque de tramos, como el tronco. */
+  const derivTramos: { fila: TuberiaRow; idTrazo: string }[] = [];
   /* Puntos donde la pasada principal YA contó su tee (auto por giro o dibujada en la entrega):
    * la pasada de intersecciones no los vuelve a contar (una tee por intersección). */
   const puntosTeeCubiertos: Punto[] = [];
@@ -269,6 +274,7 @@ export function emitirFilasConectadas(args: ArgsFilasConectadas): ResultadoFilas
           delExtremo,
           numerosRociador: (accs) => numerosRociadorEn(accs, asignadosPorTrazo.get(t.orden)),
           nombreR,
+          codigosEsp: args.codigosEsp,
         },
       );
       for (const f of filasSplit.ramales) {
@@ -314,10 +320,34 @@ export function emitirFilasConectadas(args: ArgsFilasConectadas): ResultadoFilas
         delExtremo,
         numerosRociador: () => numerosRociadorEn(t.acc, asignadosPorTrazo.get(t.orden)),
         altDeriv,
+        codigosEsp: args.codigosEsp,
       },
     );
-    ramalesRows.push(filaEntera);
-    aristaDeFilaEntera.set(filaEntera, registrarAristaRamal(filaEntera));
+    /* Ramal definido como DERIVACIÓN y sin rociadores que fluyen: va a la tabla de TRAMOS
+     * (ped. usuario 2026-12-17) como conducción claveRemota→con, conservando id, accesorios
+     * (VM+DF automáticos ya van en su esp) y desglose. Con rociadores o sin nudo remoto
+     * resoluble queda en Ramales: como tramo perdería sus rociadores del cálculo. */
+    if (esDeriv && t.roci === 0 && claveRemota && claveRemota !== con && con) {
+      const tramoDeriv: TuberiaRow = {
+        ...filaEntera,
+        de: claveRemota,
+        a: con,
+        L: filaEntera.Lr,
+        desgPlanta: t.L,
+        ...(esLlegada ? { desgBajada: bajada } : {}),
+      };
+      delete tramoDeriv.dib;
+      delete tramoDeriv.fluDib;
+      delete tramoDeriv.fluyen;
+      delete tramoDeriv.con;
+      delete tramoDeriv.nudoEntrada;
+      delete tramoDeriv.Lr;
+      iR--; /* el correlativo R consumido por la fila entera se reutiliza en la siguiente */
+      derivTramos.push({ fila: tramoDeriv, idTrazo: String(t.id) });
+    } else {
+      ramalesRows.push(filaEntera);
+      aristaDeFilaEntera.set(filaEntera, registrarAristaRamal(filaEntera));
+    }
     /* La tee de esta entrega ya contó (auto por giro o dibujada en idxCon): queda cubierta
      * para que la pasada de intersecciones no la duplique. */
     if (conecta && (gira || teesEnVertice(t.acc, idxCon) > 0))
@@ -361,6 +391,11 @@ export function emitirFilasConectadas(args: ArgsFilasConectadas): ResultadoFilas
     f.nombre = `T${++iT}`;
     tramosRows.push(f);
     registrarAristaTramo(f);
+  }
+  for (const { fila, idTrazo } of derivTramos) {
+    fila.nombre = nombreTDe(rotuloDeTrazo.get(idTrazo) || '');
+    tramosRows.push(fila);
+    registrarAristaTramo(fila);
   }
   /* H-19a: nodos definidos del extremo remoto cuando su nombre colisiona con una clave
    * ya usada (trunkRow pide clave automática): entran al registro final de nodos abajo,
@@ -433,8 +468,13 @@ export function emitirFilasConectadas(args: ArgsFilasConectadas): ResultadoFilas
       }
   }
   for (const c of conectores) {
-    const filaConector = filaDeConector(c, letraDeriv, sinDeriv, textoExtremo, () =>
-      nombreTDe(rotuloDeTrazo.get(String(c.t.id)) || ''),
+    const filaConector = filaDeConector(
+      c,
+      letraDeriv,
+      sinDeriv,
+      textoExtremo,
+      () => nombreTDe(rotuloDeTrazo.get(String(c.t.id)) || ''),
+      args.codigosEsp,
     );
     const teeEn = aplicarAccesoriosGeometricosConector(
       filaConector,

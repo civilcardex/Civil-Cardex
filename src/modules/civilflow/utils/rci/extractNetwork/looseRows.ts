@@ -39,8 +39,10 @@ export function filasDeSeccionesSueltas(a: {
    *  TODO el piso (nombreTDe), no por trazo (H-20). '' → numeración T clásica. */
   nombreT: (rotulo: string) => string;
   nombreR: () => string;
+  /** Códigos especiales del catálogo del proyecto (H-02). */
+  codigosEsp?: ReadonlySet<string>;
 }): SeccionSuelta {
-  const { t, bs, rotulo, iniDibujo, finDibujo, numerosRociador, nombreT, nombreR } = a;
+  const { t, bs, rotulo, iniDibujo, finDibujo, numerosRociador, nombreT, nombreR, codigosEsp } = a;
   const pts = t.el.pts || [];
   const totalPx = totalPxDe(pts);
   const accFrac = (idx: number): number => {
@@ -92,7 +94,7 @@ export function filasDeSeccionesSueltas(a: {
       mar: '',
       comp: '',
       ret: '',
-      esp: espDesdeAccMed(enSeccion),
+      esp: espDesdeAccMed(enSeccion, codigosEsp),
       leqOtros: '',
       id: partido ? `${t.id}#s${k}${entreDefinidos ? 't' : 'r'}` : t.id,
       desgPlanta: L,
@@ -136,7 +138,7 @@ export function filasDeSeccionesSueltas(a: {
         mar: '',
         comp: '',
         ret: '',
-        esp: espDesdeAccMed(t.acc),
+        esp: espDesdeAccMed(t.acc, codigosEsp),
         leqOtros: '',
         id: partido ? `${t.id}#s0${entreDefinidos ? 't' : 'r'}` : t.id,
         desgPlanta: t.L,

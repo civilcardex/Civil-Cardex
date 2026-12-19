@@ -26,10 +26,11 @@
  * con raíz vacía (los avisos de conexión los pone computeRed al calcular) y el ramal marcado
  * «ramal final de derivación» aporta su fila R garantizada (≥1 codo 90° y ≥1 tee). */
 
-import { ESP_DEF } from '../../lib/rci/tables.ts';
+import { ESP_DEF, type EspAcc } from '../../lib/rci/tables.ts';
 import type { MontCfg, MontanteCfg, PisoRow, RciState, Red } from '../../lib/rci/types.ts';
 import type { DrawingData } from '../drawingSyncTypes.ts';
 import { extraerRedDePiso, TECHO_DEF } from './ExtractNetwork.ts';
+import { conjuntoCodigosEsp } from './extractNetwork/puras.ts';
 import type { AvisoRci } from './ExtractNetwork.ts';
 import type { GrisRci, MontDibujo } from './mergeNetworkEdits.ts';
 
@@ -54,12 +55,16 @@ export interface PisoRciFuente {
 interface OpcionesExtract {
   /** Altura del techo en m sobre el NPT (Nivel de Piso Terminado); 5.3 por defecto en Fase 1. */
   techo?: number;
+  /** Catálogo de especiales del proyecto (RciState.esp): sus códigos personalizados también
+   *  se cuentan desde las marcas accMed del dibujo (H-02). Sin él solo cuentan los estándar. */
+  catalogoEsp?: readonly EspAcc[];
 }
 
 /** Extrae la parte "gris con candado" del estado RCI (Red Contra Incendio) desde los trazos dibujados de cada piso.
  *  Ej: extraerGris([{ planId: '7', label: 'P1', npt: 0, doc }]).estado.redes['7'].ramales[0].dib = 5. */
 export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: OpcionesExtract): GrisRci {
   const techo = opciones?.techo ?? TECHO_DEF;
+  const codigosEsp = opciones?.catalogoEsp ? conjuntoCodigosEsp(opciones.catalogoEsp) : undefined;
   const avisos: AvisoRci[] = [];
 
   /* Pisos: uno por plano, ordenados por NPT (el motor los agrupa y calcula en ese orden).
@@ -106,7 +111,7 @@ export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: Opciones
   };
   let montDibujo: MontDibujo = { mat: null, dn: null, altDeriv: null };
   for (const piso of pisos) {
-    const rdp = extraerRedDePiso(piso, techo, avisos);
+    const rdp = extraerRedDePiso(piso, techo, avisos, codigosEsp);
     if (!rdp.red) continue;
     redes[piso.planId] = rdp.red;
     const idx = idxPorPlanId.get(piso.planId);

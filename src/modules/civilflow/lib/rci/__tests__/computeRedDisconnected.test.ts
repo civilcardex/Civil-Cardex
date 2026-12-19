@@ -128,6 +128,32 @@ describe('computeRed con filas exportadas sin conexión', () => {
     expect(rd.errs).toEqual(['Ningún ramal llega al nudo D.']);
   });
 
+  it('raíz sin nudo definido: el aviso dice «a la derivación», nunca una clave interna fantasma', () => {
+    /* Ped. usuario 2026-12-18: «no hay ningún nudo D» — la raíz D es una clave automática sin
+     * registro definido en el dibujo; el mensaje no debe inventar un nudo con ese nombre. */
+    const red: Red = {
+      raiz: 'D',
+      nodos: {
+        A: { z: 0, def: true, nombre: 'A' },
+        B: { z: 0, def: true, nombre: 'B' },
+      },
+      tramos: [],
+      ramales: [
+        {
+          nombre: 'R1',
+          con: 'A',
+          dib: 1,
+          fluDib: 1,
+          Lr: 5,
+          mat: 'Acero SCH 40',
+          dn: '1"',
+        },
+      ],
+    };
+    const rd = computeRed(red, 'D', ro, ctx);
+    expect(rd.errs).toEqual(['Ningún ramal llega a la derivación.']);
+  });
+
   it('camino a la derivación por un tramo suelto (sinConexion): SÍ se avisa la interrupción hidráulica', () => {
     /* Los tramos sinConexion quedan fuera del cálculo hidráulico, así que tampoco
      * cuentan para la componente que llega a la raíz: el mensaje «se interrumpe»

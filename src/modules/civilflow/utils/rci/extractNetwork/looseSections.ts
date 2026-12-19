@@ -41,6 +41,8 @@ export interface ArgsSeccionesSueltas {
   asignadosPorTrazo: ReadonlyMap<number, ReadonlyMap<number, number>>;
   nombreTDe: (rotuloTrazo: string) => string;
   nombreR: () => string;
+  /** Códigos especiales del catálogo del proyecto (H-02). */
+  codigosEsp?: ReadonlySet<string>;
 }
 
 /**
@@ -307,6 +309,7 @@ export function procesarSeccionesSueltas(args: ArgsSeccionesSueltas): Map<string
          * ya no repiten el nombre T pelado en todo el piso. */
         nombreT: nombreTDe,
         nombreR,
+        codigosEsp: args.codigosEsp,
       });
       for (const f of filasSec.tramos) {
         tramosRows.push(f);

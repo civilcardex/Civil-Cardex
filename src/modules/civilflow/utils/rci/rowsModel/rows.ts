@@ -370,8 +370,9 @@ export interface FilaTramoRci {
   ret?: number | null;
   esp?: string;
   leqOtros?: number | null;
-  /** Tee de PASO RECTO detectada en el extractor: se muestra en Accesorios pero NO suma
-   *  Leq (el fitting ya lo paga el tramo que gira en esa misma unión; sin doble conteo). */
+  /** Tee de PASO RECTO detectada en el extractor: la columna Accesorios la cuenta por ramal
+   *  (con su Leq, ped. usuario), pero la hidráulica/conteo por diámetro la cargan una sola
+   *  vez, en el tramo que gira de la misma unión. */
   teePaso?: boolean;
 }
 

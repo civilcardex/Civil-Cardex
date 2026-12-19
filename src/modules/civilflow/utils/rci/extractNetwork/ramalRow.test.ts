@@ -82,7 +82,7 @@ describe('filaDeRamal', () => {
     });
   });
 
-  it('ramal final de derivación: garantiza 1 codo y 1 tee como mínimo', () => {
+  it('ramal final de derivación: garantiza 2 codos, 1 tee, VM y DF como mínimo', () => {
     const f = filaDeRamal(
       args({
         t: trazo({ acc: [] }),
@@ -93,9 +93,11 @@ describe('filaDeRamal', () => {
       }),
       deps(),
     );
-    expect(f.c90).toBe(1);
+    expect(f.c90).toBe(2);
     expect(f.tee).toBe(1);
     expect(f.derivFinal).toBe(true);
+    expect(String(f.esp || '')).toContain('VM');
+    expect(String(f.esp || '')).toContain('DF');
   });
 
   it('la tee de paso junto a un rociador fuera del nudo (idx 0, idxCon=1) no se cuenta; la automática por giro sí', () => {

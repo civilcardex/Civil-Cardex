@@ -92,6 +92,7 @@ export function mezclarOverrides(gris: GrisRci, prev?: RciState | null): MezclaR
 
   /* Secciones 100% amarillas: si el prev las trae, ganan completas. */
   const est: RciState = {
+    revisionLocal: prev?.revisionLocal,
     meta: prev?.meta ?? g.meta,
     local: prev?.local ?? g.local,
     clas: prev?.clas ?? g.clas,
@@ -302,7 +303,7 @@ function mezclarFilas(
         dn: grisFila.dn && grisFila.dn !== 'auto' ? grisFila.dn : siPrev(p?.dn, ''),
         mat: grisFila.mat || siPrev(p?.mat, ''),
         S: siPrev(p?.S, ''),
-        esp: siPrev(p?.esp, ''),
+        esp: manual ? (p?.esp ?? '') : grisFila.esp || '',
         leqOtros: siPrev(p?.leqOtros, ''),
         mar: siPrev(p?.mar, ''),
         comp: siPrev(p?.comp, ''),
@@ -316,11 +317,22 @@ function mezclarFilas(
         accManual: manual ? true : grisFila.accManual,
       };
     }
+    /* Tramos: mat/dn editados a mano (dnManual/matManual, los deja setTramo) tienen precedencia
+     * sobre el dibujo — el estado hidráulico es la autoridad única. Sin marca, manda el dibujo
+     * (gris) como antes. «auto» manual gana sobre un Ø concreto del dibujo. */
+    const dnManual = p?.dnManual === true || p?.dnManual === 'true';
+    const matManual = p?.matManual === true || p?.matManual === 'true';
     return {
       ...grisFila,
-      mat: grisFila.mat || siPrev(p?.mat, ''),
-      dn: grisFila.dn && grisFila.dn !== 'auto' ? grisFila.dn : siPrev(p?.dn, ''),
-      esp: siPrev(p?.esp, ''),
+      mat: matManual ? siPrev(p?.mat, grisFila.mat || '') : grisFila.mat || siPrev(p?.mat, ''),
+      dn: dnManual
+        ? p?.dn || 'auto'
+        : grisFila.dn && grisFila.dn !== 'auto'
+          ? grisFila.dn
+          : siPrev(p?.dn, ''),
+      ...(dnManual ? { dnManual: true } : {}),
+      ...(matManual ? { matManual: true } : {}),
+      esp: manual ? (p?.esp ?? '') : grisFila.esp || '',
       leqOtros: siPrev(p?.leqOtros, ''),
       mar: siPrev(p?.mar, ''),
       comp: siPrev(p?.comp, ''),

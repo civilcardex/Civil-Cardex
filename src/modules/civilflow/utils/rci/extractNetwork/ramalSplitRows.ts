@@ -10,6 +10,7 @@ import {
   RE_TEE,
   codoEnVertice,
   contarAcc,
+  espConDerivacion,
   espDesdeAccMed,
   lonSeg,
   totalPxDe,
@@ -51,6 +52,8 @@ export interface DepsFilasSplit {
   } | null;
   /** Etiqueta R de la fila (R1, R2…). */
   nombreR: () => string;
+  /** Códigos especiales del catálogo del proyecto (H-02). */
+  codigosEsp?: ReadonlySet<string>;
 }
 
 /**
@@ -153,7 +156,7 @@ export function filasDeSeccionesPartidas(
         mar: '',
         comp: '',
         ret: '',
-        esp: espDesdeAccMed(enSeccion),
+        esp: espDesdeAccMed(enSeccion, d.codigosEsp),
         leqOtros: '',
         zr: '',
         con: sec.post,
@@ -162,7 +165,7 @@ export function filasDeSeccionesPartidas(
       };
       if (esDeriv && esTermDown) {
         filaS.derivFinal = true;
-        filaS.c90 = Math.max(filaS.c90 as number, 1);
+        filaS.c90 = Math.max(filaS.c90 as number, 2);
         filaS.tee = Math.max(filaS.tee as number, 1);
       }
       const numsSec = d.numerosRociador(enSeccion);
@@ -183,7 +186,32 @@ export function filasDeSeccionesPartidas(
           .sort((x, y) => x - y);
         filaS.posConDib = Lsec + bajadaSec;
       }
-      ramales.push(filaS);
+      /* Sección terminal de derivación SIN rociadores que fluyen: sale como TRAMO (misma
+       * regla que la fila entera en connectedRows.ts) si tiene nudo de entrada resoluble. */
+      if (esDeriv && esTermDown && fluAcc.length === 0 && sec.pre) {
+        filaS.esp = espConDerivacion(filaS.esp || '');
+        tramos.push({
+          ...filaS,
+          de: sec.pre,
+          a: sec.post,
+          L: filaS.Lr,
+          id: `${t.id}#s${j}t`,
+        } as TuberiaRow);
+        const filaT = tramos[tramos.length - 1];
+        delete filaT.dib;
+        delete filaT.fluDib;
+        delete filaT.fluyen;
+        delete filaT.con;
+        delete filaT.nudoEntrada;
+        delete filaT.Lr;
+        delete filaT.rocDibIni;
+        delete filaT.rocDibFin;
+        delete filaT.posDib;
+        delete filaT.posConDib;
+      } else {
+        if (esDeriv && esTermDown) filaS.esp = espConDerivacion(filaS.esp || '');
+        ramales.push(filaS);
+      }
     } else {
       tramos.push({
         nombre: '',
@@ -200,7 +228,7 @@ export function filasDeSeccionesPartidas(
         mar: '',
         comp: '',
         ret: '',
-        esp: espDesdeAccMed(enSeccion),
+        esp: espDesdeAccMed(enSeccion, d.codigosEsp),
         leqOtros: '',
         id: `${t.id}#s${j}t`,
         desgPlanta: Lsec,
@@ -264,7 +292,7 @@ export function filasDeSeccionesPartidas(
       mar: '',
       comp: '',
       ret: '',
-      esp: espDesdeAccMed(t.acc),
+      esp: espDesdeAccMed(t.acc, d.codigosEsp),
       leqOtros: '',
       id: `${t.id}#sendt`,
       desgPlanta: t.L,

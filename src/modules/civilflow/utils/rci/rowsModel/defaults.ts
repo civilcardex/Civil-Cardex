@@ -3,6 +3,7 @@
  *  Ej: RIESGOS[0] = 'Riesgo leve' (la primera opción del select de riesgo). */
 
 import {
+  ESP_DEF,
   HZ,
   NOM,
   PIPES,
@@ -155,6 +156,19 @@ export function sembrarRci(est: RciState, metaProyecto = ''): RciState {
 
   /* El material de cada red y de sus filas NO se siembra (ped. usuario 2026-11-20): nace
      vacío y el diseñador elige (el motor cae a Acero SCH 40 al calcular). */
+  /* VM por defecto en el catálogo (ped. usuario 2026-12-17): si el catálogo guardado es el
+   *  default viejo intacto (VA,DF,CW,VG,VAN,FY), se le añade la mariposa; un catálogo
+   *  editado por el usuario (incl. VM borrado a propósito) no se toca. */
+  let esp = est.esp;
+  const codigosEsp = (esp || []).map((e) => String(e.cod || '').toUpperCase());
+  const defViejo = ['VA', 'DF', 'CW', 'VG', 'VAN', 'FY'];
+  if (codigosEsp.length === defViejo.length && defViejo.every((c) => codigosEsp.includes(c))) {
+    const vm = ESP_DEF().find((e) => e.cod === 'VM');
+    if (vm) {
+      esp = [...(esp || []), vm];
+      cambio = true;
+    }
+  }
   if (!cambio) return est;
   return {
     ...est,
@@ -168,6 +182,7 @@ export function sembrarRci(est: RciState, metaProyecto = ''): RciState {
     sia,
     bomba,
     mont,
+    ...(esp !== est.esp ? { esp } : {}),
     pisos: { ...est.pisos, rows, tipoRep: tipos.length ? tipoRep : est.pisos.tipoRep },
   };
 }

@@ -210,6 +210,9 @@ describe('extraerGris — export sin montante y ramal final de derivación', () 
     expect(fila?.derivFinal).toBe(true);
     expect(Number(fila?.c90)).toBeGreaterThanOrEqual(1);
     expect(Number(fila?.tee)).toBeGreaterThanOrEqual(1);
+    /* VM + DF automáticos en el esp de la derivación (ped. usuario 2026-12-17). */
+    expect(String(fila?.esp || '')).toContain('VM');
+    expect(String(fila?.esp || '')).toContain('DF');
     /* Sin flag el mismo dibujo NO garantiza nada: c90 vuelve a lo dibujado (0). */
     const docSin = docP1();
     docSin.ramales!.push(
@@ -228,6 +231,7 @@ describe('extraerGris — export sin montante y ramal final de derivación', () 
     );
     expect(sin?.derivFinal).toBeFalsy();
     expect(Number(sin?.c90)).toBe(0);
+    expect(String(sin?.esp || '')).not.toContain('VM');
   });
 
   it('(c) al quitar el flag y re-extraer, la fila vuelve a sus accesorios dibujados', () => {
@@ -248,7 +252,7 @@ describe('extraerGris — export sin montante y ramal final de derivación', () 
       (r) => r.id === 'p1|r9',
     );
     expect(antes?.derivFinal).toBe(true);
-    expect(Number(antes?.c90)).toBe(1); // garantizado por el flag (no había codo dibujado)
+    expect(Number(antes?.c90)).toBe(2); // garantizado por el flag (no había codo dibujado)
 
     const sinFlag = docP1();
     sinFlag.ramales!.push(

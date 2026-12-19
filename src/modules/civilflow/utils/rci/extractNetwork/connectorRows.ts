@@ -44,6 +44,7 @@ export function filaDeConector(
   sinDeriv: boolean,
   textoExtremo: (el: RawElement, esIni: boolean) => string,
   nombreDe: () => string,
+  codigosEsp?: ReadonlySet<string>,
 ): TuberiaRow {
   /* Orientación hidráulica: el conector sale en el orden dibujado (ini→fin), pero el tramo
    * debe descargar HACIA la derivación. Si un extremo es la derivación y el otro no, se
@@ -64,7 +65,7 @@ export function filaDeConector(
     mar: '',
     comp: '',
     ret: '',
-    esp: espDesdeAccMed(c.t.acc),
+    esp: espDesdeAccMed(c.t.acc, codigosEsp),
     leqOtros: '',
     id: c.t.id,
     desgPlanta: c.t.L,

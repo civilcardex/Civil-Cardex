@@ -13,6 +13,9 @@ export interface KvRci {
   v: string;
   u?: string;
   nota?: string;
+  /** Valor destacado (el `hl` del HTML: el valor en rojo de incendio). Ej: la presión
+   *  exigida en la brida o el NPSH disponible. */
+  hl?: boolean;
 }
 
 /** Criterios de rociadores — tabla 1 «Rociador y área de diseño» (9 filas, orden del HTML de
@@ -157,8 +160,10 @@ export function kvRociadorCobertura(ro: Criterios, Nop: number | null): KvRci[] 
   ];
 }
 
-/** Resultados de la siamesa (conexión de bomberos). Ej: el ejemplo pide 125.1 psi con 500 gpm. */
-export function kvSiamesa(sia: SiaResult | null): KvRci[] {
+/** Resultados de la siamesa (conexión de bomberos), como renderSiamesa del HTML: seis filas
+ *  con unidad y referencia. preqSalida = presión en la salida más remota (nota del caudal).
+ *  Ej: el ejemplo pide 125.1 psi con 500 gpm. */
+export function kvSiamesa(sia: SiaResult | null, preqSalida?: number | null): KvRci[] {
   if (!sia)
     return [
       {
@@ -167,16 +172,53 @@ export function kvSiamesa(sia: SiaResult | null): KvRci[] {
         nota: 'se activa cuando el código exige montantes (Normativa local)',
       },
     ];
+  const S = sia.S;
+  const res = sia.res;
+  const pfT = res && res.valid ? res.rows.reduce((a, o) => a + (o.ok ? (o.Pf ?? 0) : 0), 0) : null;
+  const letrero = `${sia.combinado ? 'MONTANTE Y ROCIADORES' : 'MONTANTE'}${
+    sia.P !== null && sia.P > 150 ? ` ≥ ${Math.ceil(sia.P)} PSI` : ''
+  }`;
   return [
     {
       l: 'Presión requerida en las entradas',
       v: sia.P !== null ? f1(sia.P, 1) : '—',
       u: 'psi',
-      nota:
-        sia.P !== undefined && sia.Q !== null
-          ? `con ${f1(sia.Q, 1)} gpm del carro de bomberos`
-          : 'complete material, Ø y L de la siamesa',
+      nota: 'La entrega el carro de bomberos',
     },
-    { l: 'Altura de la conexión', v: f1(sia.z), u: 'm', nota: 'sobre el andén (0,46–1,22 m)' },
+    {
+      l: 'Caudal de diseño',
+      v: sia.Q !== null ? f1(sia.Q, 0) : '—',
+      u: 'gpm',
+      nota:
+        preqSalida !== undefined && preqSalida !== null
+          ? `NFPA 14; ${f1(preqSalida)} psi en la salida más remota`
+          : 'NFPA 14',
+    },
+    {
+      l: 'Pérdidas por fricción',
+      v: pfT !== null ? f1(pfT, 1) : '—',
+      u: 'psi',
+      nota: 'Montante y tubería de la siamesa',
+    },
+    {
+      l: 'Cota de la siamesa',
+      v: f1(sia.z),
+      u: 'm',
+      nota: 'Sobre el eje de la bomba',
+    },
+    {
+      l: 'Siamesas × entradas de 2½"',
+      v: `${Number(S.n) || 1} × ${Number(S.entradas) || 2}`,
+      u: 'un',
+      nota: S.rosca || 'Rosca del cuerpo de bomberos',
+    },
+    {
+      l: 'Letrero',
+      v: letrero,
+      nota:
+        sia.P !== null && sia.P > 150
+          ? 'Más de 150 psi: se indica la presión'
+          : '≤ 150 psi: no se exige la presión',
+    },
   ];
 }
