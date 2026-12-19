@@ -127,7 +127,7 @@ async function cerrarAviso(
   admin: ReturnType<typeof clienteAdmin>,
   proveedorId: string,
 ): Promise<void> {
-  await admin
+  const { error, data } = await admin
     .from('app_subscription_emails')
     .update({
       enviado_en: new Date().toISOString(),
@@ -135,7 +135,10 @@ async function cerrarAviso(
       detalle: { motivo: 'cobro_exitoso' },
     })
     .eq('clave', correo.clave)
-    .eq('intentos', correo.intentos);
+    .eq('intentos', correo.intentos)
+    .select('clave')
+    .single();
+  if (error || !data) throw new Error('registro_no_actualizado');
 }
 
 Deno.serve(async (req) => {
@@ -210,12 +213,14 @@ Deno.serve(async (req) => {
       if (!response.ok) throw new Error(`proveedor_http_${response.status}`);
       const { id } = await response.json();
       if (typeof id !== 'string' || !id) throw new Error('respuesta_sin_identificador');
-      const { error: persistencia } = await admin
+      const { error: persistencia, data: actualizado } = await admin
         .from('app_subscription_emails')
         .update({ enviado_en: new Date().toISOString(), proveedor_id: id })
         .eq('clave', correo.clave)
-        .eq('intentos', correo.intentos);
-      if (persistencia) throw new Error('registro_no_actualizado');
+        .eq('intentos', correo.intentos)
+        .select('clave')
+        .single();
+      if (persistencia || !actualizado) throw new Error('registro_no_actualizado');
       enviados++;
     } catch (err) {
       fallidos++;
