@@ -8,22 +8,16 @@
  * impresa: sin franjas, como en el HTML). */
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import type { BombaResult, Edificio, PisoOut, Tips, Tipologia } from '../../lib/rci/types';
+import type { BombaResult, Edificio, Tips, Tipologia } from '../../lib/rci/types';
 
-/** Piso con cota de derivación válida (zT ≠ null): el que dibuja fila y franja pfhit. */
-type PisoConZ = PisoOut & { zT: number };
-
-/** Estado del overlay: piso bajo el cursor + posición del cursor en viewport (fija el tarjeta). */
-interface TipPerfil {
-  o: PisoConZ;
-  x: number;
-  y: number;
-}
 import { colorTip, fmtNum, temaRci, type TemaRci } from './RCISvgSchemas';
 import { calcularLayoutPerfilPresion, posicionesLeyenda } from './pressureProfileLayout';
 import { PressureAxes } from './PressureAxes';
 import { PressureCurves } from './PressureCurves';
 import { PressureLegend } from './PressureLegend';
+import { PerfilTipCard, type PisoConZ, type TipPerfil } from './RCISvgProfileTip.tsx';
+import { PressureFloorData } from './PressureFloorData.tsx';
+import { PressureFloorStates } from './PressureFloorStates.tsx';
 
 /** Perfil de presiones: montante, curvas y estado por piso (ver cabecera). `sp` dibuja la línea
  *  de 100 psi de la válvula reguladora 1½"; `rep` usa la paleta de la memoria impresa. Ej: con
@@ -64,7 +58,6 @@ export function PerfilSvg({
   const { Pc, W, mx, dx0, x0, sx, H, y1, Y, X } = layout;
   /* Fin de las líneas de la zona izquierda: justo antes de la tabla de datos. */
   const xFinIzq = dx0 - 9;
-  const n1 = (v: number | null | undefined) => fmtNum(v, 1);
   const PSIM = 0.433 * 3.28084;
   const js = bomba?.JkStart,
     jp = bomba?.JkStop;
@@ -127,118 +120,19 @@ export function PerfilSvg({
   /* Tarjeta del HTML (pfTip): título del piso + derivación, tabla de presiones y avisos. Va
    * en portal a <body> (como el appendChild del HTML): dentro del sheet su `position: fixed`
    * quedaba contenida por un ancestro y salía muy abajo del cursor (ped. usuario). */
-  const tarjetaTip = tip ? (
-    <div
-      ref={tipRef}
-      className="pftip"
-      style={{
-        position: 'fixed',
-        zIndex: 60,
-        left:
-          typeof window !== 'undefined'
-            ? Math.max(10, Math.min(tip.x + 14, window.innerWidth - 350))
-            : tip.x + 14,
-        top:
-          typeof window !== 'undefined'
-            ? Math.max(10, Math.min(tip.y + 14, window.innerHeight - (tipH || 240) - 10))
-            : tip.y + 14,
-        background: c.surf,
-        border: `1px solid ${c.lineStrong}`,
-        borderTop: `3px solid ${c.steel}`,
-        borderRadius: 8,
-        boxShadow: '0 10px 28px rgba(0,0,0,.18)',
-        padding: '8px 12px',
-        fontSize: 12.5,
-        color: c.ink,
-        pointerEvents: 'none',
-        maxWidth: 340,
-      }}
-    >
-      <b>{tip.o.f.nombre}</b>{' '}
-      <span style={{ color: c.muted }}>
-        (
-        {(tip.o.tId ? tipMap.get(tip.o.tId)?.tipo : undefined) ||
-          tip.o.t?.g.tipo ||
-          tip.o.tId ||
-          '—'}
-        ) — derivación a {fmtNum(tip.o.zT, 2)} m del eje de la bomba
-      </span>
-      <table style={{ borderCollapse: 'collapse', marginTop: 4 }}>
-        <tbody>
-          {(
-            [
-              ['Caudal del piso', n1(tip.o.Q), 'gpm', c.ink],
-              ['Requerida en la derivación', n1(tip.o.Preq), 'psi', c.ink],
-              ['Disponible', n1(tip.o.disp), 'psi', c.ink],
-              [
-                'Holgura',
-                tip.o.holg !== undefined && tip.o.holg !== null
-                  ? `${tip.o.holg >= 0 ? '+' : ''}${n1(tip.o.holg)}`
-                  : '—',
-                'psi',
-                tip.o.holg !== undefined && tip.o.holg !== null
-                  ? tip.o.okH
-                    ? c.ok
-                    : c.fire
-                  : c.ink,
-              ],
-              [
-                'Estática en la derivación',
-                n1(tip.o.Pst),
-                'psi',
-                tip.o.Pst !== undefined && tip.o.Pst !== null && tip.o.Pst > Pc ? c.fire : c.ink,
-              ],
-              ...(hasJ
-                ? [
-                    [
-                      'Reposo con la jockey',
-                      `${n1((js ?? 0) - PSIM * tip.o.zT)} — ${n1((jp ?? 0) - PSIM * tip.o.zT)}`,
-                      'psi',
-                      c.ink,
-                    ] as [string, string, string, string],
-                  ]
-                : []),
-              ...(tip.o.res15 !== undefined && tip.o.res15 !== null
-                ? [
-                    [
-                      'Residual salida 1½"',
-                      n1(tip.o.res15),
-                      'psi',
-                      tip.o.res15 > 100 ? c.warn : c.ink,
-                    ] as [string, string, string, string],
-                  ]
-                : []),
-            ] as [string, string, string, string][]
-          ).map(([k, v, u, col]) => (
-            <tr key={k}>
-              <td style={{ padding: '1px 8px 1px 0' }}>{k}</td>
-              <td
-                style={{
-                  padding: '1px 0',
-                  textAlign: 'right',
-                  fontWeight: 600,
-                  color: col,
-                }}
-              >
-                {v} {u}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {tip.o.vrp ? (
-        <div style={{ marginTop: 4, color: c.fire, fontWeight: 600 }}>
-          VRP en la derivación
-          {tip.o.vrpSet ? `, ajuste a ${fmtNum(tip.o.vrpSet, 0)} psi` : ''}
-        </div>
-      ) : null}
-      {tip.o.reg ? (
-        <div style={{ marginTop: 4, color: c.warn, fontWeight: 600 }}>
-          Válvula reguladora en la salida 1½" del gabinete
-        </div>
-      ) : null}
-    </div>
-  ) : null;
+  const tarjetaTip = (
+    <PerfilTipCard
+      tip={tip}
+      tipRef={tipRef}
+      tipH={tipH}
+      c={c}
+      tipMap={tipMap}
+      Pc={Pc}
+      hasJ={hasJ}
+      js={js}
+      jp={jp}
+    />
+  );
   return (
     <>
       <svg
@@ -447,106 +341,20 @@ export function PerfilSvg({
             );
           })}
           {/* datos por piso (Q, requerida, disponible, holgura, estática) */}
-          {(() => {
-            const cols = layout.columnasDatos;
-            return (
-              <>
-                {cols.map(([h], i) => (
-                  <text
-                    key={`ch${h}`}
-                    x={layout.centrosColumnasDatos[i]}
-                    y={y1 - 2}
-                    textAnchor="middle"
-                    style={{ fontSize: 11, fontWeight: 600, fill: c.ink }}
-                  >
-                    {h}
-                  </text>
-                ))}
-                {pf.map((o) => {
-                  const y = Y(o.zT);
-                  return (
-                    <g key={`dp${o.f.i}${o.f.nombre}`}>
-                      <rect
-                        x={dx0}
-                        y={y - 9}
-                        width={layout.anchoTablaDatos}
-                        height={18}
-                        rx={3}
-                        fill={o === gov ? c.okS : c.surf}
-                        style={{ stroke: c.line }}
-                      />
-                      {cols.map(([, , k2], i) => {
-                        const v = o[k2];
-                        const col =
-                          k2 === 'holg' && v !== undefined
-                            ? o.okH
-                              ? c.ok
-                              : c.fire
-                            : k2 === 'Pst' && v !== undefined && v > Pc
-                              ? c.fire
-                              : c.ink;
-                        return (
-                          <text
-                            key={k2}
-                            x={layout.centrosColumnasDatos[i]}
-                            y={y + 4}
-                            textAnchor="middle"
-                            style={{ fontSize: 11, fill: col }}
-                          >
-                            {k2 === 'holg' && v !== undefined && v >= 0 ? `+${n1(v)}` : n1(v)}
-                          </text>
-                        );
-                      })}
-                    </g>
-                  );
-                })}
-              </>
-            );
-          })()}
+          <PressureFloorData
+            c={c}
+            layout={layout}
+            pf={pf}
+            gov={gov}
+            Pc={Pc}
+            y1={y1}
+            dx0={dx0}
+            Y={Y}
+          />
           {/* curvas */}
           <PressureCurves c={c} layout={layout} pf={pf} hayRed={hayRed} jockeyPts={jockeyPts} />
           {/* estado por piso */}
-          {pf.map((o) => {
-            const y = Y(o.zT);
-            const L: [string, string, number][] = [];
-            if (o.res && !o.okH) L.push(['✗ Falta holgura', c.fire, 1]);
-            if (o.vrpFalta)
-              L.push(['✗ Falta VRP', c.fire, 1], ['marcada «No» en Tipologías', c.fire, 0]);
-            else if (o.vrp) L.push(['⚠ Requiere VRP', c.fire, 1], ['en la derivación', c.fire, 0]);
-            if (o.regFalta)
-              L.push(
-                ['✗ Falta válv. reguladora', c.fire, 1],
-                ['marcada «No» en Tipologías', c.fire, 0],
-              );
-            else if (o.reg) L.push(['⚠ Válvula reguladora', c.warn, 1], ['en gabinete', c.warn, 0]);
-            if (!o.res)
-              L.push([
-                o.f.sinRoc ? 'Sin rociadores' : o.vrp ? 'ajuste: falta la red' : 'Sin red',
-                c.muted,
-                0,
-              ]);
-            if (!L.length) L.push(['✓ OK', c.ok, 1]);
-            if (o === gov) L.push(['gobierna la bomba', c.muted, 0]);
-            const yy = y + 4 - (L.length - 1) * 6;
-            return (
-              <g key={`est${o.f.i}${o.f.nombre}`}>
-                {L.map(([t, col, bo], k2) => (
-                  <text
-                    key={k2}
-                    x={sx}
-                    y={yy + k2 * 12}
-                    style={{
-                      fontSize: 11,
-                      fill: col,
-                      ...(bo ? { fontWeight: 600 } : { fontSize: 10 }),
-                    }}
-                  >
-                    {t}
-                  </text>
-                ))}
-              </g>
-            );
-          })}
+          <PressureFloorStates c={c} pf={pf} gov={gov} sx={sx} Y={Y} />
           {/* Franjas pfhit del HTML (solo pantalla): encima de todo, invisibles, una por piso. */}
           {!rep
             ? pf.map((o, i) => (

@@ -343,6 +343,28 @@ it('H-03: bloquea la memoria mientras haya un borrador RCI pendiente en esta pes
   }
 });
 
+it('H-8: el borrador de OTRA cuenta en la misma pestaña no bloquea el informe', async () => {
+  fila = { datos: ejemploVerificacion(), updated_at: '2026-11-01T10:00:00Z' };
+  // La pestaña conserva el borrador de u1; la sesión activa ahora es u2 sobre el MISMO proyecto.
+  mockGetSession.mockResolvedValue({ data: { session: { user: { id: 'u2' } } } });
+  const clave = 'rci_pendiente:u1:p1';
+  sessionStorage.setItem(clave, JSON.stringify({ est: {}, id: 'a' }));
+  const { useRciInforme } = await import('../../components/workareaContent/useRCIReport.ts');
+  function Informe() {
+    const { aviso } = useRciInforme(true);
+    return createElement('span', null, aviso ?? 'sin aviso');
+  }
+  const cont = document.createElement('div');
+  const root = createRoot(cont);
+  try {
+    await act(async () => root.render(createElement(Informe)));
+    expect(cont.textContent).toBe('sin aviso');
+  } finally {
+    await act(async () => root.unmount());
+    sessionStorage.removeItem(clave);
+  }
+});
+
 it('recupera el borrador de esta cuenta, conserva el fallo y confirma al volver la conexión', async () => {
   const { default: RciDesign } = await import('../../components/rci/RCIDesign.tsx');
   const scroll = HTMLElement.prototype.scrollIntoView;

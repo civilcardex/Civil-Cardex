@@ -2,11 +2,11 @@
  *  cotas por nudo editables y resultados (Ø usado, caudales, pérdidas, presiones, estado). Ej:
  *  <RciTramosTable trams={trams} ... />. */
 import { useState, type CSSProperties } from 'react';
-import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { RciAccessoriesModal, type AccChanges } from './RCIAccessoriesModal.tsx';
+import { RciTramosTableHeader } from './RCITramosTableHeader.tsx';
+import { RciTramosAccesoriosCell } from './RCITramosAccessoriesCell.tsx';
 import { anchoValor, celdaEditable } from './RCIEditableCell.tsx';
 import TableScroll from '../shared/TableScroll.tsx';
-import { TH10 } from '../../styles/sharedTableStyles.ts';
 import { MATERIALES, brazoAccessories } from '../../utils/rci/RCIRowsModel.ts';
 import { diamOpcionesDe } from '../../utils/rci/diamOptions.ts';
 import type { FilaTramoRci } from '../../utils/rci/RCIRowsModel.ts';
@@ -17,22 +17,6 @@ import { num } from '../../lib/rci/hydraulics.ts';
 import type { EspAcc, Red } from '../../lib/rci/types.ts';
 
 const CELDA_COTA: CSSProperties = { padding: '1px 2px' };
-
-/** Texto de la celda Accesorios del tramo: DOS LÍNEAS de solo lectura — la lista de partes
- *  («1 codo 90° · 1 tee») y debajo la longitud equivalente total. Espejo de la celda
- *  «Accesorios del brazo» de Ramales del piso (ped. usuario). */
-const ACC_TXT: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'flex-start',
-  gap: 1,
-  width: '100%',
-  color: 'var(--txt2)',
-  fontSize: 10,
-  lineHeight: 1.2,
-  padding: '2px 5px',
-  textAlign: 'left',
-};
 
 /** Props de la tabla de tramos: los handlers escriben en el estado del padre vía ctx.editar
  *  (setZNudo crea la entrada del nudo si aún no existe). */
@@ -131,102 +115,7 @@ export function RciTramosTable({
           }}
         >
           <caption className="visually-hidden">Tramos del piso</caption>
-          <thead>
-            {/* Grupos del HTML (tr.grp): Recorrido / Tubería / Accesorios y cotas / Resultados. */}
-            <tr>
-              <th scope="col" colSpan={3} style={TH10}>
-                Recorrido
-              </th>
-              <th scope="col" colSpan={3} style={TH10}>
-                Tubería
-              </th>
-              <th scope="col" colSpan={3} style={TH10}>
-                Accesorios y cotas
-              </th>
-              <th scope="col" colSpan={10} style={TH10}>
-                Resultados
-              </th>
-            </tr>
-            <tr>
-              <th scope="col" style={TH10}>
-                Tramo
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Texto de inicio definido por el usuario en el dibujo (ini del trazo); sin definir se muestra '—'. La letra del nudo interno va en el cálculo.">
-                  Inicio
-                </InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Texto de fin definido por el usuario en el dibujo (fin del trazo); sin definir se muestra '—'. La letra del nudo interno va en el cálculo.">
-                  Fin
-                </InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Material del tramo. Gris = lo trae el dibujo">
-                  Material
-                </InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Diámetro. Auto: lo elige el motor por velocidad">Ø</InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Longitud total con desglose: planta + bajada a la derivación (del dibujo)">
-                  L (m)
-                </InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Accesorios dibujados en el tramo y su longitud equivalente (Leq) en metros, igual que «Accesorios del brazo» en Ramales del piso">
-                  Accesorios
-                </InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Altura del nudo inicial sobre el NPT. Una cota por nudo: si el nudo aparece en otra fila, cambia en las dos. Vacío = la cota de los ramales">
-                  Cota inicio (m)
-                </InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Altura del nudo final sobre el NPT. En la derivación: altura de la derivación del montante">
-                  Cota fin (m)
-                </InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Diámetro con el que se calculó">Ø usado</InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Caudal de los ramales que este tramo alimenta en su nudo de inicio (equilibrado: Q = K·√P)">
-                  Q propio (gpm)
-                </InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Caudal de los tramos que este tramo alimenta (los anteriores en el orden del dibujo)">
-                  Q de otros (gpm)
-                </InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Q propio + Q de otros">Q total (gpm)</InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Pérdida por fricción y accesorios">Pérdidas (psi)</InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Presión por desnivel">Pe (psi)</InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Presión al inicio del tramo">P inicio (psi)</InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Presión al final del tramo (P inicio + pérdidas + Pe)">
-                  P fin (psi)
-                </InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Velocidad del agua">V (m/s)</InfoPopover>
-              </th>
-              <th scope="col" style={TH10}>
-                <InfoPopover texto="Cálculo completo y dentro de límites">Estado</InfoPopover>
-              </th>
-            </tr>
-          </thead>
+          <RciTramosTableHeader />
           <tbody>
             {trams.map((f, i) => {
               const fij = fijosT.get(f.id) || { dn: false, mat: false };
@@ -311,73 +200,13 @@ export function RciTramosTable({
                     ) : null}
                   </td>
                   <td className="c" style={{ padding: '1px 2px' }}>
-                    {(() => {
-                      /* teePaso (ped. usuario): la tee de la unión compartida se cuenta por
-                       * ramal — brazoAccessories ya la trae en partes y en la Leq. */
-                      const res = brazoAccessories(f, sistema ?? '', catEsp);
-                      const texto = res.partes
-                        .map((p) => `${Number.isInteger(p.n) ? p.n : fmtEs(p.n)} ${p.nombre}`)
-                        .join(' · ');
-                      const interior = res.vacio ? null : (
-                        <>
-                          {texto ? <span>{texto}</span> : null}
-                          <span style={{ color: '#fff', fontWeight: 700 }}>
-                            {res.total !== null
-                              ? `Leq ${fmtEs(res.total)} m`
-                              : 'Leq con el Ø usado'}
-                          </span>
-                        </>
-                      );
-                      if (!editTram || !setTramoAcc)
-                        return interior ? <div style={ACC_TXT}>{interior}</div> : null;
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => setAccIdx(i)}
-                          aria-label={`Accesorios del tramo ${f.nombre}`}
-                          title="Agregar o modificar los accesorios del tramo"
-                          style={{
-                            ...ACC_TXT,
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            cursor: 'pointer',
-                            background: 'transparent',
-                            border: 0,
-                            font: 'inherit',
-                            width: '100%',
-                          }}
-                        >
-                          {interior ? (
-                            <>
-                              <span
-                                style={{
-                                  flex: 1,
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  gap: 1,
-                                }}
-                              >
-                                {interior}
-                              </span>
-                              <span
-                                aria-hidden="true"
-                                title="Agregar accesorio"
-                                style={{
-                                  fontSize: 16,
-                                  fontWeight: 700,
-                                  color: 'var(--acc)',
-                                  marginLeft: 6,
-                                }}
-                              >
-                                +
-                              </span>
-                            </>
-                          ) : (
-                            <span style={{ color: 'var(--acc)' }}>Agregar accesorios</span>
-                          )}
-                        </button>
-                      );
-                    })()}
+                    <RciTramosAccesoriosCell
+                      f={f}
+                      sistema={sistema}
+                      catEsp={catEsp}
+                      editable={editTram && !!setTramoAcc}
+                      onAbrir={() => setAccIdx(i)}
+                    />
                   </td>
                   <td className="c" style={CELDA_COTA}>
                     {celdaEditable(
