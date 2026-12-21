@@ -5,7 +5,7 @@ import EditButton from './shared/EditButton.tsx';
 import Tbl from './shared/Tbl';
 import Card from './shared/Card.tsx';
 import { cHazenDe } from './pumpARCalcs';
-import { COLS_IN, COLS_OUT, Eq, Fmt, Fmt2, TIPS_IN, TIPS_OUT } from './pumpARPages.tsx';
+import { COLS_IN, COLS_OUT, Eq, Fmt, Fmt2, TIPS_IN, TIPS_OUT } from './pumpPageShared.tsx';
 import type { PumpPageCtx } from './pumpARPages.tsx';
 
 /** Página 1 «Datos de entrada»: la tabla vertical de la bomba elegida (salidas simultáneas,

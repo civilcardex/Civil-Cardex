@@ -4,7 +4,7 @@
 import EditButton from './shared/EditButton.tsx';
 import Tbl from './shared/Tbl';
 import Card from './shared/Card.tsx';
-import { COLS_IN, COLS_OUT, Eq, Fmt2, TIPS_IN, TIPS_OUT } from './pumpARPages.tsx';
+import { COLS_IN, COLS_OUT, Eq, Fmt2, TIPS_IN, TIPS_OUT } from './pumpPageShared.tsx';
 import type { PumpPageCtx } from './pumpARPages.tsx';
 
 /** Páginas 3-4 «Bomba sumergible»: parámetros (NPSH (Net Positive Suction Head, carga neta

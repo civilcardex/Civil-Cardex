@@ -2,7 +2,7 @@
  *  potencia del sistema desde los inputs del formulario — pura y testeable.
  *  Ej: calcsDe con 120 UD y alturas dadas -> Qd, Hm y la HP comercial que cubre. */
 import { dec } from '../utils/parseDecimal.ts';
-import { hunterCurva } from '../utils/hunterCurve.ts';
+import { caudalBombaARLps } from '../utils/waterDemand/wastewaterPump.ts';
 import { matHazenC } from '../constants/engineeringDataMaterials.ts';
 
 /** Inputs editables por bomba. */
@@ -70,8 +70,8 @@ export function calcsDe(inp: BombaInputs, uds: number) {
   const Dm = di * 0.0254;
   const ud = uds;
 
-  // Curva de Hunter (ÚNICA copia en utils/hunterCurve.ts) con el redondeo del Excel (2 dec).
-  const Qd = +hunterCurva(ud).toFixed(2);
+  // Motor de bombeo residual independiente (waterDemand/wastewaterPump.ts), redondeo Excel (2 dec).
+  const Qd = caudalBombaARLps(ud);
   const Qb = +(Qd * 1.25).toFixed(2);
   // V con Qd (caudal de diseño — metodología del Excel maestro, D27).
   const Vi = Qd > 0 && Dm > 0 ? +((Qd * 0.001) / (3.14159 * Math.pow(Dm / 2, 2))).toFixed(3) : 0;
