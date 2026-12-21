@@ -12,6 +12,7 @@ import {
   SUSCRIPCIONES_ACTIVAS,
   calcularTotalCentavos,
   estadoPrecios,
+  preciosBdCompletos,
   sincronizarPreciosBd,
   suscribirseAPreciosCambios,
   type EstadoPrecios,
@@ -166,7 +167,9 @@ function PricingSuscripciones({ avisoEnlace }: { avisoEnlace: ReactNode }) {
       !errorFilas &&
       equipoListo &&
       (!moduloAmpliar || Boolean(equipoAmpliar?.fin_ampliacion)));
-  const preciosConfirmados = precios.estado === 'confirmado';
+  // H-7: 'confirmado' solo avala los módulos que la BD devolvió; Pagar exige que TODOS los
+  // seleccionados tengan precio de BD (el literal embebido es solo para mostrar).
+  const preciosConfirmados = preciosBdCompletos(precios, [...seleccionEfectiva]);
 
   const cotizacion = useMemo(
     () =>

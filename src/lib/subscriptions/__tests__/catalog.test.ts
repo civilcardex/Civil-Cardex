@@ -13,6 +13,7 @@ import {
   descuentoAplicado,
   estadoPrecios,
   formatUSD,
+  preciosBdCompletos,
   sincronizarPreciosBd,
   suscribirseAPreciosCambios,
 } from '../catalog.ts';
@@ -119,6 +120,36 @@ describe('estado de precios (referencia → confirmado, SIN mutar CATALOGO)', ()
     expect(calcularTotalCentavos(['manage'], 'mensual')).toBe(2500);
     // PRUEBA CLAVE de no-mutación: el singleton conserva los literales de referencia.
     expect(CATALOGO.find((m) => m.id === 'flow')?.precioMensualCentavos).toBe(2500);
+    // Con TODOS los módulos leídos sí se puede cobrar cualquiera de ellos.
+    expect(preciosBdCompletos(estado, ['flow', 'manage'])).toBe(true);
+  });
+
+  it('H-7: un módulo válido + otro sin fila de BD NO habilita el checkout de ambos', async () => {
+    mockRpc.mockResolvedValue({ data: { flow: PRECIOS_BD.flow }, error: null });
+    const estado = await sincronizarPreciosBd();
+    expect(estado.estado).toBe('confirmado'); // flow sí se pinta con su precio de BD
+    expect(estado.precios.flow).toEqual({ mensual: 3000, semestral: 18000, anual: 36000 });
+    expect(estado.precios.manage).toBeUndefined(); // manage NO queda confirmado por arrastre
+    expect(preciosBdCompletos(estado, ['flow'])).toBe(true);
+    expect(preciosBdCompletos(estado, ['flow', 'manage'])).toBe(false); // Pagar bloqueado
+  });
+
+  it('preciosBdCompletos exige estado confirmado y un precio BD válido por módulo', () => {
+    const referencia = estadoPrecios();
+    expect(preciosBdCompletos(referencia, ['flow'])).toBe(false);
+    const parcial = {
+      estado: 'confirmado' as const,
+      precios: { flow: { mensual: 3000, semestral: 18000, anual: 36000 } },
+    };
+    expect(preciosBdCompletos(parcial, ['flow'])).toBe(true);
+    expect(preciosBdCompletos(parcial, ['manage'])).toBe(false);
+    expect(preciosBdCompletos(parcial, ['flow', 'manage'])).toBe(false);
+    expect(
+      preciosBdCompletos(
+        { estado: 'confirmado', precios: { flow: { mensual: 0, semestral: 1, anual: 1 } } },
+        ['flow'],
+      ),
+    ).toBe(false);
   });
 
   it('fila de BD inválida (precio ≤ 0) no se confirma: ese módulo no entra al estado', async () => {

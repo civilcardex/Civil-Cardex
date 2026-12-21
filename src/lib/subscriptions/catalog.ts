@@ -170,10 +170,12 @@ export interface PreciosBdCliente {
 }
 
 /** Estado del catálogo para pintar /pricing: 'referencia' = literales del código (BD aún no
- *  respondió o falló); 'cargando' = consulta en vuelo; 'confirmado' = app_precios contestó. */
+ *  respondió o falló); 'cargando' = consulta en vuelo; 'confirmado' = app_precios contestó.
+ *  En 'confirmado' `precios` trae SOLO los módulos con fila válida de BD (el resto se muestra
+ *  con su literal); en 'referencia'/'cargando' trae los literales completos para pintar. */
 export type EstadoPrecios = {
   estado: 'referencia' | 'cargando' | 'confirmado';
-  precios: Record<ModuloId, PreciosBdCliente>;
+  precios: Partial<Record<ModuloId, PreciosBdCliente>>;
 };
 
 /** Copia fresca de los precios de referencia (literales de CATALOGO_LISTA) sin compartir mutabilidad. */
@@ -198,6 +200,19 @@ export function estadoPrecios(): EstadoPrecios {
 /** Precios confirmados por la BD; vacío si aún son de referencia. Ej: preciosConfirmados().flow?.mensual. */
 function preciosConfirmados(): Partial<Record<ModuloId, PreciosBdCliente>> {
   return estadoPreciosActual.estado === 'confirmado' ? estadoPreciosActual.precios : {};
+}
+
+/** ¿TODOS los módulos pedidos tienen sus 3 precios válidos de app_precios (BD)? Es el candado
+ *  para cobrar: el literal embebido solo sirve para mostrar. Ej: BD con flow y sin manage →
+ *  preciosBdCompletos(e, ['flow']) true; con ['flow','manage'] false (no se abre checkout). */
+export function preciosBdCompletos(estado: EstadoPrecios, modulos: ModuloId[]): boolean {
+  if (estado.estado !== 'confirmado') return false;
+  return [...new Set(modulos)].every((id) => {
+    const p = estado.precios[id];
+    return (
+      p !== undefined && [p.mensual, p.semestral, p.anual].every((n) => Number.isFinite(n) && n > 0)
+    );
+  });
 }
 
 /** Se entera de cada cambio del estado de precios (referencia→cargando→confirmado). Devuelve la
@@ -230,8 +245,9 @@ function leerPreciosFila(crudo: unknown): PreciosBdCliente | null {
 }
 
 /** Baja los precios reales desde la tabla app_precios (BD = Base de Datos) y los expone como estado —
- *  SIN mutar CATALOGO. Confirma solo si al menos un módulo trajo los 3 precios válidos; ante error
- *  vuelve a 'referencia' (reintentable). Ej: const e = await sincronizarPreciosBd(); e.estado === 'confirmado'. */
+ *  SIN mutar CATALOGO. En 'confirmado' solo entran los módulos con los 3 precios válidos; si ninguno
+ *  llegó, vuelve a 'referencia' (reintentable). Para cobrar usa preciosBdCompletos: un módulo
+ *  confirmado NO avala a otro. Ej: const e = await sincronizarPreciosBd(); e.estado === 'confirmado'. */
 export function sincronizarPreciosBd(): Promise<EstadoPrecios> {
   if (syncEnVuelo) return syncEnVuelo;
   fijarEstadoPrecios({ estado: 'cargando', precios: estadoPreciosActual.precios });
@@ -243,17 +259,13 @@ export function sincronizarPreciosBd(): Promise<EstadoPrecios> {
         return estadoPreciosActual;
       }
       const mapa = data as Record<string, unknown>;
-      const precios = preciosDeReferencia();
-      let confirmados = 0;
+      const precios: Partial<Record<ModuloId, PreciosBdCliente>> = {};
       for (const m of CATALOGO) {
         const fila = leerPreciosFila(mapa[m.id]);
-        if (fila) {
-          precios[m.id] = fila;
-          confirmados += 1;
-        }
+        if (fila) precios[m.id] = fila;
       }
       fijarEstadoPrecios(
-        confirmados > 0
+        Object.keys(precios).length > 0
           ? { estado: 'confirmado', precios }
           : { estado: 'referencia', precios: preciosDeReferencia() },
       );

@@ -61,6 +61,19 @@ function precioVigente(
   return precio !== undefined && precio > 0 ? precio : CATALOGO_LISTA[id][periodo];
 }
 
+/** Módulos pedidos que NO tienen los 3 precios válidos en app_precios (BD). Lista vacía = se
+ *  puede cobrar; con algo, el literal embebido solo sirve para mostrar.
+ *  Ej: BD con solo flow leída → modulosSinPrecioBd(['flow','manage'], bd) → ['manage']. */
+export function modulosSinPrecioBd(
+  modulos: ModuloId[],
+  preciosBd: Partial<Record<ModuloId, PreciosBd>>,
+): ModuloId[] {
+  return [...new Set(modulos)].filter((id) => {
+    const p = preciosBd[id];
+    return !p || ![p.mensual, p.semestral, p.anual].every((n) => Number.isFinite(n) && n > 0);
+  });
+}
+
 /** Días nominales de cada período de venta (base para el prorrateo de ampliaciones: 30, 180 y 365 días). */
 export const DIAS_PERIODO: Record<Periodo, number> = {
   mensual: 30,
@@ -129,7 +142,9 @@ export interface TotalVerificado {
   totalCentavos: number;
   desglose: DesgloseOrden;
   /** null = el cliente no mandó importe esperado (compatibilidad con clientes viejos);
-   *  true/false = el importe que el cliente mostró coincide o no con el total REAL server. */
+   *  true = el importe que el cliente mostró coincide con el total REAL server y todos los
+   *  módulos pedidos tienen precio de BD; false = difiere O el cobro usaría un literal no
+   *  confirmado (el edge responde 409 sin crear nada). */
   importeConfirmado: boolean | null;
 }
 
@@ -220,9 +235,18 @@ export function calcularTotalOrdenConVerificacion(
     totalCentavos,
     moneda: 'USD',
   };
+  // H-7: si app_precios respondió PARCIAL (algún módulo pedido sin fila válida), el cobro usaría
+  // el literal embebido → no se confirma: el edge responde 409 antes de crear pago o transacción.
+  // preciosBd vacío conserva el bootstrap de arranque; sin importe esperado se mantiene null.
+  const bdParcial =
+    Object.keys(preciosBd).length > 0 && modulosSinPrecioBd(unicos, preciosBd).length > 0;
+  const importeConfirmado =
+    bdParcial && importeEsperadoCentavos != null
+      ? false
+      : verificarImporteEsperado(importeEsperadoCentavos, totalCentavos);
   return {
     totalCentavos,
     desglose,
-    importeConfirmado: verificarImporteEsperado(importeEsperadoCentavos, totalCentavos),
+    importeConfirmado,
   };
 }
