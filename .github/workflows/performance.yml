@@ -1,0 +1,128 @@
+name: Performance (smoke en PR, navegador nocturno/manual, k6 local)
+
+# Medición de rendimiento SIN staging ni producción:
+#  · perf-smoke: benchmarks puros; en CI (Linux) se comparan SOLO checksums contra
+#    baselines/reference.json (el baseline versionado; latest.json es solo la salida
+#    de la última corrida y se publica como artefacto). Además de los checksums, una
+#    mediana >10× la referencia falla (degradación severa); el resto de deltas es
+#    informativo. En local: `bun run perf` + `bun run perf:compare`.
+#  · perf-browser: harness Playwright (páginas instrumentadas, software render).
+#  · k6-local: servidor mock local (127.0.0.1), nunca civilcardex.com ni Supabase real.
+on:
+  pull_request:
+    paths:
+      - 'performance/**'
+      - 'src/modules/civilflow/**'
+      - 'src/modules/civilmanager/**'
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  perf-smoke:
+    name: perf-smoke (benchmarks puros + compare de checksums)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Run pure benchmarks
+        run: bun performance/benchmarks.mjs --output="$RUNNER_TEMP/run.json"
+      - name: Compare checksums vs reference baseline (portable)
+        shell: bash
+        run: |
+          node --test performance/compare.test.mjs
+          node performance/compare.mjs --solo-checksums performance/baselines/reference.json "$RUNNER_TEMP/run.json"
+      - name: Report (markdown)
+        shell: bash
+        run: node performance/report.mjs > "$RUNNER_TEMP/perf-report.md"
+      - name: Upload performance report
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-report
+          path: |
+            performance/baselines/latest.json
+            ${{ runner.temp }}/perf-report.md
+
+  perf-browser:
+    name: perf-browser (Playwright, manual + nightly)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Install Chromium (Playwright)
+        run: bunx playwright install --with-deps chromium
+      - name: Browser perf harness
+        run: bunx playwright test -c performance/browser/playwright.perf.config.ts --output="$RUNNER_TEMP/browser-results"
+      - name: Upload browser measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-browser
+          path: ${{ runner.temp }}/browser-results/**/browser*.json
+          if-no-files-found: warn
+
+  k6-local:
+    name: k6-local (mock + autosave/export/chaos, thresholds)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install k6
+        uses: grafana/setup-k6@v1
+      # El mock y k6 van en el MISMO step: un proceso en segundo plano muere al
+      # terminar su step, así que arrancarlo aparte dejaría los escenarios sin servidor.
+      - name: Mock server + k6 (autosave, export, chaos)
+        shell: bash
+        env:
+          K6_BASE_URL: http://127.0.0.1:18080
+        run: |
+          node performance/load/mockServer.mjs &
+          MOCK_PID=$!
+          trap 'kill $MOCK_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:18080/health && break
+            sleep 0.5
+          done
+          mkdir -p performance/load/results
+          k6 run --summary-export performance/load/results/autosave-summary.json performance/load/autosave.js
+          k6 run --summary-export performance/load/results/export-summary.json performance/load/export.js
+          k6 run --summary-export performance/load/results/chaos-summary.json performance/load/chaos.js
+      - name: Upload k6 results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-k6
+          path: performance/load/results/*.json
+          if-no-files-found: warn

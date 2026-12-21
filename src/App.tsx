@@ -17,11 +17,19 @@ import { GlobalAlertDialog } from './modules/civilflow/components/GlobalAlertDia
 // LAZY: los providers de civilflow (Project/Tramos/Plans/Apparatus/Rainwater + strokesDb)
 // solo se usan en /dibujoRedes y /civilflowareatrabajo — estáticos arrastraban ~210 KB de
 // contexto+persistencia al preload de la HOME (saveToCloud chunk).
-const CivilFlowProviders = React.lazy(() =>
-  import('./modules/civilflow/context/CivilFlowProviders.tsx').then((m) => ({
-    default: m.CivilFlowProviders,
-  })),
-);
+// Las rutas públicas redirigen a app. La condición de compilación evita distribuir
+// los editores en www y docs, incluso cuando React.lazy se declara fuera del árbol.
+const incluirPrivadas = import.meta.env.DEV || import.meta.env.VITE_SITE_TARGET === 'app';
+function RutaPrivadaFueraDeApp(): never {
+  throw new Error('El editor solo se publica en el destino app.');
+}
+const CivilFlowProviders = incluirPrivadas
+  ? React.lazy(() =>
+      import('./modules/civilflow/context/CivilFlowProviders.tsx').then((m) => ({
+        default: m.CivilFlowProviders,
+      })),
+    )
+  : RutaPrivadaFueraDeApp;
 import { CargandoProyecto } from './modules/civilflow/components/shared/LoadingProject';
 
 // Una sola pantalla de carga en toda la app: el Suspense y el gate de datos usan la MISMA pieza
@@ -115,11 +123,15 @@ import RequireModule from './components/subscriptions/RequireModule.tsx';
 
 import NotFound from './pages/NotFound.tsx';
 
-const ProfilePage = React.lazy(() => import('./pages/auth/ProfilePage.tsx'));
+const ProfilePage = incluirPrivadas
+  ? React.lazy(() => import('./pages/auth/ProfilePage.tsx'))
+  : RutaPrivadaFueraDeApp;
 const LocalRecoveryPage = React.lazy(() => import('./pages/LocalRecoveryPage.tsx'));
 
 // Rutas pesadas - lazy
-const ViewerPage = React.lazy(() => import('./modules/civilflow/pages/ViewerPage.tsx'));
+const ViewerPage = incluirPrivadas
+  ? React.lazy(() => import('./modules/civilflow/pages/ViewerPage.tsx'))
+  : RutaPrivadaFueraDeApp;
 const DocsPage = React.lazy(() => import('./modules/civilflow/pages/DocsPage.tsx'));
 const HunterNtc1500Page = React.lazy(() => import('./pages/learn/HunterNtc1500Page.tsx'));
 const SanTractiveForcePage = React.lazy(() => import('./pages/learn/SanTractiveForcePage.tsx'));
@@ -134,14 +146,18 @@ const PressureEquipmentPage = React.lazy(() => import('./pages/learn/PressureEqu
 const ApuCostPage = React.lazy(() => import('./pages/learn/ApuCostPage.tsx'));
 const CountryStandardPage = React.lazy(() => import('./pages/learn/CountryStandardPage.tsx'));
 const LearnIndexPage = React.lazy(() => import('./pages/learn/LearnIndexPage.tsx'));
-const WorkAreaCivilFlowPage = React.lazy(
-  () => import('./modules/civilflow/pages/WorkAreaCivilFlowPage.tsx'),
-);
-const WorkAreaCivilManagerPage = React.lazy(() => import('./pages/WorkAreaCivilManagerPage.tsx'));
-const CatalogoMaestroPage = React.lazy(
-  () => import('./modules/civilflow/pages/CatalogMasterPage.tsx'),
-);
-const CompanyPage = React.lazy(() => import('./pages/CompanyPage.tsx'));
+const WorkAreaCivilFlowPage = incluirPrivadas
+  ? React.lazy(() => import('./modules/civilflow/pages/WorkAreaCivilFlowPage.tsx'))
+  : RutaPrivadaFueraDeApp;
+const WorkAreaCivilManagerPage = incluirPrivadas
+  ? React.lazy(() => import('./pages/WorkAreaCivilManagerPage.tsx'))
+  : RutaPrivadaFueraDeApp;
+const CatalogoMaestroPage = incluirPrivadas
+  ? React.lazy(() => import('./modules/civilflow/pages/CatalogMasterPage.tsx'))
+  : RutaPrivadaFueraDeApp;
+const CompanyPage = incluirPrivadas
+  ? React.lazy(() => import('./pages/CompanyPage.tsx'))
+  : RutaPrivadaFueraDeApp;
 const ModulePage = React.lazy(() => import('./pages/ModulePage.tsx'));
 
 /** Sube al inicio SOLO en navegación nueva (PUSH/REPLACE, sin él /pricing heredaba la posición

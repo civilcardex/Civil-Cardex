@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Resiliencia en navegador — harness local</title>
+    <style>
+      body { margin: 0; background: #0b1220; color: #dbe4f0; font: 14px system-ui, sans-serif; }
+      #banner { padding: 8px 12px; background: #123; color: #9fd; min-height: 18px; }
+      #estado { padding: 8px 12px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <!-- Página instrumentada de resiliencia: borrador local (localStorage) + envío
+         (fetch) con rollback/banner ante offline, cuota llena y 500/429, sin pintar
+         errores falsos. El spec orquesta offline/cuota/500 vía Playwright. -->
+    <div id="banner">listo — sin errores</div>
+    <div id="estado">Listo. Ejecuta window.__resilienceHarness.run*() para medir.</div>
+    <script type="module" src="./resilienceHarness.ts"></script>
+  </body>
+</html>

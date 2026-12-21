@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rendimiento visor PDF — harness local</title>
+    <style>
+      body { margin: 0; background: #0b1220; color: #dbe4f0; font: 14px system-ui, sans-serif; }
+      canvas { display: block; max-width: 100%; }
+      #estado { padding: 8px 12px; white-space: pre-wrap; }
+      #banner { padding: 6px 12px; background: #123; color: #9fd; min-height: 18px; }
+    </style>
+  </head>
+  <body>
+    <!-- Variante harness (documentada): la ruta real /flow/:id/dibujo (RutasApp, App.tsx)
+         vive bajo RequireModule+Providers y exige auth+proyecto Supabase; sin login el visor
+         real no es accesible. Este harness reproduce la operación del PdfViewer con pdfjs:
+         primera carga de lámina, render a canvas y zoom/pan sintético sobre el raster
+         cacheado. Sin app, sin red, sin Supabase. -->
+    <div id="banner">visor listo</div>
+    <canvas id="lamina" width="800" height="1000"></canvas>
+    <div id="estado">Listo. Ejecuta window.__viewerHarness.run() para medir.</div>
+    <script type="module" src="./viewerHarness.ts"></script>
+  </body>
+</html>

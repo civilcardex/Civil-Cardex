@@ -90,12 +90,14 @@ civilflow/
 │  └─ storage/         8              # strokesDb (trazos→BD), localStorage, strokesJournal, planPayload, planRowMappers, strokesArbitration, strokesSaveQueue, validateDocStrokes
 ├─ utils/             262             # cálculos y filas por disciplina (rain*, san*, gas*, water*),
 │                                     #   reportes PDF/DOCX/Excel, drawingSync*, asociaciones
+│  └─ waterDemand/       9              # motor de demanda por país: supply/san/vent/bomba separados, legado preservado
 ├─ constants/         26              # engineeringData* (aparatos/materiales/gas), countryStandards
 │                                     #   (matriz doctrina 6 países), storage-keys, rejillas/
 ├─ context/           11              # ProjectContext, TramosContext, PlansContext,
 │                                     #   ApparatusContext, RainwaterContext (+__tests__/ H-05)
 ├─ pages/             26              # WorkAreaCivilFlowPage, ViewerPage, AcometidaPage,
 │                                     #   CatalogMasterPage, DocsPage (+docs/data/ 14)
+│  └─ viewer/          1              # usePdfReadyGate (gate de carga del PDF del visor)
 └─ styles/             1              # sharedTableStyles (SI/TH/TD de las tablas de diseño)
 ```
 
@@ -128,7 +130,10 @@ civilmanager/
 
 | Carpeta | Contenido |
 |---|---|
-| `scripts/` | prerender.mjs (SSR post-build), bundleBudget.mjs (presupuesto de bundle), sizeReport.mjs |
+| `scripts/` | prerender.mjs (SSR post-build), bundleBudget.mjs (presupuesto de bundle), sizeReport.mjs, checkArtifacts.mjs (auditor de artefactos publicados), checkCycles.mjs (ciclos de importación), checkOgImages.mjs (imágenes Open Graph) |
+| `performance/` | generadores sintéticos + benchmarks (Bun, k6 local, Playwright en `browser/`) y baseline JSON |
+| `security/` | política de artefactos (sourcemaps OFF, checker por destino) + evaluación/piloto de protección |
+| `wasm/` | prototipos WebAssembly (geometría e hidráulico) con paridad vs TS; sin uso en la app |
 | `e2e/` | specs Playwright de recorridos críticos: públicas, auth, checkout, compra, solo lectura, empresa, visor/tablet, RCI, isometría y CSP (con sus fixtures `.html`/`.tsx`) |
 | `graphify-out/` | grafo de conocimiento: consultar con `graphify query/explain/path` (ver regla graphify en AGENTS.md); GRAPH_REPORT.md solo para review de arquitectura |
 | `.agents/skills/` | skills de dominio (ing. civil, seo, supabase…) — conocimiento del agente, no código de la app |

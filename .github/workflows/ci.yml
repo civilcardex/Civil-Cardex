@@ -130,6 +130,15 @@ jobs:
           node --test scripts/schemaGate.test.mjs
           # TF-2/T-02: lógica pura de selección de suites por PR (sin red ni Vitest).
           node --test scripts/selectVitestTests.test.mjs
+          # Auditor de artefactos (etapa C): clasificador puro + CLI contra dir temporal.
+          node --test scripts/checkArtifacts.test.mjs
+          # Guard de ciclos de valor (A16): ningún SCC de ejecución en src/
+          # (los solo-tipo no cuentan: se borran al compilar).
+          node --test scripts/checkCycles.test.mjs
+          node scripts/checkCycles.mjs
+          # Imágenes Open Graph: cada referencia (routeMeta/index.html) existe y es JPEG 1200x630.
+          node --test scripts/checkOgImages.test.mjs
+          node scripts/checkOgImages.mjs
           # Las Edge Functions usan imports npm: propios. bun install --frozen-lockfile gestiona el frontend.
           DENO_NO_PACKAGE_JSON=1 npx --yes deno@2.9.6 check --no-lock --node-modules-dir=none supabase/functions/paddle-webhook/index.ts supabase/functions/crear-checkout/index.ts supabase/functions/verificar-pago/index.ts supabase/functions/subscription-emails/index.ts supabase/functions/paddle-portal/index.ts supabase/functions/eliminar-cuenta/index.ts
           # Contratos reales del SDK Paddle (firma de webhook, enrutado del espejo y registro
@@ -233,6 +242,8 @@ jobs:
             echo "commit: $(git rev-parse HEAD)"
             echo "artifact: $(find dist -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Check published artifact (IP policy)
+        run: node scripts/checkArtifacts.mjs dist --target=www
       # Wrangler FIJADO (no @latest): mismo CLI que desplegó el cutover validado a mano.
       - name: Deploy the SAME artifact (Cloudflare Pages direct upload)
         run: npx --yes wrangler@3.114.3 pages deploy dist --project-name civilcardex --branch main --commit-dirty=true
@@ -290,6 +301,8 @@ jobs:
         run: bun run build
       - name: Verify the artifact
         run: test -d dist-app && test -f dist-app/index.html && test -f dist-app/_headers
+      - name: Check published artifact (IP policy)
+        run: node scripts/checkArtifacts.mjs dist-app --target=app
       - name: Deploy the SAME artifact (Cloudflare Pages direct upload)
         run: npx --yes wrangler@3.114.3 pages deploy dist-app --project-name civilcardex-app --branch main --commit-dirty=true
 
@@ -346,6 +359,8 @@ jobs:
           grep -q '<loc>https://docs.civilcardex.com/flow/hidraulica</loc>' dist-docs/sitemap.xml
           grep -q 'rel="canonical"[^>]*href="https://docs.civilcardex.com/"' dist-docs/index.html
           test ! -e dist-docs/pricing.html
+      - name: Check published artifact (IP policy)
+        run: node scripts/checkArtifacts.mjs dist-docs --target=docs
       - name: Deploy the SAME artifact (Cloudflare Pages direct upload)
         run: npx --yes wrangler@3.114.3 pages deploy dist-docs --project-name civilcardex-docs --branch main --commit-dirty=true
 

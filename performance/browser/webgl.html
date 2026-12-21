@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rendimiento WebGL / isometría — harness local</title>
+    <style>
+      body { margin: 0; background: #0b1220; color: #dbe4f0; font: 14px system-ui, sans-serif; }
+      canvas { display: block; max-width: 100%; }
+      #estado { padding: 8px 12px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <!-- Página instrumentada del harness WebGL: escena three.js con N cubos instanciados
+         (vía Vite) para medir FPS, draw calls, memoria de GPU y ciclos abrir/cerrar.
+         Sin app, sin red, sin Supabase. -->
+    <canvas id="escena" width="1280" height="720"></canvas>
+    <div id="estado">Listo. Ejecuta window.__webglHarness.run() para medir.</div>
+    <script type="module" src="./webglHarness.ts"></script>
+  </body>
+</html>

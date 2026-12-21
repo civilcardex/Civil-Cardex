@@ -64,3 +64,9 @@ coverage/
 # Playwright e2e: resultados crudos y reporte HTML (npx playwright test)
 test-results/
 playwright-report/
+
+# Rendimiento: salidas de k6 y de benchmarks (se regeneran con performance/benchmarks.mjs)
+performance/load/results/
+
+# WASM: binario generado desde el .wat con wabt (bun run wasm:geometry)
+wasm/**/*.wasm

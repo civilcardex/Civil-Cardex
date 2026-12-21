@@ -1,0 +1,38 @@
+{
+  "fecha": "2026-12-21T14:20:28.764Z",
+  "head": "6027f1b31f8765c62987e92dd52d053c9da250c7",
+  "entorno": {
+    "plataforma": "win32",
+    "arch": "x64"
+  },
+  "resultados": {
+    "navegador": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.18 Safari/537.36",
+    "calculo": {
+      "nombre": "hidraulica.1000tramos",
+      "tramos": 1000,
+      "reps": 5,
+      "minMs": 0.1,
+      "maxMs": 0.7,
+      "medianaMs": 0.2,
+      "checksum": 401570.617718
+    },
+    "fps": {
+      "frames": 301,
+      "segundos": 5,
+      "fps": 60.1
+    },
+    "longTasks": {
+      "soportado": true,
+      "count": 1,
+      "maxMs": 81,
+      "totalMs": 81
+    },
+    "memoria": {
+      "soportada": true,
+      "usadaMiB": 20.7,
+      "totalMiB": 33.5,
+      "limiteMiB": 3585.8
+    },
+    "trabajoPesadoMs": 80.8
+  }
+}

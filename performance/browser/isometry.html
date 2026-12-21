@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rendimiento isometría/CAD — harness local</title>
+    <style>
+      body { margin: 0; background: #0b1220; color: #dbe4f0; font: 14px system-ui, sans-serif; }
+      canvas { display: block; max-width: 100%; }
+      #estado { padding: 8px 12px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <!-- Página instrumentada de isometría/CAD: edificio sintético grande (5 redes x
+         10 pisos, ~10k elementos) sobre las funciones puras reales isometryDataMaps /
+         tramoTree / geometry.project + dibujo 2D canvas del iso. Sin WebGL pesado,
+         sin app, sin red, sin Supabase. -->
+    <canvas id="iso" width="1280" height="720"></canvas>
+    <div id="estado">Listo. Ejecuta window.__isometryHarness.run() para medir.</div>
+    <script type="module" src="./isometryHarness.ts"></script>
+  </body>
+</html>

@@ -108,6 +108,12 @@ PR          ─▶ ídem, pero solo vitest related de los archivos tocados (ráp
 Deploy: Wrangler FIJADO (versión pineada en el workflow); `npm run build` en CI con las `VITE_*` de producción, presupuesto de bundle sobre ese artefacto y `wrangler pages deploy dist` del MISMO artefacto (se registran el commit y la huella SHA-256). Sin build integrado en Pages: nunca se recompila en remoto un artefacto distinto del validado.
 Gates locales por cambio: los de la tabla de AGENTS.md §Verificaciones locales y CI (durante la tarea, pruebas dirigidas de lo que se cambia; lint, typecheck y build al preparar el commit según el alcance). Suite completa reservada para pre-release/auditorías — en la práctica la corre el CI en main.
 
+## Rendimiento y protección de artefactos
+
+`performance/` mide sin tocar la app: generadores sintéticos deterministas (XS–XXL), benchmarks de cálculo puro (Hunter, Manning, Renouard, RCI, geometría, APU) con baseline y comparador por checksum, y escenarios k6 SOLO contra un mock local (`performance/load/`, guard que rechaza hosts no-localhost). La capacidad real de Supabase bajo concurrencia exige staging: no se mide en producción.
+
+`scripts/checkArtifacts.mjs` audita cada artefacto antes de publicar (CI: jobs de deploy de www/app/docs): prohíbe sourcemaps, posibles secretos y tests dentro del bundle; con `--target=www|app|docs` además bloquea chunks del editor privado en los destinos que no deben llevarlos. `sourcemap: false` es explícito en `vite.config.js`. `wasm/geometry/` es un piloto experimental (paridad numérica vs TS) sin uso en la app.
+
 ## SEO / render público
 
-Prerender SSR de las rutas públicas con fallo ruidoso si el template no matchea. `seo/routeMeta.ts` es la fuente única de rutas (sitemap, canonical, hreflang, OG/Twitter). JSON-LD verificado en build (Organization, WebApplication, FAQPage, Article, Breadcrumb). CSS crítico externo; fuentes self-hosted con `unicode-range`.
+Prerender SSR de las rutas públicas con fallo ruidoso si el template no matchea. `seo/routeMeta.ts` es la fuente única de rutas (sitemap, canonical, hreflang, OG/Twitter). Cada ruta lleva su imagen Open Graph (`ogImage`, generadas por `scripts/generateOgImages.mjs` y validadas por `scripts/checkOgImages.mjs` en CI); el fallback es `og-image-v2.jpg`. JSON-LD verificado en build (Organization, WebApplication, FAQPage, Article, Breadcrumb). CSS crítico externo; fuentes self-hosted con `unicode-range`.

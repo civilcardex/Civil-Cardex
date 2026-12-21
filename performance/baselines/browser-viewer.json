@@ -1,0 +1,29 @@
+{
+  "fecha": "2026-12-21T15:14:44.451Z",
+  "head": "6027f1b31f8765c62987e92dd52d053c9da250c7",
+  "entorno": {
+    "plataforma": "win32",
+    "arch": "x64"
+  },
+  "umbrales": {
+    "cargaMs": 2000,
+    "primerPaintMs": 1000,
+    "zoomPanFpsMin": 30,
+    "heapMaxMiB": 1024
+  },
+  "variantes": "harness: ruta real /flow/:id/dibujo exige auth+proyecto (RequireModule), no accesible sin login",
+  "resultados": {
+    "navegador": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.18 Safari/537.36",
+    "bytes": 42139,
+    "paginas": 10,
+    "cargaMs": 252.2,
+    "primerPaintMs": 40,
+    "zoomPan": {
+      "frames": 182,
+      "segundos": 3.01,
+      "fps": 60.4
+    },
+    "checksum": 812391705,
+    "memoriaUsadaMiB": 15.4
+  }
+}

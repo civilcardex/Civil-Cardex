@@ -1,0 +1,46 @@
+{
+  "fecha": "2026-12-21T15:48:42.387Z",
+  "head": "6027f1b31f8765c62987e92dd52d053c9da250c7",
+  "entorno": {
+    "plataforma": "win32",
+    "arch": "x64"
+  },
+  "umbrales": {
+    "mapasMs": 2000,
+    "arbolMs": 2000,
+    "dibujoMs": 5000,
+    "cambioPisoMs": 2000,
+    "heapMaxMiB": 1024
+  },
+  "resultados": {
+    "navegador": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.18 Safari/537.36",
+    "redes": 5,
+    "pisos": 10,
+    "elementos": 10050,
+    "mapas": {
+      "elementos": 10050,
+      "medianaMs": 0,
+      "reps": 5,
+      "checksum": -121495
+    },
+    "arbol": {
+      "elementos": 10050,
+      "medianaMs": 0.9,
+      "reps": 5,
+      "checksum": 10050
+    },
+    "dibujo": {
+      "elementos": 10050,
+      "medianaMs": 1.7,
+      "reps": 5,
+      "checksum": 10000
+    },
+    "cambiosPiso": {
+      "tiemposMs": [0.2, 0.1, 0.1, 0.1, 0],
+      "medianaMs": 0.1,
+      "reps": 5,
+      "checksum": 1005
+    },
+    "memoriaUsadaMiB": 9.5
+  }
+}

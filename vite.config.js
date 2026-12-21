@@ -36,6 +36,7 @@ export default defineConfig(({ isSsrBuild }) => ({
     },
   ],
   build: {
+    sourcemap: false,
     chunkSizeWarningLimit: 900,
     // Presupuesto de bundle (scripts/bundleBudget.mjs): con las VITE_* reales del build, el
     // SDK de Supabase dentro del entry lo empujaba a ~700 KB. Chunk propio = entry bajo el

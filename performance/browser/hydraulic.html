@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rendimiento hidráulico — harness local</title>
+    <style>
+      body { margin: 0; background: #0b1220; color: #dbe4f0; font: 14px system-ui, sans-serif; }
+      canvas { display: block; }
+      #estado { padding: 8px 12px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <!-- Página instrumentada del harness de rendimiento: importa SOLO funciones puras de
+         cálculo (vía Vite) y dibuja un plano sintético en canvas 2D. Sin app, sin red. -->
+    <canvas id="plano" width="1200" height="640"></canvas>
+    <div id="estado">Listo. Ejecuta window.__perfHarness.run() para medir.</div>
+    <script type="module" src="./hydraulicHarness.ts"></script>
+  </body>
+</html>

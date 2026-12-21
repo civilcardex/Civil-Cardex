@@ -23,7 +23,11 @@
     "format:check": "bun fmt --check \"src/**/*.{ts,tsx,css,json}\"",
     "validate": "bun check && vitest run && node scripts/separateArtefacts.mjs",
     "prepare": "simple-git-hooks",
-    "bundle:budget": "bun scripts/bundleBudget.mjs"
+    "bundle:budget": "bun scripts/bundleBudget.mjs",
+    "perf": "bun performance/benchmarks.mjs",
+    "perf:compare": "node performance/compare.mjs",
+    "security:artifacts": "node scripts/checkArtifacts.mjs",
+    "wasm:geometry": "bun wasm/geometry/buildAndCheck.mjs"
   },
   "simple-git-hooks": {
     "pre-commit": "bunx lint-staged"
@@ -58,7 +62,8 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.2",
     "vite": "^8.4.4",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "wabt": "1.0.37"
   },
   "dependencies": {
     "@paddle/paddle-js": "^1.6.6",
