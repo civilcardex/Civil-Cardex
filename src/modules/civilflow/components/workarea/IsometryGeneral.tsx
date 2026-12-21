@@ -4,11 +4,12 @@ import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { NETS } from '../../lib/PlanoEngine/PlanoState.ts';
 import { ISO_COLLAPSED_KEY } from '../../constants/storage-keys.ts';
 import { prefetchAllTrazos } from '../../utils/prefetchStrokes.ts';
-import { readDrawingAll, loadPlanImage } from './isometry/geometry';
+import { readDrawingAll } from './isometry/geometry';
 import { buildTramoTree } from './isometry/tramoTree.ts';
 import { buildIsometryDataMaps } from './isometry/isometryDataMaps.ts';
 import { getIsoCoords as isoCoordsPuro, getZPix, computeFitView } from './isometry/viewFit.ts';
 import { useIsometryVisibility } from './isometry/useIsometryVisibility.ts';
+import { usePlanImages } from './isometry/usePlanImages.ts';
 import { useIsometriaRender } from './isometry/useIsometryRender.ts';
 import { useIsometriaInteraction } from './isometry/useIsometryInteraction.ts';
 import { exportPdf, exportPng } from './isometry/export.ts';
@@ -182,39 +183,7 @@ function IsometriaGeneral({ state }: IsometriaGeneralProps) {
     [confirmedPlanos, readScaleMap, readOrigenMap],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const newImages = new Map<number, { img: HTMLCanvasElement; w: number; h: number }>();
-      try {
-        for (const plan of confirmedPlanos) {
-          if (cancelled) break;
-          const existing = planImagesRef.current.get(plan.id);
-          if (existing) {
-            newImages.set(plan.id, existing);
-            continue;
-          }
-          const result = await loadPlanImage(plan);
-          if (result && !cancelled) {
-            newImages.set(plan.id, result);
-          }
-        }
-      } catch (e) {
-        devError('[ISO] rasterización de planos:', e);
-      } finally {
-        // El overlay NUNCA debe quedar en spinner: un plan que lanza al rasterizar libera
-        // la pantalla igual (con los planos que sí llegaron).
-        if (!cancelled) {
-          planImagesRef.current = newImages;
-          setRenderTick((n) => n + 1);
-          setIsoLoading(false);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [confirmedPlanos]);
+  usePlanImages(confirmedPlanos, planImagesRef, setRenderTick, setIsoLoading);
 
   /** Encuadra lo visible aplicando UNA vez la cámara de computeFitView (isometry/viewFit.ts); sin puntos no mueve nada y devuelve false.
    * Ej: proyecto sin trazos visibles -> fitView() = false y la cámara queda como estaba. */

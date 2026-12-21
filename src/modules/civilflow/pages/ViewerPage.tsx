@@ -2,15 +2,7 @@
  * redes activas, subida de PDFs y validación al cerrar; hermana ligera del área de trabajo. Ej:
  * activar ac (Agua Caliente) en otra pestaña llega aquí por el evento NETS_CHANGED_EVENT: el
  * catálogo NETS (catálogo de redes del motor) cambió, no hace falta remontar. */
-import React, {
-  useState,
-  useRef,
-  useEffect,
-  useCallback,
-  useContext,
-  useMemo,
-  useSyncExternalStore,
-} from 'react';
+import React, { useState, useRef, useEffect, useCallback, useContext, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import Navbar from '../../../components/Navbar.tsx';
 import PdfViewer from '../components/PdfViewer';
@@ -38,23 +30,9 @@ import { ViewerPage_S2, ViewerPage_S3, VIEWER_JSONLD } from './viewerStyles.ts';
 import { ViewerPlanList } from './ViewerPlanList.tsx';
 import { ViewerPlanSteps } from '../components/pdfViewer/ViewerDrawingActions.tsx';
 import { usePuedeEditar } from '../../../components/shared/WriteGuard.tsx';
+import { usePdfReadyGate } from './viewer/usePdfReadyGate.ts';
 
 const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// Module-level store for PDF ready state (useSyncExternalStore pattern).
-// Arranca en `false` para que el overlay de carga pinte en el primer render cuando ya
-// hay planos cacheados; si arrancara en `true`, el primer render muestra el visor vacío
-// (getSnapshot cae al check 3) y solo tras el useEffect que resetea `ready=false` aparece
-// el overlay — flash "visor vacío → carga → planos".
-const pdfReadyStore = {
-  ready: false,
-  // El overlay de carga solo corresponde a la PRIMERA carga de la sesión — los cambios de
-  // piso re-renderizan en vivo (trazos prefetchados), sin tapar el visor de nuevo. El cambio
-  // de proyecto también lo tapa (isDrawingLoading), con el texto que nombra el visor: "Cargando
-  // planos y redes…" — el mismo que pone el fallback de la ruta y el preload de index.html.
-  everReady: false,
-  listeners: new Set<() => void>(),
-};
 
 /** Página del visor en /dibujoRedes/:proyectoId (la ruta legada /visor redirige aquí): dibujo de
  * redes sobre la lámina PDF del piso activo, con carga de planos, overlay de carga única y
@@ -234,27 +212,17 @@ export default function ViewerPage() {
   const { listo } = useProyectoCargado();
   const hasFilesReady = files.length > 0 && files.every((f) => !!f.file);
 
-  // --- Loading overlay via useSyncExternalStore (avoids refs-in-render + setState-in-effect) ---
-  const pdfPendiente = useSyncExternalStore(
-    (cb) => {
-      pdfReadyStore.listeners.add(cb);
-      return () => pdfReadyStore.listeners.delete(cb);
-    },
-    () => {
-      const ready = pdfReadyStore.ready;
-      // Sin planos todavía: overlay hasta que la restauración (local + nube) confirme vacío real.
-      if (plans.length === 0) {
-        return !(restoreDone && cloudRestoreDone);
-      }
-      // Con planos pero archivos aún no listos → carga.
-      if (!hasFilesReady) return true;
-      // Primera sesión sin render aún → carga. Cambios de piso posteriores: render en vivo
-      // SIN overlay (everReady) — el spinner no vuelve a tapar el visor.
-      if (!ready && !pdfReadyStore.everReady) return true;
-      // Planos listos y PDF renderizado → visor.
-      return false;
-    },
-  );
+  // Gate de carga del PDF (store module-level + overlay ?nico por sesi?n): el hook vive en
+  // viewer/usePdfReadyGate.ts (ronda A10); aqu? solo se le pasan las entradas vivas.
+  const proyectoActivo = wantsId ?? getActiveProyectoId();
+  const { pdfPendiente, handlePdfReady } = usePdfReadyGate({
+    plansLength: plans.length,
+    restoreDone,
+    cloudRestoreDone,
+    hasFilesReady,
+    activeIndex,
+    proyectoActivo,
+  });
   // El overlay cubre también el cambio de proyecto (antes había una pantalla aparte al
   // principio y el overlay después: dos pantallas de carga seguidas al abrir el visor).
   // Con el overlay siempre encima no existe el hueco entre "dejó de cargar" y "hay contenido":
@@ -282,42 +250,6 @@ export default function ViewerPage() {
     if (!v) primeraCargaHechaRef.current = true;
     setVisorLoading(v);
   }, []);
-  const handlePdfReady = useCallback(() => {
-    if (!pdfReadyStore.ready || !pdfReadyStore.everReady) {
-      pdfReadyStore.ready = true;
-      pdfReadyStore.everReady = true;
-      pdfReadyStore.listeners.forEach((l) => l());
-    }
-  }, []);
-  // Al cambiar de plano/archivo se vuelve a mostrar hasta el siguiente onReady.
-  useEffect(() => {
-    if (plans.length > 0 && hasFilesReady) {
-      pdfReadyStore.ready = false;
-      pdfReadyStore.listeners.forEach((l) => l());
-    }
-  }, [activeIndex, plans.length, hasFilesReady]);
-  // Cambio de proyecto (misma sesión, login distinto o deep-link): everReady es de SESIÓN
-  // y taparía el overlay de la carga real del proyecto nuevo — se resetea con el id activo.
-  const proyectoActivo = wantsId ?? getActiveProyectoId();
-  const proyectoPrevio = useRef(proyectoActivo);
-  useEffect(() => {
-    if (proyectoPrevio.current !== proyectoActivo) {
-      proyectoPrevio.current = proyectoActivo;
-      pdfReadyStore.everReady = false;
-      pdfReadyStore.ready = false;
-      pdfReadyStore.listeners.forEach((l) => l());
-    }
-  }, [proyectoActivo]);
-  // Fallback: si onReady nunca llega, no bloquear para siempre.
-  useEffect(() => {
-    if (plans.length > 0 && hasFilesReady) {
-      const t = setTimeout(() => {
-        pdfReadyStore.ready = true;
-        pdfReadyStore.listeners.forEach((l) => l());
-      }, 10000);
-      return () => clearTimeout(t);
-    }
-  }, [plans.length, hasFilesReady]);
 
   // Enlace con id no-uuid (numérico legacy): banner + link al perfil, SIN montar visor.
   if (enlaceLegacy) return <EnlaceLegacyBanner />;

@@ -1,6 +1,6 @@
 import type { PlanoRamal, PlanoBajante, PlanoArea, PlanoTextAnnotation } from './PlanoState.ts';
 import type { IPlanoEngineCore } from './PlanoState.ts';
-import { getSelected } from './PlanoEngineSelection.ts';
+import { getSelected } from './selectionLookup.ts';
 import { _midpoint, bumpBajanteToMaxRamal, followBajanteToMaxRamal } from './PlanoEngineDrawing.ts';
 import { recomputeDownstreamDiameters } from './drawingUtils.ts';
 import {
