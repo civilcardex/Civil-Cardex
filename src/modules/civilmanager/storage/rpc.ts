@@ -1,6 +1,6 @@
 import { supabase } from '../../../lib/supabase';
 import { assertWorkspaceWriteAccess } from '../../../lib/subscriptions/writeAccess.ts';
-import { captureCmScope, type CmStorageScope, cmScopeKey } from './session.ts';
+import { captureCmScope, type CmStorageScope } from './session.ts';
 import { configForCountry, limpiarFilas, migrateState } from './serialize.ts';
 import { readCmSnapshot } from '../dto.ts';
 import type { CivilManagerState } from '../types.ts';
@@ -162,10 +162,9 @@ export function cmPresupuestosPendientesDe(
   scope: CmStorageScope,
   state: CivilManagerState,
 ): { editados: string[]; eliminados: string[] } {
-  const key = cmScopeKey(scope);
-  const base = key ? basesConfirmadas.get(key) : undefined;
+  const base = baseConfirmadaDe(scope);
   if (!base) {
-    const rec = key ? alcanceRecuperadoDe(scope) : null;
+    const rec = alcanceRecuperadoDe(scope);
     if (!rec) return { editados: [], eliminados: [] };
     // H-4: presupuestos:null (solo colecciones) cuenta como vacío, pero igual se compara
     // contra rec.base: lo editado DESPUÉS de recuperar se registra en vez de perderse.
@@ -217,15 +216,15 @@ export function superponerPresupuestos(
   };
 }
 
-/** Detecta códigos de PostgREST/PostgreSQL (`42P01`, `PGRST205`, `PGRST202`) que indican que la función RPC (llamada a procedimiento remoto de Supabase) no existe en el backend; nunca cubre fallos de permisos ni red. */
+/** ¿El backend NO tiene la función RPC (llamada a procedimiento remoto de Supabase) del parche?
+ *  Solo ausencia CONFIRMADA de función: `42883` (undefined_function) o `PGRST202` (fuera del
+ *  schema cache) con mensaje que lo confirme. `42P01`/`PGRST205` son tabla/relación ausente,
+ *  no función: caer al guardado completo con ellos borraría presupuestos que otro cliente
+ *  guardó (el RPC completo elimina las filas ausentes de la lista enviada). Permisos, red y
+ *  errores ambiguos tampoco caen aquí: se propagan y el borrador pendiente se conserva. */
 function esRpcAusente(error: { message?: string; code?: string }): boolean {
   const msg = error.message ?? '';
-  return (
-    error.code === '42P01' ||
-    error.code === 'PGRST205' ||
-    error.code === 'PGRST202' ||
-    /could not find the (function|routine)|function .* does not exist/i.test(msg)
-  );
+  return (error.code === '42883' || error.code === 'PGRST202') && /function|routine/i.test(msg);
 }
 
 /** Disponibilidad en esta pestaña del RPC (llamada a procedimiento remoto de Supabase) `cm_save_project_state_patch`: `null` = sin probar, `false` = backend sin migración de parche (usa el RPC completo). */
@@ -251,75 +250,29 @@ export function superponerColecciones(
   return out as unknown as CivilManagerState;
 }
 
-/** Base confirmada por cuenta+proyecto: refleja lo último aceptado por Supabase para calcular deltas parciales y solo avanza con las colecciones enviadas. */
-const basesConfirmadas = new Map<string, CivilManagerState>();
-
-/** Alcance de un borrador recuperado SIN lectura remota válida: claves de colección editadas
- *  y, si aplica, el alcance fino de presupuestos por ID. */
-interface AlcanceRecuperado {
-  claves: string[];
-  presupuestos: { editados: string[]; eliminados: string[] } | null;
-  /** Estado del borrador al recuperarlo: lo editado DESPUÉS se suma al alcance al conciliar. */
-  base: CivilManagerState;
-}
-const alcanceRecuperado = new Map<string, AlcanceRecuperado>();
-
-/** Registra el alcance de un borrador recuperado sin base remota (claves null = legado sin
- *  alcance). El próximo guardado relee el servidor y superpone ese alcance MÁS lo que cambió
- *  desde `base` (el estado recuperado). */
-export function marcarBorradorSinBase(
-  scope: CmStorageScope,
-  base: CivilManagerState,
-  claves: string[] | null,
-  presupuestos: AlcanceRecuperado['presupuestos'] = null,
-): void {
-  const key = cmScopeKey(scope);
-  if (!key) return;
-  alcanceRecuperado.set(key, { claves: claves ?? [], presupuestos, base: structuredClone(base) });
-}
-
-/** Alcance marcado para `scope` (null si no hay borrador recuperado sin remoto). */
-export function alcanceRecuperadoDe(scope: CmStorageScope): AlcanceRecuperado | null {
-  const key = cmScopeKey(scope);
-  return key ? (alcanceRecuperado.get(key) ?? null) : null;
-}
-
-/** Limpia la marca una vez conciliado el borrador con el servidor. */
-export function limpiarAlcanceRecuperado(scope: CmStorageScope): void {
-  const key = cmScopeKey(scope);
-  if (key) alcanceRecuperado.delete(key);
-}
-
-/** Registra o limpia (`null`) la base confirmada de CM (CivilManager) tras cargar del servidor; con `null`, el próximo guardado envía las 11 colecciones de `CLAVES_CM`. Ej: `fijarBaseCm(scope, remote.state)`. */
-export function fijarBaseCm(scope: CmStorageScope, state: CivilManagerState | null): void {
-  const key = cmScopeKey(scope);
-  if (!key) return;
-  if (state) basesConfirmadas.set(key, state);
-  else basesConfirmadas.delete(key);
-}
-
-/** Libera la copia confirmada al cerrar el proyecto (dejar de verlo): borra solo la base en
- *  memoria, nunca los borradores pendientes ni el alcance recuperado — al reabrir se recargan
- *  del servidor. Ej: desmontar el workspace llama `liberarBaseCm(scope)` y la próxima carga
- *  vuelve a fijar la base con `fijarBaseCm`. */
-export function liberarBaseCm(scope: CmStorageScope): void {
-  const key = cmScopeKey(scope);
-  if (key) basesConfirmadas.delete(key);
-}
+/** Base confirmada y alcance recuperado por cuenta+proyecto: el registro vive en
+ *  confirmedBase.ts (etapa A13); aquí solo se consulta para calcular pendientes. */
+import { alcanceRecuperadoDe, baseConfirmadaDe, fijarBaseCm } from './confirmedBase.ts';
+export {
+  marcarBorradorSinBase,
+  alcanceRecuperadoDe,
+  limpiarAlcanceRecuperado,
+  fijarBaseCm,
+  liberarBaseCm,
+} from './confirmedBase.ts';
 
 /**
  * Devuelve qué claves de `CLAVES_CM` difieren todavía de la base confirmada para guardar el alcance del borrador en IDB (IndexedDB).
  * Sin base pero con alcance recuperado conserva ese alcance y suma solo lo que cambió contra la base recuperada; sin ambas devuelve todas las claves. Tras un guardado aceptado sin cambios nuevos devuelve `[]`. Ej: editar salario base → `['config']`.
  */
 export function cmPendientesDe(scope: CmStorageScope, state: CivilManagerState): string[] {
-  const key = cmScopeKey(scope);
-  const base = key ? basesConfirmadas.get(key) : undefined;
+  const base = baseConfirmadaDe(scope);
   if (!base) {
     // Recarga offline (la base en memoria se perdió): el alcance recuperado —marcado desde
     // el `scope` del borrador en IDB al cargar sin remoto— es la única verdad de lo editado.
     // Se conserva y se le suma lo que cambió desde entonces; presupuestos por ID no se toca
     // aquí (su comparación contra la base recuperada vive en la conciliación del guardado).
-    const rec = key ? alcanceRecuperadoDe(scope) : null;
+    const rec = alcanceRecuperadoDe(scope);
     if (!rec || (rec.claves.length === 0 && !rec.presupuestos)) return [...CLAVES_CM];
     const claves = new Set(rec.claves);
     const actual = state as unknown as Record<string, unknown>;
@@ -357,8 +310,7 @@ export async function saveToSupabase(
   await verificarScopeActual(scope);
   const permiso = { modulo: 'manage', ...scope } as const;
   assertWorkspaceWriteAccess(permiso);
-  const key = cmScopeKey(scope);
-  const base = key ? (basesConfirmadas.get(key) ?? null) : null;
+  const base = baseConfirmadaDe(scope) ?? null;
   const completo = payloadCmDeEstado(state, userId, proyectoUid);
   let p_state: Record<string, unknown> = completo;
   let enviadas: string[] = [...CLAVES_CM];
@@ -406,8 +358,8 @@ export async function saveToSupabase(
     if (error) throw new Error(`cm_save_project_state: ${error.message}`);
   }
   // Aceptado: la base avanza SOLO con lo enviado (las colecciones omitidas conservan la suya).
-  const previa = key ? basesConfirmadas.get(key) : undefined;
-  if (key && previa) {
+  const previa = baseConfirmadaDe(scope);
+  if (previa) {
     const avanzada = { ...previa } as Record<string, unknown>;
     for (const k of enviadas) avanzada[k] = completo[k];
     if (patch) {
@@ -424,9 +376,9 @@ export async function saveToSupabase(
         ...patch.upserts.filter((u) => !idsPrevios.has(String(u.id))),
       ];
     }
-    basesConfirmadas.set(key, avanzada as unknown as CivilManagerState);
-  } else if (key) {
-    basesConfirmadas.set(key, state);
+    fijarBaseCm(scope, avanzada as unknown as CivilManagerState);
+  } else {
+    fijarBaseCm(scope, state);
   }
   return enviadas;
 }
