@@ -3,11 +3,13 @@ import { useMemo } from 'react';
 import { InfoPopover } from '../../../components/shared/InfoPopover.tsx';
 import TableScroll from './shared/TableScroll.tsx';
 import { useTramos } from '../context/TramosContext.tsx';
+import { useApparatus } from '../context/ApparatusContext.tsx';
 import { CAT_GAS } from '../constants/engineeringDataGas.ts';
 import { fmt } from '../utils/formatUtils.ts';
-import { hunterCurva } from '../utils/hunterCurve.ts';
+import { descripcionDemanda } from '../utils/waterDemand/demandLive.ts';
 import { resumenCalentador } from '../utils/heaterSelectionRows.ts';
 import { usePlans } from '../context/PlansContext.tsx';
+import { useProject } from '../context/ProjectContext.tsx';
 import { writeBajantePropToDrawing } from '../utils/writeDiameterToDrawing.ts';
 
 const HeaterSelection_S1: React.CSSProperties = {
@@ -23,6 +25,8 @@ const HeaterSelection_S1: React.CSSProperties = {
 export default function HeaterSelection() {
   const { tramosAc } = useTramos();
   const { plans } = usePlans();
+  const { proy } = useProject();
+  const { aps } = useApparatus();
 
   const selectedHeaterTram = useMemo(
     () => tramosAc.find((t) => t.calCapacidad !== undefined),
@@ -38,11 +42,13 @@ export default function HeaterSelection() {
   // Agrupar aparatos de TODA la red AC (el calentador alimenta cada ramal aguas abajo, no solo
   // el ramal-stub AC-01-{calId}) y tomar el total UC real del nodo raíz tal como lo calcula la
   // tabla de diseño — antes solo sumaba los aparatos asignados directamente al stub.
-  const { summary, totalUC } = useMemo(() => resumenCalentador(tramosAc, plans), [tramosAc, plans]);
+  const { summary, totalUC, caudalLps } = useMemo(
+    () => resumenCalentador(tramosAc, plans, proy?.pais, aps),
+    [tramosAc, plans, proy?.pais, aps],
+  );
 
-  // Caudal por la curva de Hunter (ÚNICA copia en utils/hunterCurve.ts) — sin factor de
-  // simultaneidad (doctrina 2026-11: curva pura; el factor editable del método viejo salió).
-  const caudalProbableLps = hunterCurva(totalUC);
+  // Mismo Q que la tabla de diseño (fila raíz del calentador); la memoria usa este número.
+  const caudalProbableLps = caudalLps;
   const caudalProbableGpm = caudalProbableLps * 15.8503;
   const caudalAjustado = caudalProbableLps * 60.0;
 
@@ -97,6 +103,7 @@ export default function HeaterSelection() {
 
   return (
     <div style={{ padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <p>{descripcionDemanda(proy?.pais)}</p>
       <section className="card" style={{ width: '100%', maxWidth: 600, marginBottom: 20 }}>
         <TableScroll label="Aparatos para selección de calentador">
           <table className="tbl">

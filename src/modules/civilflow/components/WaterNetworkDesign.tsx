@@ -2,10 +2,12 @@
  *  y tabla de diseño por tramo. Ej: editar la presión de acometida recalcula la tabla completa.
  *  El estado/cálculo vive en hooks de waterNetworkDesign/ y las dos secciones (tabla y
  *  acometida) en componentes propios — aquí queda solo el cableado. */
+import { descripcionDemanda } from '../utils/waterDemand/demandLive.ts';
 import React, { useState, useMemo } from 'react';
 import { useTramos } from '../context/TramosContext.tsx';
 import { useProyecto } from '../context/ProjectContext.tsx';
 import { usePlans } from '../context/PlansContext.tsx';
+import { useApparatus } from '../context/ApparatusContext.tsx';
 import { AF_UC_IDS, AC_UC_IDS } from '../constants';
 import { compareTramosPisoDesc } from '../utils/componentHelpers.tsx';
 import { isAf, isAC1 } from '../utils/waterNetworkRows.ts';
@@ -40,6 +42,7 @@ function WaterNetworkDesign({
   const { tramosAf, tramosAc, updTramoAf, updTramoAc } = useTramos();
   const { proy } = useProyecto();
   const { plans } = usePlans();
+  const { aps } = useApparatus();
 
   const tramos = isAf(networkType) ? tramosAf : tramosAc;
   const { propTick } = useAparatosPropagation(networkType);
@@ -74,7 +77,7 @@ function WaterNetworkDesign({
   } = useDiameterEdits({ diamOpts: DIAM_OPTS, networkType, plans, updTramo });
 
   const { AP, conexionesDisplay, componentTotalMap, tramoParentOf, pressureRootKey, qpropMap } =
-    useWaterNetworkGraph({ plans, tramos, networkType, ucIds, ucField });
+    useWaterNetworkGraph({ plans, tramos, networkType, ucIds, ucField, aps, pais: proy?.pais });
 
   // mergeBranches ahora se indexa directamente por el ramal que debe MOSTRAR el total combinado
   // (existing, el tronco estructural) en lugar del ramal auto-creado — así componentTotalMap ya
@@ -125,6 +128,7 @@ function WaterNetworkDesign({
     tr1,
     tr2,
     componentTotalMap,
+    qpropMap,
     ucTotal,
     resolvedRedContDiam,
     resolvedContMonDiam,
@@ -135,6 +139,7 @@ function WaterNetworkDesign({
     contadorSel,
     acoPResMin,
     diamTable,
+    pais: proy?.pais,
   });
 
   // AC no tiene acometida propia — se alimenta del calentador de agua, que a su vez se alimenta
@@ -204,6 +209,7 @@ function WaterNetworkDesign({
     updTramo,
     tr2,
     componentTotalMap,
+    qpropMap,
     Qaco,
     diamOpts: DIAM_OPTS,
     diamNomMap,
@@ -258,12 +264,19 @@ function WaterNetworkDesign({
     />
   );
 
+  const metodo = <p className="muted">{descripcionDemanda(proy?.pais)}</p>;
   if (showOnlyAcometida) {
-    return <>{acometidaEl}</>;
+    return (
+      <>
+        {metodo}
+        {acometidaEl}
+      </>
+    );
   }
 
   return (
     <>
+      {metodo}
       <DesignTableSection
         title={title}
         icon={icon}

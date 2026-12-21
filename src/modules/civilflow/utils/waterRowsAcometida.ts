@@ -1,10 +1,12 @@
 ﻿import type { Tramo } from '../context/tramosReducer';
 import { leerDocDePlan } from './readPlanDrawing.ts';
 import { diamFractionValue } from './diamFractionValue.ts';
-import { hunterQ } from './hunterCurve.ts';
+import { demandaSuministroViva, redondearQLps } from './waterDemand/demandLive.ts';
 import type { PlanItem } from '../context/PlansContext.tsx';
-import { AF_UC_IDS, APARATOS_DEF, matHazenC } from '../constants';
-import { calcUCparcial } from './componentHelpers.tsx';
+import type { ApsItem } from '../context/ApparatusContext.tsx';
+import { AF_UC_IDS, matHazenC } from '../constants';
+import { calcUCparcial, descargaDeAparato, resolverUcBase } from './componentHelpers.tsx';
+import { contarDescargas } from './waterRows/loads.ts';
 import { calcLeAcces } from './fittingsUtils.ts';
 import { computeComponentTotals } from '../lib/shared/connectionGraph.ts';
 import type { DrawingData, RawElement } from './drawingSync.ts';
@@ -72,6 +74,7 @@ export function computeAcometidaSummary(
   plans: PlanItem[],
   diamTable: Array<{ pulg: number; nominal: string; label?: string; dInt: number }>,
   pais?: string,
+  aps: ApsItem[] = [],
 ): AcometidaSummary | null {
   const networkType = 'af';
   const DIAM_OPTS = diamTable.map((d) => ({
@@ -80,10 +83,12 @@ export function computeAcometidaSummary(
     label: d.nominal,
     dInt: d.dInt,
   }));
-  const AP = AF_UC_IDS.map((id) => {
-    const a = APARATOS_DEF.find((x) => x.id === id);
-    return a ? { id: a.id, uc: a.uc_af } : null;
-  }).filter((x): x is { id: string; uc: number } => x !== null);
+  // Mismo catálogo resuelto que la red y las memorias: un lavamanos editado cambia el Qaco.
+  const AP = resolverUcBase(AF_UC_IDS, aps).map((a) => ({
+    id: a.id,
+    uc: a.uc_af,
+    descarga: descargaDeAparato(a.id, aps),
+  }));
   const tramos = tramosAf;
   const tr1 = tramos.find(isAC1);
   const tr2 = tramos.find(isAC2);
@@ -252,12 +257,17 @@ export function computeAcometidaSummary(
   const Qaco = (() => {
     if (tr2) {
       const ownKey = tramoKeyOf(tr2);
-      const qTr2 = hunterQ(componentTotalMap[ownKey] || 0);
+      // Mismo Q que la tabla de diseño: UC del tramo + descargas identificadas de sus aparatos.
+      const qTr2 = redondearQLps(
+        demandaSuministroViva(pais, componentTotalMap[ownKey] || 0, 'af', contarDescargas(tr2, AP))
+          .qLps,
+      );
       if (qTr2 > 0) {
         return qTr2;
       }
     }
-    return hunterQ(ucTotal);
+    // Fallback documentado: sin tramo montante identificable solo queda el total agregado.
+    return redondearQLps(demandaSuministroViva(pais, ucTotal, 'af').qLps);
   })();
   const cHW1 = matHazenC(tr1?.material || '') ?? 150;
   const cHW2 = matHazenC(tr2?.material || '') ?? 150;

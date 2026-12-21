@@ -6,9 +6,11 @@ import { useStickyThead2Offset } from './shared/useStickyThead2Offset';
 import EmptyRow from './shared/EmptyRow.tsx';
 import { useTramos } from '../context/TramosContext.tsx';
 import { useApparatus } from '../context/ApparatusContext.tsx';
-import { APARATOS_DEF, AF_UC_IDS, AC_UC_IDS, pisoCorto } from '../constants';
-import { calcUCparcial } from '../utils/componentHelpers.tsx';
-import { leerLibrosPresion, udPropiaDe } from '../utils/propagation';
+import { AF_UC_IDS, AC_UC_IDS, pisoCorto } from '../constants';
+import { calcUCparcial, resolverUcBase } from '../utils/componentHelpers.tsx';
+import { leerLibrosPresion } from '../utils/propagation';
+import { totalesUcPropios } from '../utils/ucRows.ts';
+import { aparatosKeyOf } from '../utils/keys.ts';
 
 interface CalculoUCProps {
   tipo: 'af' | 'ac';
@@ -30,7 +32,6 @@ function CalculoUC({ tipo }: CalculoUCProps) {
       tramos: tramosAf,
       ucIds: AF_UC_IDS,
       field: 'uc_af',
-      apField: 'ucaf',
       colorVar: 'var(--af)',
       clsHeader: 'af',
       icon: '/iconos_civilflow/diseno_redes/hidraulica/RAF_Calculo_UC.webp',
@@ -40,33 +41,24 @@ function CalculoUC({ tipo }: CalculoUCProps) {
       tramos: tramosAc,
       ucIds: AC_UC_IDS,
       field: 'uc_ac',
-      apField: 'ucac',
       colorVar: 'var(--ac)',
       clsHeader: 'ac',
       icon: '/iconos_civilflow/diseno_redes/hidraulica/RAC_Calculo_UC.webp',
       title: 'agua caliente',
     },
   } as const;
-  const { tramos, ucIds, field, apField, colorVar, clsHeader, icon, title } = TIPO_CFG[tipo];
+  const { tramos, ucIds, field, colorVar, clsHeader, icon, title } = TIPO_CFG[tipo];
 
-  const AP = useMemo(() => {
-    return ucIds
-      .map((id) => {
-        const a = APARATOS_DEF.find((x) => x.id === id);
-        if (!a) return null;
-        const fromAps = aps.find((p) => p.id === id);
-        /* Plan aparatos 2026-11-30: el CERO guardado es válido (no se sustituye por el de
-         * fábrica); solo null/undefined cae al default. */
-        const merged = fromAps
-          ? {
-              ...a,
-              [field]: fromAps[apField] ?? a[field as keyof typeof a],
-            }
-          : a;
-        return { ...merged, _disabled: (a[field] || 0) === 0 };
-      })
-      .filter((x): x is NonNullable<typeof x> => x != null);
-  }, [ucIds, aps, field, apField]);
+  /* Plan aparatos 2026-11-30: el CERO guardado es válido (no se sustituye por el de fábrica);
+   * solo null/undefined cae al default. Mismo catálogo resuelto que red y memorias. */
+  const AP = useMemo(
+    () =>
+      resolverUcBase(ucIds, aps).map((a) => ({
+        ...a,
+        _disabled: ((field === 'uc_af' ? a.uc_af : a.uc_ac) || 0) === 0,
+      })),
+    [ucIds, aps, field],
+  );
 
   // Herencia de aparatos af/ac (libro aparatos_heredados_v1): se re-lee con cada evento
   // EV_STORAGE (los escritores la despachan al propagar).
@@ -76,10 +68,8 @@ function CalculoUC({ tipo }: CalculoUCProps) {
     window.addEventListener(EV_STORAGE, h);
     return () => window.removeEventListener(EV_STORAGE, h);
   }, []);
-  // Llaveada por clave de conteos (`_aparatosKey ?? _key ?? id`): el id se repite
-  // entre pisos y el libro es por clave compuesta (auditoría #3).
-  const heredKeyOf = (t: { id: string; _aparatosKey?: string; _key?: string }): string =>
-    t._aparatosKey ?? t._key ?? t.id;
+  // Llaveada por clave de conteos (aparatosKeyOf): el id se repite entre pisos y el libro es
+  // por clave compuesta (auditoría #3).
   // Heredado + plegado por tramo con UNA sola lectura por store (antes: un JSON.parse
   // completo por tramo y por libro). Mismo tick: ambos libros los escribe la propagación.
   const { heredMap, foldMap } = useMemo(() => {
@@ -88,27 +78,25 @@ function CalculoUC({ tipo }: CalculoUCProps) {
     const fm: Record<string, Record<string, number>> = {};
     for (const t of tramos) {
       if (!t._aparatosKey) continue;
-      hm[heredKeyOf(t)] = her[t._aparatosKey] || {};
-      fm[heredKeyOf(t)] = fold[t._aparatosKey] || {};
+      hm[aparatosKeyOf(t)] = her[t._aparatosKey] || {};
+      fm[aparatosKeyOf(t)] = fold[t._aparatosKey] || {};
     }
     return { heredMap: hm, foldMap: fm };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tramos, heredTick]);
 
   const totales = useMemo(() => {
+    // Σ vertical (orig. usuario): cada aparato cuenta UNA vez — en el tramo que lo sirve
+    // (UD propia = clave − heredado − plegado), con la MISMA lógica que la memoria exportada.
+    // Los tributarios SÍ suman lo suyo: el de plegado lateral ya vive en el padre (se descuenta
+    // vía fold) y el de cadena/cascada solo viaja por arista (sin él la Σ daba 0 con filas
+    // llenas, caso RAC5/RAC6-P2).
+    const cantMap = totalesUcPropios(tramos, AP, { her: heredMap, fold: foldMap });
     return AP.map((d) => ({
       id: d.id,
       nombre: d.nombre,
       uc: d[field],
-      // Σ vertical (orig. usuario): cada aparato cuenta UNA vez — en el tramo que lo sirve
-      // (UD propia = clave − heredado − plegado). Los tributarios SÍ suman lo suyo: el de
-      // plegado lateral ya vive en el padre (se descuenta vía fold) y el de cadena/cascada
-      // solo viaja por arista (sin él la Σ daba 0 con filas llenas, caso RAC5/RAC6-P2).
-      cant: tramos.reduce((s, t) => {
-        const k = heredKeyOf(t);
-        const propia = udPropiaDe(t.fixtures || {}, heredMap[k] || {}, foldMap[k] || {});
-        return s + (propia[d.id] || 0);
-      }, 0),
+      cant: cantMap[d.id] || 0,
     }));
   }, [AP, tramos, field, heredMap, foldMap]);
 
@@ -230,7 +218,7 @@ function CalculoUC({ tipo }: CalculoUCProps) {
                   <EmptyRow colSpan={3 + AP.length + 1} fontSize={12} />
                 ) : (
                   sortedTramos.map((t) => {
-                    const hered = heredMap[heredKeyOf(t)] || {};
+                    const hered = heredMap[aparatosKeyOf(t)] || {};
                     const hUc = AP.reduce(
                       (s2, d2) => s2 + (hered[d2.id] || 0) * (Number(d2[field]) || 0),
                       0,
@@ -243,7 +231,7 @@ function CalculoUC({ tipo }: CalculoUCProps) {
                     const parcial = Math.max(0, calcUCparcial(tDisp, AP, field) - hUc);
                     const acum = calcUCparcial(tDisp, AP, field);
                     return (
-                      <tr key={heredKeyOf(t)}>
+                      <tr key={aparatosKeyOf(t)}>
                         <td className="c">
                           <span
                             className="sigla"

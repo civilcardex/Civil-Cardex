@@ -1,12 +1,12 @@
 /**
  * Cargas de la red: elige la raíz del árbol de presiones (isAC2 → tramo que toca un CALENT →
  * tramo con más conexiones) y acumula por tramo la UC (Unidades de Consumo) total y su Q (Caudal)
- * Hunter (metodo de probabilidad de uso simultaneo), el árbol de padres (BFS) y la UD propia
- * (carga de la clave − la heredada del libro de presiones).
+ * probable (perfil nacional del país si hay datos; si no, Hunter histórico v1), el árbol de
+ * padres (BFS) y la UD propia (carga de la clave − la heredada del libro de presiones).
  * Ej: RS1 con 2 lavamanos (1 UC) → udPropia 1 y Qprob = K·f(1) = 0.116 L/s con 2 descargas.
  */
 import { calcUCparcial } from '../componentHelpers.tsx';
-import { hunterQ } from '../hunterCurve.ts';
+import { demandaSuministroViva, redondearQLps } from '../waterDemand/demandLive.ts';
 import { leerHeredadosPresion } from '../propagation';
 import { tramoKeyOf } from '../keys.ts';
 import { isAC2 } from '../waterRowsShared.ts';
@@ -51,6 +51,19 @@ export function pickRootKey(tramos: Tramo[], adj: Record<string, Set<string>>): 
   return rootKey;
 }
 
+/** Cuenta tanques y válvulas de un tramo según sus aparatos (solo cantidad > 0 y descarga conocida): el método tabulado elige columna con esto. Ej: 1 inodoro de tanque + 2 duchas de válvula → { tanques: 1, valvulas: 2 }. */
+export function contarDescargas(t: Tramo, AP: AparatoUc[]): { tanques: number; valvulas: number } {
+  let tanques = 0;
+  let valvulas = 0;
+  for (const ap of AP) {
+    const cant = t.fixtures?.[ap.id] || 0;
+    if (cant <= 0 || !ap.descarga) continue;
+    if (ap.descarga === 'tanque') tanques += cant;
+    else valvulas += cant;
+  }
+  return { tanques, valvulas };
+}
+
 /** Mapas de carga resultantes: UC total, Q probable Hunter, árbol de padres y UC propia. */
 export interface LoadsResult {
   componentTotalMap: Record<string, number>;
@@ -59,12 +72,14 @@ export interface LoadsResult {
   propiaMap: Record<string, number>;
 }
 
-/** Lee la carga propagada y resuelve los padres que alimentan cada tramo. */
+/** Lee la carga propagada y resuelve los padres que alimentan cada tramo. El Q de cada tramo sale del perfil nacional del país cuando el tramo trae descargas identificadas; si no, conserva Hunter histórico v1. */
 export function computeNetworkLoads(
   tramos: Tramo[],
   adj: Record<string, Set<string>>,
   rootKey: string | null,
   AP: AparatoUc[],
+  pais?: string,
+  red: 'af' | 'ac' = 'af',
 ): Omit<LoadsResult, 'propiaMap'> {
   // Dirigido (enraizado en la fuente real de suministro), no la componente conectada no dirigida
   // completa — ver connectionGraph.ts. Una rama que alimenta un fixture debe mostrar solo SU
@@ -78,13 +93,15 @@ export function computeNetworkLoads(
   for (const t of tramos) {
     componentTotalMap[tramoKeyOf(t)] = calcUCparcial(t, AP, 'uc');
   }
-  // Flujo probable (curva de Hunter, K·f(UC)) por tramo — `total` lee
-  // componentTotalMap[key], lectura directa de la clave (carga ya propagada). La fórmula
-  // corre sobre el total UC correcto de cada tramo, mergeado o no.
+  // La carga del tramo ya incluye los aparatos propagados. Las descargas (tanque/válvula) se
+  // cuentan de los MISMOS fixtures para que el método tabulado elija su columna.
   const qpropMap: Record<string, number> = {};
   for (const t of tramos) {
     const key = tramoKeyOf(t);
-    qpropMap[key] = hunterQ(componentTotalMap[key] || 0);
+    const { tanques, valvulas } = contarDescargas(t, AP);
+    qpropMap[key] = redondearQLps(
+      demandaSuministroViva(pais, componentTotalMap[key] || 0, red, { tanques, valvulas }).qLps,
+    );
   }
 
   const nodeParentOf: Record<string, string> = {};
@@ -121,8 +138,10 @@ export function computeLoads(
   adj: Record<string, Set<string>>,
   rootKey: string | null,
   AP: AparatoUc[],
+  pais?: string,
+  red: 'af' | 'ac' = 'af',
 ): LoadsResult {
-  const cargas = computeNetworkLoads(tramos, adj, rootKey, AP);
+  const cargas = computeNetworkLoads(tramos, adj, rootKey, AP, pais, red);
   // UD PROPIA = carga de la clave − heredada del libro: lo nacido en el tramo más lo
   // plegado por sus tributarios (orig. usuario: lo propagado por tributarios cuenta en
   // propia). El plegado vive DENTRO de la carga y fuera del libro her, así que queda

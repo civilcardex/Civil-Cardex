@@ -93,6 +93,7 @@ src/modules/civilflow/utils/__tests__/tramoOrder.test.ts
 src/modules/civilflow/utils/__tests__/udLossesFloor2.test.ts
 src/modules/civilflow/utils/__tests__/upstreamRamalIdsForBajante.test.ts
 src/modules/civilflow/utils/__tests__/ventDiameterFanout.test.ts
+src/modules/civilflow/utils/__tests__/waterDemand.test.ts
 src/modules/civilflow/utils/__tests__/waterPhysics.test.ts
 src/modules/civilflow/utils/__tests__/waterRowsAcometida.test.ts
 src/modules/civilflow/utils/__tests__/waterRowsCore.test.ts

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import type { Tramo } from '../../context/tramosReducer';
 import type { PlanItem } from '../../context/PlansContext.tsx';
-import { APARATOS_DEF } from '../../constants';
+import type { ApsItem } from '../../context/ApparatusContext.tsx';
+import { descargaDeAparato, resolverUcBase } from '../../utils/componentHelpers.tsx';
 import { computeNetworkLoads, pickRootKey } from '../../utils/waterRows/loads.ts';
 import { indicePorId } from '../../utils/indices';
 import { buildAdjacency } from '../../utils/waterRows/connectivity.ts';
@@ -16,22 +17,26 @@ export function useWaterNetworkGraph({
   networkType,
   ucIds,
   ucField,
+  aps,
+  pais,
 }: {
   plans: PlanItem[];
   tramos: Tramo[];
   networkType: 'af' | 'ac';
   ucIds: string[];
   ucField: 'uc_af' | 'uc_ac';
+  /** Catálogo del proyecto (ucaf/ucac editados): la MISMA base que memorias y conexiones. */
+  aps: ApsItem[];
+  pais?: string;
 }) {
   const AP = useMemo(
     () =>
-      ucIds
-        .map((id) => {
-          const a = APARATOS_DEF.find((x) => x.id === id);
-          return a ? { id: a.id, uc: a[ucField] } : null;
-        })
-        .filter((x): x is { id: string; uc: number } => x !== null),
-    [ucIds, ucField],
+      resolverUcBase(ucIds, aps).map((a) => ({
+        id: a.id,
+        uc: a[ucField],
+        descarga: descargaDeAparato(a.id, aps),
+      })),
+    [ucIds, ucField, aps],
   );
 
   const tramoPorClave = useMemo(() => indicePorId(tramos, (t) => t._key || t.id || null), [tramos]);
@@ -55,10 +60,12 @@ export function useWaterNetworkGraph({
       adj,
       rootKey,
       AP,
+      pais,
+      networkType,
     );
 
     return [displayMap, componentTotalMap, tramoParentOf, rootKey, qpropMap] as const;
-  }, [plans, tramos, networkType, AP, tramoPorClave]);
+  }, [plans, tramos, networkType, AP, tramoPorClave, pais]);
 
   return {
     AP,

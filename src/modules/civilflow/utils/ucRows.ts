@@ -1,25 +1,51 @@
 import type { Tramo } from '../context/tramosReducer';
 import type { ApsItem } from '../context/ApparatusContext.tsx';
-import { APARATOS_DEF, AF_UC_IDS, AC_UC_IDS, pisoCorto } from '../constants';
-import { calcUCparcial, calcUCacumulado } from './componentHelpers.tsx';
+import { AF_UC_IDS, AC_UC_IDS, pisoCorto } from '../constants';
+import { calcUCparcial, calcUCacumulado, resolverUcBase } from './componentHelpers.tsx';
+import { leerLibrosPresion, udPropiaDe } from './propagation';
+import { aparatosKeyOf, tramoKeyOf } from './keys.ts';
 import type { MemoriaTable, MemoriaHeaderGroup } from './exportReportFinal.ts';
 
 const TIPO_CFG = {
   af: {
     ucIds: AF_UC_IDS,
     field: 'uc_af' as const,
-    apField: 'ucaf' as const,
     title: 'agua fría',
     showTotal: true,
   },
   ac: {
     ucIds: AC_UC_IDS,
     field: 'uc_ac' as const,
-    apField: 'ucac' as const,
     title: 'agua caliente',
     showTotal: false,
   },
 };
+
+/**
+ * Σ por aparato de la UC (Unidades de Consumo) propia de toda la red: cada aparato cuenta UNA
+ * vez, en el tramo que lo sirve (propia = clave − heredada − plegada). Ej: un lavamanos presente
+ * en un ramal y en su padre → 2 UC, no 4.
+ * @param tramos - tramos de la red; los tributarios también aportan lo suyo.
+ * @param AP - aparatos con su UC resuelta.
+ * @param libros - libros de propagación (heredados, plegado) leídos una vez.
+ * @returns conteo de aparatos por id (sin multiplicar por UC).
+ */
+export function totalesUcPropios(
+  tramos: Tramo[],
+  AP: Array<{ id: string }>,
+  libros: {
+    her: Record<string, Record<string, number>>;
+    fold: Record<string, Record<string, number>>;
+  },
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const t of tramos) {
+    const k = aparatosKeyOf(t);
+    const propia = udPropiaDe(t.fixtures || {}, libros.her[k] || {}, libros.fold[k] || {});
+    for (const d of AP) out[d.id] = (out[d.id] || 0) + (propia[d.id] || 0);
+  }
+  return out;
+}
 
 /**
  * Tabla de la memoria "Cálculo de unidades de consumo": UC (Unidades de Consumo, cuántos aparatos
@@ -36,17 +62,10 @@ export function computeUcTable(
   aps: ApsItem[],
 ): MemoriaTable | null {
   if (tramos.length === 0) return null;
-  const { ucIds, field, apField, title, showTotal } = TIPO_CFG[tipo];
+  const { ucIds, field, title, showTotal } = TIPO_CFG[tipo];
 
-  const AP = ucIds
-    .map((id) => {
-      const a = APARATOS_DEF.find((x) => x.id === id);
-      if (!a) return null;
-      const fromAps = aps.find((p) => p.id === id);
-      const merged = fromAps ? { ...a, [field]: fromAps[apField] || a[field] } : a;
-      return merged;
-    })
-    .filter((x): x is NonNullable<typeof x> => x != null);
+  // Mismo catálogo resuelto que la pantalla (CalcUC) y la red: base de fábrica + overrides.
+  const AP = resolverUcBase(ucIds, aps);
 
   const acumMap = showTotal ? calcUCacumulado(tramos, AP, field) : {};
   const sortedTramos = tramos
@@ -75,7 +94,7 @@ export function computeUcTable(
 
   const rows = sortedTramos.map((t) => {
     const parcial = calcUCparcial(t, AP, field);
-    const acum = showTotal ? acumMap[t.id] || 0 : 0;
+    const acum = showTotal ? acumMap[tramoKeyOf(t)] || 0 : 0;
     const ini =
       t.ini && typeof t.ini === 'object'
         ? `${(t.ini as { x: number; y: number }).x},${(t.ini as { x: number; y: number }).y}`
@@ -100,9 +119,11 @@ export function computeUcTable(
   });
 
   // Fila de sumatoria — coincide con el tfoot de la tabla en pantalla: subtotal por aparato
-  // "cant × UC", más el total general de UC para toda la red.
+  // "cant × UC", más el total general de UC para toda la red. El conteo descuenta lo heredado/
+  // plegado (misma Σ propia que la pantalla), no la suma cruda de fixtures.
+  const cantMap = totalesUcPropios(tramos, AP, leerLibrosPresion());
   const totales = AP.map((d) => {
-    const cant = tramos.reduce((s, t) => s + (t.fixtures?.[d.id] || 0), 0);
+    const cant = cantMap[d.id] || 0;
     const uc = d[field] as number;
     return { cant, uc, subtotal: cant * uc };
   });

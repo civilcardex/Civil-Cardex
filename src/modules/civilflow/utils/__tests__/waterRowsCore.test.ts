@@ -5,6 +5,7 @@ import { resolvePressures } from '../waterRows/pressures.ts';
 import { HEATER_LOSS_FACTOR } from '../waterRowsShared.ts';
 import type { Tramo } from '../../context/tramosReducer.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
+import type { ApsItem } from '../../context/ApparatusContext.tsx';
 
 /**
  * Caracterización del snapshot de filas de diseño af (Agua Fria)/ac (Agua Caliente) que usan las
@@ -31,6 +32,37 @@ const tramo = (over: Partial<Tramo> & { id: string }): Tramo =>
   ({ piso: 1, fixtures: {}, accesorios: {}, ...over }) as Tramo;
 
 describe('Red de agua · conectividad y presión', () => {
+  it('mantiene el caudal, diámetro y presión históricos en las seis jurisdicciones', () => {
+    for (const red of ['af', 'ac'] as const) {
+      const filas = (pais?: string) =>
+        computeWaterNetworkRows(
+          red,
+          [
+            tramo({
+              id: 'R1',
+              _key: 'R1',
+              ini: 'LVM',
+              fin: '',
+              fixtures: { lvm: 480 },
+              diamDisPulg: 2,
+              totalL: 8,
+              material: 'PVC-S',
+            }),
+          ],
+          [],
+          [],
+          '20',
+          DIAMS,
+          lookup,
+          pais,
+        );
+      const historico = filas();
+      expect(historico[0].Qprob).toBe(4.522);
+      for (const pais of ['CO', 'PE', 'BO', 'CL', 'EC', 'AR']) {
+        expect(filas(pais)).toEqual(historico);
+      }
+    }
+  });
   it('poda el ciclo de una unión simple de tres ramales y conserva la conexión entre ellos', () => {
     // Cada inicio toca otro ramal dentro de la misma unión de 2 px.
     const ramales = [
@@ -151,6 +183,41 @@ describe('computeWaterNetworkRows · caracterización', () => {
     expect(rows[1].Pfin).toBe(14.08);
   });
 
+  it('usa la UC editada del proyecto (aps) en la carga y el caudal', () => {
+    const rs1 = tramo({
+      id: 'RS1',
+      _key: 'RS1',
+      ini: 'LVM',
+      fin: '',
+      fixtures: { lvm: 2 },
+      diamDisPulg: 0.75,
+      totalL: 8,
+      material: 'PVC-S',
+    });
+    const sin = computeWaterNetworkRows('af', [rs1], [], [], '20', DIAMS, lookup);
+    const aps = [{ id: 'lvm', ucaf: 2, ucac: 0.5 }] as unknown as ApsItem[];
+    const con = computeWaterNetworkRows('af', [rs1], [], [], '20', DIAMS, lookup, undefined, aps);
+    expect(sin[0]).toMatchObject({ udPropia: 1, Qprob: 0.116 });
+    expect(con[0].udPropia).toBe(4);
+    expect(con[0].Qprob).toBeGreaterThan(sin[0].Qprob);
+  });
+
+  it('un override de 0 UC deja el tramo sin carga', () => {
+    const rs1 = tramo({
+      id: 'RS1',
+      _key: 'RS1',
+      ini: 'LVM',
+      fin: '',
+      fixtures: { lvm: 2 },
+      diamDisPulg: 0.75,
+      totalL: 8,
+      material: 'PVC-S',
+    });
+    const aps = [{ id: 'lvm', ucaf: 0, ucac: 0 }] as unknown as ApsItem[];
+    const rows = computeWaterNetworkRows('af', [rs1], [], [], '20', DIAMS, lookup, undefined, aps);
+    expect(rows[0]).toMatchObject({ udPropia: 0, Qprob: 0 });
+  });
+
   it('af con plan doc: bajante M1 alimenta RS1 — raíz por grado y presión padre→hijo encadenada', () => {
     const m1 = tramo({
       id: 'M1',
@@ -227,8 +294,8 @@ describe('computeWaterNetworkRows · caracterización', () => {
       material: 'PVC-S',
     });
     // Demanda UC de la red ac tras el calentador = misma heurística de raíz que la tabla:
-    // 4 lavamanos × 0.5 uc_ac = 2.
-    expect(computeHeaterNetworkTotal([calent, m1], [])).toEqual({ udTotal: 2 });
+    // 4 lavamanos × 0.5 uc_ac = 2 → Q legado 0.187 L/s (sin descarga identificada).
+    expect(computeHeaterNetworkTotal([calent, m1], [])).toEqual({ udTotal: 2, qProb: 0.187 });
     // El calentador "come" presión: la raíz ac entra con pFin del tramo af que lo alimenta × 0.9.
     const afFuente = tramo({
       id: 'AF-CALENT',
@@ -279,5 +346,37 @@ describe('computeWaterNetworkRows · caracterización', () => {
     expect(rows[0].Pin).toBe(19.98);
     expect(rows[0].Pfin).toBe(19.96);
     expect(rows[0].Vmms).toBe(257);
+  });
+
+  it('PE: el inodoro de tanque migra a la tabla nacional; ctrl desconocido conserva el legado', () => {
+    const inodoro = tramo({
+      id: 'RS1',
+      _key: 'RS1',
+      ini: 'INO',
+      fin: '',
+      fixtures: { san: 2 },
+      diamDisPulg: 0.75,
+      totalL: 8,
+      material: 'PVC-S',
+    });
+    const aps = [{ id: 'san', ucaf: 6, ucac: 0, ctrl: 'Tanque' }] as unknown as ApsItem[];
+    const pe = computeWaterNetworkRows('af', [inodoro], [], [], '20', DIAMS, lookup, 'PE', aps);
+    // 2 inodoros × 6 UC = 12 UG → Anexo 3 de IS.010 (columna tanque) = 0.38 L/s.
+    expect(pe[0].udTotal).toBe(12);
+    expect(pe[0].Qprob).toBe(0.38);
+    // Lavamanos con ctrl 'Llave' (descarga desconocida): no hay columna y el Q sigue histórico.
+    const lavamanos = tramo({
+      id: 'RS2',
+      _key: 'RS2',
+      ini: 'LVM',
+      fin: '',
+      fixtures: { lvm: 4 },
+      diamDisPulg: 0.75,
+      totalL: 8,
+      material: 'PVC-S',
+    });
+    const sinCtrl = computeWaterNetworkRows('af', [lavamanos], [], [], '20', DIAMS, lookup, 'PE');
+    const sinPais = computeWaterNetworkRows('af', [lavamanos], [], [], '20', DIAMS, lookup);
+    expect(sinCtrl[0].Qprob).toBe(sinPais[0].Qprob);
   });
 });

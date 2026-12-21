@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { computeHeaterSelectionTables } from '../heaterSelectionRows.ts';
 import type { Tramo } from '../../context/tramosReducer.ts';
+import type { ApsItem } from '../../context/ApparatusContext.tsx';
 
 /**
  * La selección de calentador de ac (Agua Caliente): aparatos de los ramales AC → UC
@@ -27,6 +28,26 @@ const valor = (tabs: ReturnType<typeof computeHeaterSelectionTables>, k: string)
   filaParams(tabs).find((r) => r[0] === k)?.[1];
 
 describe('computeHeaterSelectionTables', () => {
+  it('identifica el método efectivo sin cambiar el calentador al cargar el país', () => {
+    const anterior = computeHeaterSelectionTables([ramalAparatos], []);
+    // Sin descarga identificada (ctrl 'Llave' por defecto) el perfil nacional no puede
+    // calcular y el caudal conserva el legado; la línea de método sí nombra el perfil.
+    const referencias: Record<string, string> = {
+      PE: 'RNE IS.010',
+      BO: 'RENISDA',
+      CO: 'NTC 1500',
+      CL: 'RIDAA',
+      EC: 'NEC-11',
+      AR: 'ERAS',
+    };
+    for (const [pais, ref] of Object.entries(referencias)) {
+      const actual = computeHeaterSelectionTables([ramalAparatos], [], pais);
+      expect(valor(actual, 'Método de demanda')).toContain(ref);
+      for (const k of ['Caudal probable (LPS)', 'Caudal de diseño (LPM)', 'Chequeo']) {
+        expect(valor(actual, k)).toEqual(valor(anterior, k));
+      }
+    }
+  });
   it('sin tramos el Chequeo muestra la RECOMENDACIÓN (fix: recText alcanzable — antes el "—" mudo lo tapaba)', () => {
     const tabs = computeHeaterSelectionTables([], []);
     expect(tabs).toHaveLength(2);
@@ -43,6 +64,14 @@ describe('computeHeaterSelectionTables', () => {
     expect(valor(tabs, 'Caudal probable (LPS)')).toBe('0.187');
     expect(valor(tabs, 'Caudal de diseño (LPM)')).toBe('11.24');
     expect(valor(tabs, 'Factor de simultaneidad (%)')).toBeUndefined(); // fuera de la tabla
+  });
+
+  it('usa la UC editada del proyecto (aps) en el resumen y el total del calentador', () => {
+    const aps = [{ id: 'lvm', ucaf: 0.5, ucac: 2 }] as unknown as ApsItem[];
+    const tabs = computeHeaterSelectionTables([ramalAparatos], [], undefined, aps);
+    // lvm 2 × 2 UC + duc 1 × 1 UC = 5 UC (antes del override eran 2).
+    expect(tabs[0].rows[2]).toEqual(['Total UC', '', '', '5.00']);
+    expect(valor(tabs, 'Caudal probable (LPS)')).not.toBe('0.187');
   });
 
   it('tabla de aparatos: nombre del catálogo APS, cantidad y UC por aparato con fila Total UC', () => {

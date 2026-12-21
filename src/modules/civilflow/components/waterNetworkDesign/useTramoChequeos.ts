@@ -4,7 +4,7 @@ import { isAf } from '../../utils/waterNetworkRows.ts';
 import { chequeoPresionAparato } from '../../utils/waterRowsShared.ts';
 import { chequeoVelocidadProyecto } from '../../constants/countryStandards';
 import { computeDesignRow } from '../../utils/waterRows/rowPhysics.ts';
-import { hunterQ } from '../../utils/hunterCurve.ts';
+import { demandaSuministroViva, redondearQLps } from '../../utils/waterDemand/demandLive.ts';
 import { loadFromStorage, saveToStorage } from '../../services/storageService.ts';
 import { CHEQUEOS_PRESION_KEY } from '../../constants/storage-keys.ts';
 
@@ -17,6 +17,8 @@ interface UseTramoChequeosInput {
   updTramo: UpdTramo;
   tr2: Tramo | null;
   componentTotalMap: Record<string, number>;
+  /** Q por tramo ya calculado por el grafo (mismo número que la tabla de diseño). */
+  qpropMap: Record<string, number>;
   /** Caudal (Q, en lps) de la acometida: es el del tramo tr2; el resto usa su Hunter propio. */
   Qaco: number;
   diamOpts: DiamOpts;
@@ -41,6 +43,7 @@ export function useTramoChequeos({
   updTramo,
   tr2,
   componentTotalMap,
+  qpropMap,
   Qaco,
   diamOpts,
   diamNomMap,
@@ -72,7 +75,12 @@ export function useTramoChequeos({
       const ownKey = t._key || t.id;
       const isTr2 = t === tr2;
       const total = componentTotalMap[ownKey] || 0;
-      const Qprob = isTr2 ? Qaco : hunterQ(total);
+      // Q del tramo desde el grafo (misma tabla/descarga que la fila de diseño). Fallback
+      // documentado: si el tramo no está en el grafo se recalcula con su UC agregada.
+      const Qprob = isTr2
+        ? Qaco
+        : (qpropMap[ownKey] ??
+          redondearQLps(demandaSuministroViva(paisCodigo ?? pais, total, networkType).qLps));
       const c = computeDesignRow(t, {
         qprob: Qprob,
         diamOpts,
@@ -112,6 +120,7 @@ export function useTramoChequeos({
     tramosOrden,
     tr2,
     componentTotalMap,
+    qpropMap,
     diamNomMap,
     diamIntMap,
     Qaco,

@@ -10,6 +10,7 @@ import { materialInicialRed } from '../constants/defaults.ts';
 import { GasCatalogCard } from './designParameters/GasCatalogCard.tsx';
 import { DesignLevelFields } from './DesignLevelFields.tsx';
 import { fmt } from '../utils/formatUtils.ts';
+import { resolverUcBase } from '../utils/componentHelpers.tsx';
 import { LazyDecimalInput } from './shared/LazyDecimalInput.tsx';
 import EditButton from './shared/EditButton.tsx';
 import { getActiveProyectoId } from '../services/storageService.ts';
@@ -138,28 +139,40 @@ export default function BaseDatos({ redes }: { redes: Set<string> }) {
     setIsEditingMateriales(false);
   };
 
-  const apsMap = Object.fromEntries(CAT_APS.map((a) => [a.id, a]));
   const udDefMap = new Map(APARATOS_DEF.map((d) => [d.id, d.ud]));
   const ACC_IDS = new Set(['codo90rm', 'yeeSimple', 'yeeDoble']);
+  // Mismo catálogo resuelto que usan el cálculo y las memorias (base de fábrica + overrides del
+  // proyecto): lo que se muestra aquí es exactamente lo que se calcula.
+  const ucBaseMap = new Map(
+    resolverUcBase(
+      CAT_APS.map((c) => c.id),
+      aps,
+    ).map((a) => [a.id, a]),
+  );
   const apsMerged = CAT_APS.map((c) => {
     const cur = aps.find((a) => a.id === c.id);
     const isAcc = ACC_IDS.has(c.id);
     const defUd = udDefMap.get(c.id) ?? 0;
+    const baseAf = ucBaseMap.get(c.id)?.uc_af ?? c.af;
+    const baseAc = ucBaseMap.get(c.id)?.uc_ac ?? c.ac;
     return {
       ...c,
       // cur existe → su valor real (aunque sea 0); si no, el base. `||` aquí escondería un
       // 0 editado y mostraría el valor de catálogo, pareciendo que "no se guardó".
-      ucaf: isAcc ? 0 : cur ? cur.ucaf : c.af,
-      ucac: isAcc ? 0 : cur ? cur.ucac : c.ac,
+      ucaf: isAcc ? 0 : baseAf,
+      ucac: isAcc ? 0 : baseAc,
       // Sin cur, mostrar el UD del catálogo base (def.ud) — el cálculo usa ese valor, así que
       // el display debe coincidir; mostrar 0 aquí decía "el inodoro no tiene UD" cuando el
       // cálculo sí las contaba.
       ud: cur ? cur.ud : defUd,
+      // Bloqueo por catálogo de fábrica, no por el valor editado: un 0 del usuario debe poder
+      // volver a editarse (antes se quedaría bloqueado por su propio 0).
       _blkAf: isAcc || (c.af || 0) === 0,
       _blkAc: isAcc || (c.ac || 0) === 0,
       _blkUd: cur ? cur._blkUd : defUd === 0,
     };
   });
+  const apsMap = Object.fromEntries(apsMerged.map((a) => [a.id, a]));
 
   const setApsVal = (id: string, key: string, v: number) => {
     setAps((prev) => {
@@ -174,8 +187,8 @@ export default function BaseDatos({ redes }: { redes: Set<string> }) {
             s: def.s,
             n: def.n,
             g: 'h',
-            ucaf: def.af,
-            ucac: def.ac,
+            ucaf: def.ucaf,
+            ucac: def.ucac,
             // El item nuevo hereda el UD del catálogo base — antes se creaba con ud:0 y el
             // snapshot (borra-e-inserta) persistía el catálogo entero con UDs borradas (bug
             // "RS3 no propaga UCs": inodoro valía 0). El valor editado de `key` aplica después.

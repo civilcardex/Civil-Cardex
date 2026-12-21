@@ -7,7 +7,7 @@
  */
 import { matHazenC } from '../../constants';
 import { calcLeAcces } from '../fittingsUtils.ts';
-import { hunterQ } from '../hunterCurve.ts';
+import { demandaSuministroViva, redondearQLps } from '../waterDemand/demandLive.ts';
 import { tramoKeyOf } from '../keys.ts';
 import { isAf, isAC1, isAC2 } from '../waterRowsShared.ts';
 import { calcFila } from './acometidaCalc.ts';
@@ -32,8 +32,11 @@ export interface AcometidaResult {
   afHeaterPfin: number | null;
 }
 
-/** Cargas que la acometida lee: UC propia (para el ucTotal) y UC total por clave (para el Qaco del montante). */
-export type CargasAcometida = Pick<LoadsResult, 'propiaMap' | 'componentTotalMap'>;
+/** Cargas que la acometida lee: UC propia (para el ucTotal), UC total por clave y Q ya calculado por tramo (para el Qaco del montante). */
+export type CargasAcometida = Pick<LoadsResult, 'propiaMap' | 'componentTotalMap'> & {
+  /** Q por tramo del grafo; si falta se recalcula con la UC (compatibilidad). */
+  qpropMap?: Record<string, number>;
+};
 
 /** Resuelve la acometida de la red (solo af tiene fila propia; ac entra por el calentador). */
 export function resolveAcometida(
@@ -42,8 +45,9 @@ export function resolveAcometida(
   tramosAf: Tramo[],
   diamTable: Array<{ pulg: number; nominal: string; label?: string; dInt: number }>,
   loads: CargasAcometida,
+  pais?: string,
 ): AcometidaResult {
-  const { propiaMap, componentTotalMap } = loads;
+  const { propiaMap, componentTotalMap, qpropMap } = loads;
   // ── Acometida (solo AF) — mismos defaults con los que arranca el useState propio de WaterNetworkDesign.tsx ──
   const tr1 = isAf(networkType) ? tramos.find(isAC1) : null;
   const tr2 = isAf(networkType) ? tramos.find(isAC2) : null;
@@ -91,12 +95,18 @@ export function resolveAcometida(
   const Qaco = (() => {
     if (tr2) {
       const ownKey = tramoKeyOf(tr2);
-      const qTr2 = hunterQ(componentTotalMap[ownKey] || 0);
+      // Q del montante ya calculado por el grafo (misma tabla/descarga que la fila de diseño);
+      // sin qpropMap se recalcula con la UC agregada (compatibilidad).
+      const qTr2 = redondearQLps(
+        qpropMap?.[ownKey] ??
+          demandaSuministroViva(pais, componentTotalMap[ownKey] || 0, 'af').qLps,
+      );
       if (qTr2 > 0) {
         return qTr2;
       }
     }
-    return hunterQ(ucTotal);
+    // Fallback documentado: sin tramo montante identificable solo queda el total agregado de la red.
+    return redondearQLps(demandaSuministroViva(pais, ucTotal, 'af').qLps);
   })();
 
   const cHW1 = matHazenC(tr1?.material || '') ?? 150;

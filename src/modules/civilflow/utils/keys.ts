@@ -149,6 +149,13 @@ export function tramoKeyOf(t: { _key?: string; id: string }): string {
   return t._key || t.id;
 }
 
+/** Clave de los libros de aparatos de un tramo: la de conteos (_aparatosKey) si existe, si no la
+ *  del tramo. El id se repite entre pisos y los libros son por clave compuesta.
+ *  Ej: con _aparatosKey 'af_RAF1_P2' → 'af_RAF1_P2'; sin ella → tramoKeyOf(t). */
+export function aparatosKeyOf(t: { id: string; _aparatosKey?: string; _key?: string }): string {
+  return t._aparatosKey ?? tramoKeyOf(t);
+}
+
 /** Clave de un tramo SAN con piso: _key estable, si no `${id}-${piso}` (el _key de tramos
  *  sanitarios se compone con el planId del piso). Ej: tramoKeyPisoOf(t) === 'TR2-p1'. */
 export function tramoKeyPisoOf(t: { _key?: string; id: string; piso?: string | number }): string {

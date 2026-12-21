@@ -1,7 +1,8 @@
-// Curva de Hunter SIMPLIFICADO — ÚNICA copia de la fórmula en toda la app (decisión de
-// producto 2026-11-16): el caudal probable depende SOLO de las unidades (UC en agua, UD en
-// desagüe) — sin factor K de simultaneidad ni número de descargas. Si la norma cambia, se
-// parchea ESTE archivo y los 4 módulos (agua, sanitaria, bomba, calentador) quedan al día.
+// Curva de Hunter (metodo de probabilidad de uso simultaneo) LEGADA — delega en
+// waterDemand/legacyHunter.ts (motor de SUMINISTRO). La sanitaria, la ventilación y la bomba
+// de residuales ya NO pasan por aquí: tienen sus motores independientes en waterDemand/
+// (sanitaryFlow / ventilationFlow / wastewaterPump). Cambiar el suministro no altera esos
+// motores. Estos exports se conservan por compatibilidad (agua, acometida, calentador).
 
 /**
  * Q (Caudal) probable en L/s por curva de Hunter (metodo de probabilidad de uso simultaneo)
@@ -10,10 +11,10 @@
  * @param n - UC (Unidades de Consumo) o UD (Unidades de Desague) acumuladas.
  * @returns Q (Caudal) probable sin redondear en L/s (0 si `n <= 0`).
  */
+import { legacyHunter, legacyHunterQ } from './waterDemand/legacyHunter.ts';
+
 export function hunterCurva(n: number): number {
-  if (n <= 0) return 0;
-  // Quiebre en 240 (240 cae en la rama alta). Coeficientes verificados contra los docs (/docs).
-  return n < 240 ? 0.1163 * Math.pow(n, 0.6875) : 0.074 * Math.pow(n, 0.7504);
+  return legacyHunter(n);
 }
 
 /**
@@ -24,5 +25,5 @@ export function hunterCurva(n: number): number {
  * @returns Q (Caudal) probable en L/s con 3 decimales.
  */
 export function hunterQ(n: number): number {
-  return Math.round(hunterCurva(n) * 1000) / 1000;
+  return legacyHunterQ(n);
 }

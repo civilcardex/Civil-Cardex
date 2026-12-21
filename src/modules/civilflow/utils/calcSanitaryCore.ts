@@ -5,16 +5,17 @@ export const AGUA_DENSIDAD: number = 1000;
 /** Rugosidad Manning (formula de flujo en tuberia) del PVC san (Sanitaria): cuánto frena la pared al agua (adimensional, 0.009). */
 export const manning_SAN: number = 0.009;
 
-// ─── Caudal de Hunter simplificado (decisión producto 2026-11-16) ───
-// La fórmula vive en utils/hunterCurve.ts (ÚNICA copia en la app) — aquí el alias histórico.
-import { hunterCurva } from './hunterCurve.ts';
+// ─── Caudal sanitario ───
+// Motor SANITARIO independiente (waterDemand/sanitaryFlow.ts): cambiar el método de
+// suministro de agua NO altera este caudal. Aquí el alias histórico caudalHunterLPS.
+import { caudalSanitarioLps } from './waterDemand/sanitaryFlow.ts';
 
 /** Q (Caudal) Hunter (metodo de probabilidad de uso simultaneo) simplificado en L/s: curva pura f(UD (Unidades de Desague) totales) con quiebre en 240 UD (sin factor de simultaneidad; devuelve 0 si UD <= 0).
  *  Ej: 40 UD -> 0.1163·40^0.6875 ≈ 1.47 L/s; 300 UD -> 0.074·300^0.7504 ≈ 5.35 L/s.
  *  @param UD - UD (Unidades de Desague) totales.
  *  @returns Q (Caudal) de diseño en L/s. */
 export function caudalHunterLPS(UD: number): number {
-  return hunterCurva(UD);
+  return caudalSanitarioLps(UD);
 }
 
 // ─── Caudal a tubo lleno (Manning) ───

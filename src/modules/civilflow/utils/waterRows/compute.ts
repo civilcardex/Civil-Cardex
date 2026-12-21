@@ -7,8 +7,9 @@
  */
 import type { Tramo } from '../../context/tramosReducer';
 import type { PlanItem } from '../../context/PlansContext.tsx';
-import { AF_UC_IDS, AC_UC_IDS, APARATOS_DEF } from '../../constants';
-import { compareTramosPisoDesc } from '../componentHelpers.tsx';
+import type { ApsItem } from '../../context/ApparatusContext.tsx';
+import { AF_UC_IDS, AC_UC_IDS } from '../../constants';
+import { compareTramosPisoDesc, descargaDeAparato, resolverUcBase } from '../componentHelpers.tsx';
 import { isAf, isAC1, isAC2 } from '../waterRowsShared.ts';
 import { buildAdjacency } from './connectivity.ts';
 import { pickRootKey, computeLoads } from './loads.ts';
@@ -31,6 +32,8 @@ export function computeWaterNetworkRows(
   pRedStr: string,
   diamTable: Array<{ pulg: number; nominal: string; label?: string; dInt: number }>,
   lookupFn: (pulg: number) => number,
+  pais?: string,
+  aps: ApsItem[] = [],
 ): WnRow[] {
   const tramos = tramosOwn;
   const DIAM_OPTS = diamTable.map((d) => ({
@@ -41,12 +44,12 @@ export function computeWaterNetworkRows(
   }));
   const ucIds = isAf(networkType) ? AF_UC_IDS : AC_UC_IDS;
   const ucField = isAf(networkType) ? 'uc_af' : 'uc_ac';
-  const AP: AparatoUc[] = ucIds
-    .map((id) => {
-      const a = APARATOS_DEF.find((x) => x.id === id);
-      return a ? { id: a.id, uc: a[ucField as 'uc_af' | 'uc_ac'] } : null;
-    })
-    .filter((x): x is AparatoUc => x !== null);
+  // Mismo catálogo resuelto que la pantalla de cálculo y la tabla de UC: base + overrides.
+  const AP: AparatoUc[] = resolverUcBase(ucIds, aps).map((a) => ({
+    id: a.id,
+    uc: a[ucField],
+    descarga: descargaDeAparato(a.id, aps),
+  }));
 
   const { adj } = buildAdjacency(networkType, tramos, plans);
   const rootKey = pickRootKey(tramos, adj);
@@ -55,6 +58,8 @@ export function computeWaterNetworkRows(
     adj,
     rootKey,
     AP,
+    pais,
+    networkType,
   );
 
   const pRed = parseFloat(pRedStr) || 20;
@@ -62,10 +67,14 @@ export function computeWaterNetworkRows(
     .filter((t) => t.tipo !== 'tributario' && !t.esBajante && !isAC1(t))
     .sort(compareTramosPisoDesc);
 
-  const aco = resolveAcometida(networkType, tramos, tramosAf, diamTable, {
-    propiaMap,
-    componentTotalMap,
-  });
+  const aco = resolveAcometida(
+    networkType,
+    tramos,
+    tramosAf,
+    diamTable,
+    { propiaMap, componentTotalMap, qpropMap },
+    pais,
+  );
 
   const result = resolvePressures({
     tramosOrden,
@@ -100,14 +109,16 @@ export function computeWaterNetworkRows(
 // AC-01-{calId} (los aparatos asignados directo al calentador), lo que perdía todo fixture en los
 // ramales AC reales aguas abajo. Reutiliza computeWaterNetworkRows con la misma heurística de raíz
 // (isAC2 primero, luego cualquier tramo que toque un código CALENTn) para que el número coincida
-// exactamente con el total de la tabla de diseño en el nodo del calentador. udTotal es 0 cuando
-// aún no existe tramo de calentador.
-/** Demanda UC (Unidades de Consumo) de la red ac (Agua Caliente) tras el calentador (igual que la tabla). */
+// exactamente con el total de la tabla de diseño en el nodo del calentador. udTotal y qProb son
+// 0 cuando aún no existe tramo de calentador.
+/** Demanda UC (Unidades de Consumo) y Q (Caudal) de la red ac (Agua Caliente) tras el calentador (igual que la tabla). */
 export function computeHeaterNetworkTotal(
   tramosAc: Tramo[],
   plans: PlanItem[],
-): { udTotal: number } {
-  const rows = computeWaterNetworkRows('ac', tramosAc, [], plans, '20', [], () => 0);
+  pais?: string,
+  aps: ApsItem[] = [],
+): { udTotal: number; qProb: number } {
+  const rows = computeWaterNetworkRows('ac', tramosAc, [], plans, '20', [], () => 0, pais, aps);
   const root =
     tramosAc.find(isAC2) ||
     tramosAc.find(
@@ -121,5 +132,5 @@ export function computeHeaterNetworkTotal(
           String(r.fin) === String(root.fin ?? ''),
       )
     : null;
-  return { udTotal: row?.udTotal ?? 0 };
+  return { udTotal: row?.udTotal ?? 0, qProb: row?.Qprob ?? 0 };
 }

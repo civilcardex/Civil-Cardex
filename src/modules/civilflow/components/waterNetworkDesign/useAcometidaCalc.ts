@@ -3,7 +3,7 @@ import type { Tramo } from '../../context/tramosReducer';
 import type { LData } from '../supplyConnection/types.ts';
 import { matHazenC } from '../../constants';
 import { calcFila } from '../../utils/waterRows/acometidaCalc.ts';
-import { hunterQ } from '../../utils/hunterCurve.ts';
+import { demandaSuministroViva, redondearQLps } from '../../utils/waterDemand/demandLive.ts';
 
 type DiamTable = Array<{ pulg: number; nominal: string; label?: string; dInt: number }>;
 
@@ -12,6 +12,8 @@ interface UseAcometidaCalcInput {
   tr1: Tramo | null;
   tr2: Tramo | null;
   componentTotalMap: Record<string, number>;
+  /** Q por tramo ya calculado por el grafo (mismo número que la tabla de diseño). */
+  qpropMap: Record<string, number>;
   /** UD (Unidades de Desague) propias sumadas de la red, sin tributarios. */
   ucTotal: number;
   resolvedRedContDiam: string;
@@ -23,6 +25,8 @@ interface UseAcometidaCalcInput {
   contadorSel: { dn: string; q: number };
   acoPResMin: number;
   diamTable: DiamTable;
+  /** País del proyecto para identificar la metodología de demanda. */
+  pais?: string;
 }
 
 /** Física de la acometida: caudal Qaco (con curva de Hunter (metodo de probabilidad de uso
@@ -33,6 +37,7 @@ export function useAcometidaCalc({
   tr1,
   tr2,
   componentTotalMap,
+  qpropMap,
   ucTotal,
   resolvedRedContDiam,
   resolvedContMonDiam,
@@ -43,17 +48,22 @@ export function useAcometidaCalc({
   contadorSel,
   acoPResMin,
   diamTable,
+  pais,
 }: UseAcometidaCalcInput) {
   const Qaco = useMemo(() => {
     if (tr2) {
       const ownKey = tr2._key || tr2.id;
-      const qTr2 = hunterQ(componentTotalMap[ownKey] || 0);
+      // Q del montante ya calculado por el grafo; sin él se recalcula con la UC (compatibilidad).
+      const qTr2 = redondearQLps(
+        qpropMap[ownKey] ?? demandaSuministroViva(pais, componentTotalMap[ownKey] || 0, 'af').qLps,
+      );
       if (qTr2 > 0) {
         return qTr2;
       }
     }
-    return hunterQ(ucTotal);
-  }, [ucTotal, tr2, componentTotalMap]);
+    // Fallback documentado: sin tramo montante identificable solo queda el total agregado.
+    return redondearQLps(demandaSuministroViva(pais, ucTotal, 'af').qLps);
+  }, [ucTotal, tr2, componentTotalMap, qpropMap, pais]);
 
   const cHW1 = matHazenC(tr1?.material || '') ?? 150;
   const cHW2 = matHazenC(tr2?.material || '') ?? 150;

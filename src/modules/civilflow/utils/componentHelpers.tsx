@@ -1,4 +1,7 @@
 import type { Tramo } from '../context/TramosContext.tsx';
+import { APARATOS_DEF, APS_DEFAULT } from '../constants';
+import type { ApsItem } from '../context/ApparatusContext.tsx';
+import { tramoKeyOf } from './keys.ts';
 // Chip base + overrides: S1 (verde/ok) y S2 (rojo/error) comparten todo menos color/borde.
 const CHIP_BASE = {
   padding: '1px 5px',
@@ -57,33 +60,88 @@ export function calcUCparcial(tramo: Tramo, baseArr: UCBase[], field: string): n
   return baseArr.reduce((s, d) => s + (tramo.fixtures[d.id] || 0) * (Number(d[field]) || 0), 0);
 }
 
+/**
+ * Catálogo de UC (Unidades de Consumo) resuelto: definiciones de fábrica con los overrides del
+ * proyecto (aps) encima. Un 0 guardado es válido: no vuelve al valor de fábrica.
+ * Ej: lavamanos editado de 0.5 a 1 UC → { uc_af: 1 }.
+ * @param ucIds - ids de aparato que cuentan en la red.
+ * @param aps - overrides del proyecto (Aparatos del Proyecto).
+ * @returns las definiciones con uc_af/uc_ac efectivos.
+ */
+export function resolverUcBase(ucIds: readonly string[], aps: ApsItem[]) {
+  const porId = new Map(aps.map((a) => [a.id, a]));
+  return ucIds
+    .map((id) => APARATOS_DEF.find((a) => a.id === id))
+    .filter((a): a is (typeof APARATOS_DEF)[number] => a != null)
+    .map((a) => {
+      const cur = porId.get(a.id);
+      return cur ? { ...a, uc_af: cur.ucaf ?? a.uc_af, uc_ac: cur.ucac ?? a.uc_ac } : a;
+    });
+}
+
+/**
+ * Descarga de un aparato según su ctrl de catálogo: 'Tanque' → tanque, texto que empiece por
+ * 'Válvula'/'Valvula' → válvula, el resto sin dato. Usa el ctrl del proyecto y, si no está, el
+ * default del catálogo. Ej: ctrl 'Válvula de mezclado' → 'valvula'; 'Llave' → undefined.
+ * @param id - id del aparato.
+ * @param aps - catálogo del proyecto (puede no traer el aparato).
+ * @returns el tipo de descarga o undefined si no se puede decidir.
+ */
+export function descargaDeAparato(id: string, aps: ApsItem[]): 'tanque' | 'valvula' | undefined {
+  const ctrl = (
+    aps.find((a) => a.id === id)?.ctrl ||
+    APS_DEFAULT.find((a) => a.id === id)?.ctrl ||
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  if (ctrl.startsWith('tanque')) return 'tanque';
+  if (ctrl.startsWith('válvula') || ctrl.startsWith('valvula')) return 'valvula';
+  return undefined;
+}
+
 /** Suma el valor parcial de cada tramo con el acumulado de sus dependencias `recibeDe` (tramos de los
  *  que recibe carga), en pasadas hasta resolverlas todas. Ej: sin dependencias vale su parcial; una
- *  dependencia nunca resuelta (ciclo) deja el tramo en su parcial. */
+ *  dependencia nunca resuelta (ciclo) deja el tramo en su parcial.
+ *  shortcut: O(n²) con cadenas largas de recibeDe; la propagación ya trae los conteos en fixtures,
+ *  pero recibeDe puede venir de datos legados y no hay paridad demostrada sin él. */
 function calcAcumulado(tramos: Tramo[], calcParcial: (t: Tramo) => number): Record<string, number> {
   const resueltos: Record<string, number> = {};
+  // El id se repite entre pisos (RAF1 en p1 y p2): la clave del tramo distingue las filas.
+  const claveDe: Record<string, string> = {};
+  for (const t of tramos) {
+    const k = tramoKeyOf(t);
+    if (claveDe[t.id] === undefined) claveDe[t.id] = k;
+    claveDe[k] = k;
+  }
+  // recibeDe legado guarda ids: se resuelve el id a su primera clave, como antes.
+  const depVal = (d: string): number | undefined =>
+    resueltos[d] !== undefined
+      ? resueltos[d]
+      : claveDe[d] !== undefined
+        ? resueltos[claveDe[d]]
+        : undefined;
   const maxIter = tramos.length * 2;
   for (let iter = 0; iter < maxIter; iter++) {
     let changed = false;
     for (const t of tramos) {
-      if (resueltos[t.id] !== undefined) continue;
+      const key = tramoKeyOf(t);
+      if (resueltos[key] !== undefined) continue;
       const parcial = calcParcial(t);
-      if ((t.recibeDe || []).length === 0) {
-        resueltos[t.id] = parcial;
+      const deps = t.recibeDe || [];
+      if (deps.length === 0) {
+        resueltos[key] = parcial;
         changed = true;
-      } else {
-        const deps = t.recibeDe || [];
-        if (deps.every((d) => resueltos[d] !== undefined)) {
-          const otros = deps.reduce((s, d) => s + (resueltos[d] || 0), 0);
-          resueltos[t.id] = parcial + otros;
-          changed = true;
-        }
+      } else if (deps.every((d) => depVal(d) !== undefined)) {
+        resueltos[key] = parcial + deps.reduce((s, d) => s + (depVal(d) || 0), 0);
+        changed = true;
       }
     }
     if (!changed) break;
   }
   for (const t of tramos) {
-    if (resueltos[t.id] === undefined) resueltos[t.id] = calcParcial(t);
+    const key = tramoKeyOf(t);
+    if (resueltos[key] === undefined) resueltos[key] = calcParcial(t);
   }
   return resueltos;
 }
@@ -91,11 +149,11 @@ function calcAcumulado(tramos: Tramo[], calcParcial: (t: Tramo) => number): Reco
 /**
  * Computa valores UC acumulados a través de un grafo de dependencias de tramos (enlaces
  * recibeDe). Resuelve en orden topológico; los tramos no resolubles caen a su valor parcial.
- * Ej: RS2 con 3 lavamanos (ud 2 c/u) que recibe de RS1 (2 UD) → acumulado RS2 = 8 UD.
+ * Ej: RS2 con 3 lavamanos (2 UC c/u) que recibe de RS1 (2 UC) → acumulado RS2 = 8 UC.
  * @param tramos - Array de tramos con listas de dependencia recibeDe.
  * @param baseArr - Array de definiciones de base UC.
  * @param field - Nombre de campo en cada entrada base a multiplicar.
- * @returns Mapa de id de tramo → valor UC acumulado.
+ * @returns Mapa de clave de tramo (tramoKeyOf) → valor UC acumulado.
  */
 export function calcUCacumulado(
   tramos: Tramo[],

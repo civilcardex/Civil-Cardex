@@ -38,4 +38,6 @@ export interface DiamOpt {
 export type AparatoUc = {
   id: string;
   uc: number;
+  /** Descarga del aparato (tanque/válvula) para elegir la columna Hunter; sin dato no cuenta. */
+  descarga?: 'tanque' | 'valvula';
 };
