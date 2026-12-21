@@ -18,6 +18,9 @@ export interface RouteMeta {
    *  build: un lastmod que se mueve en cada deploy sin cambio real hace que el crawler
    *  deje de confiar en él. Actualizar a mano SOLO al cambiar contenido. Ej: '2026-10-20'. */
   lastmod: string;
+  /** Imagen Open Graph propia de la ruta (JPG 1200x630 servido desde public/). Sin valor
+   *  propio cae en DEFAULT_OG_IMAGE. Ej: '/og-civilflow.jpg'. */
+  ogImage?: string;
   /** Solo rutas de CONTENIDO editorial (artículos /aprender): el prerender inyecta JSON-LD
    *  schema.org/Article con estos datos. Ej: { autor: 'Equipo CivilCardex', fechaPublicacion: '2026-11-11', descripcion: 'Resumen del artículo…' }. */
   articulo?: ArticuloMeta;
@@ -241,129 +244,153 @@ export function categoriaDocsDeRuta(pathname: string, hash = ''): DocCategoryId 
   return delHash ? categoriaPorSegmento(delHash) : null;
 }
 
+/** Imagen Open Graph por defecto (JPG 1200x630 en public/) para las rutas sin una propia.
+ *  Ej: una ruta legal sirve /og-image-v2.jpg. */
+export const DEFAULT_OG_IMAGE = '/og-image-v2.jpg';
+
+/** Imagen OG propia por ruta; el resto usa DEFAULT_OG_IMAGE. Los JPG los genera
+ *  scripts/generateOgImages.mjs (misma lista de claves). Ej: '/aprender/metodo-hunter' -> '/og-hunter.jpg'. */
+const OG_IMAGE_BY_PATH: Record<string, string> = {
+  '/': '/og-home.jpg',
+  '/civilflow': '/og-civilflow.jpg',
+  '/civilmanager': '/og-civilmanager.jpg',
+  '/pricing': '/og-pricing.jpg',
+  '/docs': '/og-docs.jpg',
+  '/aprender': '/og-learn.jpg',
+  '/aprender/metodo-hunter': '/og-hunter.jpg',
+  '/aprender/manning-flujo-parcial': '/og-manning.jpg',
+  '/aprender/metodo-renouard-gas': '/og-renouard.jpg',
+  '/flow/rci': '/og-rci.jpg',
+};
+
 /** Rutas públicas con su title/description y señales de sitemap. */
-export const ROUTE_META: RouteMeta[] = [
-  {
-    path: '/',
-    title: 'Diseño hidrosanitario y presupuestos para América Latina',
-    browserTitle: 'Civil Cardex | Diseño hidrosanitario y presupuestos',
-    description: `Civil Flow y Civil Manager para proyectos de diseño de redes y presupuestos de obra en ${PAISES_PROYECTO_TEXTO}.`,
-    changefreq: 'monthly',
-    priority: '1.0',
-    lastmod: '2026-12-02',
-  },
-  {
-    path: '/pricing',
-    title: 'Precios',
-    description: `Conozca los planes de Civil Flow y Civil Manager para proyectos en ${PAISES_PROYECTO_TEXTO}.`,
-    changefreq: 'weekly',
-    priority: '0.7',
-    lastmod: '2026-12-02',
-  },
-  {
-    path: '/docs',
-    title: 'Documentación de Civil Flow y Civil Manager',
-    description:
-      'Guías de Civil Flow para redes hidrosanitarias y de Civil Manager para catálogos, análisis de precios unitarios y presupuestos de obra.',
-    changefreq: 'weekly',
-    priority: '0.7',
-    lastmod: '2026-12-02',
-  },
-  ...DOC_CATEGORIES.map((category) => ({
-    path: docsPath(category.id),
-    title: `${category.title} | Documentación`,
-    description: category.description,
-    changefreq: 'monthly' as const,
-    priority: '0.6',
-    lastmod: '2026-12-02',
-  })),
-  {
-    path: '/civilflow',
-    title: 'Civil Flow',
-    description: MODULES_DATA.flow.description,
-    changefreq: 'monthly',
-    priority: '0.8',
-    lastmod: '2026-12-02',
-  },
-  {
-    path: '/civilstructure',
-    title: 'Civil Structure',
-    description: MODULES_DATA.structure.description,
-    changefreq: 'monthly',
-    priority: '0.8',
-    lastmod: '2026-12-02',
-  },
-  {
-    path: '/civilterrain',
-    title: 'Civil Terrain',
-    description: MODULES_DATA.terrain.description,
-    changefreq: 'monthly',
-    priority: '0.8',
-    lastmod: '2026-12-02',
-  },
-  {
-    path: '/civilmanager',
-    title: 'Civil Manager',
-    description: MODULES_DATA.manage.description,
-    changefreq: 'monthly',
-    priority: '0.8',
-    lastmod: '2026-12-02',
-  },
-  {
-    path: '/civilroads',
-    title: 'Civil Roads',
-    description: MODULES_DATA.roads.description,
-    changefreq: 'monthly',
-    priority: '0.8',
-    lastmod: '2026-12-02',
-  },
-  {
-    path: '/terminos',
-    title: 'Términos y Condiciones',
-    description:
-      'Términos de uso de CivilCardex: cuenta, suscripciones por módulo con renovación manual, propiedad intelectual, datos personales y ley aplicable.',
-    changefreq: 'yearly',
-    priority: '0.3',
-    lastmod: '2026-12-12',
-  },
-  {
-    path: '/privacidad',
-    title: 'Política de Privacidad',
-    description:
-      'Política de tratamiento de datos personales de CivilCardex conforme a la Ley 1581 de 2012: datos tratados, finalidades, derechos del titular y procedimientos.',
-    changefreq: 'yearly',
-    priority: '0.3',
-    lastmod: '2026-12-12',
-  },
-  {
-    path: '/reembolsos',
-    title: 'Política de Reembolsos',
-    description:
-      'Política de reembolsos de CivilCardex: cuándo aplica el prorrateo por fallo del servicio, cómo solicitarlo, plazos, contracargos y derecho de retracto.',
-    changefreq: 'yearly',
-    priority: '0.3',
-    lastmod: '2026-12-12',
-  },
-  {
-    path: '/cookies',
-    title: 'Política de Cookies',
-    description:
-      'Política de cookies y almacenamiento local de CivilCardex: qué se guarda, para qué, y cómo gestionar el consentimiento.',
-    changefreq: 'yearly',
-    priority: '0.3',
-    lastmod: '2026-12-12',
-  },
-  {
-    path: '/aprender',
-    title: 'Aprende: métodos de diseño hidrosanitario',
-    description:
-      'Métodos de diseño hidrosanitario con ejemplos numéricos: Hunter, Manning, Hazen-Williams, UC vs UD, lluvias, gas, rociadores, equipos y APU por país.',
-    changefreq: 'monthly',
-    priority: '0.5',
-    lastmod: '2026-12-12',
-  },
-  ...ARTICULOS_META,
-];
+export const ROUTE_META: RouteMeta[] = (
+  [
+    {
+      path: '/',
+      title: 'Diseño hidrosanitario y presupuestos para América Latina',
+      browserTitle: 'Civil Cardex | Diseño hidrosanitario y presupuestos',
+      description: `Civil Flow y Civil Manager para proyectos de diseño de redes y presupuestos de obra en ${PAISES_PROYECTO_TEXTO}.`,
+      changefreq: 'monthly',
+      priority: '1.0',
+      lastmod: '2026-12-02',
+    },
+    {
+      path: '/pricing',
+      title: 'Precios',
+      description: `Conozca los planes de Civil Flow y Civil Manager para proyectos en ${PAISES_PROYECTO_TEXTO}.`,
+      changefreq: 'weekly',
+      priority: '0.7',
+      lastmod: '2026-12-02',
+    },
+    {
+      path: '/docs',
+      title: 'Documentación de Civil Flow y Civil Manager',
+      description:
+        'Guías de Civil Flow para redes hidrosanitarias y de Civil Manager para catálogos, análisis de precios unitarios y presupuestos de obra.',
+      changefreq: 'weekly',
+      priority: '0.7',
+      lastmod: '2026-12-02',
+    },
+    ...DOC_CATEGORIES.map((category) => ({
+      path: docsPath(category.id),
+      title: `${category.title} | Documentación`,
+      description: category.description,
+      changefreq: 'monthly' as const,
+      priority: '0.6',
+      lastmod: '2026-12-02',
+    })),
+    {
+      path: '/civilflow',
+      title: 'Civil Flow',
+      description: MODULES_DATA.flow.description,
+      changefreq: 'monthly',
+      priority: '0.8',
+      lastmod: '2026-12-02',
+    },
+    {
+      path: '/civilstructure',
+      title: 'Civil Structure',
+      description: MODULES_DATA.structure.description,
+      changefreq: 'monthly',
+      priority: '0.8',
+      lastmod: '2026-12-02',
+    },
+    {
+      path: '/civilterrain',
+      title: 'Civil Terrain',
+      description: MODULES_DATA.terrain.description,
+      changefreq: 'monthly',
+      priority: '0.8',
+      lastmod: '2026-12-02',
+    },
+    {
+      path: '/civilmanager',
+      title: 'Civil Manager',
+      description: MODULES_DATA.manage.description,
+      changefreq: 'monthly',
+      priority: '0.8',
+      lastmod: '2026-12-02',
+    },
+    {
+      path: '/civilroads',
+      title: 'Civil Roads',
+      description: MODULES_DATA.roads.description,
+      changefreq: 'monthly',
+      priority: '0.8',
+      lastmod: '2026-12-02',
+    },
+    {
+      path: '/terminos',
+      title: 'Términos y Condiciones',
+      description:
+        'Términos de uso de CivilCardex: cuenta, suscripciones por módulo con renovación manual, propiedad intelectual, datos personales y ley aplicable.',
+      changefreq: 'yearly',
+      priority: '0.3',
+      lastmod: '2026-12-12',
+    },
+    {
+      path: '/privacidad',
+      title: 'Política de Privacidad',
+      description:
+        'Política de tratamiento de datos personales de CivilCardex conforme a la Ley 1581 de 2012: datos tratados, finalidades, derechos del titular y procedimientos.',
+      changefreq: 'yearly',
+      priority: '0.3',
+      lastmod: '2026-12-12',
+    },
+    {
+      path: '/reembolsos',
+      title: 'Política de Reembolsos',
+      description:
+        'Política de reembolsos de CivilCardex: cuándo aplica el prorrateo por fallo del servicio, cómo solicitarlo, plazos, contracargos y derecho de retracto.',
+      changefreq: 'yearly',
+      priority: '0.3',
+      lastmod: '2026-12-12',
+    },
+    {
+      path: '/cookies',
+      title: 'Política de Cookies',
+      description:
+        'Política de cookies y almacenamiento local de CivilCardex: qué se guarda, para qué, y cómo gestionar el consentimiento.',
+      changefreq: 'yearly',
+      priority: '0.3',
+      lastmod: '2026-12-12',
+    },
+    {
+      path: '/aprender',
+      title: 'Aprende: métodos de diseño hidrosanitario',
+      description:
+        'Métodos de diseño hidrosanitario con ejemplos numéricos: Hunter, Manning, Hazen-Williams, UC vs UD, lluvias, gas, rociadores, equipos y APU por país.',
+      changefreq: 'monthly',
+      priority: '0.5',
+      lastmod: '2026-12-12',
+    },
+    ...ARTICULOS_META,
+  ] satisfies RouteMeta[]
+).map((meta) => ({
+  ...meta,
+  ogImage: OG_IMAGE_BY_PATH[meta.path] ?? DEFAULT_OG_IMAGE,
+}));
 
 // Contrato para el prerender de docs (otro frente: scripts/prerender.mjs + proyecto Pages civilcardex-docs):
 // ROUTE_META_DOCS es el sitemap/canónica PROPIO de docs.civilcardex.com (raíz + 17 categorías nuevas);
@@ -383,6 +410,7 @@ export const ROUTE_META_DOCS: RouteMeta[] = [
     changefreq: 'monthly' as const,
     priority: '0.6',
     lastmod: '2026-12-02',
+    ogImage: OG_IMAGE_BY_PATH[docsPath(category.id)] ?? DEFAULT_OG_IMAGE,
   })),
 ];
 

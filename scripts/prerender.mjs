@@ -148,6 +148,8 @@ async function main() {
       };
       // [regex, contenido, tag] — cada entrada se aserta como las swap individuales de antes.
       const desc = meta.description.replace(/"/g, '&quot;');
+      const ogImage = base + (meta.ogImage ?? '/og-image-v2.jpg');
+      const ogImageAlt = `${meta.title} | Civil Cardex`.replace(/"/g, '&quot;');
       for (const [re, contenido, tag] of [
         [/<title>[\s\S]*?<\/title>/s, `<title>${meta.browserTitle ?? title}</title>`, 'title'],
         [
@@ -171,6 +173,16 @@ async function main() {
           'og:url',
         ],
         [
+          /<meta property="og:image" content="[^"]*"/,
+          `<meta property="og:image" content="${ogImage}"`,
+          'og:image',
+        ],
+        [
+          /<meta property="og:image:alt" content="[^"]*"/,
+          `<meta property="og:image:alt" content="${ogImageAlt}"`,
+          'og:image:alt',
+        ],
+        [
           /<link rel="canonical" [^>]*href="[^"]*"/,
           `<link rel="canonical" id="canonical-link" href="${url}"`,
           'canonical',
@@ -184,6 +196,16 @@ async function main() {
           /<meta name="twitter:description" content="[^"]*"/,
           `<meta name="twitter:description" content="${desc}"`,
           'twitter:description',
+        ],
+        [
+          /<meta name="twitter:image" content="[^"]*"/,
+          `<meta name="twitter:image" content="${ogImage}"`,
+          'twitter:image',
+        ],
+        [
+          /<meta name="twitter:image:alt" content="[^"]*"/,
+          `<meta name="twitter:image:alt" content="${ogImageAlt}"`,
+          'twitter:image:alt',
         ],
         // hreflang: la plantilla trae es + x-default a la HOME → cada ruta apunta a sí misma
         // (un hreflang global a la home contradice el canonical por ruta).
@@ -215,7 +237,7 @@ async function main() {
             name: 'Civil Cardex',
             logo: { '@type': 'ImageObject', url: base + '/logos/civilCardexlogo-v2.webp' },
           },
-          image: base + '/og-image-v2.jpg',
+          image: base + (meta.ogImage ?? '/og-image-v2.jpg'),
           datePublished: meta.articulo.fechaPublicacion,
           dateModified: meta.lastmod, // fuente única: el lastmod manual honesto de routeMeta
           mainEntityOfPage: { '@type': 'WebPage', '@id': url },
