@@ -107,5 +107,5 @@ begin
 end;
 $$;
 
--- DOWN
-alter table public.cf_planos drop column if exists line_width;
+-- DOWN documental (NO ejecutable en la cadena: deshacía este mismo UP; ver 20261221000000)
+-- alter table public.cf_planos drop column if exists line_width;

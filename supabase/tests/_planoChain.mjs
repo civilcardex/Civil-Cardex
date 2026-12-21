@@ -8,12 +8,12 @@
 // saveContracts.mjs, que también extrae bloques reales y adapta firmas):
 //   1. SWAP: 20260813000004 (renombradas español) se aplica ANTES de las RLS de 20260813,
 //      que referencian los nombres en español; en producción esos nombres ya existían.
-//   2. DOWN: las secciones `-- DOWN` finales son recetas de rollback documentales que
-//      dropean columnas que el cuerpo vivo posterior SÍ referencia (line_width, show_*,
-//      uc_aplicado, copiado_de_*...); producción las conserva. EXCEPCIÓN: 20260915000000 se
-//      auto-revierte (su propio DOWN forma parte del histórico — la función queda ausente
-//      hasta que 20261002000000 la recrea, tal como declara 20260924000002: "pendiente en
-//      este proyecto").
+//   2. DOWN: ninguna migración ejecuta ya su rollback dentro de la cadena (las 8 que lo
+//      hacían quedaron como comentarios documentales; 20261221000000 cura los entornos que
+//      los aplicaron). EXCEPCIÓN: 20260915000000 se auto-revierte a propósito (su DOWN forma
+//      parte del histórico: la función queda ausente hasta que 20261002000000 la recrea, tal
+//      como declara 20260924000002: "pendiente en este proyecto"). sqlSinDown() FALLA ante
+//      un DOWN ejecutable nuevo: nunca se recorta en silencio.
 //   3. EXCLUIDAS: tres migraciones que PGlite no traga (ver EXCLUIDAS para el motivo exacto
 //      de cada una); el bloque 3 (PK) de la del medio se reaplica verbatim tras 20261005000026.
 //
@@ -111,9 +111,36 @@ function bloquePkProyectos() {
   return bloques[2];
 }
 
+/** Deja solo el UP de una migración. Si la sección `-- DOWN` trae SQL ejecutable, FALLA
+ *  (aplicarlo dentro de la cadena deshace el UP de esa misma migración; pasó con 8 que se
+ *  repararon en 20261221000000) salvo la excepción histórica, que se aplica con aviso.
+ *  Ej: un DOWN con `alter table ... drop column` → Error con archivo y líneas. */
+export function sqlSinDown(f, sql) {
+  const corte = sql.search(/^-- DOWN/m);
+  if (corte < 0) return sql;
+  const ejecutables = sql
+    .slice(corte)
+    .split('\n')
+    .map((linea, i) => ({ linea: linea.trim(), n: i + 1 }))
+    .filter(({ linea }) => linea && !linea.startsWith('--'));
+  if (ejecutables.length > 0) {
+    const detalle = ejecutables.map(({ linea, n }) => `DOWN+${n}: ${linea}`).join(' | ');
+    if (f !== CON_DOWN_HISTORICO) {
+      throw new Error(
+        `${f}: la sección DOWN tiene SQL ejecutable (${detalle}). ` +
+          'Coméntalo (rollback documental): la cadena completa aplicaría el rollback de su propio UP.',
+      );
+    }
+    console.warn(`[planoChain] ${f}: se aplica su DOWN histórico a propósito (${detalle})`);
+    return sql;
+  }
+  return sql.slice(0, corte);
+}
+
 /** Aplica la cadena completa y deja el fixture mínimo (proyecto del propietario). Falla
- *  ruidoso si una migración fuera de EXCLUIDAS no aplica — nunca un verde con huecos
- *  silenciosos. Ej: `await aplicarCadena(db)` deja `save_plano_data_impl` lista para llamar. */
+ *  ruidoso si una migración fuera de EXCLUIDAS no aplica o si un DOWN quedó ejecutable —
+ *  nunca un verde con huecos silenciosos. Ej: `await aplicarCadena(db)` deja
+ *  `save_plano_data_impl` lista para llamar. */
 async function aplicarCadena(db) {
   let files = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
   files = files.filter((f) => f !== ADELANTADA);
@@ -125,9 +152,7 @@ async function aplicarCadena(db) {
     let sql = readFileSync(join(migrationsDir, f), 'utf8');
     // PGlite no trae extensiones: gen_random_uuid existe de fábrica en su Postgres.
     sql = sql.replace(/create extension[^\n]*;\n?/gi, '');
-    if (f !== CON_DOWN_HISTORICO) {
-      sql = sql.replace(/^-- DOWN[^\n]*\n[\s\S]*$/m, '');
-    }
+    sql = sqlSinDown(f, sql);
     try {
       await db.exec(sql);
     } catch (error) {

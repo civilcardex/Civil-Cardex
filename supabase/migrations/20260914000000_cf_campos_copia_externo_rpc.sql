@@ -116,10 +116,10 @@ begin
 end;
 $$;
 
--- DOWN
-alter table public.cf_planos_ramales drop column if exists copia_piso;
-alter table public.cf_planos_ramales drop column if exists sin_acc_med_interior;
-alter table public.cf_planos_bajantes drop column if exists copia_piso;
-alter table public.cf_planos_bajantes drop column if exists copiado_de_plan;
-alter table public.cf_planos_bajantes drop column if exists copiado_de_id;
-alter table public.cf_planos_bajantes drop column if exists bajante_externo_id;
+-- DOWN documental (NO ejecutable en la cadena: deshacía este mismo UP; ver 20261221000000)
+-- alter table public.cf_planos_ramales drop column if exists copia_piso;
+-- alter table public.cf_planos_ramales drop column if exists sin_acc_med_interior;
+-- alter table public.cf_planos_bajantes drop column if exists copia_piso;
+-- alter table public.cf_planos_bajantes drop column if exists copiado_de_plan;
+-- alter table public.cf_planos_bajantes drop column if exists copiado_de_id;
+-- alter table public.cf_planos_bajantes drop column if exists bajante_externo_id;

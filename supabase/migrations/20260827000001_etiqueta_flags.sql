@@ -105,7 +105,7 @@ begin
 end;
 $$;
 
--- DOWN
-alter table public.cf_planos_ramales drop column if exists show_length;
-alter table public.cf_planos_ramales drop column if exists show_name;
-alter table public.cf_planos_ramales drop column if exists show_guide;
+-- DOWN documental (NO ejecutable en la cadena: deshacía este mismo UP; ver 20261221000000)
+-- alter table public.cf_planos_ramales drop column if exists show_length;
+-- alter table public.cf_planos_ramales drop column if exists show_name;
+-- alter table public.cf_planos_ramales drop column if exists show_guide;

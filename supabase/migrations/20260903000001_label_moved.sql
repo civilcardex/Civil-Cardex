@@ -109,4 +109,4 @@ $$;
 
 -- DOWN
 -- conservar columnas (requeridas por UI)
-select 1;
+-- select 1;

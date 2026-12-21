@@ -12,7 +12,20 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { abrirBasePlano, como, PROPIETARIO, INTRUSO, PROYECTO, PLANO } from './_planoChain.mjs';
+import { abrirBasePlano, como, sqlSinDown, PROPIETARIO, INTRUSO, PROYECTO, PLANO } from './_planoChain.mjs';
+
+test('_planoChain: un DOWN ejecutable no se recorta en silencio', () => {
+  assert.throws(
+    () => sqlSinDown('x.sql', 'select 1;\n-- DOWN\nalter table t drop column c;'),
+    /DOWN tiene SQL ejecutable/,
+    'un rollback aplicado dentro de la cadena debe abortar, no desaparecer callado',
+  );
+  assert.equal(
+    sqlSinDown('x.sql', 'select 1;\n-- DOWN\n-- alter table t drop column c;'),
+    'select 1;\n',
+    'un DOWN documental (solo comentarios) se recorta sin ruido',
+  );
+});
 
 test('save_plano_data real: cirugías vivas, roundtrip del cliente, propiedad e idempotencia', async () => {
   const { db } = await abrirBasePlano();
@@ -121,6 +134,39 @@ test('save_plano_data real: cirugías vivas, roundtrip del cliente, propiedad e 
   const filas = async (sql, params = []) => (await db.query(sql, params)).rows;
 
   try {
+    // ══ La cadena completa conserva las columnas de los UP históricos ═════════════════
+    // Sin recortes silenciosos de DOWN: si una migración vuelve a ejecutar su rollback, o
+    // 20261221000000 no cura el entorno, estas columnas desaparecen del esquema montado.
+    const columnasEsperadas = [
+      ['cf_planos', 'line_width'],
+      ['cf_planos_ramales', 'show_length'],
+      ['cf_planos_ramales', 'show_name'],
+      ['cf_planos_ramales', 'show_guide'],
+      ['cf_planos_ramales', 'copia_piso'],
+      ['cf_planos_ramales', 'sin_acc_med_interior'],
+      ['cf_planos_bajantes', 'caja_origen_id'],
+      ['cf_planos_bajantes', 'bomba_en_id'],
+      ['cf_planos_bajantes', 'fixtures'],
+      ['cf_planos_bajantes', 'uc_aplicado'],
+      ['cf_planos_bajantes', 'uc_aplicado_hidro'],
+      ['cf_planos_bajantes', 'copia_piso'],
+      ['cf_planos_bajantes', 'copiado_de_plan'],
+      ['cf_planos_bajantes', 'copiado_de_id'],
+      ['cf_planos_bajantes', 'bajante_externo_id'],
+      ['cf_bomba_datos_proyecto', 'tipo_tuberia'],
+      ['cf_bomba_datos_proyecto', 'bombas'],
+    ];
+    const faltantes = [];
+    for (const [tabla, columna] of columnasEsperadas) {
+      const hay = await filas(
+        `select 1 from information_schema.columns
+          where table_schema = 'public' and table_name = $1 and column_name = $2`,
+        [tabla, columna],
+      );
+      if (hay.length === 0) faltantes.push(`${tabla}.${columna}`);
+    }
+    assert.deepEqual(faltantes, [], 'la cadena completa conserva las columnas de los UP históricos');
+
     await db.exec('set role authenticated');
     await como(db, PROPIETARIO);
 

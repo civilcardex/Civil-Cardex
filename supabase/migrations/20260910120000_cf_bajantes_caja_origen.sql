@@ -109,6 +109,6 @@ begin
 end;
 $$;
 
--- DOWN
-alter table public.cf_planos_bajantes drop column if exists caja_origen_id;
-alter table public.cf_planos_bajantes drop column if exists bomba_en_id;
+-- DOWN documental (NO ejecutable en la cadena: deshacía este mismo UP; ver 20261221000000)
+-- alter table public.cf_planos_bajantes drop column if exists caja_origen_id;
+-- alter table public.cf_planos_bajantes drop column if exists bomba_en_id;
