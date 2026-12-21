@@ -1,4 +1,5 @@
 /** Tablas de memoria técnica para la red ac (Agua Caliente): UC (Unidades de Consumo), selección de calentadores y accesorios por ramal. Ej: con 2 duchas arma la tabla "Diseño de red agua caliente" con caudal y diámetro por tramo. */
+import { descripcionDemanda } from '../../utils/waterDemand/demandLive.ts';
 import { useMemo } from 'react';
 import { tablaDisenoRed } from './tablaDisenoRed.ts';
 import type { MemoriaTable } from '../../utils/exportReportFinal.ts';
@@ -31,8 +32,8 @@ export function useAcTables(args: {
 
   const heaterTables = useMemo<MemoriaTable[]>(() => {
     if (!hasAc) return [];
-    return computeHeaterSelectionTables(tramosAc, plans);
-  }, [hasAc, tramosAc, plans]);
+    return computeHeaterSelectionTables(tramosAc, plans, proy.pais, aps);
+  }, [hasAc, tramosAc, plans, proy.pais, aps]);
 
   const accAcTable = useMemo<MemoriaTable | null>(() => {
     if (!hasAc) return null;
@@ -54,9 +55,15 @@ export function useAcTables(args: {
       proy.p_red,
       DIAMETROS_AC,
       lookupInternoAC as (pulg: number) => number,
+      proy.pais,
+      aps,
     );
-    return tablaDisenoRed(rows, 'Diseño de red agua caliente', (p) => pisoCorto(Number(p)));
-  }, [hasAc, tramosAc, tramosAf, plans, proy.p_red]);
+    return tablaDisenoRed(
+      rows,
+      `Diseño de red agua caliente — ${descripcionDemanda(proy.pais)}`,
+      (p) => pisoCorto(Number(p)),
+    );
+  }, [hasAc, tramosAc, tramosAf, plans, proy.p_red, proy.pais, aps]);
 
   // ── GAS (calculado en fresco desde los datos de dibujo/accesorios persistidos — sin depender de haber visitado esa pantalla) ──
   /** Filas del diseño de gas (Gas) (compartidas: tabla + resumen por red). */

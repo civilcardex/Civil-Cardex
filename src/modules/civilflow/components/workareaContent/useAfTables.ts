@@ -1,4 +1,5 @@
 /** Tablas de memoria técnica para la red af (Agua Fria): UC (Unidades de Consumo), accesorios, diseño de red y acometida. Ej: con 2 lavamanos arma la tabla "Diseño de red agua fría" con caudal Hunter y diámetro por tramo. */
+import { descripcionDemanda } from '../../utils/waterDemand/demandLive.ts';
 import { useMemo } from 'react';
 import { tablaDisenoRed } from './tablaDisenoRed.ts';
 import type { MemoriaTable } from '../../utils/exportReportFinal.ts';
@@ -48,9 +49,13 @@ export function useAfTables(args: {
       proy.p_red,
       DIAMETROS_AF,
       lookupInterno as (pulg: number) => number,
+      proy.pais,
+      aps,
     );
-    return tablaDisenoRed(rows, 'Diseño de red agua fría', (p) => pisoCorto(Number(p)));
-  }, [hasAf, tramosAf, plans, proy.p_red]);
+    return tablaDisenoRed(rows, `Diseño de red agua fría — ${descripcionDemanda(proy.pais)}`, (p) =>
+      pisoCorto(Number(p)),
+    );
+  }, [hasAf, tramosAf, plans, proy.p_red, proy.pais, aps]);
 
   // ── Acometida (solo AF) — computeAcometidaSummary recalcula todo desde tramosAf + plans, con el
   // mismo patrón de "cálculo en fresco" que afTable/ucAfTable de arriba, así (a diferencia de una
@@ -61,7 +66,7 @@ export function useAfTables(args: {
   // sin aparatos todavía) y debe leerse como 0, no como dato faltante.
   function buildAcometidaTables(): MemoriaTable[] {
     if (!hasAf) return [];
-    const d = computeAcometidaSummary(tramosAf, plans, DIAMETROS_AF, proy.pais);
+    const d = computeAcometidaSummary(tramosAf, plans, DIAMETROS_AF, proy.pais, aps);
     if (!d) return [];
     const fmtAco = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : '—');
     const tramosTable: MemoriaTable = {
@@ -97,7 +102,7 @@ export function useAfTables(args: {
       ],
     };
     const parametrosTable: MemoriaTable = {
-      title: 'Resumen de parámetros',
+      title: `Resumen de parámetros — ${descripcionDemanda(proy.pais)}`,
       side: true,
       headers: ['Parámetro', 'AC-01', 'AC-02', 'Unidad'],
       rows: [

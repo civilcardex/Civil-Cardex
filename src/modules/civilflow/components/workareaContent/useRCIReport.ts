@@ -2,6 +2,7 @@
  *  mezcla solo los overrides amarillos guardados en BD (base de datos) — el blob nunca
  *  aporta geometría. Ej: plano editado sin visitar la pestaña → memoria con el dibujo de hoy. */
 import { useEffect, useMemo, useState } from 'react';
+import { supabase } from '../../../../lib/supabase';
 import { getActiveProyectoId, loadFromStorage } from '../../services/storageService.ts';
 import { loadRciDatos } from '../../services/projectDataService.ts';
 import { TRAZOS_PREFIX } from '../../constants/storage-keys.ts';
@@ -18,12 +19,16 @@ import type { RciState } from '../../lib/rci/index.ts';
 import type { DrawingData } from '../../utils/drawingSyncTypes.ts';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
 
-/** ¿Hay un borrador RCI (Red Contra Incendio) pendiente de confirmación en esta pestaña?
- *  La clave es `rci_pendiente:<cuenta>:<proyecto>` (sessionStorage, escrita por el diseño en
- *  cada edición; se borra al confirmar el guardado). Ej: proyecto p1 con borrador → true. */
-function borradorRciPendiente(proyectoId: string | null): boolean {
+/** ¿Hay un borrador RCI (Red Contra Incendio) pendiente de confirmación de ESTA cuenta en esta
+ *  pestaña? La clave es `rci_pendiente:<cuenta>:<proyecto>` (sessionStorage, escrita por el
+ *  diseño en cada edición; se borra al confirmar el guardado): el borrador de otra cuenta en la
+ *  misma pestaña no es trabajo de esta sesión y no debe bloquear su informe. Mientras la cuenta
+ *  aún no se conoce se mantiene el chequeo conservador por proyecto.
+ *  Ej: cuenta u2 con borrador de u1 en p1 → false. */
+function borradorRciPendiente(cuenta: string | null, proyectoId: string | null): boolean {
   if (!proyectoId) return false;
   try {
+    if (cuenta) return sessionStorage.getItem(`rci_pendiente:${cuenta}:${proyectoId}`) !== null;
     for (let i = 0; i < sessionStorage.length; i++) {
       const partes = (sessionStorage.key(i) ?? '').split(':');
       if (partes[0] === 'rci_pendiente' && partes[2] === proyectoId) return true;
@@ -39,6 +44,23 @@ export function useRciInforme(hasRci: boolean) {
   const { plans } = usePlans();
   const { pisos, proy } = useProject();
   const id = hasRci ? getActiveProyectoId() : null;
+  // Cuenta de la sesión para aislar el borrador pendiente (la clave lo incluye): null mientras
+  // no se conoce, y entonces el chequeo conservador por proyecto sigue vigente.
+  const [cuenta, setCuenta] = useState<string | null>(null);
+  useEffect(() => {
+    let activa = true;
+    void supabase.auth.getSession().then(
+      ({ data }) => {
+        if (activa) setCuenta(data.session?.user?.id ?? null);
+      },
+      () => {
+        /* sin sesión legible: se conserva el chequeo conservador */
+      },
+    );
+    return () => {
+      activa = false;
+    };
+  }, []);
   const [ultima, setLectura] = useState<{
     id: string;
     datos: RciState | null;
@@ -102,7 +124,7 @@ export function useRciInforme(hasRci: boolean) {
           ? 'Error de lectura. Reabra el informe.'
           : // H-03: el informe lee la BD; si el diseño tiene un borrador sin confirmar, la
             // memoria podría no corresponder a lo editado → se bloquea la descarga.
-            borradorRciPendiente(id)
+            borradorRciPendiente(cuenta, id)
             ? 'Cambios RCI sin guardar: confirme el guardado antes de descargar la memoria.'
             : prev && !informe
               ? 'No se pudo calcular el diseño'

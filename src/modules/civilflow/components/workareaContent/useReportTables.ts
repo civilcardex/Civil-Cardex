@@ -133,7 +133,7 @@ export function useInfTablas(state: WorkAreaState) {
     sinVerificarAf,
     sinVerificarAc,
     acometidaOk,
-  } = usePresionAfAc({ plans, tramosAf, tramosAc, pais: proy.paisCodigo ?? proy.pais });
+  } = usePresionAfAc({ plans, tramosAf, tramosAc, aps, pais: proy.paisCodigo ?? proy.pais });
   const { gasRowsCalc, gasTable, fallosGas } = useGasInforme({
     hasGas,
     plans,

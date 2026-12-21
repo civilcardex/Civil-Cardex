@@ -8,7 +8,6 @@ import { AF_UC_IDS, AC_UC_IDS } from '../../../constants';
 import { chequeoVelocidadProyecto } from '../../../constants/countryStandards';
 import { DIAMETROS_AF, DIAMETROS_AC } from '../../../constants/hydraulicsData.ts';
 import { computeDesignRow } from '../../../utils/waterRows/rowPhysics.ts';
-import { hunterQ } from '../../../utils/hunterCurve.ts';
 import { useWaterNetworkGraph } from '../../waterNetworkDesign/useWaterNetworkGraph.ts';
 import { loadFromStorage } from '../../../services/storageService.ts';
 import { CHEQUEOS_PRESION_KEY } from '../../../constants/storage-keys.ts';
@@ -27,9 +26,10 @@ export function usePresionAfAc(args: {
   plans: WorkAreaState['plans'];
   tramosAf: WorkAreaState['tramosAf'];
   tramosAc: WorkAreaState['tramosAc'];
+  aps: WorkAreaState['aps'];
   pais: WorkAreaState['proy']['pais'];
 }) {
-  const { plans, tramosAf, tramosAc, pais } = args;
+  const { plans, tramosAf, tramosAc, aps, pais } = args;
   // Semáforo y chips juzgan el MISMO conjunto (solo ramales — sin tributarios): si dice
   // 'Revisar', los chips de fallo aparecen al lado (ped. usuario).
   const tramosAfJ = useMemo(() => tramosAf.filter(noTrib), [tramosAf]);
@@ -58,6 +58,8 @@ export function usePresionAfAc(args: {
     networkType: 'af',
     ucIds: AF_UC_IDS,
     ucField: 'uc_af',
+    aps,
+    pais,
   });
   const graphAc = useWaterNetworkGraph({
     plans,
@@ -65,16 +67,16 @@ export function usePresionAfAc(args: {
     networkType: 'ac',
     ucIds: AC_UC_IDS,
     ucField: 'uc_ac',
+    aps,
+    pais,
   });
   const tr2Af = useMemo(() => tramosAf.find((t) => isAC2(t)) ?? null, [tramosAf]);
+  // Q de la acometida = Q ya calculado para el tramo montante por el grafo (misma UC, descarga
+  // y tabla nacional que la fila de diseño) — no se recalcula desde UC.
   const qacoAf = useMemo(() => {
-    if (tr2Af) {
-      const key = tr2Af._key || tr2Af.id;
-      const q = hunterQ(graphAf.componentTotalMap[key] || 0);
-      if (q > 0) return q;
-    }
-    return 0;
-  }, [tr2Af, graphAf.componentTotalMap]);
+    if (!tr2Af) return 0;
+    return graphAf.qpropMap[tr2Af._key || tr2Af.id] || 0;
+  }, [tr2Af, graphAf.qpropMap]);
   /** Velocidad (recalculada con el diámetro actual) y presión (guardada del último cálculo)
    *  de un tramo de presión (af/ac). null = sin dato → chip "(sin verificar)" y la fila
    *  queda en Revisar. */
@@ -82,11 +84,10 @@ export function usePresionAfAc(args: {
     (t: Tramo, net: 'af' | 'ac') => {
       const key = t._key || t.id;
       const stored = chequeosPresion[net]?.[key];
-      // Caudal fresco del grafo (tr2 usa el Qaco de la red); el store solo como red de
-      // seguridad si el grafo no alcanza a calcularlo.
-      const totalAcum = (net === 'af' ? graphAf : graphAc).componentTotalMap[key] || 0;
-      const qFresco =
-        net === 'af' && tr2Af && (tr2Af._key || tr2Af.id) === key ? qacoAf : hunterQ(totalAcum);
+      // Caudal del grafo (tr2 usa el Qaco de la red); si el tramo no está en el grafo
+      // queda el store como red de seguridad.
+      const qGrafo = (net === 'af' ? graphAf : graphAc).qpropMap[key] ?? 0;
+      const qFresco = net === 'af' && tr2Af && (tr2Af._key || tr2Af.id) === key ? qacoAf : qGrafo;
       const qLps = qFresco > 0 ? qFresco : (stored?.qLps ?? t.qLps ?? 0);
       let vel: boolean | null = null;
       let velocidadMps: number | null = null;
@@ -151,7 +152,7 @@ export function usePresionAfAc(args: {
   const fallosAc = cheqAc.conFallos;
   // AF: acometida (computeAcometidaSummary estadoOk) — la tabla la marca, el resumen la lista.
   const acometidaOk =
-    computeAcometidaSummary(tramosAf, plans, DIAMETROS_AF, pais)?.estadoOk !== false;
+    computeAcometidaSummary(tramosAf, plans, DIAMETROS_AF, pais, aps)?.estadoOk !== false;
   return {
     tramosAfJ,
     filasVelAf,
