@@ -195,6 +195,7 @@ export default function ProjectCreateDialog({ open, onClose }: Props) {
         <select
           id="cf-new-country"
           name="pais"
+          className="project-create-dialog-select"
           required
           defaultValue=""
           disabled={creating}
@@ -214,6 +215,7 @@ export default function ProjectCreateDialog({ open, onClose }: Props) {
         <select
           id="cf-new-use"
           name="uso"
+          className="project-create-dialog-select"
           required
           defaultValue=""
           disabled={creating}

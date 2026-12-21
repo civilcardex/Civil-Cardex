@@ -78,6 +78,7 @@ export default function ProjectCreateDialogCM({ open, onClose }: Props) {
           País del proyecto
           <select
             id="cm-new-country"
+            className="project-create-dialog-select"
             value={pais}
             onChange={(e) => setPais(e.target.value as PaisCodigo | '')}
             disabled={creating}

@@ -16,7 +16,8 @@
   outline-offset: 2px;
 }
 
-.project-create-dialog-input:focus-visible {
+.project-create-dialog-input:focus-visible,
+.project-create-dialog-select:focus-visible {
   outline: 2px solid var(--color-accent, #4d8ff7);
   outline-offset: 2px;
 }
@@ -105,8 +106,9 @@
   color: #fff;
 }
 
-/* Input de los diálogos "Nuevo proyecto" (flow y CM). */
-.project-create-dialog-input {
+/* Input y desplegables de los diálogos "Nuevo proyecto" (flow y CM): misma caja visible. */
+.project-create-dialog-input,
+.project-create-dialog-select {
   width: 100%;
   padding: 8px 10px;
   font-size: 13px;
@@ -117,4 +119,8 @@
   outline: none;
   box-sizing: border-box;
   font-family: 'Geist', monospace;
+}
+
+.project-create-dialog-select {
+  cursor: pointer;
 }
