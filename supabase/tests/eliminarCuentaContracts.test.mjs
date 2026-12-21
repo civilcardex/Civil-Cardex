@@ -279,40 +279,86 @@ test('edge eliminar-cuenta: contrato de errores, orden del flujo y config.toml',
     "'plan_pdfs'",
     "'app_eliminacion_pendientes'",
     'registrarPendiente',
+    'anotarPendiente',
+    'cerrarPendiente',
+    'retirarPdfs',
     'deleteUser',
   ]) {
     assert.ok(edge.includes(esperado), `edge sin: ${esperado}`);
   }
-  // H-02: NINGUNA mutación de BD antes de deleteUser. La edge ya no llama al
-  // RPC de preparación: las FK SET NULL/CASCADE lo resuelven en el borrado.
+  // La edge ya no llama al RPC de preparación: las FK SET NULL/CASCADE lo resuelven.
   assert.ok(
     !edge.includes("rpc('preparar_eliminacion_cuenta'"),
     'la edge no debe preparar (anonimizar/borrar) antes de deleteUser',
   );
-  // Orden: re-autenticar → LISTAR (sin mutar) → deleteUser → retirar PDFs →
-  // registrar pendiente si el retiro falló.
+
+  // Cuerpo del handler: ahí el orden del texto SÍ es el orden de ejecución
+  // (los helpers se declaran antes pero no corren hasta ser llamados).
+  const cuerpo = edge.slice(edge.indexOf('Deno.serve'));
+  // H-5/H-10: re-autenticar → listar → registrar durable → retirar en lotes →
+  // borrar auth → barrido/cierre. Storage se trata ANTES de deleteUser.
   const orden = [
-    edge.indexOf('signInWithPassword'),
-    edge.indexOf('await recogerRutasArchivos(admin'),
-    edge.indexOf('admin.auth.admin.deleteUser'),
-    edge.indexOf('.remove(rutasFinales)'),
-    edge.indexOf('await registrarPendiente('),
+    cuerpo.indexOf('signInWithPassword'),
+    cuerpo.indexOf('await recogerRutasArchivos(admin'),
+    cuerpo.indexOf('await registrarPendiente('),
+    cuerpo.indexOf('await retirarPdfs('),
+    cuerpo.indexOf('admin.auth.admin.deleteUser'),
+    cuerpo.indexOf('await cerrarPendiente('),
   ];
   assert.ok(orden.every((i) => i >= 0), 'faltan piezas del flujo');
   assert.deepEqual(
     orden,
     [...orden].sort((a, b) => a - b),
-    'orden reauth→list→deleteUser→remove→registrarPendiente',
+    'orden reauth→list→registro durable→retiro→deleteUser→cierre',
   );
-  // Aborto sin mutación si el listado falla: entre el primer listado y
-  // deleteUser solo puede haber el 500 de aborto — ni retiro ni RPC.
-  const hastaDeleteUser = edge.slice(
-    edge.indexOf('await recogerRutasArchivos(admin'),
-    edge.indexOf('admin.auth.admin.deleteUser'),
+
+  // Fallo del listado: 500 antes de registrar o retirar (cuenta intacta).
+  const entreListadoYRegistro = cuerpo.slice(
+    cuerpo.indexOf('await recogerRutasArchivos(admin'),
+    cuerpo.indexOf('await registrarPendiente('),
   );
-  assert.ok(hastaDeleteUser.includes('error_interno'), 'el fallo de listado aborta con 500');
-  assert.ok(!hastaDeleteUser.includes('.remove('), 'sin retiro de Storage antes de deleteUser');
-  assert.ok(!hastaDeleteUser.includes('.rpc('), 'sin RPC de BD antes de deleteUser');
+  assert.ok(entreListadoYRegistro.includes('error_interno'), 'el fallo de listado aborta con 500');
+  assert.ok(!entreListadoYRegistro.includes('retirarPdfs'), 'sin retiro si el listado falla');
+
+  // Fallo del registro durable: no se retira nada (sin constancia no hay borrado).
+  const entreRegistroYRetiro = cuerpo.slice(
+    cuerpo.indexOf('await registrarPendiente('),
+    cuerpo.indexOf('await retirarPdfs('),
+  );
+  assert.match(entreRegistroYRetiro, /pendienteId === null/);
+  assert.match(entreRegistroYRetiro, /error_interno/);
+
+  // Fallo de un lote: 500 ANTES de deleteUser (cuenta intacta, pendiente anotado).
+  const entreRetiroYBorrado = cuerpo.slice(
+    cuerpo.indexOf('await retirarPdfs('),
+    cuerpo.indexOf('admin.auth.admin.deleteUser'),
+  );
+  assert.match(entreRetiroYBorrado, /if \(falloRetiro\)/);
+  assert.match(entreRetiroYBorrado, /error_interno/);
+
+  // Fallo de deleteUser: el pendiente se anota y NO se cierra.
+  const trasBorrado = cuerpo.slice(cuerpo.indexOf('admin.auth.admin.deleteUser'));
+  const ramaFalloBorrado = trasBorrado.slice(
+    trasBorrado.indexOf('if (errDel && !esUsuarioNoEncontrado(errDel))'),
+    trasBorrado.indexOf('// 7 ·'),
+  );
+  assert.match(ramaFalloBorrado, /anotarPendiente/);
+  assert.match(ramaFalloBorrado, /error_interno/);
+  assert.ok(!ramaFalloBorrado.includes('cerrarPendiente'), 'no se cierra si el borrado de auth falla');
+
+  // H-10: retiro en lotes de ≤1000, nunca la lista entera en un request.
+  const lote = Number((/const LOTE_RETIRO = (\d+)/.exec(edge) ?? [])[1]);
+  assert.ok(lote > 0 && lote <= 1000, `lote fuera del límite de Storage: ${lote}`);
+  const helperRetiro = edge.slice(edge.indexOf('async function retirarPdfs'), edge.indexOf('Deno.serve'));
+  assert.ok(helperRetiro.includes('rutas.slice(i, i + LOTE_RETIRO)'), 'cada request lleva ≤ LOTE_RETIRO');
+  assert.ok(helperRetiro.includes('i += LOTE_RETIRO'), 'recorre TODAS las rutas en lotes');
+  assert.ok(helperRetiro.includes('.remove(lote)'), 'remove recibe el lote');
+  assert.ok(
+    helperRetiro.includes('fallo ? rutas.slice(i) : rutas.slice(i + lote.length)'),
+    'solo lo NO retirado queda pendiente',
+  );
+  assert.ok(!/\.remove\(\s*rutas(Finales)?\s*\)/.test(edge), 'nunca la lista completa en un remove');
+
   // El listado PROPAGA el error (nada de degradar a «lo juntado hasta ahí»).
   const helperListado = edge.slice(
     edge.indexOf('async function recogerRutasArchivos'),
@@ -335,4 +381,92 @@ test('edge eliminar-cuenta: contrato de errores, orden del flujo y config.toml',
 
   // config.toml: verify_jwt explícito para la función nueva.
   assert.match(config, /\[functions\.eliminar-cuenta\]\s*\nverify_jwt = true/);
+});
+
+// ── Prueba de comportamiento del retiro por lotes (H-10), sin Storage real ──
+// Se extrae del disco SOLO el helper retirarPdfs, se transpila con TypeScript
+// (devDependency ya instalada) y se ejecuta contra un admin falso: así el caso
+// «>1000 objetos» y el «fallo a mitad de secuencia» se prueban de verdad, no
+// por texto.
+
+/** Carga `retirarPdfs` desde el índice edge con `anotarPendiente` simulado. */
+async function cargarRetirarPdfs(anotarPendiente) {
+  const ts = createRequire(import.meta.url)('typescript');
+  const edge = await leerArchivo('../functions/eliminar-cuenta/index.ts');
+  const fuente = edge.slice(edge.indexOf('async function retirarPdfs'), edge.indexOf('Deno.serve('));
+  const js = ts.transpileModule(fuente, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const lote = Number((/const LOTE_RETIRO = (\d+)/.exec(edge) ?? [])[1]);
+  // eslint-disable-next-line no-new-func -- ejecuta el helper REAL del edge contra mocks
+  return new Function(
+    'BUCKET_PDFS',
+    'LOTE_RETIRO',
+    'anotarPendiente',
+    `${js}\nreturn retirarPdfs;`,
+  )('plan_pdfs', lote, anotarPendiente);
+}
+
+/** Admin falso: espía los lotes enviados a `remove`; `fallarEn`/`lanzarEn` hacen fallar ese lote n. */
+function adminConLotes({ fallarEn = 0, lanzarEn = 0 } = {}) {
+  const lotes = [];
+  const admin = {
+    storage: {
+      from: (bucket) => ({
+        remove: async (lote) => {
+          lotes.push({ bucket, rutas: [...lote] });
+          if (lotes.length === lanzarEn) throw new Error('red caída');
+          if (lotes.length === fallarEn) return { error: { message: `boom lote ${lotes.length}` } };
+          return { error: null };
+        },
+      }),
+    },
+  };
+  return { admin, lotes };
+}
+
+test('edge eliminar-cuenta: retiro en lotes de ≤1000 y pendiente exacto si falla a mitad', async () => {
+  const rutas = Array.from({ length: 2500 }, (_, i) => `uid-1/proy/${i}.pdf`);
+
+  // Camino feliz: 3 requests (1000/1000/500), en orden, y el pendiente acaba vacío.
+  {
+    const anotaciones = [];
+    const retirarPdfs = await cargarRetirarPdfs(async (...args) => anotaciones.push(args));
+    const { admin, lotes } = adminConLotes();
+    assert.equal(await retirarPdfs(admin, rutas, 7), null);
+    assert.deepEqual(lotes.map((l) => l.rutas.length), [1000, 1000, 500]);
+    assert.deepEqual(lotes.flatMap((l) => l.rutas), rutas, 'retira TODAS las rutas, sin repetir');
+    assert.ok(lotes.every((l) => l.bucket === 'plan_pdfs'));
+    assert.deepEqual(anotaciones.map((a) => a[2].length), [1500, 500, 0], 'solo queda lo pendiente');
+    assert.ok(anotaciones.every((a) => a[1] === 7), 'anota en la misma fila durable');
+  }
+
+  // Fallo del segundo lote: se detiene y quedan pendientes el lote fallido y los siguientes.
+  {
+    const anotaciones = [];
+    const retirarPdfs = await cargarRetirarPdfs(async (...args) => anotaciones.push(args));
+    const { admin, lotes } = adminConLotes({ fallarEn: 2 });
+    assert.equal(await retirarPdfs(admin, rutas, 7), 'boom lote 2');
+    assert.equal(lotes.length, 2, 'no sigue retirando tras el fallo');
+    assert.deepEqual(anotaciones.at(-1)[2], rutas.slice(1000), 'lote 2 y 3 quedan pendientes');
+  }
+
+  // Excepción de red en el primer lote: mismo tratamiento que un error devuelto.
+  {
+    const anotaciones = [];
+    const retirarPdfs = await cargarRetirarPdfs(async (...args) => anotaciones.push(args));
+    const { admin } = adminConLotes({ lanzarEn: 1 });
+    assert.equal(await retirarPdfs(admin, rutas, 7), 'red caída');
+    assert.deepEqual(anotaciones.at(-1)[2], rutas, 'nada retirado = todo pendiente');
+  }
+
+  // Sin fila durable (null): retira igual en lotes y no anota.
+  {
+    const anotaciones = [];
+    const retirarPdfs = await cargarRetirarPdfs(async (...args) => anotaciones.push(args));
+    const { admin, lotes } = adminConLotes();
+    assert.equal(await retirarPdfs(admin, rutas, null), null);
+    assert.equal(lotes.length, 3);
+    assert.equal(anotaciones.length, 0);
+  }
 });
