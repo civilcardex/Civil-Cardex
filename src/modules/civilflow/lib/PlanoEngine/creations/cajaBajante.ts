@@ -3,7 +3,7 @@ import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 import { resolveAndClampToCanal } from '../channelAssociation';
 import { distToPolyline } from '../../shared/geometry';
-import { maxDiametroLabel } from '../PlanoEngineDrawing.ts';
+import { maxDiametroLabel } from '../downstreamDiameters.ts';
 import { angleAtHalfLength } from '../drawingAngles.ts';
 import { numDeBajante } from '../../../utils/keys.ts';
 import { bajanteBase } from './bajanteBase.ts';

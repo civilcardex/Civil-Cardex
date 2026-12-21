@@ -1,5 +1,5 @@
 import type { CrossFloorGhost } from '../lib/shared/crossFloorGhostTypes.ts';
-import { loadFromStorage } from '../services/storageService.ts';
+import { loadFromStorage } from '../services/storage/localStorage.ts';
 import { TRAZOS_PREFIX } from '../constants/storage-keys.ts';
 
 interface LocalGhostDrawingData {

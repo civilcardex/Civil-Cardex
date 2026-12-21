@@ -4,7 +4,7 @@ import { NETS } from '../PlanoState.ts';
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 import { bajanteBase } from './bajanteBase.ts';
 import { calculateRamalLength } from '../ramalMeasure.ts';
-import { maxDiametroLabel } from '../PlanoEngineDrawing.ts';
+import { maxDiametroLabel } from '../downstreamDiameters.ts';
 import { flowEndsAt, flowStartsAt } from '../flowChecks.ts';
 import {
   canonicalRciPipeMaterial,
