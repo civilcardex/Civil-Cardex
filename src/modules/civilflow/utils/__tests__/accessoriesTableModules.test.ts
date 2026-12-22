@@ -330,7 +330,7 @@ describe('conteo · el total por di\u00e1metro', () => {
       } as never,
     });
     expect(tabla?.rows).toContainEqual(['1"', 'Codo medio 90°', 1]);
-    expect(tabla?.rows).toContainEqual(['1"', 'Colgante transversal', 1]);
+    expect(tabla?.rows).toContainEqual(['1"', 'Soporte sísmico transversal', 1]);
     expect(tabla?.rows.some((r) => r[0] === '—')).toBe(false);
   });
 });

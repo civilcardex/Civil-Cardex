@@ -1,6 +1,16 @@
 import type { IPlanoEngineCore } from '../PlanoState.ts';
 import type { AccSimboloArgs } from './renderAccessorySymbols.ts';
 import { ROC_INACTIVO } from './accValves.ts';
+import { claseSoporte, type ClaseSoporte } from '../../rci/checks/supportSpacing.ts';
+
+/** Glifo vigente de cada clase de soporte (una sola pieza por clase). */
+const GLIFO_CLASE: Record<ClaseSoporte, string> = {
+  gravedad: 'colgante',
+  soporteTransversal: 'colganteTransversal',
+  riostraTransversal: 'riostraLat',
+  riostraLongitudinal: 'riostraLon',
+  cuatroVias: 'riostra4v',
+};
 
 /** Coseno y seno de 45° — las X de los rociadores van en ejes absolutos, como en el PDF. */
 const DIAG = Math.SQRT1_2;
@@ -71,9 +81,50 @@ export function drawRciSymbols(a: AccSimboloArgs): boolean {
     return true;
   }
 
-  if (accType === 'riostraLat') {
-    // Transversal: línea perpendicular al ramal con ganchos de 90° opuestos en los extremos.
-    // Riostras más grandes y de trazo más grueso que los rociadores (ped. usuario).
+  /* Compatibilidad de lectura (plan RCI): los ids legados se pintan con el glifo de su función
+   * equivalente conservando la posición. La clase se reconoce también en etiquetas viejas
+   * (mayúsculas, espacios, nombres completos), no solo en el id exacto del catálogo. */
+  const clase = claseSoporte(tipo);
+  const soporte = clase ? GLIFO_CLASE[clase] : null;
+
+  if (soporte === 'colganteTransversal') {
+    // Soporte sísmico transversal: diagonal a 45° que cruza la tubería y aro pequeño centrado.
+    estilo(ctx, engine, 2.2);
+    ctx.fillStyle = '#000000';
+    const len = Math.hypot(dx + px, dy + py) || 1;
+    const ux = (dx + px) / len;
+    const uy = (dy + py) / len;
+    const largo = r * 2.1;
+    ctx.beginPath();
+    ctx.moveTo(c.x - ux * largo, c.y - uy * largo);
+    ctx.lineTo(c.x + ux * largo, c.y + uy * largo);
+    ctx.stroke();
+    aro(ctx, c.x, c.y, r * 0.32, 0.5);
+    return true;
+  }
+
+  if (soporte === 'riostraLon') {
+    // Ambos remates vuelven hacia el centro. Al invertir el ramal se intercambian
+    // los extremos y el dibujo conserva la misma inclinación.
+    estilo(ctx, engine, 1.8);
+    const media = r * 5.5;
+    const ex = dx * media;
+    const ey = dy * media;
+    const rx = r * (1.3 * dx - 0.95 * dy);
+    const ry = r * (1.3 * dy + 0.95 * dx);
+    ctx.beginPath();
+    ctx.moveTo(c.x - ex + rx, c.y - ey + ry);
+    ctx.lineTo(c.x - ex, c.y - ey);
+    ctx.lineTo(c.x + ex, c.y + ey);
+    ctx.lineTo(c.x + ex - rx, c.y + ey - ry);
+    ctx.stroke();
+    aro(ctx, c.x, c.y, r * 0.69);
+    return true;
+  }
+
+  if (soporte === 'riostraLat') {
+    // Riostra sísmica transversal: barra PERPENDICULAR al ramal con ganchos de 90° opuestos en
+    // los extremos y aro centrado.
     estilo(ctx, engine, 1.5);
     const brazo = r * 2.0;
     const gancho = r * 0.65;
@@ -87,36 +138,11 @@ export function drawRciSymbols(a: AccSimboloArgs): boolean {
     ctx.lineTo(e1x, e1y);
     ctx.lineTo(e1x + dx * gancho, e1y + dy * gancho);
     ctx.stroke();
-    nudo(ctx, c.x, c.y, r * 0.4);
+    aro(ctx, c.x, c.y, r * 0.4);
     return true;
   }
 
-  if (accType === 'riostraLon') {
-    // Longitudinal (geom. extraída del PDF de simbología): el glifo PINTA el trazo del ramal
-    // (línea a lo largo, ±2.27r), dos rayas a 45° («/») flanqueando — la izquierda arranca del
-    // trazo y sube, la derecha cuelga por debajo (asimetría real del símbolo) — y el nudo
-    // cuadradito al final (tapando la línea en el centro).
-    estilo(ctx, engine, 3);
-    const media = r * 4.2;
-    ctx.beginPath();
-    ctx.moveTo(c.x - dx * media, c.y - dy * media);
-    ctx.lineTo(c.x + dx * media, c.y + dy * media);
-    ctx.stroke();
-    // Brazos a 45° con el MISMO grosor que la línea (mismo estilo, un solo beginPath/stroke).
-    const anclaIzq = r * 2.2;
-    const anclaDer = r * 2.5;
-    const brazo = r * 0.9;
-    ctx.beginPath();
-    ctx.moveTo(c.x - dx * anclaIzq, c.y - dy * anclaIzq);
-    ctx.lineTo(c.x - dx * anclaIzq + (dx + px) * brazo, c.y - dy * anclaIzq + (dy + py) * brazo);
-    ctx.moveTo(c.x + dx * anclaDer, c.y + dy * anclaDer);
-    ctx.lineTo(c.x + dx * anclaDer - (dx + px) * brazo, c.y + dy * anclaDer - (dy + py) * brazo);
-    ctx.stroke();
-    nudo(ctx, c.x, c.y, r * 0.4);
-    return true;
-  }
-
-  if (accType === 'riostra4v') {
+  if (soporte === 'riostra4v') {
     // Cuatro vías: molino de 4 brazos diagonales con gancho en L en el mismo sentido de giro.
     estilo(ctx, engine, 1.5);
     const brazos = [
@@ -137,50 +163,28 @@ export function drawRciSymbols(a: AccSimboloArgs): boolean {
       ctx.lineTo(ex - u.y * gancho, ey + u.x * gancho);
     }
     ctx.stroke();
-    nudo(ctx, c.x, c.y, r * 0.4);
+    aro(ctx, c.x, c.y, r * 0.45);
     return true;
   }
 
-  if (accType === 'colganteTransversal') {
-    // Colgante transversal (ped. usuario 2026-12-17): diagonal a 45° que cruza la tubería,
-    // larga y gruesa. Negro como los demás símbolos (el magenta era solo referencia).
-    estilo(ctx, engine, 2.2);
+  if (soporte === 'colgante') {
+    // Colgante convencional (gravedad): abrazadera en U sobre la tubería y vástago al techo.
+    // Independiente del rociador colgante, que descarga agua.
+    estilo(ctx, engine, 1.6);
     ctx.fillStyle = '#000000';
-    const len = Math.hypot(dx + px, dy + py) || 1;
-    const ux = (dx + px) / len;
-    const uy = (dy + py) / len;
-    const largo = r * 2.1;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(Math.atan2(py, px));
+    const abrazo = r * 0.75;
+    const fuera = r * 2.4;
     ctx.beginPath();
-    ctx.moveTo(c.x - ux * largo, c.y - uy * largo);
-    ctx.lineTo(c.x + ux * largo, c.y + uy * largo);
+    ctx.arc(0, 0, abrazo, -Math.PI / 2, Math.PI / 2);
     ctx.stroke();
-    return true;
-  }
-
-  if (accType === 'colganteLongitudinal') {
-    // Colgante longitudinal (ped. usuario 2026-12-17, imagen de referencia): barra perpendicular
-    // a la tubería con un tick diagonal a 45° en CADA extremo, ambos paralelos — el del extremo
-    // −p sale hacia (+dx+px) y el del extremo +p hacia (−dx−px). Negro como los demás símbolos.
-    estilo(ctx, engine, 1.8);
-    ctx.fillStyle = '#000000';
-    const brazo = r * 2.6;
-    const e1x = c.x - px * brazo;
-    const e1y = c.y - py * brazo;
-    const e2x = c.x + px * brazo;
-    const e2y = c.y + py * brazo;
     ctx.beginPath();
-    ctx.moveTo(e1x, e1y);
-    ctx.lineTo(e2x, e2y);
+    ctx.moveTo(abrazo, 0);
+    ctx.lineTo(fuera, 0);
     ctx.stroke();
-    const tick = r * 1.3;
-    const tx = (dx + px) * DIAG;
-    const ty = (dy + py) * DIAG;
-    ctx.beginPath();
-    ctx.moveTo(e1x, e1y);
-    ctx.lineTo(e1x + tx * tick, e1y + ty * tick);
-    ctx.moveTo(e2x, e2y);
-    ctx.lineTo(e2x - tx * tick, e2y - ty * tick);
-    ctx.stroke();
+    ctx.restore();
     return true;
   }
 
@@ -220,12 +224,15 @@ function cruzDiagonal(ctx: CanvasRenderingContext2D, cx: number, cy: number, mit
   ctx.stroke();
 }
 
-/** Cuadradito blanco del nudo de las riostras. */
-function nudo(ctx: CanvasRenderingContext2D, cx: number, cy: number, mitad: number): void {
+/** Aro pequeño centrado del soporte sísmico: círculo hueco de trazo negro. `grosor` lo adelgaza
+ *  respecto al trazo de la línea que acompaña (1 = mismo grosor). */
+function aro(ctx: CanvasRenderingContext2D, cx: number, cy: number, rad: number, grosor = 1): void {
+  const prev = ctx.lineWidth;
+  ctx.lineWidth = prev * grosor;
   ctx.beginPath();
-  ctx.rect(cx - mitad, cy - mitad, mitad * 2, mitad * 2);
-  ctx.fill();
+  ctx.arc(cx, cy, rad, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.lineWidth = prev;
 }
 
 /** Etiqueta ROC-N del rociador (consecutiva global por piso), INDEPENDIENTE del tipo: N = el consecutivo del # en el valor del accesorio ("rociadorMontante#7" → «ROC-7»); sin # no dibuja. A la derecha del glifo si el ramal es vertical, arriba si es horizontal.

@@ -40,7 +40,9 @@ export function drawExtremeAccessorySymbol(a: AccSimboloArgs): void {
   if (drawCodoSymbols(a)) return;
   if (drawTeeSymbols(a)) return;
   if (drawValveSymbols(a)) return;
-  if (drawRciSpecialSymbols(a)) return;
+  /* La familia RCI (rociadores y soportes) va ANTES del círculo genérico de especiales: un
+   * código de soporte nunca debe quedar como círculo con siglas. */
   if (drawRciSymbols(a)) return;
+  if (drawRciSpecialSymbols(a)) return;
   drawFallbackSymbol(a);
 }

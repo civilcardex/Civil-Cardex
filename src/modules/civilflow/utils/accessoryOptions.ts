@@ -3,10 +3,11 @@ import { ESP_DEF, type EspAcc } from '../lib/rci/tables.ts';
 import { ESP_CORTOS } from './rci/rowsModel/brazoAccessories.ts';
 
 /**
- * Accesorios EXCLUSIVOS de rci (Red Contra Incendio): los 5 rociadores (colgante, montante,
- * colgante seco, de pared, oculto, que fluye) y las 3 riostras sísmicas. En el resto de redes
- * no significan nada y se ocultan de los selectores y de las tablas de af/ac.
- * Ej: el panel de af no muestra "Riostra sísmica transversal".
+ * Accesorios EXCLUSIVOS de rci (Red Contra Incendio): los rociadores (colgante, montante,
+ * colgante seco, de pared, oculto, que fluye) y los soportes/riostras sísmicas, incluidos los
+ * legados que se siguen LEYENDO del dibujo. En el resto de redes no significan nada y se
+ * ocultan de los selectores y de las tablas de af/ac.
+ * Ej: el panel de af no muestra "Soporte sísmico transversal".
  */
 export const RCI_ACCESORIOS = new Set<string>([
   'rociador',
@@ -19,7 +20,13 @@ export const RCI_ACCESORIOS = new Set<string>([
   'riostra4v',
   'colganteTransversal',
   'colganteLongitudinal',
+  'colgante',
 ]);
+
+/** Variantes legadas que el MENÚ ya no ofrece (el dibujo viejo se conserva y se lee igual):
+ *  colganteLongitudinal → riostra longitudinal; colgante (colgante de gravedad) se retiró del
+ *  menú a pedido del usuario. No se borran del catálogo para no perder piezas existentes. */
+const RCI_MENU_LEGADO = new Set<string>(['colganteLongitudinal', 'colgante']);
 
 /**
  * Opciones del dropdown de accesorios según la red: cada red admite un subconjunto del catálogo
@@ -89,7 +96,9 @@ export function getAccessoryOptions(netId: string, catEsp?: EspAcc[]) {
       const nombre = ESP_CORTOS[cod] || String(e.nombre ?? '').trim() || cod;
       agregar(cod, `${nombre.charAt(0).toUpperCase()}${nombre.slice(1)} (${cod})`);
     }
-    for (const a of ACCESORIOS_HIDRO.filter((x) => RCI_ACCESORIOS.has(x.id)))
+    for (const a of ACCESORIOS_HIDRO.filter(
+      (x) => RCI_ACCESORIOS.has(x.id) && !RCI_MENU_LEGADO.has(x.id),
+    ))
       agregar(a.id, a.nombre);
     return base;
   }

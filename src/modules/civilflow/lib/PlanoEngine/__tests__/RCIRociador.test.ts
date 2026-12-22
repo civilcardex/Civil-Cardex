@@ -45,9 +45,14 @@ describe('rociador: visibilidad SOLO rci en el dropdown de accesorios', () => {
       expect(ids).not.toContain('rociador');
     },
   );
-  it("getAccessoryOptions('rci') ofrece los 8 rociadores/riostras nuevos", () => {
+  it("getAccessoryOptions('rci') ofrece los rociadores y soportes vigentes", () => {
     const ids = getAccessoryOptions('rci').map((o) => o.value);
     for (const id of RCI_NUEVOS) expect(ids).toContain(id);
+  });
+  it("getAccessoryOptions('rci') NO reofrece las variantes legadas (se siguen leyendo del dibujo)", () => {
+    const ids = getAccessoryOptions('rci').map((o) => o.value);
+    expect(ids).not.toContain('colgante');
+    expect(ids).not.toContain('colganteLongitudinal');
   });
   it("getAccessoryOptions('rci') ofrece los 6 estáticos del modal NFPA 13 (la mariposa va como especial VM)", () => {
     const ops = getAccessoryOptions('rci');
@@ -159,8 +164,43 @@ describe('rociador: glifo círculo + X en la familia de válvulas', () => {
     expect(drawValveSymbols({ ...baseArgs, accType: 'teeSube' })).toBe(false);
   });
 
+  it.each([1, -1])(
+    'la riostra longitudinal conserva los remates hacia dentro con sentido %i',
+    (dx) => {
+      const puntos: number[][] = [];
+      const ctx = {
+        ...mkCtx(),
+        beginPath() {},
+        stroke() {},
+        arc() {},
+        moveTo: (x: number, y: number) => puntos.push([x, y]),
+        lineTo: (x: number, y: number) => puntos.push([x, y]),
+      };
+      drawRciSymbols({ ...baseArgs, ctx, accType: 'riostraLon', dx, py: dx, rad: 16 });
+      if (dx < 0) puntos.reverse();
+      expect(puntos).toEqual([
+        [16, 119],
+        [-10, 100],
+        [210, 100],
+        [184, 81],
+      ]);
+    },
+  );
+
   it.each(RCI_NUEVOS)("drawRciSymbols reconoce '%s' (true)", (accType) => {
     expect(drawRciSymbols({ ...baseArgs, accType })).toBe(true);
+  });
+  it.each([
+    'RIOSTRA_LAT',
+    'Riostra sísmica transversal',
+    'colganteLongitudinal',
+    'Riostra sísmica de cuatro vías',
+    'Soporte sísmico transversal',
+  ])("drawRciSymbols reconoce la variante legada '%s'", (accType) => {
+    expect(drawRciSymbols({ ...baseArgs, accType })).toBe(true);
+  });
+  it("un código personalizado ('PRV') no lo reclama la familia RCI: lo dibuja el círculo de especiales", () => {
+    expect(drawRciSymbols({ ...baseArgs, accType: 'PRV' })).toBe(false);
   });
   it.each(['valvCompuerta', 'teeSube', 'codo90rm', 'sifon', 'rociador'])(
     "drawRciSymbols rechaza '%s' de otra familia (false)",

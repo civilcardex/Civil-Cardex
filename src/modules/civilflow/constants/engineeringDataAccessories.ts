@@ -189,7 +189,7 @@ export const ACCESORIOS_HIDRO = [
     cat: 'Válvulas',
   },
   {
-    // Riostra sísmica transversal: línea perpendicular al ramal con ganchos en los extremos.
+    // Riostra sísmica transversal: barra perpendicular al ramal con ganchos en los extremos.
     // Las riostras NO matchean RE_ROCIADOR: no son equipos de flujo y no entran al conteo.
     id: 'riostraLat',
     emoji: '🔗',
@@ -198,7 +198,7 @@ export const ACCESORIOS_HIDRO = [
     cat: 'Válvulas',
   },
   {
-    // Riostra sísmica longitudinal: dos rayas diagonales flanqueando el nudo.
+    // Riostra sísmica longitudinal: barra con remates y aro central.
     id: 'riostraLon',
     emoji: '🔗',
     nombre: 'Riostra sísmica longitudinal',
@@ -206,7 +206,7 @@ export const ACCESORIOS_HIDRO = [
     cat: 'Válvulas',
   },
   {
-    // Riostra sísmica de cuatro vías: molino de 4 brazos con gancho en L.
+    // Riostra sísmica de cuatro vías: molino de 4 brazos con gancho en L y aro central.
     id: 'riostra4v',
     emoji: '🔗',
     nombre: 'Riostra sísmica de cuatro vías',
@@ -214,18 +214,26 @@ export const ACCESORIOS_HIDRO = [
     cat: 'Válvulas',
   },
   {
-    // Colgante soporte transversal: diagonal que cruza la tubería (ped. usuario 2026-12-17).
+    // Soporte sísmico transversal: diagonal que cruza la tubería con aro central.
     id: 'colganteTransversal',
     emoji: '🔩',
-    nombre: 'Colgante transversal',
+    nombre: 'Soporte sísmico transversal',
     icono: '/iconos_civilflow/accesorios/otros.webp',
     cat: 'Válvulas',
   },
   {
-    // Colgante soporte longitudinal: barra perpendicular que cruza la tubería, con remates.
+    // Colgante longitudinal (legado): se lee como riostra sísmica longitudinal.
     id: 'colganteLongitudinal',
     emoji: '🔩',
-    nombre: 'Colgante longitudinal',
+    nombre: 'Colgante longitudinal (legado)',
+    icono: '/iconos_civilflow/accesorios/otros.webp',
+    cat: 'Válvulas',
+  },
+  {
+    // Colgante convencional: suspensión por gravedad, independiente del rociador colgante.
+    id: 'colgante',
+    emoji: '🔩',
+    nombre: 'Colgante',
     icono: '/iconos_civilflow/accesorios/otros.webp',
     cat: 'Válvulas',
   },
