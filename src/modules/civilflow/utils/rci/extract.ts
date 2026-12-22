@@ -26,11 +26,19 @@
  * con raíz vacía (los avisos de conexión los pone computeRed al calcular) y el ramal marcado
  * «ramal final de derivación» aporta su fila R garantizada (≥1 codo 90° y ≥1 tee). */
 
+import { salidaPropuestaPorClase } from '../../lib/rci/hydraulics.ts';
 import { ESP_DEF, type EspAcc } from '../../lib/rci/tables.ts';
-import type { MontCfg, MontanteCfg, PisoRow, RciState, Red } from '../../lib/rci/types.ts';
+import type {
+  MontCfg,
+  MontanteCfg,
+  PisoRow,
+  RciState,
+  Red,
+  SeccionMontantePiso,
+} from '../../lib/rci/types.ts';
 import type { DrawingData } from '../drawingSyncTypes.ts';
 import { extraerRedDePiso, TECHO_DEF } from './ExtractNetwork.ts';
-import { conjuntoCodigosEsp } from './extractNetwork/puras.ts';
+import { conjuntoCodigosEsp, leerDn, leerMaterial } from './extractNetwork/puras.ts';
 import type { AvisoRci } from './ExtractNetwork.ts';
 import type { GrisRci, MontDibujo } from './mergeNetworkEdits.ts';
 
@@ -47,6 +55,7 @@ export interface PisoRciFuente {
   label: string;
   /** NPT (Nivel de Piso Terminado) del piso, en m. */
   npt: number;
+  cotaApoyos?: number | null;
   /** Doc de trazos del piso (crudo, tal como lo devuelve loadFromStorage). */
   doc: DrawingData | null;
 }
@@ -58,6 +67,9 @@ interface OpcionesExtract {
   /** Catálogo de especiales del proyecto (RciState.esp): sus códigos personalizados también
    *  se cuentan desde las marcas accMed del dibujo (H-02). Sin él solo cuentan los estándar. */
   catalogoEsp?: readonly EspAcc[];
+  /** Clase de montantes (NFPA 14) vigente: con ella el piso nace con la salida propuesta
+   *  (salidaPropuestaPorClase); sin ella y con montante/gabinete nace '' (aún sin decidir). */
+  claseSP?: string;
 }
 
 /** Extrae la parte "gris con candado" del estado RCI (Red Contra Incendio) desde los trazos dibujados de cada piso.
@@ -67,15 +79,26 @@ export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: Opciones
   const codigosEsp = opciones?.catalogoEsp ? conjuntoCodigosEsp(opciones.catalogoEsp) : undefined;
   const avisos: AvisoRci[] = [];
 
+  /* Extracción por piso PRIMERO: la salida propuesta y la sección de montante de cada piso
+   * dependen de si ese piso trae montante conectado o gabinete dibujado. */
+  const resultados = pisos.map((piso) => ({
+    piso,
+    rdp: extraerRedDePiso(piso, techo, avisos, codigosEsp),
+  }));
+  const tieneMontOGab = (piso: PisoRciFuente, idMont: string): boolean =>
+    !!idMont ||
+    (piso.doc?.bajantes || []).some((b) => b.net === 'rci' && b.tipo === 'gabinete') ||
+    (piso.doc?.ramales || []).some((r) => r.net === 'rci' && r.tipo === 'gabinete');
+
   /* Pisos: uno por plano, ordenados por NPT (el motor los agrupa y calcula en ese orden).
-     La SALIDA nace 'Ninguna': ninguna info de gabinetes sale del dibujo (ped. usuario
-     2026-12-10) — la define el diseñador en Pisos del edificio; el visor solo avisa en
-     su franja S/L si falta dibujar el gabinete de un piso con salida definida. */
-  const filasPiso: (PisoRow & { planId: string })[] = pisos
-    .map((p) => ({
-      nombre: p.label,
-      npt: p.npt,
-      planId: p.planId,
+     La SALIDA nace propuesta por la clase (salidaPropuestaPorClase): con montante/gabinete
+     y clase conocida es concreta; sin clase queda '' (aún sin decidir, la siembra la completa
+     o el diseñador la elige); sin montante ni gabinete nace 'Ninguna'. */
+  const filasPiso: (PisoRow & { planId: string })[] = resultados
+    .map(({ piso, rdp }) => ({
+      nombre: piso.label,
+      npt: piso.npt,
+      planId: piso.planId,
       uso: '',
       planta: '',
       pisoTipo: '',
@@ -89,7 +112,7 @@ export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: Opciones
       K: '',
       S: '',
       L: '',
-      salida: 'Ninguna',
+      salida: salidaPropuestaPorClase(opciones?.claseSP, tieneMontOGab(piso, rdp.idMont)),
       tip: 'auto',
     }))
     .sort((a, b) => a.npt - b.npt);
@@ -97,9 +120,27 @@ export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: Opciones
   filasPiso.forEach((f, i) => idxPorPlanId.set(f.planId, i));
 
   /* Redes: una por piso con trazos RCI, bajo la clave del planId (id estable del piso).
-     El montante activo (Fase 1) = el del primer piso con red extraída. */
+     El montante activo (Fase 1) = el del primer piso con red extraída. Las SECCIONES por piso
+     se conservan TODAS (no solo la del primer montante): cada piso con montante conectado
+     aporta su material/diámetro; un piso sin red pero con UN solo montante en el doc también
+     (piso de gabinetes sin rociadores); con varios sin vínculo no se elige ninguno. */
   const redes: Record<string, Red> = {};
   const montantes: MontanteCfg[] = [];
+  const seccionesMontante: SeccionMontantePiso[] = [];
+  const seccionDesde = (
+    piso: PisoRciFuente,
+    montanteId: string,
+    mat: string,
+    dn: string,
+  ): SeccionMontantePiso => ({
+    planId: piso.planId,
+    piso: piso.label,
+    ...(montanteId ? { montanteId } : {}),
+    ...(mat ? { material: mat } : {}),
+    ...(dn ? { dnNominal: dn } : {}),
+    modo: dn && dn !== 'auto' ? 'manual' : 'auto',
+    ...(dn && dn !== 'auto' ? { dnResuelto: dn } : {}),
+  });
   let mont: MontCfg = {
     mat: '',
     dn: '',
@@ -110,34 +151,49 @@ export function extraerGris(pisos: readonly PisoRciFuente[], opciones?: Opciones
     cuarto: [],
   };
   let montDibujo: MontDibujo = { mat: null, dn: null, altDeriv: null };
-  for (const piso of pisos) {
-    const rdp = extraerRedDePiso(piso, techo, avisos, codigosEsp);
-    if (!rdp.red) continue;
-    redes[piso.planId] = rdp.red;
-    const idx = idxPorPlanId.get(piso.planId);
-    /* Piso sin montante conectado (la red se exporta sin raíz): nada que listar — un
-       montante con nombre vacío sería una fila fantasma en la pestaña Montantes. */
-    if (!rdp.idMont) continue;
-    montantes.push({
-      id: `${piso.planId}|${rdp.idMont}`,
-      nombre: rdp.nombreMont,
-      pisos: idx === undefined ? [] : [idx],
-    });
-    if (montantes.length === 1) {
-      mont = {
-        mat: rdp.matMont || '',
-        dn: rdp.dnMont || '',
-        hS: '',
-        hD: rdp.altDeriv ?? '',
-        zBase: '',
-        holgura: '',
-        cuarto: [],
-      };
-      montDibujo = { mat: rdp.matMont || null, dn: rdp.dnMont || null, altDeriv: rdp.altDeriv };
+  for (const { piso, rdp } of resultados) {
+    if (rdp.red) {
+      redes[piso.planId] = rdp.red;
+      const idx = idxPorPlanId.get(piso.planId);
+      /* Piso sin montante conectado (la red se exporta sin raíz): nada que listar — un
+         montante con nombre vacío sería una fila fantasma en la pestaña Montantes. */
+      if (rdp.idMont) {
+        seccionesMontante.push(
+          seccionDesde(piso, rdp.nombreMont || rdp.idMont, rdp.matMont, rdp.dnMont),
+        );
+        montantes.push({
+          id: `${piso.planId}|${rdp.idMont}`,
+          nombre: rdp.nombreMont,
+          pisos: idx === undefined ? [] : [idx],
+        });
+        if (montantes.length === 1) {
+          mont = {
+            mat: rdp.matMont || '',
+            dn: rdp.dnMont || '',
+            hS: '',
+            hD: rdp.altDeriv ?? '',
+            zBase: '',
+            holgura: '',
+            cuarto: [],
+          };
+          montDibujo = { mat: rdp.matMont || null, dn: rdp.dnMont || null, altDeriv: rdp.altDeriv };
+        }
+      }
+      continue;
+    }
+    const mts = (piso.doc?.bajantes || []).filter(
+      (b) =>
+        b.net === 'rci' && b.tipo === 'montante' && !(b as { isFantasma?: unknown }).isFantasma,
+    );
+    if (mts.length === 1) {
+      const m = mts[0];
+      seccionesMontante.push(
+        seccionDesde(piso, String(m.code || m.id || ''), leerMaterial(m), leerDn(m)),
+      );
     }
   }
   return {
-    estado: estadoVacio(filasPiso, redes, montantes, mont),
+    estado: estadoVacio(filasPiso, redes, montantes, mont, seccionesMontante),
     montDibujo,
     avisos,
   };
@@ -149,6 +205,7 @@ function estadoVacio(
   redes: Record<string, Red>,
   montantes: MontanteCfg[],
   mont: MontCfg,
+  seccionesMontante?: SeccionMontantePiso[],
 ): RciState {
   return {
     meta: { proyecto: '', pais: '', ciudad: '', disenador: '', revision: '' },
@@ -228,6 +285,7 @@ function estadoVacio(
     montantes,
     redes,
     mont,
+    ...(seccionesMontante && seccionesMontante.length ? { seccionesMontante } : {}),
     esp: ESP_DEF(),
     pisos: {
       zBomba: '',

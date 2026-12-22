@@ -11,7 +11,7 @@ import {
   RCI_STANDPIPE_DEFAULT,
   canonicalRciPipeMaterial,
 } from './tables';
-import { isSi, num, route, suggestDn } from './hydraulics';
+import { claveTramoRuta, isSi, num, route, suggestDn } from './hydraulics';
 import { computeRed } from './network';
 import type {
   CalcCtx,
@@ -22,6 +22,7 @@ import type {
   PisoRow,
   PisoRowF,
   RciState,
+  SeccionMontantePiso,
   Tips,
   TipCalc,
   Tipologia,
@@ -74,6 +75,8 @@ export function edificio(
   const floors: PisoRowF[] = baseRows.map((p, i) => ({
     i,
     nombre: String(p.nombre || `Piso ${i + 1}`),
+    planId: String((p as PisoRow).planId || ''),
+    montanteId: (p as PisoRow).montanteId,
     npt: num(p.npt),
     salida: (p as PisoRow).salida || 'Ninguna',
     sinRoc: (p as PisoRow).riesgo === 'Sin rociadores',
@@ -193,6 +196,45 @@ export function edificio(
     dnM = NOM.find((n) => (tamanos?.[n]?.inch ?? 0) >= requerido) ?? '';
   }
   const cuarto: TuberiaRow[] = (M.cuarto || []).map((r) => Object.assign({}, r));
+  /* Sección del montante POR PISO (Fase 2): el Ø efectivo de una fila es el del montante
+   * asociado al piso de su nudo inicial. Match por nombre de piso (o planId si la sección no
+   * trae nombre); con montanteId explícito en el piso manda ese vínculo. Si hay DOS montantes
+   * candidatos sin vínculo explícito → ambigua: NO se elige el primero, cae al global dnM. */
+  const conteoPlan = new Map<string, number>();
+  for (const f of floors)
+    if (f.planId) conteoPlan.set(f.planId, (conteoPlan.get(f.planId) || 0) + 1);
+  const secciones: SeccionMontantePiso[] = st.seccionesMontante || [];
+  const seccionCrudaDe = (f: PisoRowF): SeccionMontantePiso | undefined => {
+    let cand = secciones.filter((s) =>
+      s.piso ? s.piso === f.nombre : f.planId ? s.planId === f.planId : false,
+    );
+    if (f.montanteId) cand = cand.filter((s) => (s.montanteId || '') === f.montanteId);
+    if (!cand.length) return undefined;
+    if (new Set(cand.map((s) => s.montanteId || '')).size > 1) return undefined;
+    return cand[0];
+  };
+  const seccionDe = (f: PisoRowF): { mat: string; dn: string; cruda?: SeccionMontantePiso } => {
+    const cruda = seccionCrudaDe(f);
+    const mat = (cruda?.material && canonicalRciPipeMaterial(cruda.material)) || M.mat;
+    const concreto =
+      cruda?.modo === 'manual'
+        ? cruda.dnNominal || cruda.dnResuelto
+        : cruda?.dnResuelto || cruda?.dnNominal;
+    const dn = concreto && concreto !== 'auto' && PIPES[mat]?.[concreto] ? concreto : dnM;
+    return { mat, dn, cruda };
+  };
+  /* Identidad estable de un nudo de piso para ajustesLeqRuta: planId si es ÚNICO entre pisos;
+   * si varios pisos comparten planId (ejemplo 'A'), desempata el nombre del piso. */
+  const idNudoPiso = (f: PisoRowF): string =>
+    f.planId && conteoPlan.get(f.planId) === 1 ? `plan:${f.planId}` : `piso:${f.nombre}`;
+  const montRutaId =
+    (st.montantes && st.montantes[0]?.id) ||
+    [...floors].map((f) => seccionCrudaDe(f)?.montanteId).find(Boolean) ||
+    'M1';
+  const ajustesLeq: Record<string, number> = st.ajustesLeqRuta || {};
+  /** Clave del nudo del piso (montante + piso): identifica la sección real del montante que se
+   *  edita desde la tabla y que vive en el dibujo. */
+  const claveDnDe = (f: PisoRowF): string => `${montRutaId}|${idNudoPiso(f)}`;
   const pf: PisoOut[] = floors.map((f) => {
     const tId = tipOf[f.i],
       t = tId ? typ[tId] : null;
@@ -206,12 +248,13 @@ export function edificio(
       zS: base === null ? null : base + hS,
     };
     if (t && t.ok && o.zT !== null) {
+      const secDe = seccionDe(f);
       o.rows = [
         {
           ni: 'D ' + f.nombre,
           nf: 'Base',
-          mat: M.mat,
-          dn: dnM,
+          mat: secDe.mat,
+          dn: secDe.dn,
           L: Math.abs(o.zT - zBase),
           zi: o.zT,
           zf: zBase,
@@ -225,35 +268,109 @@ export function edificio(
     return o;
   });
   let gabRows: TuberiaRow[] = [];
-  /* Outlets: el piso con SALIDA marcada — el desplegable de Tipologías es editable de nuevo
-     (ped. usuario) y el extractor la propone 'Sí' donde hay GAB dibujado. Cota de salida =
-     npt − zB + hS, como siempre. Sin salidas → tabla vacía, nada fabricado. */
+  /* Outlets: el piso con SALIDA marcada. Cota de salida = npt − zB + hS, como siempre.
+   * Sin salidas → tabla vacía, nada fabricado. El Ø de cada fila es el de la sección del piso
+   * de su nudo inicial; si entre dos salidas cambia la sección (piso intermedio sin salida),
+   * la ruta se descompone SOLO en ese cambio real (nudo «Cambio», sin salida ficticia). */
+  const conSalida = (o: PisoOut): boolean => !!o.f.salida && o.f.salida !== 'Ninguna';
   const outs = pf
-    .filter((o) => o.f.salida && o.f.salida !== 'Ninguna' && o.zS !== null)
+    .filter((o) => conSalida(o) && o.zS !== null)
     .sort((a, b) => (b.zS as number) - (a.zS as number));
-  if (outs.length) {
+  /* Piso con salida pero sin cota (NPT faltante): no desaparece — fila incompleta visible */
+  const outsSinCota = pf.filter((o) => conSalida(o) && o.zS === null);
+  interface NodoRuta {
+    f: PisoRowF;
+    z: number;
+    id: string;
+    etiqueta: string;
+  }
+  if (outs.length || outsSinCota.length) {
     const cl2 = st.sp.clase === 'Clase II',
       qo = cl2 ? 100 : 250,
       nfl = cl2 ? 1 : 2;
+    const niveles = pf
+      .filter((o) => o.zS !== null)
+      .sort((a, b) => (b.zS as number) - (a.zS as number));
     outs.forEach((o, k) => {
       const nx = outs[k + 1],
-        zf = nx ? nx.zS : zBase;
+        zFin = (nx ? nx.zS : zBase) as number,
+        ini: NodoRuta = {
+          f: o.f,
+          z: o.zS as number,
+          id: `gab:${idNudoPiso(o.f)}`,
+          etiqueta: 'Gab ' + o.f.nombre,
+        };
+      const nodos: NodoRuta[] = [ini];
+      let cur = seccionDe(o.f);
+      const lo = Math.min(ini.z, zFin),
+        hi = Math.max(ini.z, zFin);
+      for (const m of niveles) {
+        const mz = m.zS as number;
+        if (mz <= lo || mz >= hi) continue;
+        const sec = seccionDe(m.f);
+        if (sec.dn !== cur.dn || sec.mat !== cur.mat) {
+          nodos.push({
+            f: m.f,
+            z: mz,
+            id: `cambio:${idNudoPiso(m.f)}`,
+            etiqueta: 'Cambio ' + m.f.nombre,
+          });
+          cur = sec;
+        }
+      }
+      nodos.push(
+        nx
+          ? {
+              f: nx.f,
+              z: nx.zS as number,
+              id: `gab:${idNudoPiso(nx.f)}`,
+              etiqueta: 'Gab ' + nx.f.nombre,
+            }
+          : { f: o.f, z: zBase, id: 'base', etiqueta: 'Base' },
+      );
+      for (let j = 0; j < nodos.length - 1; j++) {
+        const a = nodos[j],
+          b = nodos[j + 1],
+          sec = seccionDe(a.f),
+          clave = claveTramoRuta(montRutaId, a.id, b.id);
+        const claveDn = claveDnDe(a.f);
+        gabRows.push({
+          ni: a.etiqueta,
+          nf: b.etiqueta,
+          /* El aporte de la salida nace SOLO en la primera sub-fila que nace en el gabinete. */
+          salida: j === 0 && k < nfl,
+          qFijo: j === 0 && k < nfl ? qo : '',
+          mat: sec.mat,
+          dn: sec.dn,
+          dnKey: claveDn,
+          L: Math.abs(a.z - b.z),
+          zi: a.z,
+          zf: b.z,
+          vertGab: true,
+          rutaId: clave,
+          /* Ajuste manual por identidad física; clave huérfana (tramo desaparecido) no aplica. */
+          ...(clave in ajustesLeq ? { leqManual: ajustesLeq[clave] } : {}),
+        });
+      }
+    });
+    for (const o of outsSinCota) {
+      const sec = seccionDe(o.f);
+      const claveDn = claveDnDe(o.f);
       gabRows.push({
         ni: 'Gab ' + o.f.nombre,
-        nf: nx ? 'Gab ' + nx.f.nombre : 'Base',
-        salida: k < nfl,
-        qFijo: k < nfl ? qo : '',
-        mat: M.mat,
-        dn: dnM,
-        L: Math.abs((o.zS as number) - (zf as number)),
-        zi: o.zS as number,
-        zf: zf as number,
+        nf: 'Sin cota',
+        salida: false,
+        qFijo: '',
+        mat: sec.mat,
+        dn: sec.dn,
+        dnKey: claveDn,
+        rutaId: claveTramoRuta(montRutaId, `gab:${idNudoPiso(o.f)}`, 'sin-cota'),
       });
-    });
+    }
     const extra = Math.max(0, QreqSP - Math.min(nfl, outs.length) * qo);
     gabRows = gabRows.concat(
-      cuarto.map((r, k) =>
-        Object.assign({}, r, {
+      cuarto.map((r, k) => {
+        const copia = Object.assign({}, r, {
           /* Ø del cuarto <4″ guardado → al mínimo de diseño (sin opciones <4″, ped. usuario). */
           dn:
             !r.dn || r.dn === 'auto'
@@ -265,8 +382,11 @@ export function edificio(
           salida: false,
           qFijo: '',
           qExtra: k === 0 && extra > 0 ? extra : 0,
-        }),
-      ),
+        });
+        delete copia.vertGab;
+        delete copia.rutaId;
+        return copia;
+      }),
     );
   }
   const qRocMax = Math.max(0, ...pf.filter((o) => o.res && o.res.valid).map((o) => o.Q || 0));
@@ -288,6 +408,7 @@ export function edificio(
     active: typ[activeId],
     pf,
     outs,
+    outsSinCota,
     gabRows,
     dnM,
     qMax,

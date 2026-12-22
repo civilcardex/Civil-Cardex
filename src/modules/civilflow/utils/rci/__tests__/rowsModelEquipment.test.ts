@@ -40,14 +40,131 @@ describe('rowsModelRci2 · gabinetes', () => {
     expect(gab[3].hasta).toBe('CB');
     cerca(gab[3].Q!, 500, 0.01);
     cerca(gab[3].Pfin!, 127.36, 0.5);
+    /* §2.8 completo: presiones intermedias de la ruta vertical. */
+    cerca(gab[0].Pfin!, 108.97, 0.05);
+    cerca(gab[1].Pfin!, 118.73, 0.05);
+    cerca(gab[2].Pfin!, 120.64, 0.05);
+    cerca(gab[0].Q!, 250, 0.01);
+    cerca(gab[1].Q!, 500, 0.01);
+    cerca(gab[2].Leq!, 0, 0.01);
+    expect(gab[0].LeqAuto).toBe(0);
+    expect(gab[0].LeqManual).toBeNull();
     cerca(gab[3].Leq!, 34.53, 0.05);
     cerca(gab[3].Ltotal!, 37.53, 0.05);
     expect(gab[3].dnUsado).toBe('4"');
-    /* Estado del HTML: OK / REGULAR → "Válv. reguladora". */
+    /* Estado del HTML: OK / REGULAR. Con la reguladora ya incluida (Auto) el chip es OK. */
     expect(gab[0].estado).toBe('OK');
-    expect(gab[1].estado).toBe('Válv. reguladora');
+    expect(gab[1].estado).toBe('OK');
     expect(gab[0].acc).toBe('');
     expect(gab[3].acc).toBe('3 tee · 2 comp · 1 ret');
+  });
+
+  it('Ø por piso: P3 4″, P2/P1 6″ — cada fila de gabinete usa la sección de su nudo inicial', () => {
+    const base = ejemploCalculado();
+    const gabBase = filasGabinete(base.R.edif, base.R.gab);
+
+    const st = crearEstadoEjemplo();
+    st.seccionesMontante = (['P3', 'P2', 'P1'] as const).map((piso, i) => ({
+      planId: 'A',
+      piso,
+      material: 'Acero SCH 10',
+      dnNominal: i === 0 ? '4"' : '6"',
+      modo: 'manual' as const,
+      dnResuelto: i === 0 ? '4"' : '6"',
+    }));
+    const R = compute(st, clasificar(st));
+    const gab = filasGabinete(R.edif, R.gab);
+    expect(gab.slice(0, 3).map((g) => g.dnUsado)).toEqual(['4"', '6"', '6"']);
+    expect(gab[3].dnUsado).toBe('4"'); /* el cuarto conserva su propio Ø */
+    /* J/V por fila: con 6″ la segunda fila pierde menos y va más lenta que con el 4″ global. */
+    expect(gab[1].Pf!).toBeLessThan(gabBase[1].Pf!);
+    expect(gab[1].V!).toBeLessThan(gabBase[1].V!);
+    expect(gab[0].Pf!).toBeCloseTo(gabBase[0].Pf!, 6);
+  });
+
+  it('cambio de sección sin salida intermedia: descompone solo en el cambio real, sin salida ficticia', () => {
+    const st = crearEstadoEjemplo();
+    st.pisos.rows.find((r) => r.nombre === 'P2')!.salida = 'Ninguna';
+    st.seccionesMontante = [
+      { planId: 'A', piso: 'P3', material: 'Acero SCH 10', dnNominal: '4"', modo: 'manual' },
+      { planId: 'A', piso: 'P2', material: 'Acero SCH 10', dnNominal: '6"', modo: 'manual' },
+      { planId: 'A', piso: 'P1', material: 'Acero SCH 10', dnNominal: '6"', modo: 'manual' },
+    ];
+    const R = compute(st, clasificar(st));
+    const gab = filasGabinete(R.edif, R.gab);
+    expect(gab.map((g) => `${g.desde}->${g.hasta}`)).toEqual([
+      'Gab P3->Cambio P2',
+      'Cambio P2->Gab P1',
+      'Gab P1->Base',
+      'Base->CB',
+    ]);
+    expect(gab.slice(0, 3).map((g) => g.dnUsado)).toEqual(['4"', '6"', '6"']);
+    expect(gab[0].salida).toBe(true);
+    expect(gab[1].salida).toBe(false); /* el nudo de cambio no descarga */
+    cerca(gab[1].Q!, 250, 0.01); /* el caudal se conserva a través del cambio */
+    cerca(gab[0].L! + gab[1].L!, 12.2, 0.01);
+  });
+
+  it('Leq manual por identidad física: aplica al tramo, sobrevive reordenar pisos y restaura a auto', () => {
+    const st = crearEstadoEjemplo();
+    const R0 = compute(st, clasificar(st));
+    const clave = R0.edif.gabRows[0].rutaId!;
+    expect(clave).toBeTruthy();
+    st.ajustesLeqRuta = { [clave]: 10 };
+    const gab = filasGabinete(R0.edif, R0.gab);
+    const R = compute(st, clasificar(st));
+    const conManual = filasGabinete(R.edif, R.gab);
+    expect(conManual[0].rutaId).toBe(clave);
+    expect(conManual[0].LeqManual).toBe(10);
+    expect(conManual[0].LeqAuto).toBe(0);
+    cerca(conManual[0].Leq!, 10, 0.01);
+    cerca(conManual[0].Ltotal!, 16.1, 0.01);
+    expect(conManual[0].Pf!).toBeGreaterThan(gab[0].Pf!);
+    expect(conManual[3].Pfin!).toBeGreaterThan(gab[3].Pfin!);
+    expect(conManual[1].LeqManual).toBeNull();
+
+    /* Reordenar las filas de pisos NO mueve el ajuste a otro tramo. */
+    st.pisos.rows.reverse();
+    const R2 = compute(st, clasificar(st));
+    const reorden = filasGabinete(R2.edif, R2.gab);
+    expect(reorden.find((g) => g.rutaId === clave)?.LeqManual).toBe(10);
+    expect(reorden.filter((g) => g.LeqManual !== null)).toHaveLength(1);
+
+    /* Una clave sin tramo vivo queda desvinculada: no salta a ningún tramo. */
+    st.pisos.rows.reverse();
+    st.ajustesLeqRuta = { 'M1|gab:NOPE->gab:P2': 10 };
+    const R3 = compute(st, clasificar(st));
+    expect(filasGabinete(R3.edif, R3.gab).every((g) => g.LeqManual === null)).toBe(true);
+
+    /* Restaurar auto = quitar la clave. */
+    delete st.ajustesLeqRuta['M1|gab:NOPE->gab:P2'];
+    const R4 = compute(st, clasificar(st));
+    cerca(filasGabinete(R4.edif, R4.gab)[0].Leq!, 0, 0.01);
+  });
+
+  it('Leq manual 0 en Base→CB (fila persistida del cuarto): sustituye los 34,53 m y conserva la auto', () => {
+    const st = crearEstadoEjemplo();
+    st.mont.cuarto[0].leqManual = 0;
+    const R = compute(st, clasificar(st));
+    const gab = filasGabinete(R.edif, R.gab);
+    expect(gab[3].LeqManual).toBe(0);
+    cerca(gab[3].Leq!, 0, 0.01);
+    cerca(gab[3].LeqAuto!, 34.53, 0.05);
+    /* Queda solo la fricción de los 3 m físicos: 120,64 (fin previo) + ≈0,54. */
+    cerca(gab[3].Pfin!, 121.18, 0.05);
+  });
+
+  it('piso con salida pero sin NPT: fila incompleta visible, no desaparece', () => {
+    const st = crearEstadoEjemplo();
+    st.pisos.rows.find((r) => r.nombre === 'P2')!.npt = '';
+    const R = compute(st, clasificar(st));
+    const gab = filasGabinete(R.edif, R.gab);
+    const sinCota = gab.find((g) => g.desde === 'Gab P2');
+    expect(sinCota).toBeTruthy();
+    expect(sinCota!.hasta).toBe('Sin cota');
+    expect(sinCota!.estado).toBe('Incompleto');
+    expect(sinCota!.err).toContain('longitud');
+    expect(R.gab?.valid).toBe(false);
   });
 
   it('sin ruta de gabinetes (exigeSP No) devuelve []', () => {
@@ -64,10 +181,10 @@ describe('rowsModelRci2 · cards de bomba y tanque (renderBomba)', () => {
   it('filasDemandasBrida: D1 411,2 gpm y D2 500,0 gpm con sus presiones en columnas', () => {
     const { R } = ejemploCalculado();
     const [d1, d2] = filasDemandasBrida(R.bomba);
-    expect(d1.l).toBe('D1 Rociadores + mangueras');
+    expect(d1.l).toBe('D1 rociadores + mangueras');
     expect(d1.Q).toBe('411,2');
     expect(d1.P).toBe('70,2');
-    expect(d2.l).toBe('D2 Montantes');
+    expect(d2.l).toBe('D2 montantes');
     expect(d2.Q).toBe('500,0');
     expect(d2.aplica).toBe(true);
   });

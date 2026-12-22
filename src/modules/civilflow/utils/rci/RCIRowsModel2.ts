@@ -19,8 +19,9 @@ export const txt = (v: unknown): string => (v === null || v === undefined ? '' :
 
 /** Chip de acción del perfil: el color (c) y el texto que ve el diseñador. */
 export interface ChipPerfil {
-  c: 'OK' | 'NO' | 'REVISAR' | 'PENDIENTE';
+  c: 'OK' | 'NO' | 'REVISAR' | 'INC' | 'PENDIENTE';
   txt: string;
+  detalle?: string;
 }
 
 /** Una fila del perfil de presiones (una por piso con derivación), replicando perfilTable. */
@@ -62,8 +63,20 @@ interface FilaPerfilPiso {
   vrpFalta: boolean;
   /** Ajuste sugerido de la VRP (Válvula Reductora de Presión) en psi. */
   vrpSet: number | null;
+  /** Leq (m) de la VRP efectiva, ya contada una vez en la derivación. */
+  vrpLeq: number | null;
+  /** Pérdida de fricción (psi) de la VRP al caudal local. */
+  vrpDp: number | null;
+  /** Motivo cuando la VRP no puede valorarse (ficha/Ø/J pendientes). */
+  vrpPendiente: string | null;
+  /** Margen (psi) contra el límite gobernante; negativo = presión insuficiente antes de la VRP. */
+  tramoVrp?: string;
+  velocidadAlta?: boolean;
+  vrpMargen: number | null;
   reg: boolean;
   regFalta: boolean;
+  /** Reguladora exigida por el cálculo (residual > 100 psi o estática > 175 psi). */
+  regReq: boolean;
   /** Reguladora exigida por residual > 100 psi. */
   regRes: boolean;
   /** Reguladora exigida por estática > 175 psi. */
@@ -81,7 +94,14 @@ export function filasPerfilPiso(edif: Edificio): FilaPerfilPiso[] {
   conCota.sort((a, b) => (b.zT as number) - (a.zT as number));
   const filas: FilaPerfilPiso[] = [];
   for (const o of conCota) {
+    const tramo = o.res?.rows[0];
+    const origen = o.rows?.[0];
     filas.push({
+      velocidadAlta: tramo?.ok && tramo.chkV === 'V ALTA',
+      tramoVrp:
+        tramo?.ok && origen
+          ? `${origen.ni} → ${origen.nf} · ${origen.mat} Ø ${tramo.dnUsed} · ${fmt(tramo.Q, 2)} gpm · ${fmt(tramo.V, 2)} m/s · ${fmt(tramo.pfu, 5)} psi/m × ${fmt(tramo.leqVrp, 3)} m`
+          : undefined,
       i: o.f.i,
       nombre: o.f.nombre,
       npt: o.f.npt,
@@ -104,8 +124,13 @@ export function filasPerfilPiso(edif: Edificio): FilaPerfilPiso[] {
       vrp: !!o.vrp,
       vrpFalta: !!o.vrpFalta,
       vrpSet: o.vrpSet === undefined || o.vrpSet === null ? null : o.vrpSet,
+      vrpLeq: o.vrpLeq === undefined || o.vrpLeq === null ? null : o.vrpLeq,
+      vrpDp: o.vrpDp === undefined || o.vrpDp === null ? null : o.vrpDp,
+      vrpPendiente: o.vrpPendiente ?? null,
+      vrpMargen: o.vrpMargen === undefined || o.vrpMargen === null ? null : o.vrpMargen,
       reg: !!o.reg,
       regFalta: !!o.regFalta,
+      regReq: !!o.regReq,
       regRes: !!o.regRes,
       regEst: !!o.regEst,
       gobierna: !!edif.gov && edif.gov === o,
@@ -116,7 +141,7 @@ export function filasPerfilPiso(edif: Edificio): FilaPerfilPiso[] {
 
 /**
  * Chips de acción de una fila del perfil (columna "Acción" del HTML): qué corregir en ese piso.
- * Ej: con residual de 1½" sobre 100 psi → [{ c: 'REVISAR', txt: 'Válvula reguladora en gabinete' }].
+ * Ej: con residual de 1½" sobre 100 psi → [{ c: 'OK', txt: 'Válvula reguladora incluida (Auto)' }].
  */
 export function accionPerfil(o: FilaPerfilPiso, _Pc = 175): ChipPerfil[] {
   const a: ChipPerfil[] = [];
@@ -127,13 +152,30 @@ export function accionPerfil(o: FilaPerfilPiso, _Pc = 175): ChipPerfil[] {
     });
   else if (o.okH === false) a.push({ c: 'NO', txt: 'Holgura insuficiente' });
   if (o.vrpFalta) a.push({ c: 'NO', txt: 'Falta VRP (marcada «No»)' });
-  else if (o.vrp)
+  else if (o.vrp) {
+    const dp = o.vrpDp;
+    const perdida =
+      dp === null ? '—' : dp > 0 && dp < 0.001 ? '< 0,001' : fmt(dp, dp > 0 && dp < 1 ? 3 : 1);
+    const falta = o.vrpPendiente || dp === null || o.vrpMargen === null || !o.conRes;
+    const baja = o.vrpMargen !== null && o.vrpMargen < 0;
+    const estado = baja ? 'Presión insuficiente' : o.velocidadAlta ? 'Velocidad alta' : '';
     a.push({
-      c: 'REVISAR',
-      txt: o.vrpSet ? `VRP, ajuste ≈ ${o.vrpSet} psi` : 'VRP (ajuste: falta la red)',
+      c: estado ? 'NO' : falta || o.vrpSet === null || o.Q === 0 ? 'PENDIENTE' : 'OK',
+      txt:
+        o.vrpSet === null
+          ? 'VRP (ajuste: falta la red)'
+          : dp === null
+            ? `VRP incluida, ajuste ≈ ${o.vrpSet} psi — falta su pérdida`
+            : `VRP incluida · ajuste ≈ ${o.vrpSet} psi · pérdida ${perdida} psi${estado ? ' · ' + estado : falta ? ' · Pendiente' : o.Q === 0 ? ' · Sin caudal' : ''}`,
+      detalle: [o.tramoVrp, o.vrpPendiente].filter(Boolean).join(' · '),
     });
+  }
   if (o.regFalta) a.push({ c: 'NO', txt: 'Falta válvula reguladora (marcada «No»)' });
-  else if (o.reg) a.push({ c: 'REVISAR', txt: 'Válvula reguladora en gabinete' });
+  else if (o.reg)
+    a.push({
+      c: o.PstS === null && o.res15 === null ? 'PENDIENTE' : 'OK',
+      txt: `Válvula reguladora incluida (${o.regReq ? 'Auto' : 'elegida'})`,
+    });
   /* El piso que gobierna NO es acción: el HTML lo marca con el chip «Gobierna» en la celda
    * del Piso, no en la columna Acción. */
   if (!a.length) a.push({ c: 'OK', txt: 'OK' });
@@ -170,6 +212,14 @@ interface FilaGab {
   Q: number | null;
   C: number | null;
   Leq: number | null;
+  /** Leq automática (m) de los accesorios vigentes, aunque haya manual encima. */
+  LeqAuto: number | null;
+  /** Leq manual aplicada (m); null = automático. */
+  LeqManual: number | null;
+  /** Identidad física del tramo (ajustesLeqRuta); null en filas del cuarto. */
+  rutaId: string | null;
+  /** Clave del ajuste de Ø por piso (`montanteId|nudo`); null en filas del cuarto. */
+  dnKey: string | null;
   /** Longitud total (real + Leq). */
   Ltotal: number | null;
   Pf: number | null;
@@ -210,10 +260,12 @@ const resumenAcc = (r: Partial<TuberiaRow>): string => {
 export function filasGabinete(edif: Edificio, gab: RouteResult | null): FilaGab[] {
   const filas: FilaGab[] = [];
   if (!gab) return filas;
-  for (let i = 0; i < gab.rows.length; i++) {
+  /* Se itera la ENTRADA (gabRows), no el resultado: si falta un resultado, la fila de entrada
+   * sigue visible como incompleta con su causa, nunca desaparece. */
+  for (let i = 0; i < edif.gabRows.length; i++) {
     const r: Partial<TuberiaRow> = edif.gabRows[i] || {};
     const o = gab.rows[i];
-    if (!o.ok) {
+    if (!o || !o.ok) {
       filas.push({
         desde: txt(r.ni),
         hasta: txt(r.nf),
@@ -231,16 +283,37 @@ export function filasGabinete(edif: Edificio, gab: RouteResult | null): FilaGab[
         Q: null,
         C: null,
         Leq: null,
+        LeqAuto: null,
+        LeqManual:
+          r.leqManual === undefined || r.leqManual === null || r.leqManual === ''
+            ? null
+            : num(r.leqManual),
+        rutaId: r.rutaId || null,
+        dnKey: r.dnKey ? String(r.dnKey) : null,
         Ltotal: null,
         Pf: null,
         Pe: null,
         Pfin: null,
         V: null,
         estado: 'Incompleto',
-        err: o.err || null,
+        err: (o && o.err) || 'Falta el resultado del cálculo',
       });
       continue;
     }
+    /* El chip de reguladora refleja el ESTADO del piso, no solo la exigencia: incluida
+     * (verde), requerida sin incluir (ámbar) o marcada «No» (rojo). Antes decía «exige»
+     * aunque la válvula ya estuviera incluida en el cálculo. */
+    const pisoReg = txt(r.ni).startsWith('Gab ') ? txt(r.ni).slice(4) : '';
+    const outReg = pisoReg ? edif.pf.find((x) => x.f.nombre === pisoReg) : undefined;
+    const estadoBase = estadoGab(o);
+    const estadoActual =
+      estadoBase === 'Válv. reguladora' && outReg
+        ? outReg.regFalta
+          ? 'Falta reguladora'
+          : outReg.reg
+            ? 'OK'
+            : 'Válv. reguladora'
+        : estadoBase;
     filas.push({
       desde: txt(r.ni),
       hasta: txt(r.nf),
@@ -258,12 +331,16 @@ export function filasGabinete(edif: Edificio, gab: RouteResult | null): FilaGab[
       Q: o.Q,
       C: o.C,
       Leq: o.leq,
+      LeqAuto: o.leqAuto ?? null,
+      LeqManual: o.leqManual ?? null,
+      rutaId: r.rutaId || null,
+      dnKey: r.dnKey ? String(r.dnKey) : null,
       Ltotal: o.Lt,
       Pf: o.Pf,
       Pe: o.Pe,
       Pfin: o.Pfin,
       V: o.V,
-      estado: estadoGab(o),
+      estado: estadoActual,
       err: null,
     });
   }

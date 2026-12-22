@@ -219,6 +219,54 @@ describe('mezclarOverrides — lo amarillo sobrevive por id estable', () => {
     expect(m2.huerfanos).toEqual([]);
   });
 
+  it('el diámetro del plano reemplaza al anterior y se conservan los ajustes de longitud equivalente', () => {
+    const m1 = mezclarOverrides(extraerGris(pisosEjemplo()), null);
+    const prev = m1.estado;
+    prev.ajustesLeqRuta = { 'M1|gab:P3->gab:P2': 0, 'M1|gab:P2->gab:P1': 7.5 };
+    prev.seccionesMontante = [
+      {
+        planId: 'p1',
+        piso: 'P1',
+        montanteId: 'MRCI1',
+        material: 'Acero SCH 10',
+        dnNominal: '1/2"',
+        modo: 'manual',
+        dnResuelto: '1/2"',
+      },
+    ];
+    prev.mont.cuarto = [
+      {
+        ni: 'Base',
+        nf: 'CB',
+        mat: 'Acero SCH 10',
+        dn: 'auto',
+        L: 5,
+        tee: 1,
+        comp: 1,
+        ret: 1,
+        zi: 0,
+        zf: 0,
+        leqManual: 0,
+      },
+    ];
+
+    const gris = extraerGris(pisosEjemplo());
+    gris.estado.seccionesMontante = [
+      { ...prev.seccionesMontante[0], dnNominal: '4"', dnResuelto: '4"' },
+    ];
+    const m2 = mezclarOverrides(gris, prev);
+    /* El mapa de ajustes se conserva íntegro, incluido el 0 explícito. */
+    expect(m2.estado.ajustesLeqRuta).toEqual(prev.ajustesLeqRuta);
+    /* La sección antigua de media pulgada no debe reaparecer. */
+    const secP1 = (m2.estado.seccionesMontante || []).filter((s) => s.piso === 'P1');
+    expect(secP1).toHaveLength(1);
+    expect(secP1[0].dnNominal).toBe('4"');
+    expect(secP1[0].modo).toBe('manual');
+    /* La fila Base→CB con ajuste manual ya no es el fixture viejo: no se purga. */
+    expect(m2.estado.mont.cuarto).toHaveLength(1);
+    expect(m2.estado.mont.cuarto[0].leqManual).toBe(0);
+  });
+
   it('ramal nuevo del gris entra al final del orden previo', () => {
     /* El prev se construyó con un dibujo sin R3 (p1|r3); el dibujo de HOY lo trae. */
     const docSin = docP1();

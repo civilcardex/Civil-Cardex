@@ -122,6 +122,10 @@ export function seleccionarFuentes(
       planId: String(plano.id),
       label: piso ? pisoLbl(piso.n) : plano.name,
       npt: Number(piso?.npt) || 0,
+      cotaApoyos:
+        String(piso?.npt ?? '').trim() && Number.isFinite(Number(piso?.npt))
+          ? Number(piso?.npt)
+          : null,
       doc: docNuevo,
     };
     cacheFuentes.set(clave, { firma, fuente });

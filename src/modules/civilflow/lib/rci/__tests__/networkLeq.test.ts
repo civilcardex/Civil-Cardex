@@ -81,3 +81,52 @@ describe('computeRed · longitud equivalente adicional (leqOtros)', () => {
     expect(rd.rams[0]!.rows?.at(-1)?.leqOtros).toBe('10');
   });
 });
+
+describe('pipeRow · Leq manual sustituye el total automático (Fase 2)', () => {
+  const fila = (extra: Partial<TuberiaRow>): TuberiaRow => ({
+    ni: 'A',
+    nf: 'D',
+    mat: 'Acero SCH 40',
+    dn: '2"',
+    L: 20,
+    leqOtros: '8',
+    ...extra,
+  });
+
+  it('manual 10 reemplaza los 8 automáticos (no suma): Lt sube solo 2 m y Pf = 2·J extra', () => {
+    const auto = pipeRow(fila({}), 20, 250, ctx);
+    const man = pipeRow(fila({ leqManual: 10 }), 20, 250, ctx);
+    expect(auto.ok && man.ok).toBe(true);
+    if (!auto.ok || !man.ok) return;
+    expect(auto.leqAuto).toBe(8);
+    expect(auto.leq).toBe(8);
+    expect(auto.leqManual).toBeNull();
+    expect(man.leqAuto).toBe(8);
+    expect(man.leqManual).toBe(10);
+    expect(man.leq).toBe(10);
+    expect(man.Lt - auto.Lt).toBeCloseTo(2, 10);
+    expect(man.Pf - auto.Pf).toBeCloseTo(2 * auto.pfu, 10);
+  });
+
+  it('0 explícito persiste como manual y es distinto de auto', () => {
+    const cero = pipeRow(fila({ leqManual: 0 }), 20, 250, ctx);
+    const ceroTxt = pipeRow(fila({ leqManual: '0' }), 20, 250, ctx);
+    expect(cero.ok && ceroTxt.ok).toBe(true);
+    if (!cero.ok || !ceroTxt.ok) return;
+    expect(cero.leqManual).toBe(0);
+    expect(cero.leq).toBe(0);
+    expect(cero.Lt).toBe(20);
+    expect(ceroTxt.leq).toBe(0);
+  });
+
+  it('restaurar auto: undefined, null y "" vuelven a la Leq de los accesorios', () => {
+    for (const leqManual of [undefined, null, ''] as const) {
+      const r = pipeRow(fila({ leqManual }), 20, 250, ctx);
+      expect(r.ok).toBe(true);
+      if (!r.ok) continue;
+      expect(r.leqManual).toBeNull();
+      expect(r.leq).toBe(r.leqAuto);
+      expect(r.leq).toBe(8);
+    }
+  });
+});

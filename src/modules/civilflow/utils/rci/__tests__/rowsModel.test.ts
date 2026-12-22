@@ -391,7 +391,7 @@ describe('rowsModelRci2 · mapa de navegación (RUTA_DE + SUBS_POR_TAB)', () => 
     expect(RUTA_DE(['gabinetes'])).toEqual({ tab: 'gabinetes', sub: 'ruta' });
     expect(RUTA_DE(['perfil'])).toEqual({ tab: 'perfil', sub: 'grafico' });
     expect(RUTA_DE(['bomba'])).toEqual({ tab: 'bomba', sub: 'demanda' });
-    expect(RUTA_DE(['sismo'])).toEqual({ tab: 'sismo', sub: 'riostras' });
+    expect(RUTA_DE(['sismo'])).toEqual({ tab: 'verificaciones', sub: 'todas' });
     expect(RUTA_DE([])).toEqual({ tab: 'verificaciones', sub: 'todas' });
   });
 

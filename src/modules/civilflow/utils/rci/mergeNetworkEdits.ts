@@ -2,7 +2,13 @@
  *  recién extraído, emparejando filas por id estable (nunca por nombre ni por posición). Ej:
  *  si el plano reordena los pisos, lo digitado de cada piso sigue a su planId, no a su fila. */
 
-import type { MontCfg, PisoRow, RciState, Red, TuberiaRow } from '../../lib/rci/types.ts';
+import type {
+  PisoRow,
+  RciState,
+  Red,
+  SeccionMontantePiso,
+  TuberiaRow,
+} from '../../lib/rci/types.ts';
 import type { AvisoRci } from './ExtractNetwork.ts';
 
 /** Versión del formato de extracción/mezcla: súbelo cuando cambie la forma del estado gris. */
@@ -111,6 +117,9 @@ export function mezclarOverrides(gris: GrisRci, prev?: RciState | null): MezclaR
     montantes: g.montantes,
     redes: {},
     mont: g.mont,
+    /* Ajustes manuales de Leq de la ruta: el mapa del prev sobrevive íntegro (claves por
+     * identidad física; una clave sin tramo vivo queda desvinculada, nunca salta a otro). */
+    ajustesLeqRuta: prev?.ajustesLeqRuta ?? g.ajustesLeqRuta,
     pisos: { ...g.pisos, rows: [] },
   };
 
@@ -148,6 +157,7 @@ export function mezclarOverrides(gris: GrisRci, prev?: RciState | null): MezclaR
       /* Salida: el extractor la propone GRIS ('Sí' con GAB dibujado) pero el desplegable de la
        * tabla es EDITABLE de nuevo (ped. usuario) — el valor digitado sobrevive. */
       salida: p?.salida ?? f.salida,
+      montanteId: p?.montanteId ?? f.montanteId,
       tip: p?.tip ?? 'auto',
       vreg: p?.vreg,
       vrp: p?.vrp,
@@ -234,28 +244,10 @@ export function mezclarOverrides(gris: GrisRci, prev?: RciState | null): MezclaR
   }
 
   /* Montante: material/diámetro/altDeriv del dibujo si lo trae; lo demás digitado sobrevive
-     (hS, zBase, holgura y el cuarto de bombas son del diseñador). PURGA del fixture antiguo:
-     si el cuarto persistido es EXACTAMENTE la fila Base→CB que sembraba el "Nuevo proyecto"
-     (sembrarRci ya no la fabrica), se limpia (ped. usuario: nada hardcodeado). */
+     (hS, zBase, holgura y el cuarto de bombas son del diseñador). El cuarto se conserva TAL CUAL
+     venga del prev, incluida una ausencia intencional ([]); sin prev, el gris. Sin purgas por
+     igualdad numérica: una fila real Base→CB con L=5 no se distingue del viejo fixture. */
   const prevMont = prev?.mont;
-  /* La fila del fixture COMPLETA (sembrarRci viejo): { ni:'Base', nf:'CB', mat:'Acero SCH 10',
-     dn:'auto', L:5, tee:1, comp:1, ret:1, esp:'', zi:0, zf:0 }. Comparar TODOS los campos:
-     una fila real del diseñador que empiece Base→CB con L=5 no se purga. */
-  const cero = (v: unknown): boolean => v === 0 || v === '0' || v === '';
-  const esCuartoFixture = (cuarto: MontCfg['cuarto']): boolean =>
-    cuarto.length === 1 &&
-    cuarto[0].ni === 'Base' &&
-    cuarto[0].nf === 'CB' &&
-    cuarto[0].mat === 'Acero SCH 10' &&
-    (cuarto[0].dn === 'auto' || cuarto[0].dn === '') &&
-    (cuarto[0].L === 5 || cuarto[0].L === '5') &&
-    cuarto[0].tee === 1 &&
-    cuarto[0].comp === 1 &&
-    cuarto[0].ret === 1 &&
-    cero(cuarto[0].zi) &&
-    cero(cuarto[0].zf) &&
-    !cuarto[0].esp &&
-    !cuarto[0].leqOtros;
   const cuartoPrev = prevMont?.cuarto;
   est.mont = {
     mat: gris.montDibujo.mat ?? siPrev(prevMont?.mat, g.mont.mat),
@@ -264,8 +256,25 @@ export function mezclarOverrides(gris: GrisRci, prev?: RciState | null): MezclaR
     hD: gris.montDibujo.altDeriv ?? siPrev(prevMont?.hD, g.mont.hD),
     zBase: prevMont?.zBase ?? g.mont.zBase,
     holgura: prevMont?.holgura ?? g.mont.holgura,
-    cuarto: cuartoPrev && !esCuartoFixture(cuartoPrev) ? cuartoPrev : g.mont.cuarto,
+    cuarto: cuartoPrev ?? g.mont.cuarto,
   };
+
+  /* El plano manda incluso si el diámetro anterior era manual. Solo se conservan
+   * secciones previas de pisos vivos sin una sección recién extraída. */
+  {
+    const clavePisoSec = (s: SeccionMontantePiso): string => `${s.planId}|${s.piso}`;
+    const grisSecs = g.seccionesMontante || [];
+    const prevSecs = prev?.seccionesMontante || [];
+    const mezcladas: SeccionMontantePiso[] = [...grisSecs];
+    const pisosConGris = new Set(grisSecs.map(clavePisoSec));
+    const planIdsVivos = new Set(g.pisos.rows.map((f) => String(f.planId || '')));
+    const nombresVivos = new Set(g.pisos.rows.map((f) => f.nombre));
+    for (const s of prevSecs) {
+      if (pisosConGris.has(clavePisoSec(s))) continue;
+      if (planIdsVivos.has(s.planId) || nombresVivos.has(s.piso)) mezcladas.push(s);
+    }
+    est.seccionesMontante = mezcladas.length ? mezcladas : undefined;
+  }
 
   return { estado: est, huerfanos, formatVersion: RCI_FORMAT_VERSION };
 }
@@ -305,6 +314,8 @@ function mezclarFilas(
         S: siPrev(p?.S, ''),
         esp: manual ? (p?.esp ?? '') : grisFila.esp || '',
         leqOtros: siPrev(p?.leqOtros, ''),
+        /* Leq manual digitado (0 incluido) sobrevive por id estable, igual que leqOtros. */
+        ...(p?.leqManual !== undefined && p?.leqManual !== null ? { leqManual: p.leqManual } : {}),
         mar: siPrev(p?.mar, ''),
         comp: siPrev(p?.comp, ''),
         ret: siPrev(p?.ret, ''),
@@ -334,6 +345,7 @@ function mezclarFilas(
       ...(matManual ? { matManual: true } : {}),
       esp: manual ? (p?.esp ?? '') : grisFila.esp || '',
       leqOtros: siPrev(p?.leqOtros, ''),
+      ...(p?.leqManual !== undefined && p?.leqManual !== null ? { leqManual: p.leqManual } : {}),
       mar: siPrev(p?.mar, ''),
       comp: siPrev(p?.comp, ''),
       ret: siPrev(p?.ret, ''),

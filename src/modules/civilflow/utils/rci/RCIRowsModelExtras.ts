@@ -5,7 +5,7 @@
 
 import { num } from '../../lib/rci/hydraulics.ts';
 import type { KvRci } from './RCIRowsModel.ts';
-import { fmt, txt } from './RCIRowsModel2.ts';
+import { fmt } from './RCIRowsModel2.ts';
 import type {
   BombaResult,
   Criterios,
@@ -48,7 +48,7 @@ export function filasDemandasBrida(b: BombaResult): FilaDemandaBrida[] {
           aplica: true,
         }
       : { l, Q: 'No aplica', Pdes: '', Psuc: '', P: '', aplica: false };
-  return [f('D1 Rociadores + mangueras', b.D1), f('D2 Montantes', b.D2)];
+  return [f('D1 rociadores + mangueras', b.D1), f('D2 montantes', b.D2)];
 }
 
 /** Card "Selección" (selTable): los puntos de la curva NFPA 20 y el motor comercial. */
@@ -130,6 +130,8 @@ interface RutaAgregada {
   /** Velocidad máxima de la ruta (m/s). */
   V: number;
   dn: string;
+  /** Diámetros usados en la ruta, sin repetir y en orden (puede cambiar por tramo). */
+  dns: string;
   /** Suma de longitudes equivalentes de accesorios (m). */
   leq: number;
 }
@@ -140,6 +142,7 @@ export function rutaAgregada(rows: FilaRoute[]): RutaAgregada | null {
     Pe = 0,
     leq = 0,
     V = 0;
+  const dns: string[] = [];
   let p0: Extract<FilaRoute, { ok: true }> | null = null;
   let pn: Extract<FilaRoute, { ok: true }> | null = null;
   for (const o of rows) {
@@ -150,9 +153,20 @@ export function rutaAgregada(rows: FilaRoute[]): RutaAgregada | null {
     Pe += o.Pe;
     leq += o.leq || 0;
     if (o.V > V) V = o.V;
+    if (o.dnUsed && !dns.includes(o.dnUsed)) dns.push(o.dnUsed);
   }
   if (!p0 || !pn) return null;
-  return { Q: p0.Q, Pb: p0.Pini, Pf, Pe, Pc: pn.Pfin, V, dn: p0.dnUsed, leq };
+  return {
+    Q: p0.Q,
+    Pb: p0.Pini,
+    Pf,
+    Pe,
+    Pc: pn.Pfin,
+    V,
+    dn: p0.dnUsed,
+    dns: dns.join(' / ') || p0.dnUsed,
+    leq,
+  };
 }
 
 /**
@@ -161,46 +175,56 @@ export function rutaAgregada(rows: FilaRoute[]): RutaAgregada | null {
  * Ej: el ejemplo exige 59.34 psi (D1) y 127.36 psi (D2) en la brida de la bomba.
  */
 export function filasCuartoBomba(edif: Edificio, gab: RouteResult | null): FilaCuartoBomba[] {
-  const d1 = edif.gov && edif.gov.res ? rutaAgregada(edif.gov.res.rows.slice(1)) : null;
-  let d2: RutaAgregada | null = null;
-  if (gab && gab.rows.length) {
-    let ib = -1;
-    for (let i = 0; i < edif.gabRows.length; i++) {
-      if (txt(edif.gabRows[i].ni) === 'Base') {
-        ib = i;
-        break;
-      }
-    }
-    if (ib >= 0) d2 = rutaAgregada(gab.rows.slice(ib));
-  }
-  const lado = (o: RutaAgregada | null, k: keyof RutaAgregada, d = 1): string =>
-    o ? fmt(o[k] as number, d) : '—';
+  /* El tramo del cuarto es el SÚFICO de la ruta (las filas Base→CB van al final tanto en la
+   * del piso como en la de gabinetes): se identifica por topología, no por índice fijo ni
+   * por nombre. Sin tramo guardado no se inventa uno: se explica. */
+  const nCuarto = edif.cuarto.length;
+  const sufijo = (rows: FilaRoute[]): FilaRoute[] => (nCuarto ? rows.slice(-nCuarto) : []);
+  const hayD1 = !!(edif.gov && edif.gov.res && edif.gov.res.valid);
+  const hayD2 = !!(gab && gab.valid);
+  const d1 = hayD1 ? rutaAgregada(sufijo(edif.gov!.res!.rows)) : null;
+  const d2 = hayD2 ? rutaAgregada(sufijo(gab!.rows)) : null;
+  const motivo = nCuarto ? 'Pendiente' : 'Sin tramo Base → CB';
+  const lado = (o: RutaAgregada | null, k: keyof RutaAgregada, aplica: boolean, d = 1): string =>
+    o ? fmt(o[k] as number, d) : aplica ? motivo : 'No aplica';
+  const textoDn = (o: RutaAgregada | null, aplica: boolean): string =>
+    o ? `${o.dns} · ${fmt(o.leq)} m` : aplica ? motivo : 'No aplica';
   const filas: FilaCuartoBomba[] = [
-    { l: 'Caudal', d1: lado(d1, 'Q'), d2: lado(d2, 'Q'), u: 'gpm' },
-    { l: 'Presión en la base del montante', d1: lado(d1, 'Pb'), d2: lado(d2, 'Pb'), u: 'psi' },
+    { l: 'Caudal', d1: lado(d1, 'Q', hayD1), d2: lado(d2, 'Q', hayD2), u: 'gpm' },
+    {
+      l: 'Presión en la base del montante',
+      d1: lado(d1, 'Pb', hayD1),
+      d2: lado(d2, 'Pb', hayD2),
+      u: 'psi',
+    },
     {
       l: 'Pérdidas (tubería + accesorios)',
-      d1: lado(d1, 'Pf', 2),
-      d2: lado(d2, 'Pf', 2),
+      d1: lado(d1, 'Pf', hayD1, 2),
+      d2: lado(d2, 'Pf', hayD2, 2),
       u: 'psi',
     },
   ];
   if ((d1 && Math.abs(d1.Pe) > 0.005) || (d2 && Math.abs(d2.Pe) > 0.005)) {
-    filas.push({ l: 'Desnivel (Pe)', d1: lado(d1, 'Pe', 2), d2: lado(d2, 'Pe', 2), u: 'psi' });
+    filas.push({
+      l: 'Desnivel (Pe)',
+      d1: lado(d1, 'Pe', hayD1, 2),
+      d2: lado(d2, 'Pe', hayD2, 2),
+      u: 'psi',
+    });
   }
   filas.push(
     {
       l: 'Presión exigida en la brida (CB)',
-      d1: lado(d1, 'Pc'),
-      d2: lado(d2, 'Pc'),
+      d1: lado(d1, 'Pc', hayD1),
+      d2: lado(d2, 'Pc', hayD2),
       u: 'psi',
       hl: true,
     },
-    { l: 'Velocidad máxima', d1: lado(d1, 'V', 2), d2: lado(d2, 'V', 2), u: 'm/s' },
+    { l: 'Velocidad máxima', d1: lado(d1, 'V', hayD1, 2), d2: lado(d2, 'V', hayD2, 2), u: 'm/s' },
     {
       l: 'Ø usado · Leq accesorios',
-      d1: d1 ? `${d1.dn} · ${fmt(d1.leq)} m` : '—',
-      d2: d2 ? `${d2.dn} · ${fmt(d2.leq)} m` : '—',
+      d1: textoDn(d1, hayD1),
+      d2: textoDn(d2, hayD2),
       u: '',
     },
   );
@@ -382,7 +406,10 @@ export const SUBS_POR_TAB: Record<string, SubTab[]> = {
     { id: 'tramos', l: 'Tramos y nudos' },
   ],
   gabinetes: [{ id: 'ruta', l: 'Ruta de gabinetes' }],
-  perfil: [{ id: 'grafico', l: 'Perfil de presiones' }],
+  perfil: [
+    { id: 'pisos', l: 'Presiones piso a piso' },
+    { id: 'grafico', l: 'Gráfico del perfil' },
+  ],
   bomba: [
     { id: 'demanda', l: 'Demandas' },
     { id: 'seleccion', l: 'Selección NFPA 20' },
@@ -390,10 +417,6 @@ export const SUBS_POR_TAB: Record<string, SubTab[]> = {
     { id: 'succion', l: 'Succión' },
     { id: 'jockey', l: 'Jockey' },
     { id: 'tanque', l: 'Tanque' },
-  ],
-  sismo: [
-    { id: 'colgantes', l: 'Colgantes: criterios' },
-    { id: 'riostras', l: 'Riostras: criterios por zona' },
   ],
   verificaciones: [{ id: 'todas', l: 'Todas' }],
 };
@@ -493,7 +516,9 @@ export function RUTA_DE(go: string[]): RutaCheck {
     case 'bomba':
       return campo ? { tab, sub: 'demanda', campo } : { tab, sub: 'demanda' };
     case 'sismo':
-      return campo ? { tab, sub: 'riostras', campo } : { tab, sub: 'riostras' };
+      /* Los criterios de soportes viven ahora en la Guía de diseño: el «Ir al dato» lleva a
+       * Verificaciones (donde sale la comprobación) porque la guía es un modal sin ruta. */
+      return { tab: 'verificaciones', sub: 'todas' };
     default:
       return { tab: 'verificaciones', sub: 'todas' };
   }

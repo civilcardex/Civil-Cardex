@@ -4,8 +4,14 @@
  * misma forma en que gas agrega su tabla y ep la suya.
  */
 import { clasificar, compute, num } from '../../lib/rci/index.ts';
+import type { DibujoPiso } from '../../lib/rci/index.ts';
 import { fmtEs } from '../../lib/rci/fmtEs.ts';
-import type { PisoRow, RciState, ZonaAlmacenamientoRci } from '../../lib/rci/types.ts';
+import type {
+  PisoRow,
+  RciState,
+  Verificacion,
+  ZonaAlmacenamientoRci,
+} from '../../lib/rci/types.ts';
 import {
   evaluarZona,
   normalizarZonaAlmacenamiento,
@@ -13,15 +19,26 @@ import {
 } from '../../lib/rci/storageZones.ts';
 import { devError } from '../../../../utils/devError.ts';
 import type { MemoriaTable } from '../exportReportFinal.ts';
+import type { PlanItem } from '../../context/PlansContext.tsx';
+import { capitulosRci, resumenRci, type CapituloRci } from './rciReportChapters.ts';
 
 /** Lo que el Informe consume del bloque RCI: las tablas de la memoria (resumen compacto +
- *  zonas de almacenamiento por piso) y los fallos (labs de las verificaciones NO CUMPLE)
- *  para los chips del resumen. */
+ *  zonas de almacenamiento por piso), el resumen ejecutivo, los 12 capítulos seleccionables
+ *  y los fallos (labs de las verificaciones NO CUMPLE) para los chips del resumen. */
 export interface RciInforme {
   tabla: MemoriaTable;
   /** Tabla HORIZONTAL de zonas por piso; null si no hay pisos con almacenamiento ni fichas. */
   tablaZonas: MemoriaTable | null;
   fallos: string[];
+  /** Resumen ejecutivo (proyecto, demandas, bomba, reserva, estados). */
+  resumen: MemoriaTable;
+  /** Los 12 capítulos con su contenido y si el usuario los incluye (st.inf.secs.rci). */
+  capitulos: CapituloRci[];
+  /** Datos editables del bloque de firma (matrícula e historial persistidos en st.inf). */
+  firma: { matricula: string; revs: unknown[] };
+  /** Incidencias completas (NO CUMPLE / REVISAR / PENDIENTE) con su norma, guía y destino,
+   *  para el modal de detalle por red. `fallos` sigue siendo solo NO CUMPLE (candado). */
+  incidencias: Verificacion[];
 }
 
 /** Num con 2 decimales o '—' cuando el dato no llegó (0 legítimo se muestra como 0,00). */
@@ -102,13 +119,19 @@ function tablaZonasDe(st: RciState): MemoriaTable | null {
 }
 
 /**
- * Corre compute() sobre el estado guardado y arma el bloque compacto. null = el estado no
- * alcanzó a calcular (datos incompletos) — el informe lo trata como 'Sin calcular', jamás
- * crashea la pestaña por un blob viejo.
+ * Corre compute() sobre el estado guardado y arma el bloque compacto. `dibujos` = geometría de
+ * los pisos que evalúa el diseño (misma construcción, dibujoPiso.dibujoDeDoc): sin ella las
+ * verificaciones de dibujo no se pueden declarar y la memoria no debe silenciar sus fallos.
+ * null = el estado no alcanzó a calcular (datos incompletos) — el informe lo trata como
+ * 'Sin calcular', jamás crashea la pestaña por un blob viejo.
  */
-export function construirInformeRci(st: RciState): RciInforme | null {
+export function construirInformeRci(
+  st: RciState,
+  plans: PlanItem[] = [],
+  dibujos?: DibujoPiso[],
+): RciInforme | null {
   try {
-    const R = compute(st, clasificar(st));
+    const R = compute(st, clasificar(st), dibujos);
     const E = R.edif;
     const filas: (string | number)[][] = [
       ['Proyecto', st.meta.proyecto || '—'],
@@ -169,6 +192,10 @@ export function construirInformeRci(st: RciState): RciInforme | null {
       tabla: { title: 'Red contra incendio (RCI)', headers: ['Concepto', 'Valor'], rows: filas },
       tablaZonas: tablaZonasDe(st),
       fallos: R.checks.filter((c) => c.st === 'NO CUMPLE').map((c) => c.lab),
+      resumen: resumenRci(st, R),
+      capitulos: capitulosRci(st, R, plans),
+      firma: { matricula: st.inf.matricula || '', revs: st.inf.revs || [] },
+      incidencias: R.checks.filter((c) => c.st !== 'CUMPLE'),
     };
   } catch (e) {
     devError('construirInformeRci: el estado RCI guardado no se pudo calcular:', e);

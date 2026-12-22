@@ -17,7 +17,7 @@ import { docTeeRemoto } from './extractGeometryFixtures.ts';
 import { docP1, montanteRci, pisosEjemplo, ramalRci } from './extractTestHelpers.ts';
 
 describe('extraerGris — tramos entre nudos trazados a mano (conectores sin rociadores)', () => {
-  it('GAB dibujado NO llena la salida del piso: ninguna info de gabinetes sale del dibujo', () => {
+  it('GAB dibujado no fija la salida concreta: sin clase nace sin decidir; con claseSP nace propuesta', () => {
     const doc = docP1();
     (doc.bajantes as unknown[]).push({
       id: 'g1',
@@ -31,8 +31,14 @@ describe('extraerGris — tramos entre nudos trazados a mano (conectores sin roc
     const filaP1 = estado.pisos.rows.find(
       (r) => String((r as { planId?: unknown }).planId) === 'p1',
     );
-    expect(filaP1?.salida).toBe('Ninguna');
+    /* Con montante/gabinete pero sin clase conocida: aún sin decidir (''), nunca una salida concreta. */
+    expect(filaP1?.salida).toBe('');
     expect(estado.gabinetes).toBeUndefined();
+    /* Con clase indicada al extraer, la propuesta centralizada sí llena la salida del piso. */
+    const conClase = extraerGris(pisosEjemplo(doc), { claseSP: 'Clase III' }).estado;
+    expect(
+      conClase.pisos.rows.find((r) => String((r as { planId?: unknown }).planId) === 'p1')?.salida,
+    ).toBe('2½" + 1½"');
   });
 
   it('todo suelto: nada va a Tramos (ninguna pieza está entre dos nudos definidos); todo sale en Ramales', () => {

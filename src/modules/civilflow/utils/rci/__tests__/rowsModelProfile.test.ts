@@ -33,9 +33,10 @@ describe('sembrarRci · amarillos del proyecto nuevo', () => {
     expect(est.tub.Vmax).toBe('');
     expect(est.mang.duracion).toBe('');
     expect(est.sp.clase).toBe(''); // ped. usuario 2026-11-20: celdas vacías por defecto
-    /* El cuarto de bombas y los criterios por piso NO se siembran (ped. usuario: nada
-       fabricado) — nacen vacíos hasta que el diseñador los llene. */
-    expect(est.mont.cuarto).toEqual([]);
+    /* El cuarto de bombas nace con el tramo Base→CB de referencia (siempre existe); los
+       criterios por piso siguen sin sembrarse (nada fabricado). */
+    expect(est.mont.cuarto).toHaveLength(1);
+    expect(est.mont.cuarto[0]).toMatchObject({ ni: 'Base', nf: 'CB' });
     expect(est.pisos.rows.map((r) => r.riesgo)).toEqual(['', '']);
     expect(est.pisos.rows.map((r) => r.planta)).toEqual(['p1', 'p2']);
     /* K por piso nace en 5,6 gpm/psi½ (valor inicial editable, ped. usuario 2026-12-03);
@@ -43,6 +44,27 @@ describe('sembrarRci · amarillos del proyecto nuevo', () => {
     expect(est.pisos.rows.map((r) => r.K)).toEqual([5.6, 5.6]);
     /* Salida GRIS del extractor: 'Ninguna' sin gabinetes dibujados. */
     expect(est.pisos.rows.map((r) => r.salida)).toEqual(['Ninguna', 'Ninguna']);
+  });
+
+  it('salida sin decidir se propone por clase; la ya definida (incl. Ninguna manual) no se resiembra', () => {
+    const est = ejemploVerificacion();
+    est.sp.clase = 'Clase II';
+    est.pisos.rows[0].salida = '';
+    est.pisos.rows[1].salida = 'Ninguna';
+    est.pisos.rows[2].salida = '2½"';
+    const sembrado = sembrarRci(est, 'X');
+    expect(sembrado.pisos.rows.map((r) => r.salida)).toEqual(['1½"', 'Ninguna', '2½"']);
+    /* Sin montantes ni gabinetes la propuesta es Ninguna aunque haya clase. */
+    const sinMont = ejemploVerificacion();
+    sinMont.montantes = [];
+    sinMont.gabinetes = [];
+    sinMont.sp.clase = 'Clase III';
+    sinMont.pisos.rows.forEach((r) => (r.salida = ''));
+    expect(sembrarRci(sinMont, 'X').pisos.rows.map((r) => r.salida)).toEqual([
+      'Ninguna',
+      'Ninguna',
+      'Ninguna',
+    ]);
   });
 
   it('es idempotente y jamás pisa lo digitado (ni el riesgo "Sin rociadores")', () => {
@@ -54,6 +76,36 @@ describe('sembrarRci · amarillos del proyecto nuevo', () => {
     expect(est2).toBe(est1);
     expect(est2.pisos.rows[0].riesgo).toBe('Sin rociadores');
     expect(est2.roc.K).toBe(8.0);
+  });
+
+  it('VRP: migra estados legados a L/D 83 una vez; respeta el método y valor elegidos', () => {
+    const est = ejemploVerificacion();
+    est.esp = est.esp.map((e) => (e.cod === 'VRP' ? { ...e, modo: 'dp', valor: '', qref: '' } : e));
+    const migrado = sembrarRci(est, 'X').esp.find((e) => e.cod === 'VRP')!;
+    expect([migrado.modo, migrado.valor]).toEqual(['LD', 83]);
+    /* Idempotente: la segunda carga no vuelve a cambiar nada. */
+    const otra = sembrarRci(sembrarRci(est, 'X'), 'X').esp.find((e) => e.cod === 'VRP')!;
+    expect([otra.modo, otra.valor]).toEqual(['LD', 83]);
+
+    const victaulic = ejemploVerificacion();
+    victaulic.esp = victaulic.esp.map((e) =>
+      e.cod === 'VRP' ? { ...e, modo: 'tablaVictaulic', valor: '' } : e,
+    );
+    expect(sembrarRci(victaulic, 'X').esp.find((e) => e.cod === 'VRP')!.modo).toBe('LD');
+
+    /* Elección del usuario con valor propio: NO se re-selecciona nada (bug corregido). */
+    const propio = ejemploVerificacion();
+    propio.esp = propio.esp.map((e) =>
+      e.cod === 'VRP' ? { ...e, modo: 'dp', valor: 5, qref: 500 } : e,
+    );
+    const respetado = sembrarRci(propio, 'X').esp.find((e) => e.cod === 'VRP')!;
+    expect([respetado.modo, respetado.valor, respetado.qref]).toEqual(['dp', 5, 500]);
+    /* Leq fija vacía: es una elección, no se migra a L/D. */
+    const leqVacia = ejemploVerificacion();
+    leqVacia.esp = leqVacia.esp.map((e) =>
+      e.cod === 'VRP' ? { ...e, modo: 'Leq', valor: '' } : e,
+    );
+    expect(sembrarRci(leqVacia, 'X').esp.find((e) => e.cod === 'VRP')!.modo).toBe('Leq');
   });
 
   it('el ejemplo de verificación ya viene sembrado: no cambia', () => {
@@ -96,12 +148,45 @@ describe('rowsModelRci2 · perfil de presiones (perfilTable + perfilSide)', () =
     cerca(per[0].res15!, 152.21, 0.5);
     cerca(per[2].res15!, 169.66, 0.5);
     const chips = accionPerfil(per[2], R.edif.Pc || 175);
-    expect(chips.some((c) => c.c === 'REVISAR' && c.txt === 'Válvula reguladora en gabinete')).toBe(
+    expect(chips.some((c) => c.c === 'OK' && c.txt === 'Válvula reguladora incluida (Auto)')).toBe(
       true,
     );
     expect(chips.some((c) => c.txt === 'Holgura insuficiente')).toBe(false);
     /* «Gobierna» NO es acción (HTML): se marca en la celda del Piso, no en Acción. */
     expect(accionPerfil(per[0]).some((c) => c.txt === 'Gobierna la bomba')).toBe(false);
+  });
+
+  it('chip de VRP: incluida con su pérdida y pendiente cuando falta el dato (nunca 0)', () => {
+    const sinDato = ejemploVerificacion();
+    sinDato.tub.Pcomp = 165;
+    sinDato.esp = sinDato.esp.map((e) =>
+      e.cod === 'VRP' ? { ...e, modo: 'dp', valor: '', qref: '' } : e,
+    );
+    const per1 = filasPerfilPiso(compute(sinDato, clasificar(sinDato)).edif);
+    const p1 = per1.find((f) => f.nombre === 'P1')!;
+    expect(
+      accionPerfil(p1, 165).some((c) => c.c === 'PENDIENTE' && c.txt.includes('falta su pérdida')),
+    ).toBe(true);
+
+    const conTabla = ejemploVerificacion();
+    conTabla.tub.Pcomp = 165;
+    conTabla.esp = conTabla.esp.map((e) =>
+      e.cod === 'VRP' ? { ...e, modo: 'tablaVictaulic' } : e,
+    );
+    const per2 = filasPerfilPiso(compute(conTabla, clasificar(conTabla)).edif);
+    const p1b = per2.find((f) => f.nombre === 'P1')!;
+    const chips = accionPerfil(p1b, 165);
+    expect(accionPerfil({ ...p1b, vrpDp: 0.04986 }).some((c) => c.txt.includes('0,050 psi'))).toBe(
+      true,
+    );
+    expect(
+      accionPerfil({ ...p1b, velocidadAlta: true }).some(
+        (c) => c.c === 'NO' && c.txt.includes('Velocidad alta'),
+      ),
+    ).toBe(true);
+    expect(accionPerfil({ ...p1b, vrpMargen: null }).some((c) => c.c === 'PENDIENTE')).toBe(true);
+    expect(chips.some((c) => c.c === 'OK' && c.txt.startsWith('VRP incluida'))).toBe(true);
+    expect(chips.some((c) => c.c === 'OK' && c.txt.includes('pérdida'))).toBe(true);
   });
 
   it('succión sin material/diámetro (proyecto viejo): el motor cae al defecto y rellena disponible/holgura/estática', () => {

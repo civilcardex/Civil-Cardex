@@ -10,7 +10,8 @@ import {
   RCI_STANDPIPE_MIN,
   RCI_STANDPIPE_DEFAULT,
 } from '../../../lib/rci/tables.ts';
-import type { PisoRow, RciState } from '../../../lib/rci/types.ts';
+import type { PisoRow, RciState, TuberiaRow } from '../../../lib/rci/types.ts';
+import { salidaPropuestaPorClase } from '../../../lib/rci/hydraulics.ts';
 import { normalizarTipo } from '../rciTypes.ts';
 
 /* ============================ Catálogos de los desplegables ============================ */
@@ -40,6 +41,25 @@ export const DIAMETROS_MONTANTE = ['auto', ...NOM.slice(NOM.indexOf(RCI_STANDPIP
 export const ZONAS_SIS = ['', 'Baja', 'Intermedia', 'Alta'] as const;
 
 /* ============================ Semillas del proyecto nuevo ============================ */
+
+/** Fila Base→CB de referencia del HTML (MONT_DEF) para completar el cuarto de bombas: 5 m,
+ *  acero SCH 10, Ø auto, 3 tees de giro, 2 compuertas y 1 retención. Es una propuesta EDITABLE
+ *  que se inserta solo cuando el diseñador la pide (nunca se fabrica sola en cada proyecto).
+ *  Ej: cuarto vacío → botón «Crear tramo» → esta fila → el motor calcula Base → CB. */
+export const FILA_BASE_CUARTO: TuberiaRow = {
+  ni: 'Base',
+  nf: 'CB',
+  mat: 'Acero SCH 10',
+  dn: 'auto',
+  L: 5,
+  tee: 3,
+  comp: 2,
+  ret: 1,
+  esp: '',
+  leqOtros: '',
+  zi: 0,
+  zf: 0,
+};
 
 /** ¿El campo NumIn/texto está sin llenar? ("" / null / undefined). */
 const vacio = (v: unknown): boolean => v === '' || v === null || v === undefined;
@@ -83,16 +103,28 @@ export function sembrarRci(est: RciState, metaProyecto = ''): RciState {
   };
   const sia = { ...est.sia, cierre: graba(est.sia.cierre, 'No') };
   const bomba = { ...est.bomba };
-  /* Cuarto de bombas SIN seed (ped. usuario: nada fabricado) — el diseñador llena la fila
-   * Base→CB en Entradas → Selección de bomba. */
-  const mont = { ...est.mont, dn: graba(est.mont.dn, RCI_STANDPIPE_DEFAULT) };
+  /* El tramo Base→CB del cuarto de bombas existe SIEMPRE (ped. usuario 2026-12-22), sin
+   * depender del dibujo: si no hay ninguna fila se crea la de referencia editable. Las filas
+   * del diseñador (incluida una lista modificada) no se tocan. */
+  let cuarto = est.mont.cuarto;
+  if (!cuarto || !cuarto.length) {
+    cuarto = [{ ...FILA_BASE_CUARTO }];
+    cambio = true;
+  }
+  const mont = { ...est.mont, dn: graba(est.mont.dn, RCI_STANDPIPE_DEFAULT), cuarto };
 
   /* Por piso SOLO se siembra la planta (mapeo piso→red, ver doc de arriba) y la DMR (distancia
-   * máxima de rociador a muro): los criterios, la salida y la tipología NO se copian — la salida
-   * la define el diseñador en Pisos del edificio (ninguna info de gabinetes sale del dibujo;
-   * el visor solo avisa si falta dibujar el GAB) y lo demás lo digita el diseñador (ped.
-   * usuario: nada fabricado). La DMR nace con la global del proyecto para que los proyectos
-   * viejos muestren en Pisos del edificio el valor que el motor ya aplica. */
+   * máxima de rociador a muro): los criterios y la tipología NO se copian — los digita el
+   * diseñador (ped. usuario: nada fabricado). La DMR nace con la global del proyecto para que los proyectos
+   * viejos muestren en Pisos del edificio el valor que el motor ya aplica.
+   * Salida: SOLO se propone sobre el piso aún sin decidir (''); un piso con salida ya definida
+   * —incluida 'Ninguna' manual— jamás se resiembra. Limitación: la 'Ninguna' que el extractor
+   * viejo sembraba al crear el piso es indistinguible de la manual, así que esos pisos quedan
+   * 'Ninguna' hasta que el diseñador la cambie (acción explícita = Fase 2-UI). */
+  const hayMontOGab =
+    (est.montantes?.length || 0) > 0 ||
+    (est.gabinetes?.length || 0) > 0 ||
+    (est.seccionesMontante?.length || 0) > 0;
   const rows = est.pisos.rows.map((r) => {
     let fila = r;
     /* Planta = planId del plano de la fila. El fallback 'A' de cuando la fila aún no tenía
@@ -127,6 +159,13 @@ export function sembrarRci(est: RciState, metaProyecto = ''): RciState {
     if (vacio(r.K)) {
       cambio = true;
       fila = { ...fila, K: vacio(roc.K) ? 5.6 : roc.K };
+    }
+    if (vacio(r.salida)) {
+      const propuesta = salidaPropuestaPorClase(est.sp.clase, hayMontOGab);
+      if (propuesta) {
+        cambio = true;
+        fila = { ...fila, salida: propuesta };
+      }
     }
     return fila;
   });
@@ -169,6 +208,44 @@ export function sembrarRci(est: RciState, metaProyecto = ''): RciState {
       cambio = true;
     }
   }
+  /* VRP por defecto (plan RCI): se incorpora a proyectos nuevos y existentes, pero un VRP ya
+   * definido por el diseñador (mismo código, otro producto con sus datos) NO se sobrescribe. */
+  if (
+    !(esp || []).some(
+      (e) =>
+        String(e.cod || '')
+          .trim()
+          .toUpperCase() === 'VRP',
+    )
+  ) {
+    const vrp = ESP_DEF().find((e) => e.cod === 'VRP');
+    if (vrp) {
+      esp = [...(esp || []), vrp];
+      cambio = true;
+    }
+  }
+  /* VRP: se RESPETA el método elegido por el diseñador (antes se re-seleccionaba Victaulic en
+   * cada carga si los campos estaban vacíos y pisaba su elección). Solo se migran estados
+   * legados sin ficha: el modo Victaulic (ya no se ofrece) pasa a L/D con el valor de
+   * referencia de 4″; un Δp vacío del formato viejo hereda ese mismo L/D. */
+  esp = (esp || []).map((e) => {
+    if (
+      String(e.cod || '')
+        .trim()
+        .toUpperCase() !== 'VRP'
+    )
+      return e;
+    if (e.modo === 'tablaVictaulic') {
+      cambio = true;
+      return { ...e, modo: 'LD', valor: 83 };
+    }
+    const vacio = String(e.valor ?? '').trim() === '' && String(e.qref ?? '').trim() === '';
+    if (vacio && (e.modo === 'dp' || e.modo === '')) {
+      cambio = true;
+      return { ...e, modo: 'LD', valor: 83 };
+    }
+    return e;
+  });
   if (!cambio) return est;
   return {
     ...est,
