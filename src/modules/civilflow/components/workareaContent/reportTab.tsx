@@ -1,6 +1,6 @@
-/** Pestaña "Informe": resumen de cumplimiento del proyecto y descargas (memorias xlsx/docx/pdf, anexo de aparatos,
- * planos de red), todo cancelable. Ej: "Memorias finales" en Excel arma un libro con las tablas de cada red activa
- * y chequeada. */
+/** Pestaña «Informe»: resumen del proyecto y verificaciones (izquierda), descargas (debajo) y
+ *  configuración de memorias por red (derecha), con vista previa de lo seleccionado.
+ *  Ej: una incidencia RCI abre su modal con la norma y «Ir al dato» a la página RCI exacta. */
 import { useMemo, useState, useRef } from 'react';
 import { ExportCancelada } from '../../utils/exportReportFinal.ts';
 import { downloadAnexoPdf } from './reportAnnex.ts';
@@ -8,10 +8,54 @@ import { downloadMemoriaFinal, downloadPlanosRed } from './useReportDownloads.ts
 import type { useWorkAreaState } from '../useWorkAreaState.ts';
 import { useInfTablas } from './useReportTables.ts';
 import { REDES } from '../../constants/uiConfig';
-import { calcularRedesOcultasExport, opcionesRedesPdf } from './reportSelection.ts';
-import { ReportSummaryCard } from './ReportSummaryCard.tsx';
+import { RUTA_DE } from '../../utils/rci/RCIRowsModelExtras.ts';
+import {
+  calcularRedesOcultasExport,
+  opcionesRedesPdf,
+  tablasDeMemoria,
+  tablasMemoriaConRed,
+} from './reportSelection.ts';
+import { InformeResumen, type RedIncidencias } from './InformeResumen.tsx';
+import { IncidenciasModal } from './IncidenciasModal.tsx';
+import { MemoriaConfig } from './MemoriaConfig.tsx';
+import { MemoriaPreviewModal } from './MemoriaPreviewModal.tsx';
+import type { MemoriaTable } from '../../utils/reportExportShared.ts';
 
 type WorkAreaState = ReturnType<typeof useWorkAreaState>;
+
+/** Clave local de las redes/tablas excluidas de memoria y planos (una sola selección). */
+const EXCLUIDAS_KEY = 'civilflow_inf_memoria_excluidas_v1';
+
+/** Selección persistida: redes excluidas (planos) y tablas excluidas (`red|título`, memoria). */
+interface Exclusiones {
+  redes: string[];
+  tablas: string[];
+}
+
+/** Lee la selección; el formato viejo (array de redes) se migra sin perder nada. */
+function leerExclusiones(): Exclusiones {
+  try {
+    const raw = localStorage.getItem(EXCLUIDAS_KEY);
+    if (!raw) return { redes: [], tablas: [] };
+    const x = JSON.parse(raw) as unknown;
+    if (Array.isArray(x)) return { redes: x as string[], tablas: [] };
+    const o = (x || {}) as Partial<Exclusiones>;
+    return {
+      redes: Array.isArray(o.redes) ? o.redes : [],
+      tablas: Array.isArray(o.tablas) ? o.tablas : [],
+    };
+  } catch {
+    return { redes: [], tablas: [] };
+  }
+}
+
+function persistirExclusiones(e: Exclusiones): void {
+  try {
+    localStorage.setItem(EXCLUIDAS_KEY, JSON.stringify(e));
+  } catch {
+    /* la selección sigue viva en memoria */
+  }
+}
 
 const DL_CHIP_STYLE: React.CSSProperties = {
   display: 'flex',
@@ -44,41 +88,129 @@ const DL_BTN_STYLE: React.CSSProperties = {
   transition: 'filter .15s',
 };
 
-/** Cuerpo de la pestaña Informe: resumen (checks por red) + tarjetas de descarga con botones Cancelar. */
+/** Cuerpo de la pestaña Informe: resumen + descargas a la izquierda, configuración a la derecha. */
 export function InfTab({ state }: { state: WorkAreaState }) {
   const [memoriaFmt, setMemoriaFmt] = useState<'xlsx' | 'docx' | 'pdf'>('xlsx');
   const [memoriaBusy, setMemoriaBusy] = useState(false);
   const [anexoBusy, setAnexoBusy] = useState(false);
   const [planosBusy, setPlanosBusy] = useState(false);
+  /** Red cuyo detalle de incidencias está abierto (null = cerrado). */
+  const [detalle, setDetalle] = useState<RedIncidencias | null>(null);
+  /** Tablas de la vista previa abierta (null = cerrada). */
+  const [preview, setPreview] = useState<MemoriaTable[] | null>(null);
   // Cancelar (orig. usuario): cada descarga en curso muestra su botón; los generadores
-  // consultan el flag entre unidades de trabajo (tabla/hoja/lámina) y abortan con
-  // ExportCancelada, que el handler traga en silencio. El anexo aborta el fetch (AbortController).
-  // Las tres referencias son independientes: cancelar una operación no bloquea las otras.
+  // consultan el flag entre unidades de trabajo y abortan con ExportCancelada.
   const cancelMemoriaRef = useRef(false);
   const cancelPlanosRef = useRef(false);
   const cancelAnexoRef = useRef<AbortController | null>(null);
-  // Redes EXCLUIDAS del PDF de planos (orig. usuario): la lista ofrecida son las redes ACTIVAS
-  // del proyecto; set vacío = todas incluidas.
-  const [netsExcluidasPdf, setNetsExcluidasPdf] = useState<Set<string>>(() => new Set());
-  const redesOpcionesPdf = useMemo(() => opcionesRedesPdf(state.redes), [state.redes]);
-  // Regla de exportación (orig. usuario): se imprime lo ACTIVO y CHEQUEADO. Las redes no
-  // activas no tienen checkbox en el selector → sus trazos residuales se colaban al PDF.
-  // La exclusión efectiva = desmarcadas + toda red del catálogo sin estar activa.
-  const ocultasExport = useMemo(
-    () => calcularRedesOcultasExport(netsExcluidasPdf, state.redes),
-    [netsExcluidasPdf, state.redes],
+  // Redes y tablas EXCLUIDAS de memoria y planos: una sola fuente para Descargas y
+  // Configuración, persistida por proyecto (sets vacíos = todo incluido).
+  const [netsExcluidasPdf, setNetsExcluidasPdf] = useState<Set<string>>(
+    () => new Set(leerExclusiones().redes),
   );
+  const [excluidasTablas, setExcluidasTablas] = useState<Set<string>>(
+    () => new Set(leerExclusiones().tablas),
+  );
+  const redesOpcionesPdf = useMemo(() => opcionesRedesPdf(state.redes), [state.redes]);
   const tables = useInfTablas(state);
+  /** Todas las tablas de la memoria con su red (inventario de selección). */
+  const memoriaTodas = useMemo(() => tablasMemoriaConRed(tables), [tables]);
+  /** Tablas de memoria por red, sin RCI (RCI se configura por capítulos). */
+  const redesTablas = useMemo(() => {
+    const m = new Map<string, { id: string; titulo: string }[]>();
+    for (const t of memoriaTodas) {
+      if (!t.red || t.red === 'rci') continue;
+      const arr = m.get(t.red) || [];
+      arr.push({ id: `${t.red}|${t.title}`, titulo: t.title });
+      m.set(t.red, arr);
+    }
+    return [...m.entries()].map(([red, tablas]) => ({ red, tablas }));
+  }, [memoriaTodas]);
+  const aplicarRed = (net: string, incluir: boolean): void => {
+    const ids = (redesTablas.find((r) => r.red === net)?.tablas ?? []).map((t) => t.id);
+    const nr = new Set(netsExcluidasPdf);
+    const nt = new Set(excluidasTablas);
+    if (incluir) {
+      nr.delete(net);
+      for (const id of ids) nt.delete(id);
+    } else {
+      nr.add(net);
+      for (const id of ids) nt.add(id);
+    }
+    setNetsExcluidasPdf(nr);
+    setExcluidasTablas(nt);
+    persistirExclusiones({ redes: [...nr], tablas: [...nt] });
+  };
+  const aplicarTabla = (id: string, incluir: boolean): void => {
+    const nt = new Set(excluidasTablas);
+    const nr = new Set(netsExcluidasPdf);
+    if (incluir) {
+      nt.delete(id);
+      // Volver a marcar una tabla reactiva su red: si no, la red seguía excluida al exportar.
+      nr.delete(id.split('|')[0]);
+    } else {
+      nt.add(id);
+    }
+    setNetsExcluidasPdf(nr);
+    setExcluidasTablas(nt);
+    persistirExclusiones({ redes: [...nr], tablas: [...nt] });
+  };
+  const aplicarTodo = (incluir: boolean): void => {
+    const nr = incluir ? new Set<string>() : new Set(redesOpcionesPdf);
+    const nt = incluir
+      ? new Set<string>()
+      : new Set(redesTablas.flatMap((r) => r.tablas.map((t) => t.id)));
+    setNetsExcluidasPdf(nr);
+    setExcluidasTablas(nt);
+    persistirExclusiones({ redes: [...nr], tablas: [...nt] });
+  };
+  /** Redes sin ninguna tabla marcada: también quedan fuera de los planos. */
+  const redesSinTablas = useMemo(
+    () =>
+      new Set(
+        redesTablas
+          .filter((r) => r.tablas.length && r.tablas.every((t) => excluidasTablas.has(t.id)))
+          .map((r) => r.red),
+      ),
+    [redesTablas, excluidasTablas],
+  );
+  // Regla de exportación: se imprime lo ACTIVO y CHEQUEADO. La exclusión efectiva = las
+  // desmarcadas (red o todas sus tablas) + toda red del catálogo sin estar activa.
+  const ocultasExport = useMemo(
+    () =>
+      calcularRedesOcultasExport(new Set([...netsExcluidasPdf, ...redesSinTablas]), state.redes),
+    [netsExcluidasPdf, redesSinTablas, state.redes],
+  );
   const confirmedPlanos = tables.confirmedPlanos;
   const hasCheckedNet = tables.hasCheckedNet;
   const allOk = tables.allOk;
   const items = tables.items;
   const estadoLabel = tables.estadoLabel;
   const estadoColor = tables.estadoColor;
-  const normChecks = tables.normChecks;
-  /** Genera la memoria final en el formato elegido con las tablas de las redes activas Y chequeadas: el mismo
-   * selector "Redes a descargar" gobierna memorias y planos (las no activas nunca entran); Cancelar aborta entre
-   * tablas vía ExportCancelada y se traga en silencio. */
+
+  /** Navega al dato de una incidencia: abre la pestaña Redes con la red activa correcta (RCI
+   *  además recibe la sub-pestaña y el campo exactos por el handoff). */
+  const irAlDato = (red: string, go?: string[]): void => {
+    if (red === 'CONTRA INCENDIO') {
+      const ruta = go ? RUTA_DE(go) : { tab: 'verificaciones' as const, sub: 'todas' };
+      const pedido = { tab: ruta.tab, sub: ruta.sub, campo: ruta.campo };
+      try {
+        sessionStorage.setItem('rci_ir_a', JSON.stringify(pedido));
+      } catch {
+        /* sin sessionStorage: el evento aún puede navegar si RCI está montado */
+      }
+      window.dispatchEvent(new CustomEvent('rci-ir-a', { detail: pedido }));
+      state.setRedActiva('rci');
+      state.setTab('redes');
+      return;
+    }
+    const net = REDES.find((r) => r.lbl.toUpperCase() === red.toUpperCase())?.id;
+    if (net) {
+      state.setRedActiva(net);
+      state.setTab('redes');
+    }
+  };
+
   const handleDescargarMemoria = async () => {
     setMemoriaBusy(true);
     cancelMemoriaRef.current = false;
@@ -87,10 +219,10 @@ export function InfTab({ state }: { state: WorkAreaState }) {
         tablas: tables,
         formato: memoriaFmt,
         ocultas: ocultasExport,
+        excluidasTablas,
         cancelada: () => cancelMemoriaRef.current,
       });
     } catch (e) {
-      // Cancelar (orig. usuario): aborto intencional — sin alerta, el usuario lo pidió.
       if (!(e instanceof ExportCancelada))
         alert(`Error generando memorias: ${e instanceof Error ? e.message : 'Error desconocido'}`);
     } finally {
@@ -134,17 +266,26 @@ export function InfTab({ state }: { state: WorkAreaState }) {
     <div
       className="fu"
       data-tour="cf-tab-inf"
-      style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0 }}
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 12,
+        alignItems: 'flex-start',
+        flex: 1,
+        minHeight: 0,
+      }}
     >
+      {/* Columna izquierda (≈1/3): resumen + descargas. */}
       <div
         style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          flex: '0 1 33%',
+          minWidth: 300,
+          display: 'flex',
+          flexDirection: 'column',
           gap: 12,
-          alignItems: 'start',
         }}
       >
-        <ReportSummaryCard items={items} normChecks={normChecks} state={state} />
+        <InformeResumen items={items} onVer={setDetalle} />
 
         <section className="card">
           <div className="card-h">
@@ -183,7 +324,6 @@ export function InfTab({ state }: { state: WorkAreaState }) {
               {estadoLabel}
             </span>
           </div>
-
           <div
             className="card-b"
             style={{ display: 'flex', flexDirection: 'column', padding: '4px 10px' }}
@@ -247,19 +387,26 @@ export function InfTab({ state }: { state: WorkAreaState }) {
                 >
                   {memoriaBusy ? 'Generando…' : 'Descargar'}
                 </button>
-                {memoriaBusy && (
-                  <button
-                    type="button"
-                    data-lectura="true"
-                    onClick={() => {
-                      cancelMemoriaRef.current = true;
-                    }}
-                    style={{ ...DL_BTN_STYLE, color: '#E7786B', borderColor: '#E7786B' }}
-                  >
-                    Cancelar
-                  </button>
-                )}
               </div>
+              <button
+                type="button"
+                onClick={() => setPreview(tablasDeMemoria(tables, ocultasExport, excluidasTablas))}
+                style={{ ...DL_BTN_STYLE, flexShrink: 0 }}
+              >
+                Vista previa
+              </button>
+              {memoriaBusy && (
+                <button
+                  type="button"
+                  data-lectura="true"
+                  onClick={() => {
+                    cancelMemoriaRef.current = true;
+                  }}
+                  style={{ ...DL_BTN_STYLE, color: '#E7786B', borderColor: '#E7786B' }}
+                >
+                  Cancelar
+                </button>
+              )}
             </div>
 
             <div style={DL_CHIP_STYLE}>
@@ -365,14 +512,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
                       <input
                         type="checkbox"
                         checked={checked}
-                        onChange={() =>
-                          setNetsExcluidasPdf((prev) => {
-                            const nx = new Set(prev);
-                            if (nx.has(net)) nx.delete(net);
-                            else nx.add(net);
-                            return nx;
-                          })
-                        }
+                        onChange={() => aplicarRed(net, !checked)}
                         style={{ accentColor: 'var(--acc)', cursor: 'pointer' }}
                       />
                       {REDES.find((r) => r.id === net)?.lbl || net}
@@ -384,6 +524,38 @@ export function InfTab({ state }: { state: WorkAreaState }) {
           </div>
         </section>
       </div>
+
+      {/* Columna derecha (≈2/3): configuración de memorias por red. */}
+      <div style={{ flex: '1 1 520px', minWidth: 320 }}>
+        <MemoriaConfig
+          rciCapitulos={tables.rciCapitulos}
+          onGuardarRci={tables.guardarInfRci}
+          redes={redesOpcionesPdf}
+          redesTablas={redesTablas}
+          excluidasRedes={netsExcluidasPdf}
+          excluidasTablas={excluidasTablas}
+          onToggleRed={aplicarRed}
+          onToggleTabla={aplicarTabla}
+          onTodo={aplicarTodo}
+        />
+      </div>
+
+      {detalle ? (
+        <IncidenciasModal
+          detalle={detalle}
+          incidenciasRci={detalle.red === 'CONTRA INCENDIO' ? tables.rciIncidencias : undefined}
+          onIr={(go) => irAlDato(detalle.red, go)}
+          onClose={() => setDetalle(null)}
+        />
+      ) : null}
+      {preview ? (
+        <MemoriaPreviewModal
+          titulo="Memorias finales · borrador"
+          tablas={preview}
+          borrador={!allOk}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
     </div>
   );
 }

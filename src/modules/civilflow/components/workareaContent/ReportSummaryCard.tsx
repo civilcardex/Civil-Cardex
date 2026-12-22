@@ -12,13 +12,14 @@ type WorkAreaState = ReturnType<typeof useWorkAreaState>;
 
 const SUMMARY_ROW_STYLE: React.CSSProperties = {
   display: 'flex',
-  gap: 12,
-  alignItems: 'baseline',
+  gap: 10,
+  alignItems: 'flex-start',
+  flexWrap: 'wrap',
+  minWidth: 0,
   padding: '6px 10px',
   background: 'var(--bg3)',
   borderRadius: 'var(--r)',
   border: '1px solid var(--line)',
-  marginBottom: 4,
 };
 
 /** Resumen del proyecto: items [clave, valor, fallos?] + normativa aplicable plegable. */
@@ -47,14 +48,22 @@ export function ReportSummaryCard({
         </h2>
       </div>
       <div className="card-b">
-        <dl style={{ margin: 0 }}>
+        <dl
+          style={{
+            margin: 0,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+            gap: 6,
+            alignItems: 'start',
+          }}
+        >
           {items.map(([k, v, fallos]) => (
             <div key={k} style={SUMMARY_ROW_STYLE}>
               <dt
                 style={{
                   fontSize: 12,
                   color: 'var(--txt3)',
-                  minWidth: 130,
+                  minWidth: 110,
                   flexShrink: 0,
                   textTransform: 'uppercase',
                   fontWeight: 600,
@@ -67,6 +76,9 @@ export function ReportSummaryCard({
                   fontSize: 14,
                   fontWeight: 500,
                   margin: 0,
+                  minWidth: 0,
+                  flex: '1 1 140px',
+                  overflowWrap: 'anywhere',
                   color: String(v).includes('✗')
                     ? 'var(--err)'
                     : String(v).includes('✓')
@@ -77,7 +89,16 @@ export function ReportSummaryCard({
                 {v}
               </dd>
               {fallos && fallos.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginLeft: 8 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 4,
+                    marginLeft: 8,
+                    minWidth: 0,
+                    maxWidth: '100%',
+                  }}
+                >
                   {fallos.slice(0, 14).map((e, i) => (
                     <span
                       key={`${e}-${i}`}

@@ -12,53 +12,25 @@ import { downloadPlanosPdf } from '../../utils/exportPlans.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
 import type { Piso } from '../../lib/shared/projectTypes.ts';
 import type { useInfTablas } from './useReportTables.ts';
-import { construirTablaNormativa, seleccionarTablasMemoria } from './reportSelection.ts';
+import { tablasDeMemoria } from './reportSelection.ts';
 
 type TablasInforme = ReturnType<typeof useInfTablas>;
 
-/** Genera la memoria final en el formato elegido con las tablas de las redes activas Y chequeadas: el mismo
- *  selector "Redes a descargar" gobierna memorias y planos (las no activas nunca entran); `cancelada` aborta
- *  entre tablas vía ExportCancelada y el caller la traga en silencio. Ej: formato pdf con la red ll (Lluvias)
- *  excluida -> el libro sale sin las tablas de lluvias. */
+/**
+ * Genera la memoria final en el formato elegido con las tablas de las redes activas Y chequeadas: el mismo
+ * selector "Redes a descargar" gobierna memorias y planos (las no activas nunca entran); `cancelada` aborta
+ * entre tablas vía ExportCancelada y el caller la traga en silencio. Ej: formato pdf con la red ll (Lluvias)
+ * excluida -> el libro sale sin las tablas de lluvias. */
 export async function downloadMemoriaFinal(args: {
   tablas: TablasInforme;
   formato: 'xlsx' | 'docx' | 'pdf';
   ocultas: ReadonlySet<string>;
+  /** Tablas desmarcadas en Configuración de memorias (`red|título`). */
+  excluidasTablas?: ReadonlySet<string>;
   cancelada: () => boolean;
 }): Promise<void> {
   const { tablas } = args;
-  const tables = seleccionarTablasMemoria({
-    san: [
-      tablas.ucSanTable,
-      tablas.sanTable,
-      tablas.bajVentSanTable,
-      tablas.sanAccTable,
-      tablas.tuberiasSanTable,
-    ],
-    ll: [tablas.llTable, tablas.llBajTable, tablas.llCanalTable, tablas.tuberiasLlTable],
-    af: [
-      tablas.ucAfTable,
-      tablas.afTable,
-      tablas.accAfTable,
-      tablas.accAfDiamTable,
-      tablas.tuberiasAfTable,
-    ],
-    aco: tablas.buildAcometidaTables(),
-    ac: [
-      tablas.ucAcTable,
-      tablas.acTable,
-      ...tablas.heaterTables,
-      tablas.accAcTable,
-      tablas.accAcDiamTable,
-      tablas.tuberiasAcTable,
-    ],
-    gas: [tablas.gasTable],
-    bom: tablas.buildBombaTables(),
-    ep: tablas.buildEpTables(),
-    rci: [tablas.rciTable, tablas.rciZonasTable],
-    normativa: construirTablaNormativa(tablas.normChecks),
-    ocultas: args.ocultas,
-  });
+  const tables = tablasDeMemoria(tablas, args.ocultas, args.excluidasTablas);
   if (tables.length === 0) {
     throw new Error(
       'No hay tablas para generar. Asegúrate de que las redes tengan datos dibujados.',

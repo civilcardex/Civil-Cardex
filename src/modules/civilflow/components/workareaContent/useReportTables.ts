@@ -97,7 +97,7 @@ export function useInfTablas(state: WorkAreaState) {
   const { ucAcTable, heaterTables, accAcTable, accAcDiamTable, acTable } = ac;
 
   // Bloque RCI del informe: estado guardado en BD + motor corrido en fresco (useRciInforme).
-  const { informe: rciInf, aviso: avisoRci } = useRciInforme(hasRci);
+  const { informe: rciInf, aviso: avisoRci, guardarInf: guardarInfRci } = useRciInforme(hasRci);
 
   // ── Cumplimiento por red ──
   // El juicio de cada red (fallos, sin verificar, OK) vive en reportTables/: este hook los
@@ -436,6 +436,20 @@ export function useInfTablas(state: WorkAreaState) {
     gasTable,
     rciTable: rciInf?.tabla ?? null,
     rciZonasTable: rciInf?.tablaZonas ?? null,
+    /* Memoria RCI: resumen ejecutivo + capítulos incluidos + zonas, en el orden del HTML. */
+    rciTables: rciInf
+      ? [
+          rciInf.resumen,
+          ...rciInf.capitulos.filter((c) => c.incluido).flatMap((c) => c.tables),
+          ...(rciInf.tablaZonas ? [rciInf.tablaZonas] : []),
+        ]
+      : [],
+    rciCapitulos: rciInf?.capitulos ?? [],
+    rciResumen: rciInf?.resumen ?? null,
+    rciIncidencias: rciInf?.incidencias ?? [],
+    guardarInfRci,
+    rciFirma: rciInf?.firma ?? null,
+    avisoRci,
     hasCheckedNet,
     allOk,
     normChecks,

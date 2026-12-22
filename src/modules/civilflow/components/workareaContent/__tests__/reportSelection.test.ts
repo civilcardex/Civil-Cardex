@@ -4,6 +4,9 @@ import {
   construirTablaNormativa,
   opcionesRedesPdf,
   seleccionarTablasMemoria,
+  tablasDeMemoria,
+  tablasMemoriaConRed,
+  type TablasMemoria,
 } from '../reportSelection.ts';
 import type { MemoriaTable } from '../../../utils/exportReportFinal.ts';
 import type { ChequeoNormativo } from '../../../lib/normative/evaluate.ts';
@@ -143,5 +146,58 @@ describe('construirTablaNormativa', () => {
     const t = construirTablaNormativa([chequeo({ valor: null, limite: null })]);
     expect(t.rows[0][3]).toBe('—');
     expect(t.rows[0][4]).toBe('—');
+  });
+});
+
+describe('tablasDeMemoria · selección por tabla', () => {
+  const base: TablasMemoria = {
+    ucSanTable: null,
+    sanTable: tabla('Red san'),
+    bajVentSanTable: null,
+    sanAccTable: null,
+    tuberiasSanTable: null,
+    llTable: null,
+    llBajTable: null,
+    llCanalTable: null,
+    tuberiasLlTable: null,
+    ucAfTable: null,
+    afTable: null,
+    accAfTable: null,
+    accAfDiamTable: null,
+    tuberiasAfTable: null,
+    buildAcometidaTables: () => [],
+    ucAcTable: null,
+    acTable: null,
+    heaterTables: [],
+    accAcTable: null,
+    accAcDiamTable: null,
+    tuberiasAcTable: null,
+    gasTable: null,
+    buildBombaTables: () => [],
+    buildEpTables: () => [],
+    rciTables: [tabla('RCI resumen')],
+    normChecks: [],
+  };
+  const conRed = (ts: MemoriaTable[]): [string, string][] =>
+    ts.filter((t) => t.red).map((t) => [String(t.red), t.title]);
+
+  it('inventario: todas las tablas con su red, en orden', () => {
+    expect(conRed(tablasMemoriaConRed(base))).toEqual([
+      ['san', 'Red san'],
+      ['rci', 'RCI resumen'],
+    ]);
+  });
+
+  it('una tabla desmarcada sale de su red sin tumbar las demás', () => {
+    const ts = tablasDeMemoria(base, new Set(), new Set(['san|Red san']));
+    expect(conRed(ts)).toEqual([['rci', 'RCI resumen']]);
+    /* La normativa no lleva red: nunca la filtra este mecanismo. */
+    expect(ts.some((t) => t.title === 'Normativa aplicable y resultados')).toBe(true);
+  });
+
+  it('una red oculta entera sale de la memoria', () => {
+    expect(conRed(tablasDeMemoria(base, new Set(['san']), new Set()))).toEqual([
+      ['rci', 'RCI resumen'],
+    ]);
   });
 });

@@ -4,6 +4,37 @@ import { REGLAS_NORMATIVAS } from '../../lib/normative/rules.ts';
 import { etiquetaEstado, textoAyuda } from '../shared/NormativeInfo.tsx';
 import type { ChequeoNormativo } from '../../lib/normative/evaluate.ts';
 
+/** Subconjunto de las tablas del Informe que compone la memoria: lo comparten la descarga,
+ *  la vista previa y el inventario de selección (una sola verdad de qué sale). */
+export interface TablasMemoria {
+  ucSanTable: MemoriaTable | null;
+  sanTable: MemoriaTable | null;
+  bajVentSanTable: MemoriaTable | null;
+  sanAccTable: MemoriaTable | null;
+  tuberiasSanTable: MemoriaTable | null;
+  llTable: MemoriaTable | null;
+  llBajTable: MemoriaTable | null;
+  llCanalTable: MemoriaTable | null;
+  tuberiasLlTable: MemoriaTable | null;
+  ucAfTable: MemoriaTable | null;
+  afTable: MemoriaTable | null;
+  accAfTable: MemoriaTable | null;
+  accAfDiamTable: MemoriaTable | null;
+  tuberiasAfTable: MemoriaTable | null;
+  buildAcometidaTables: () => MemoriaTable[];
+  ucAcTable: MemoriaTable | null;
+  acTable: MemoriaTable | null;
+  heaterTables: MemoriaTable[];
+  accAcTable: MemoriaTable | null;
+  accAcDiamTable: MemoriaTable | null;
+  tuberiasAcTable: MemoriaTable | null;
+  gasTable: MemoriaTable | null;
+  buildBombaTables: () => MemoriaTable[];
+  buildEpTables: () => MemoriaTable[];
+  rciTables: MemoriaTable[];
+  normChecks: ChequeoNormativo[];
+}
+
 // Opciones del PDF de planos (orig. usuario): equipos (bom/ep) NO son redes de tubería; una
 // SUBRED solo se ofrece si su red padre está activa (vent→san, recolectora→ll, rejillas→gas).
 export const EQUIPOS_NETS = new Set(['bom', 'ep']);
@@ -85,4 +116,42 @@ export function seleccionarTablasMemoria(args: {
     // (regla "activa y chequeada"; bom/ep SÍ se filtran — están en REDES. Solo aco,
     // no presente en REDES, nunca sale del set).
   ].filter((t) => !t.red || !args.ocultas.has(t.red));
+}
+
+/** Todas las tablas de la memoria con su red asignada, sin filtrar: base del inventario de
+ *  selección (Configuración de memorias) y de la descarga. Ej: san aporta 5 tablas. */
+export function tablasMemoriaConRed(t: TablasMemoria): MemoriaTable[] {
+  return seleccionarTablasMemoria({
+    san: [t.ucSanTable, t.sanTable, t.bajVentSanTable, t.sanAccTable, t.tuberiasSanTable],
+    ll: [t.llTable, t.llBajTable, t.llCanalTable, t.tuberiasLlTable],
+    af: [t.ucAfTable, t.afTable, t.accAfTable, t.accAfDiamTable, t.tuberiasAfTable],
+    aco: t.buildAcometidaTables(),
+    ac: [
+      t.ucAcTable,
+      t.acTable,
+      ...t.heaterTables,
+      t.accAcTable,
+      t.accAcDiamTable,
+      t.tuberiasAcTable,
+    ],
+    gas: [t.gasTable],
+    bom: t.buildBombaTables(),
+    ep: t.buildEpTables(),
+    rci: t.rciTables,
+    normativa: construirTablaNormativa(t.normChecks),
+    ocultas: new Set(),
+  });
+}
+
+/** Tablas finales de la memoria: fuera las redes ocultas y las tablas desmarcadas. La MISMA
+ *  lista alimenta la descarga y la vista previa. Ej: con «san|Redes sanitarias» excluida no sale. */
+export function tablasDeMemoria(
+  t: TablasMemoria,
+  ocultas: ReadonlySet<string>,
+  excluidasTablas?: ReadonlySet<string>,
+): MemoriaTable[] {
+  return tablasMemoriaConRed(t).filter(
+    (x) =>
+      (!x.red || !ocultas.has(x.red)) && (!x.red || !excluidasTablas?.has(`${x.red}|${x.title}`)),
+  );
 }
