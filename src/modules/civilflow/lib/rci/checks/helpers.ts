@@ -12,6 +12,7 @@ import type {
   RouteResult,
   Verificacion,
 } from '../types';
+import type { ClaseSoporte } from './supportSpacing';
 
 /** Centro real de un rociador dibujado (coordenadas en METROS). El `tipo` distingue los
  *  estándar (colgante/montante, a los que aplica la distancia perpendicular al muro) de los
@@ -22,6 +23,8 @@ export interface CentroRociador {
   tipo: 'colgante' | 'montante' | 'otro';
   fluye: boolean;
   ramalId: string;
+  /** Posición de arco (m) del rociador a lo largo de la polilínea del ramal (extremo físico). */
+  arco?: number;
 }
 
 /** Geometría del piso activo del visor para las verificaciones que dependen del dibujo:
@@ -29,21 +32,30 @@ export interface CentroRociador {
  *  ramal, sin tributarios); rocPts = centros reales de los rociadores. Coordenadas ya
  *  convertidas a METROS por el llamador. */
 export interface DibujoPiso {
+  /** Nombre legible del piso: distingue las filas cuando el informe evalúa varios pisos
+   *  (el diseño de un solo piso no lo necesita y conserva sus rótulos). */
+  piso?: string;
+  /** Avisos de apoyos del PROYECTO entero (montante entre pisos, ramal sin soportes): el
+   *  llamador los adjunta a un único dibujo para no duplicarlos. */
+  avisosApoyo?: import('./drawingSupports').AvisoApoyo[];
   planId?: string;
   muros: number[][][];
   ramPts: number[][][];
   rocPts?: CentroRociador[];
-  /** Colgantes soporte dibujados (transversal/longitudinal) en metros, con su posición de arco
-   *  a lo largo del ramal (m) y el Ø/material digitados del ramal anfitrión; si vienen en
-   *  «Auto»/vacíos, el chequeo usa el Ø calculado de esa tubería en la red. */
+  /** Soportes dibujados (colgante de gravedad, sísmico transversal/longitudinal, cuatro vías)
+   *  en metros, con su posición de arco a lo largo del ramal (m) y el Ø/material digitados del
+   *  ramal anfitrión; si vienen en «Auto»/vacíos, el chequeo usa el Ø calculado de esa tubería. */
   colgantes?: ColganteDibujo[];
+  /** Longitud real (m) de la polilínea de cada ramal, por su id de dibujo. */
+  ramLen?: Record<string, number>;
 }
 
 export interface ColganteDibujo {
   x: number;
   y: number;
   ramalId: string;
-  tipo: 'transversal' | 'longitudinal';
+  /** Clase normalizada: colgante de gravedad, soporte/riostra sísmica o cuatro vías. */
+  tipo: ClaseSoporte;
   /** Posición de arco (m) del vértice a lo largo del ramal. */
   arco: number;
   dn?: string;
@@ -186,6 +198,7 @@ export interface ChecksCtx {
   add: AddFn;
   addT: AddTFn;
   addR: AddRFn;
-  /** Geometría del piso activo (muros/ramales rci en metros); undefined = sin dibujo, no aplica. */
-  dibujo?: DibujoPiso;
+  /** Geometrías de los pisos a verificar (diseño: el piso activo del visor; informe: todos los
+   *  confirmados). Vacío = sin dibujo, las verificaciones de dibujo no aplican. */
+  dibujos: DibujoPiso[];
 }

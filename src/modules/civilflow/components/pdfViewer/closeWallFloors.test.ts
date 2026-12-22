@@ -1,9 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { revisarRciCierre } from './closeValidation';
+import { revisarRciCierre as revisarTodo } from './closeValidation';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoRamal } from '../../lib/PlanoEngine/PlanoState.ts';
 import { cmToPlanePx } from '../../lib/PlanoEngine/planoCoords.ts';
 import { R, makeAlertas, makeEngine, resetStorage, setLS } from './closeValidationTestHelpers.ts';
+
+// Estas pruebas aíslan muros y separaciones en trazos que omiten los apoyos.
+const revisarRciCierre = (...args: Parameters<typeof revisarTodo>) =>
+  revisarTodo(...args).filter((i) => i.regla !== 'Ramal sin soportes');
 
 const { alertas, onAlert } = makeAlertas();
 

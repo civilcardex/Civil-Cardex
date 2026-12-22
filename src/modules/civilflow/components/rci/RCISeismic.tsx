@@ -1,8 +1,8 @@
-/** Pestaña «Soportes» del diseño RCI (Red Contra Incendio): SOLO dos páginas — «Colgantes:
- *  criterios» (NFPA 13 cap. 17: separación máxima por Ø y dónde van) y «Riostras: criterios por
- *  zona» (cap. 18: dónde van los soportes sísmicos). Ej: sin diseño sísmico declarado, la
- *  segunda muestra el vacío con el salto a Entradas → Normativa local. */
-import { SecRci, SubTabsRci, useNavRci, type RciCtx, type SubItemRci } from './RCIUI.tsx';
+/** Criterios de soportes y riostras RCI (Red Contra Incendio) para la Guía de diseño:
+ *  «Colgantes: criterios» (NFPA 13 cap. 17: separación máxima por Ø y dónde van) y «Riostras:
+ *  criterios por zona» (cap. 18: dónde van los soportes sísmicos). Ej: sin diseño sísmico
+ *  declarado, las riostras se muestran igual como referencia con su aviso. */
+import { SecRci, type RciCtx } from './RCIUI.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';
 import TableScroll from '../shared/TableScroll.tsx';
 import { num } from '../../lib/rci/hydraulics.ts';
@@ -14,15 +14,8 @@ import {
   SIS_4V,
   type SismoK,
 } from '../../utils/rci/RCIRowsModelExtras.ts';
-import { colgConteo, COLG_MONT, type ColgK } from '../../utils/rci/seismicRows.ts';
+import { COLG_MONT, type ColgK } from '../../utils/rci/seismicRows.ts';
 import { SismoSvg, fmtNum } from './RCISvgSchemas.tsx';
-
-/** Las dos únicas páginas de Soportes (ped. usuario 2026-12-17): criterios de colgantes y
- *  criterios de riostras por zona. Sin conteos ni métricas en esta pestaña. */
-const SUBS: SubItemRci[] = [
-  { id: 'colgantes', titulo: 'Colgantes: criterios' },
-  { id: 'riostras', titulo: 'Riostras: criterios por zona' },
-];
 
 const TH10 = { ...TH, fontSize: 12 } as const;
 const TDC = { ...TD, fontSize: 14, padding: '2px 4px' } as const;
@@ -98,7 +91,7 @@ const REGLAS_COLGANTES: [string, string][] = [
 
 /** Página «Colgantes: criterios» (HTML colgHtml crit): dos tarjetas lado a lado — separación
  *  máxima por Ø del proyecto y dónde van los colgantes. Sin conteos en esta pestaña. */
-function ColgantesCriterios({ cg }: { cg: ColgK | null }) {
+export function ColgantesCriterios({ cg }: { cg: ColgK | null }) {
   return (
     <SecRci
       id="colgantes"
@@ -145,13 +138,13 @@ function ColgantesCriterios({ cg }: { cg: ColgK | null }) {
                     Material
                   </th>
                   <th scope="col" style={TH10}>
-                    Ø
+                    Diámetro
                   </th>
                   <th scope="col" style={TH10}>
-                    Máx. (m)
+                    D máx. (m)
                   </th>
                   <th scope="col" style={TH10}>
-                    Máx. (ft)
+                    D máx. (ft)
                   </th>
                 </tr>
               </thead>
@@ -249,26 +242,18 @@ function ColgantesCriterios({ cg }: { cg: ColgK | null }) {
     </SecRci>
   );
 }
-
-/** Pestaña Soportes: solo dos páginas separadas — Colgantes: criterios y Riostras: criterios
- *  por zona. Ej: <RciSismo ctx={ctx} /> dentro de RciDesign. */
-export function RciSismo({ ctx }: { ctx: RciCtx }) {
+/** Criterios de riostras sísmicas (NFPA 13 cap. 18) para la Guía de diseño: esquema y reglas
+ *  SIEMPRE consultables; si el proyecto no exige diseño sísmico se avisa que no aplican.
+ *  Ej: <RiostrasCriterios ctx={ctx} onIr={() => irGo(['entradas','local.reqSismo'])} />. */
+export function RiostrasCriterios({ ctx, onIr }: { ctx: RciCtx; onIr?: () => void }) {
   const { estado, R } = ctx;
-  const { irA, tab: navTab, sub: navSub } = useNavRci();
-
-  /* La sub abierta vive en la nav (fuente única): los saltos «Ir al dato» y los clics propios
-   * pasan por irA('sismo', sub) — sin estado local que sincronizar. */
-  const activa =
-    navTab === 'sismo' && navSub && SUBS.some((s) => s.id === navSub) ? navSub : SUBS[0].id;
-  const setSub = (s: string) => irA('sismo', s);
-
-  /* Colgantes: solo hacen falta los diámetros del proyecto para la tabla de separación. */
-  const CG: ColgK | null = colgConteo(R.edif, estado.pisos.rows, estado.sp, estado.redes);
-  const sinSismo = estado.local.reqSismo !== 'Sí';
-  const K: SismoK | null = sinSismo
-    ? null
-    : sismoConteo(R.edif, estado.pisos.rows, estado.sp, estado.local, estado.redes);
-
+  const K: SismoK | null = sismoConteo(
+    R.edif,
+    estado.pisos.rows,
+    estado.sp,
+    estado.local,
+    estado.redes,
+  );
   const ZS = zonaSis(estado);
   const zona = ZS.z;
   const cp = num(estado.local.cp);
@@ -278,101 +263,80 @@ export function RciSismo({ ctx }: { ctx: RciCtx }) {
       ? 'Zona baja: confirme con el código local si exige arriostramiento; esta guía queda como referencia'
       : `Zona ${zona.toLowerCase()}: aplique la guía completa`;
   const reglas = reglasSismo(K?.losaR ?? true, cp !== null ? fmtNum(cp, 2) : '0,50');
-
+  const sinSismo = estado.local.reqSismo !== 'Sí';
   return (
-    <SubTabsRci subs={SUBS} sub={activa} setSub={setSub}>
-      {activa === 'colgantes' ? (
-        <ColgantesCriterios cg={CG} />
-      ) : sinSismo ? (
-        <section className="card">
-          <div
-            style={{
-              padding: '20px 12px',
-              textAlign: 'center',
-              fontSize: 12.5,
-              color: 'var(--txt2)',
-            }}
-          >
-            El proyecto no tiene diseño sísmico de la red. Si el código local lo exige, responda
-            «Sí» en Entradas → Normativa local y elija la zona sísmica.
-            <div style={{ marginTop: 12 }}>
-              <button
-                type="button"
-                onClick={() => irA('entradas', 'normativa', 'local.reqSismo')}
-                style={BTN_IR}
-              >
-                Ir al dato
-              </button>
-            </div>
-          </div>
-        </section>
-      ) : K ? (
-        <SecRci
-          id="sismo"
-          titulo="Dónde van los soportes sísmicos"
-          nota={`${zTxt} · NFPA 13 cap. 18 · indicativa`}
-          icono="/iconos/donde_van_soportes_sismicos.webp"
+    <SecRci
+      id="sismo"
+      titulo="Dónde van los soportes sísmicos"
+      nota={`${zTxt} · NFPA 13 cap. 18 · indicativa`}
+      icono="/iconos/donde_van_soportes_sismicos.webp"
+    >
+      {sinSismo ? (
+        <div
+          style={{
+            border: '1px solid var(--warn)',
+            borderRadius: 6,
+            padding: '8px 10px',
+            marginBottom: 10,
+            fontSize: 12.5,
+            color: 'var(--txt2)',
+          }}
         >
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-              gap: 12,
-              alignItems: 'start',
-            }}
-          >
-            <SismoSvg losaRestr={K.losaR} />
-            <table
-              className="tbl"
-              style={{ fontSize: 12, borderCollapse: 'collapse', width: '100%' }}
-            >
-              <tbody>
-                {reglas.map(([a, b]) => (
-                  <tr key={a}>
-                    <th
-                      scope="row"
-                      style={{
-                        textAlign: 'left',
-                        padding: '4px 6px',
-                        borderBottom: '1px solid var(--line)',
-                        color: 'var(--txt2)',
-                        fontSize: 11,
-                        whiteSpace: 'nowrap',
-                        verticalAlign: 'top',
-                      }}
-                    >
-                      {a}
-                    </th>
-                    <td
-                      style={{
-                        padding: '4px 6px',
-                        borderBottom: '1px solid var(--line)',
-                        fontSize: 14,
-                        color: 'var(--txt)',
-                      }}
-                    >
-                      {b}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p style={{ margin: '8px 0 0', fontSize: 11, color: 'var(--txt3)' }}>
-            Cada riostra se diseña con Cp, la carga de su zona de influencia y las tablas de NFPA
-            13.
-          </p>
-        </SecRci>
-      ) : (
-        <section className="card">
-          <div style={{ padding: '16px 12px', fontSize: 12.5, color: 'var(--txt2)' }}>
-            Sin edificio calculado todavía: confirme planos y complete la ruta de gabinetes para
-            estimar las riostras.
-          </div>
-        </section>
-      )}
-    </SubTabsRci>
+          El proyecto no tiene diseño sísmico de la red: estas reglas quedan como referencia y no
+          aplican hasta responder «Sí» en Entradas → Normativa local.
+          {onIr ? (
+            <button type="button" onClick={onIr} style={{ ...BTN_IR, marginLeft: 8 }}>
+              Ir al dato
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 12 }}>
+        <SismoSvg losaRestr={K?.losaR ?? true} />
+        <table
+          className="tbl"
+          style={{
+            minWidth: 0,
+            fontSize: 12,
+            borderCollapse: 'collapse',
+            width: '100%',
+          }}
+        >
+          <tbody>
+            {reglas.map(([a, b]) => (
+              <tr key={a}>
+                <th
+                  scope="row"
+                  style={{
+                    textAlign: 'left',
+                    padding: '4px 6px',
+                    borderBottom: '1px solid var(--line)',
+                    color: 'var(--txt2)',
+                    fontSize: 11,
+                    whiteSpace: 'nowrap',
+                    verticalAlign: 'top',
+                  }}
+                >
+                  {a}
+                </th>
+                <td
+                  style={{
+                    padding: '4px 6px',
+                    borderBottom: '1px solid var(--line)',
+                    fontSize: 14,
+                    color: 'var(--txt)',
+                  }}
+                >
+                  {b}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p style={{ margin: '8px 0 0', fontSize: 11, color: 'var(--txt3)' }}>
+        Cada riostra se diseña con Cp, la carga de su zona de influencia y las tablas de NFPA 13.
+      </p>
+    </SecRci>
   );
 }
-
-export default RciSismo;

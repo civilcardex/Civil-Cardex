@@ -1,6 +1,8 @@
 // Verificaci?n RCI (Red Contra Incendio) al cerrar el dibujo: extra?da de
 // closeValidation.ts (etapa 3 del programa de desmonolitizaci?n) sin cambio de
 // comportamiento; closeValidation.ts re-exporta revisarRciCierre.
+import { revisarApoyos, type PisoApoyos } from '../../lib/rci/checks/drawingSupports';
+import { factorMPorPx } from '../../lib/PlanoEngine/planoCoords';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
 import { pisoLbl } from '../../constants';
@@ -35,6 +37,7 @@ function numPositivo(v: unknown): number | null {
 /** Fila del espejo «rci_estado_vivo»: S/L/riesgo/tipo por planId más los globales del proyecto; espejo que la pestaña de diseño lee sin el visor abierto. Ej: {pisos:{rows:[{planId:'P1', S:4.3}]}, roc:{S:4.3}}. */
 type EstadoVivoRci = {
   clas?: { riesgo?: string };
+  local?: { reqSismo?: unknown; losaRestr?: unknown };
   pisos?: {
     rows?: Array<{
       planId?: unknown;
@@ -144,6 +147,9 @@ export function revisarRciCierre(
 ): IncidenciaRci[] {
   const incidencias: IncidenciaRci[] = [];
   const est = leerEstadoVivo();
+  /* El diseño sísmico es una decisión del proyecto: sin «Sí» no se emiten incidencias sísmicas
+   * (los símbolos dibujados se conservan, pero no se evalúan como incumplimiento). */
+  const reqSismo = String(est?.local?.reqSismo ?? '') === 'Sí';
   const cacheTrazos = new Map<string, { ramales?: RamalRciIn[]; guideLines?: MuroLike[] } | null>();
   const trazosDe = (id: string | number) => {
     const key = String(id);
@@ -168,6 +174,15 @@ export function revisarRciCierre(
   const dmActivo = filaDeEstado(est, activoKey)
     ? distanciaMaximaMuroRci(riesgoDeEstado(est, activoKey), dmuroDeEstado(est, activoKey))
     : (eng.dmuroRci ?? distanciaMaximaMuroRci('', null));
+  const pisos: PisoApoyos[] = [
+    {
+      planId: activoKey,
+      label: pisoDePlan(planActivo, activoKey, nptDeEstado(est, activoKey)),
+      npt: nptDeEstado(est, activoKey),
+      doc: eng,
+      mPorPx: factorMPorPx(eng.scaleM),
+    },
+  ];
   evaluarPisoRci(
     {
       piso: pisoDePlan(planActivo, activoKey, nptDeEstado(est, activoKey)),
@@ -178,6 +193,7 @@ export function revisarRciCierre(
       sM: sActivo,
       dmM: dmActivo,
       lM: lDeEstado(est, activoKey),
+      reqSismo,
       engineDe: (muros) => engineDeDoc(muros, eng.ramales, eng.scaleM),
     },
     incidencias,
@@ -191,6 +207,13 @@ export function revisarRciCierre(
     const key = String(plan.id);
     // Escala del DOC (como el dibujo memo de RCIDesign): metros por px con que se guardó ese piso.
     const scaleM = escalaDeDoc(plan.id) ?? 0.5;
+    pisos.push({
+      planId: key,
+      label: pisoDePlan(plan, key, nptDeEstado(est, key)),
+      npt: nptDeEstado(est, key),
+      doc,
+      mPorPx: factorMPorPx(scaleM),
+    });
     const sM = sDeEstado(est, key);
     const ramales = (doc.ramales || []) as unknown[];
     evaluarPisoRci(
@@ -203,10 +226,12 @@ export function revisarRciCierre(
         sM,
         dmM: distanciaMaximaMuroRci(riesgoDeEstado(est, key), dmuroDeEstado(est, key)),
         lM: lDeEstado(est, key),
+        reqSismo,
         engineDe: (muros) => engineDeDoc(muros, ramales, scaleM),
       },
       incidencias,
     );
   }
+  incidencias.push(...revisarApoyos(pisos, reqSismo, est?.local?.losaRestr === 'Sí'));
   return incidencias;
 }

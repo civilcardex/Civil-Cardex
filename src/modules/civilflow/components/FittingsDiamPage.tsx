@@ -18,12 +18,18 @@ import {
 } from '../utils/fixtureEvents.ts';
 
 const SOPORTE_RCI_IDS = new Set([
+  'colgante',
   'colganteTransversal',
   'colganteLongitudinal',
   'riostraLat',
   'riostraLon',
   'riostra4v',
 ]);
+
+/** Ids legados que se cuentan con su función equivalente (no se suman dos veces). */
+const SOPORTE_ALIAS: Record<string, string> = {
+  colganteLongitudinal: 'riostraLon',
+};
 
 const TH: React.CSSProperties = {
   fontSize: 11,
@@ -167,17 +173,18 @@ const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
   const soportes = useMemo(() => {
     if (net !== 'rci') return [];
     const cols = [
-      { id: 'colganteTransversal', label: 'Colg. transversal' },
-      { id: 'colganteLongitudinal', label: 'Colg. longitudinal' },
-      { id: 'riostraLat', label: 'Riostra transversal' },
-      { id: 'riostraLon', label: 'Riostra longitudinal' },
+      { id: 'colgante', label: 'Colgante' },
+      { id: 'colganteTransversal', label: 'Soporte sísmico transversal' },
+      { id: 'riostraLat', label: 'Riostra sísmica transversal' },
+      { id: 'riostraLon', label: 'Riostra sísmica longitudinal' },
       { id: 'riostra4v', label: 'Cuatro vías' },
     ] as const;
     const porDiam = new Map<string, Record<string, number>>();
     for (const r of rows) {
-      if (!cols.some((c) => c.id === r.acc.id)) continue;
+      const id = SOPORTE_ALIAS[r.acc.id] || r.acc.id;
+      if (!cols.some((c) => c.id === id)) continue;
       const fila = porDiam.get(r.diam) || {};
-      fila[r.acc.id] = (fila[r.acc.id] || 0) + r.count;
+      fila[id] = (fila[id] || 0) + r.count;
       porDiam.set(r.diam, fila);
     }
     return [...porDiam.entries()]
@@ -291,10 +298,10 @@ const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
                   </th>
                   {(
                     [
-                      'Colg. transversal',
-                      'Colg. longitudinal',
-                      'Riostra transversal',
-                      'Riostra longitudinal',
+                      'Colgante',
+                      'Soporte sísmico transversal',
+                      'Riostra sísmica transversal',
+                      'Riostra sísmica longitudinal',
                       'Cuatro vías',
                     ] as const
                   ).map((l) => (
@@ -315,8 +322,8 @@ const AccesoriosDiamPage = memo(function AccesoriosDiamPage({
                     </td>
                     {(
                       [
+                        'colgante',
                         'colganteTransversal',
-                        'colganteLongitudinal',
                         'riostraLat',
                         'riostraLon',
                         'riostra4v',

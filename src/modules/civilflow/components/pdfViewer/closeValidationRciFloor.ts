@@ -16,6 +16,12 @@ import {
 import { factorMPorPx, pxToM } from '../../lib/PlanoEngine/planoCoords.ts';
 import { round2 } from '../../../../utils/round.ts';
 import type { IPlanoEngineCore } from '../../lib/PlanoEngine/PlanoState.ts';
+import {
+  claseSoporte,
+  evaluarSoportes,
+  type RocArco,
+  type SoportePunto,
+} from '../../lib/rci/checks/supportSpacing.ts';
 
 /** Una incidencia del resumen RCI al cerrar: qué piso, qué elemento, qué regla y cuánto mide vs su límite (metros; null si la regla no se pudo medir, ej: falta S). */
 export type IncidenciaRci = {
@@ -38,6 +44,9 @@ export type RamalRciIn = {
   accesorioInicio?: string;
   accesorioFin?: string;
   accMed?: Record<string, string>;
+  /** Ø y material del ramal (para los límites de soportes por diámetro). */
+  diametro?: string;
+  material?: string;
 };
 
 /** Guía (línea de dibujo) que puede ser muro (esMuro) para la verificación RCI. */
@@ -54,6 +63,8 @@ export type PisoRciCtx = {
   sM: number | null;
   dmM: number;
   lM: number | null;
+  /** ¿El proyecto requiere diseño sísmico? Sin ello no se emiten incidencias sísmicas. */
+  reqSismo?: boolean;
   /** Motor mínimo (solo guideLines/ramales/scaleM/pxToM lee analizarMurosTrazo) con el set de muros dado — permite el 2.º pase DMR excluyendo muros ya denunciados por el mínimo. */
   engineDe: (muros: MuroLike[]) => IPlanoEngineCore;
 };
@@ -110,6 +121,14 @@ function direccionEnPunto(pts: number[][], p: number[]): [number, number] | null
   const dy = b[1] - a[1];
   const l = Math.hypot(dx, dy);
   return l > 1e-9 ? [dx / l, dy / l] : null;
+}
+
+/** Arco (px) de un vértice a lo largo de la polilínea: la distancia real de recorrido. */
+function arcoEn(pts: number[][], idx: number): number {
+  let s = 0;
+  for (let i = 0; i < idx && i + 1 < pts.length; i++)
+    s += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+  return s;
 }
 
 /** Centros de rociador de un ramal (extremos y accMed marcados rociador, fluyan o no — están físicamente ahí). */
@@ -451,6 +470,70 @@ export function evaluarPisoRci(ctx: PisoRciCtx, out: IncidenciaRci[]): void {
         medida: v.d * mPorPx,
         limite: ctx.lM,
       });
+  }
+  /* Soportes y riostras: separación por intervalo con el límite de su clase/Ø, extremo
+   * remoto y ausencia de apoyos. Mismos criterios que la página de Soportes
+   * (supportSpacing), medidos por el recorrido real. Las restricciones sísmicas solo se
+   * reportan con diseño sísmico requerido. */
+  {
+    const soportes: SoportePunto[] = [];
+    const ramLen: Record<string, number> = {};
+    const rocArcos: RocArco[] = [];
+    for (const r of ctx.ramales) {
+      const pts = r.pts as number[][];
+      if (!pts || pts.length < 2) continue;
+      const id = String(r.id || r.label || '');
+      ramLen[id] = arcoEn(pts, pts.length - 1) * mPorPx;
+      for (const c of centrosRociadorDe(r)) {
+        const idx = pts.findIndex((p) => p === c.pt);
+        if (idx >= 0) rocArcos.push({ ramalId: id, arco: arcoEn(pts, idx) * mPorPx });
+      }
+      const push = (v: string | undefined, idx: number | undefined): void => {
+        if (!v || idx === undefined || !pts[idx]) return;
+        const clase = claseSoporte(v);
+        if (!clase || clase === 'cuatroVias' || (!ctx.reqSismo && clase !== 'gravedad')) return;
+        soportes.push({
+          ramalId: id,
+          clase,
+          arco: arcoEn(pts, idx) * mPorPx,
+          dn: r.diametro,
+          mat: r.material,
+        });
+      };
+      push(r.accesorioInicio, 0);
+      for (const [k, v] of Object.entries(r.accMed || {})) {
+        const m = k.match(/^accMed(\d+)$/);
+        if (m) push(v, +m[1]);
+      }
+      push(r.accesorioFin, pts.length - 1);
+    }
+    if (soportes.length) {
+      const rep = evaluarSoportes({ soportes, ramLen, rocArcos });
+      const volcar = (grupo: typeof rep.gravedad, regla: string, sismica: boolean): void => {
+        if (sismica && !ctx.reqSismo) return;
+        for (const x of grupo.incs)
+          out.push({
+            piso: ctx.piso,
+            elemento: `${x.ramal} · ${x.clase}`,
+            regla,
+            medida: round2(x.medida),
+            limite: round2(x.limite),
+            detalle: `Exceso ${round2(x.exceso)} m`,
+          });
+        for (const p of grupo.pend)
+          out.push({
+            piso: ctx.piso,
+            elemento: 'Soportes',
+            regla,
+            medida: null,
+            limite: null,
+            detalle: p,
+          });
+      };
+      volcar(rep.gravedad, 'Separación entre colgantes', false);
+      volcar(rep.sismico, 'Separación de soportes sísmicos y riostras', true);
+      volcar(rep.extremo, 'Distancia del último soporte al rociador extremo', false);
+    }
   }
 }
 

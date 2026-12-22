@@ -7,101 +7,24 @@ import { escalaDeDoc } from '../../utils/planScale.ts';
 import { factorMPorPx } from '../../lib/PlanoEngine/planoCoords.ts';
 import { puntoEnORectangulo } from '../../lib/shared/geometry.ts';
 import { rociadorFluye } from '../../lib/PlanoEngine/RCIAutoDraw.ts';
-import type { CentroRociador, ColganteDibujo, DibujoPiso } from '../../lib/rci/checks.ts';
+import type { DibujoPiso } from '../../lib/rci/checks.ts';
+import { dibujoDeDoc, mPorPxDePlan } from '../../utils/rci/dibujoPiso.ts';
 import type { RciCtx } from './RCIUI.tsx';
 
 /** Lee del doc de trazos, en metros, la geometría del piso activo para las verificaciones y el
  *  rectángulo de fuego. Ej: planIdActivo '5' y tick nuevo → dibujo/rectFuego del plano 5 frescos. */
 export function useRciDrawingSync(planIdActivo: string | null, trazosTick: number) {
-  /** Geometría del piso activo para las verificaciones de dibujo (muros vs ramales, ped.
-   *  usuario): guías marcadas esMuro + ramales rci (Red Contra Incendio) del doc de trazos, convertidos px→m con la
-   *  escala del doc. Sin piso activo no hay verificación de muros. */
-  const dibujo = useMemo<DibujoPiso | null>(() => {
-    if (!planIdActivo) return null;
-    const doc = leerDocDePlan(planIdActivo) as unknown as {
-      ramales?: Array<{
-        id?: string;
-        net?: string;
-        tipo?: string;
-        pts?: number[][];
-        diametro?: string;
-        material?: string;
-        accesorioInicio?: string;
-        accesorioFin?: string;
-        accMed?: Record<string, string>;
-      }>;
-      guideLines?: Array<{ esMuro?: boolean; pts?: number[][] }>;
-    } | null;
-    if (!doc) return null;
-    const mPorPx = factorMPorPx(escalaDeDoc(planIdActivo) ?? 0.5);
-    const conv = (pts: number[][]): number[][] => pts.map(([x, y]) => [x * mPorPx, y * mPorPx]);
-    /* Centros REALES de los rociadores (inicio/fin/cuerpo, fluyan o no). Los círculos de radio
-       S se trazan sobre estos centros; la verificación de muro mide la perpendicular desde
-       cada centro, no desde el ramal. */
-    const rocPts: CentroRociador[] = [];
-    const colgantes: ColganteDibujo[] = [];
-    const tipoDe = (v: string): CentroRociador['tipo'] => {
-      const base = v.split('#')[0].replace(/NF$/, '');
-      if (base === 'rociadorMontante') return 'montante';
-      if (base === 'rociador') return 'colgante';
-      return 'otro';
-    };
-    for (const r of doc.ramales || []) {
-      if (r.net !== 'rci' || r.tipo === 'tributario' || !r.pts) continue;
-      const id = r.id || '';
-      const añadir = (v: string | undefined, pt: number[] | undefined): void => {
-        if (!v || !/rociador/i.test(v) || !pt) return;
-        const [x, y] = conv([pt])[0];
-        rocPts.push({ x, y, tipo: tipoDe(v), fluye: rociadorFluye(v), ramalId: id });
-      };
-      añadir(r.accesorioInicio, r.pts[0]);
-      añadir(r.accesorioFin, r.pts[r.pts.length - 1]);
-      for (const [k, v] of Object.entries(r.accMed || {})) {
-        const m = k.match(/^accMed(\d+)$/);
-        if (m) añadir(v, r.pts[+m[1]]);
-      }
-      /* Colgantes soporte dibujados (transversal/longitudinal): posición de arco (m) del
-       * vértice a lo largo del ramal para medir la separación entre ellos. */
-      for (const [k, v] of Object.entries(r.accMed || {})) {
-        const tipo =
-          v === 'colganteTransversal'
-            ? 'transversal'
-            : v === 'colganteLongitudinal'
-              ? 'longitudinal'
-              : null;
-        if (!tipo) continue;
-        const m = k.match(/^accMed(\d+)$/);
-        if (!m) continue;
-        const idx = +m[1];
-        const pt = r.pts[idx];
-        if (!pt) continue;
-        let arco = 0;
-        for (let j = 0; j < idx; j++)
-          arco += Math.hypot(r.pts[j + 1][0] - r.pts[j][0], r.pts[j + 1][1] - r.pts[j][1]);
-        const [x, y] = conv([pt])[0];
-        colgantes.push({
-          x,
-          y,
-          ramalId: id,
-          tipo,
-          arco: arco * mPorPx,
-          dn: r.diametro,
-          mat: r.material,
-        });
-      }
-    }
-    return {
-      planId: planIdActivo,
-      muros: (doc.guideLines || []).filter((g) => g.esMuro).map((g) => conv(g.pts || [])),
-      ramPts: (doc.ramales || [])
-        .filter((r) => r.net === 'rci' && r.tipo === 'ramal')
-        .map((r) => conv(r.pts || [])),
-      rocPts,
-      colgantes,
-    };
+  /** Geometría del piso activo para las verificaciones de dibujo (misma construcción que la
+   *  memoria: dibujoPiso.dibujoDeDoc). Sin piso activo no hay verificación de muros. */
+  const dibujo = useMemo<DibujoPiso | null>(
+    () =>
+      planIdActivo
+        ? dibujoDeDoc(planIdActivo, leerDocDePlan(planIdActivo), mPorPxDePlan(planIdActivo))
+        : null,
     // ponytail: trazosTick es la dependencia viva — el doc se re-lee de localStorage por tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planIdActivo, trazosTick]);
+    [planIdActivo, trazosTick],
+  );
   /** Rectángulo de fuego DEFINIDO (área esRectFuego del piso activo) para la sub Rociadores →
    *  Rectángulo de fuego: polígono/rociadores en m + conteo real de ramales y rociadores
    *  dentro (ray casting). Presente solo si el usuario lo marcó en el dibujo. */

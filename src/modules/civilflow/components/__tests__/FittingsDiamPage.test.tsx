@@ -70,7 +70,7 @@ it('RCI en Auto: muestra Ø resuelto y mueve Colgante transversal fuera del resu
     const soporteRows = [...tables[1].tBodies[0].rows].map((tr) =>
       [...tr.cells].map((td) => td.textContent?.trim()),
     );
-    expect(soporteRows).toEqual([['1"', '1', '—', '—', '—', '—', '1']]);
+    expect(soporteRows).toEqual([['1"', '—', '1', '—', '—', '—', '1']]);
   } finally {
     await unmount();
   }

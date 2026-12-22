@@ -1,9 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { revisarRciCierre } from './closeValidation';
+import { revisarRciCierre as revisarTodo } from './closeValidation';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanoRamal } from '../../lib/PlanoEngine/PlanoState.ts';
 import { cmToPlanePx } from '../../lib/PlanoEngine/planoCoords.ts';
 import { R, makeAlertas, makeEngine, resetStorage, setLS } from './closeValidationTestHelpers.ts';
+
+// Estas pruebas aíslan muros y separaciones en trazos que omiten los apoyos.
+const revisarRciCierre = (...args: Parameters<typeof revisarTodo>) =>
+  revisarTodo(...args).filter((i) => i.regla !== 'Ramal sin soportes');
 
 const { alertas, onAlert } = makeAlertas();
 
@@ -51,6 +55,51 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
       dmuroRci: o.dmuroRci ?? null,
       guideLines: o.guideLines ?? [],
     }) as unknown as PlanoEngine;
+
+  it('detecta el recorrido completo sin soportes incluso sin muros', () => {
+    const eng = engRci([
+      RC({
+        pts: [
+          [0, 0],
+          [PX(3), 0],
+          [PX(3), PX(3)],
+        ],
+      }),
+    ]);
+    const aviso = revisarTodo(eng, planos1, 1).find((i) => i.regla === 'Ramal sin soportes');
+    expect(aviso?.medida).toBeCloseTo(6);
+    expect(aviso?.limite).toBeCloseTo(4.57);
+  });
+
+  it('une un montante vivo con el piso guardado por cota al cerrar', () => {
+    const m = { id: 'M1', tipo: 'montante', net: 'rci', x: 0, y: 0 };
+    const ramal = RC({
+      pts: [
+        [0, 0],
+        [PX(2), 0],
+      ],
+      accesorioInicio: 'riostra4v',
+      accesorioFin: 'colgante',
+    });
+    setLS('civilflow_trazos_2', { bajantes: [m], ramales: [ramal] });
+    setLS('civilflow_rci_estado_vivo', {
+      local: { reqSismo: 'Sí' },
+      pisos: {
+        rows: [
+          { planId: '1', npt: 0 },
+          { planId: '2', npt: 8 },
+        ],
+      },
+    });
+    const eng = Object.assign(engRci([ramal]), { bajantes: [m] });
+    const planes = [
+      { id: 1, nivel: 1, status: 'confirmed' },
+      { id: 2, nivel: 2, status: 'confirmed' },
+    ] as never;
+    expect(revisarTodo(eng, planes, 1)).toContainEqual(
+      expect.objectContaining({ elemento: 'M1', medida: 8, limite: 7.6 }),
+    );
+  });
 
   it('ramal en L junto a dos muros: 2 incidencias (mín + DMR)', () => {
     // Cabeza pegada al muro horizontal (60 px = 0,08 m < 0,10) y el tramo vertical del quiebre
@@ -439,5 +488,51 @@ describe('revisarRciCierre — muros y separaciones RCI al cierre', () => {
     expect(inc).toHaveLength(1);
     expect(inc[0].regla).toBe('Distancia máxima a muro (DMR)');
     expect(inc[0].medida).toBeCloseTo(3, 5);
+  });
+
+  it('soportes: un intervalo sobre el límite de su Ø se reporta al cerrar', () => {
+    setLS('civilflow_rci_estado_vivo', { pisos: { rows: [{ planId: '1', S: 4, L: 3 }] } });
+    const eng = engRci([
+      RC({
+        diametro: '1"',
+        material: 'Acero SCH 40',
+        pts: [
+          [0, 0],
+          [PX(2), 0],
+          [PX(6), 0],
+        ],
+        accMed: { accMed1: 'colgante', accMed2: 'colgante' },
+      }),
+    ]);
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert).filter(
+      (i) => i.regla === 'Separación entre colgantes',
+    );
+    expect(inc).toHaveLength(1);
+    expect(inc[0].medida).toBeCloseTo(4, 5);
+    expect(inc[0].limite).toBeCloseTo(3.66, 5);
+  });
+
+  it.each([
+    ['Sí', 1],
+    ['No', 0],
+  ])('riostras sísmicas al cerrar: reqSismo=%s → %i incidencia(s)', (req, n) => {
+    setLS('civilflow_rci_estado_vivo', {
+      local: { reqSismo: req },
+      pisos: { rows: [{ planId: '1', S: 4, L: 3 }] },
+    });
+    const eng = engRci([
+      RC({
+        pts: [
+          [0, 0],
+          [PX(2), 0],
+          [PX(16), 0],
+        ],
+        accMed: { accMed1: 'riostraLat', accMed2: 'riostraLat' },
+      }),
+    ]);
+    const inc = revisarRciCierre(eng, planos1, 1, onAlert).filter(
+      (i) => i.regla === 'Separación de soportes sísmicos y riostras',
+    );
+    expect(inc).toHaveLength(n);
   });
 });

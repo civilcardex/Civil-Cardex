@@ -5,6 +5,11 @@
 
 import { PIPES } from '../../lib/rci/tables.ts';
 import { num } from '../../lib/rci/hydraulics.ts';
+import {
+  COLG_MONT as COLG_MONT_CRITERIO,
+  SIS_LIMITES,
+  separacionMaxColgante,
+} from '../../lib/rci/checks/supportCriteria.ts';
 import { txt } from './RCIRowsModel2.ts';
 import type {
   Edificio,
@@ -19,9 +24,9 @@ import type {
 /* ============================ 7. Soportes sísmicos ============================ */
 
 /** NFPA 13 cap. 18: separación máxima entre riostras laterales / longitudinales / de cuatro vías de un montante (m). */
-export const SIS_LAT = 12.2;
-export const SIS_LONG = 24.4;
-export const SIS_4V = 7.6;
+export const SIS_LAT = SIS_LIMITES.transversal;
+export const SIS_LONG = SIS_LIMITES.longitudinal;
+export const SIS_4V = SIS_LIMITES.cuatroVias;
 
 /**
  * Diámetro en pulgadas de una tubería comercial: catálogo PIPES del material o, si no está,
@@ -76,35 +81,12 @@ interface SismoHolg {
 /* ============================ Colgantes (NFPA 13 cap. 17) ============================ */
 
 /** Separación máxima entre colgantes ≤7,6 m en montantes (base, pisos alternos y arriba). */
-export const COLG_MONT = 7.6;
+export const COLG_MONT = COLG_MONT_CRITERIO;
 
-/** Tabla 17.4.2.2.1(a) del HTML (a confirmar en la edición vigente): [tope pulgadas, sep. máx. m]. */
-const COLG_T: Record<'acero' | 'cpvc', [number, number][]> = {
-  acero: [
-    [1.25, 3.66],
-    [99, 4.57],
-  ],
-  cpvc: [
-    [0.75, 1.68],
-    [1, 1.83],
-    [1.25, 1.98],
-    [1.5, 2.13],
-    [2, 2.44],
-    [2.5, 2.74],
-    [99, 3.05],
-  ],
-};
-
-/** Separación máxima entre colgantes (m) para material/Ø dados; null = sin criterio (PVC C900
- *  enterrado o diámetro no resoluble). Ej: colgSep('Acero SCH 40', '1"') = 3.66. */
-export function colgSep(mat: unknown, dn: unknown): number | null {
-  const m = txt(mat) || 'Acero SCH 40';
-  if (/C900/.test(m)) return null;
-  const i = inchOf(m, dn);
-  if (!i) return null;
-  const T = /CPVC/.test(m) ? COLG_T.cpvc : COLG_T.acero;
-  return (T.find(([d]) => i <= d + 1e-9) || T[T.length - 1])[1];
-}
+/** Separación máxima entre colgantes (m) para material/Ø dados; null = sin criterio. Delegado
+ *  a los criterios compartidos de lib/rci/checks/supportCriteria.ts (una sola tabla).
+ *  Ej: colgSep('Acero SCH 40', '1"') = 3.66. */
+export const colgSep = separacionMaxColgante;
 
 export interface ColgTip {
   id: string;

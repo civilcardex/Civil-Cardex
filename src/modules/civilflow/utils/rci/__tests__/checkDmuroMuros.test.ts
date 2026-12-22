@@ -24,10 +24,10 @@ const checkCruce = (L: Verificacion[]) =>
 /** Busca la verificación de separación entre colgantes por su rótulo exacto. */
 const checkColgantes = (L: Verificacion[]) =>
   L.find((v) => v.lab === 'Separación entre colgantes según Ø');
-/** Colgantes a 4,00 m de arco sobre el trazo RRCI1, Ø según el caso. */
+/** Colgantes de gravedad a 4,00 m de arco sobre el trazo RRCI1, Ø según el caso. */
 const colgantesDe = (dn: string, mat: string, ramalId = 'RRCI1') => [
-  { x: 1, y: 1, ramalId, tipo: 'transversal' as const, arco: 1, dn, mat },
-  { x: 5, y: 1, ramalId, tipo: 'transversal' as const, arco: 5, dn, mat },
+  { x: 1, y: 1, ramalId, tipo: 'gravedad' as const, arco: 1, dn, mat },
+  { x: 5, y: 1, ramalId, tipo: 'gravedad' as const, arco: 5, dn, mat },
 ];
 /** Estado con id de trazo al ramal R1 del ejemplo (dn 'auto' en la fila de la red). */
 const estadoConRRCI1 = () => {
@@ -209,8 +209,8 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
       colgantes: colgantesDe('auto', ''),
     });
     const v = checkColgantes(L);
-    expect(v?.st).not.toBe('PENDIENTE');
-    expect(v?.val).toMatch(/con Ø 1/);
+    expect(v?.st).toBe('CUMPLE');
+    expect(v?.val).toContain('1 intervalo');
   });
 
   it('COLGANTES: el Ø digitado del trazo manda sobre el calculado', () => {
@@ -235,7 +235,6 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
     const v = checkColgantes(L);
     /* Hueco de 4,00 m con Ø 1″ digitado: máximo 3,66 m. */
     expect(v?.st).toBe('NO CUMPLE');
-    expect(v?.val).toContain('Ø 1"');
     expect(v?.val).toContain('3,66');
   });
 
@@ -257,6 +256,118 @@ describe('verificación de dibujo: mínimo rociador–muro y cruce (la DMR es so
     });
     const v = checkColgantes(L);
     expect(v?.st).toBe('PENDIENTE');
-    expect(v?.val).toContain('sin Ø de acero resoluble');
+    expect(v?.val).toContain('sin Ø/material resoluble');
+  });
+
+  it('COLGANTES: cada intervalo contra su propio límite (4,40 m en 2" no oculta 3,90 m en 1")', () => {
+    /* Antes se comparaba solo el mayor hueco absoluto (4,40 m ≤ 4,57 de 2″ → CUMPLE),
+     *  ocultando que 3,90 m supera los 3,66 m de 1″. */
+    const L = checks(st, R, {
+      muros: [],
+      ramPts: [],
+      colgantes: [
+        { x: 0, y: 0, ramalId: 'RRCI9', tipo: 'gravedad', arco: 0, dn: '2"', mat: 'Acero SCH 40' },
+        {
+          x: 0,
+          y: 0,
+          ramalId: 'RRCI9',
+          tipo: 'gravedad',
+          arco: 4.4,
+          dn: '2"',
+          mat: 'Acero SCH 40',
+        },
+        {
+          x: 0,
+          y: 0,
+          ramalId: 'RRCI9',
+          tipo: 'gravedad',
+          arco: 8.3,
+          dn: '1"',
+          mat: 'Acero SCH 40',
+        },
+      ],
+    });
+    const v = checkColgantes(L);
+    expect(v?.st).toBe('NO CUMPLE');
+    expect(v?.val).toContain('3,90');
+  });
+
+  const conSismo = { ...st, local: { ...st.local, reqSismo: 'Sí' } };
+  it('sin diseño sísmico no evalúa las riostras', () => {
+    const filas = checks(st, R, {
+      muros: [],
+      ramPts: [],
+      colgantes: [{ x: 0, y: 0, ramalId: 'R1', tipo: 'riostraTransversal', arco: 0 }],
+    });
+    expect(filas.some((f) => f.lab === 'Separación de soportes sísmicos y riostras')).toBe(false);
+  });
+
+  it('RIOSTRAS: separación sísmica por tipo con su límite (12,20 m transversal)', () => {
+    const L = checks(conSismo, R, {
+      muros: [],
+      ramPts: [],
+      colgantes: [
+        {
+          x: 0,
+          y: 0,
+          ramalId: 'RRCI7',
+          tipo: 'soporteTransversal',
+          arco: 0,
+          dn: '2"',
+          mat: 'Acero SCH 40',
+        },
+        {
+          x: 0,
+          y: 0,
+          ramalId: 'RRCI7',
+          tipo: 'soporteTransversal',
+          arco: 13,
+          dn: '2"',
+          mat: 'Acero SCH 40',
+        },
+      ],
+    });
+    const v = L.find((x) => x.lab === 'Separación de soportes sísmicos y riostras');
+    expect(v?.st).toBe('NO CUMPLE');
+    expect(v?.val).toContain('12,20');
+  });
+
+  it('RIOSTRAS: el soporte y la riostra transversal NO se agrupan entre sí', () => {
+    const L = checks(conSismo, R, {
+      muros: [],
+      ramPts: [],
+      colgantes: [
+        {
+          x: 0,
+          y: 0,
+          ramalId: 'RRCI8',
+          tipo: 'soporteTransversal',
+          arco: 0,
+          dn: '2"',
+          mat: 'Acero SCH 40',
+        },
+        {
+          x: 0,
+          y: 0,
+          ramalId: 'RRCI8',
+          tipo: 'riostraTransversal',
+          arco: 10,
+          dn: '2"',
+          mat: 'Acero SCH 40',
+        },
+        {
+          x: 0,
+          y: 0,
+          ramalId: 'RRCI8',
+          tipo: 'soporteTransversal',
+          arco: 20,
+          dn: '2"',
+          mat: 'Acero SCH 40',
+        },
+      ],
+    });
+    const v = L.find((x) => x.lab === 'Separación de soportes sísmicos y riostras');
+    /* Agrupados daría dos intervalos de 10 m (cumple); por clase, 20 m entre soportes > 12,20. */
+    expect(v?.st).toBe('NO CUMPLE');
   });
 });

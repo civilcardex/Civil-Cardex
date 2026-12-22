@@ -35,13 +35,17 @@ import { verificarMontantesSp } from './checks/montantesSp';
 import { verificarBombas } from './checks/pumps';
 import { verificarSismo } from './checks/seismic';
 import { verificarNormativaPais } from './checks/countryRules';
-import { verificarMurosDibujo } from './checks/drawingWalls';
+import { verificarMurosDibujo, verificarSoportesDibujo } from './checks/drawingWalls';
 import { pisosFueraDeAlcance } from './storageZones';
 
-/** Evalúa las verificaciones sobre el resultado R. `dibujo` (opcional, del piso activo del
- *  visor) habilita la verificación de distancia de ramales a muros. No lanza: todo problema de
- *  datos se refleja en el estado o en la guía de la verificación correspondiente. */
-export function checks(st: RciState, R: RciResult, dibujo?: DibujoPiso): Verificacion[] {
+/** Evalúa las verificaciones sobre el resultado R. `dibujo` (opcional: piso activo del visor en
+ *  el diseño o VARIOS pisos en el informe) habilita las verificaciones de geometría. No lanza:
+ *  todo problema de datos se refleja en el estado o en la guía de la verificación. */
+export function checks(
+  st: RciState,
+  R: RciResult,
+  dibujo?: DibujoPiso | DibujoPiso[],
+): Verificacion[] {
   const ro = R.roc,
     c = st.clas,
     L: Verificacion[] = [];
@@ -114,7 +118,8 @@ export function checks(st: RciState, R: RciResult, dibujo?: DibujoPiso): Verific
   );
   const addR = crearAddR(tB, multi, add);
 
-  const ctx: ChecksCtx = { st, R, cita, tps, tpsRed, bldRows, add, addT, addR, dibujo };
+  const dibujos = Array.isArray(dibujo) ? dibujo : dibujo ? [dibujo] : [];
+  const ctx: ChecksCtx = { st, R, cita, tps, tpsRed, bldRows, add, addT, addR, dibujos };
   verificarDatosEntrada(ctx); // tramos completos + datos fuera de rango
   verificarAlmacenamiento(ctx); // riesgo de almacenamiento + altura de arrume
   verificarRociadores(ctx); // separaciones S/L, área, DMR, operación y caudal
@@ -130,6 +135,7 @@ export function checks(st: RciState, R: RciResult, dibujo?: DibujoPiso): Verific
   verificarPresionNudos(ctx); // presión en cada nudo dentro de límites
   verificarNormativaPais(ctx); // código local registrado
   verificarMurosDibujo(ctx); // distancia de ramales a muros (dibujo del piso activo)
+  verificarSoportesDibujo(ctx); // separación de colgantes/riostras y extremo remoto
   return L;
 }
 

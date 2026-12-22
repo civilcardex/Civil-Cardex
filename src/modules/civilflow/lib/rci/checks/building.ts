@@ -42,18 +42,28 @@ export function verificarEdificio(ctx: ChecksCtx): void {
     {
       const fa = E.pf.filter((o) => o.vrpFalta),
         on = E.pf.filter((o) => o.vrp),
+        pend = on.filter(
+          (o) => o.vrpPendiente || o.vrpMargen === null || o.vrpMargen === undefined,
+        ),
+        mal = on.filter(
+          (o) => o.vrpMargen !== undefined && o.vrpMargen !== null && o.vrpMargen < 0,
+        ),
         pIdx = (o: (typeof fa)[number]) => `piso:${o.f.i}:vrp`;
       add(
         'Presión estática en las derivaciones ≤ presión de componentes',
-        fa.length ? 'NO CUMPLE' : 'CUMPLE',
+        fa.length || mal.length ? 'NO CUMPLE' : E.vrpCiclo || pend.length ? 'PENDIENTE' : 'CUMPLE',
         fa.length
           ? `Sin VRP en ${fa.map((o) => `${o.f.nombre} (${f2(o.Pst!)} psi)`).join(', ')}`
-          : on.length
-            ? `VRP en ${on.map((o) => `${o.f.nombre} (ajuste ≈ ${o.vrpSet ?? '—'} psi)`).join(', ')}`
-            : `Máx. ${f2(Math.max(0, ...E.pf.filter((o) => o.Pst !== undefined).map((o) => o.Pst!)))} psi`,
+          : mal.length
+            ? `Presión insuficiente antes de la VRP en ${mal.map((o) => `${o.f.nombre} (margen ${f2(o.vrpMargen!)} psi)`).join(', ')}`
+            : pend.length
+              ? `VRP sin datos completos en ${pend.map((o) => o.f.nombre).join(', ')}`
+              : on.length
+                ? `VRP en ${on.map((o) => `${o.f.nombre} (ajuste ≈ ${o.vrpSet ?? '—'} psi${o.vrpLeq !== null && o.vrpLeq !== undefined ? `, Leq ${f2(o.vrpLeq)} m` : ''})`).join(', ')}`
+                : `Máx. ${f2(Math.max(0, ...E.pf.filter((o) => o.Pst !== undefined).map((o) => o.Pst!)))} psi`,
         'NFPA 13-2025',
         `La estática en la derivación supera ${f2(E.Pc!)} psi en ${fa.map((o) => o.f.nombre).join(', ')}. Deje la VRP en «Auto» o «Sí» en la tabla de pisos (Tipologías), o use componentes de mayor presión.`,
-        ['pisos', fa.length ? pIdx(fa[0]) : ''],
+        ['pisos', fa.length ? pIdx(fa[0]) : mal.length ? pIdx(mal[0]) : ''],
       );
     }
     {
