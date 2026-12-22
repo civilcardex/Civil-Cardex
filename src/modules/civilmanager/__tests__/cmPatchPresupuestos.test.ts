@@ -178,6 +178,66 @@ describe('parche de presupuestos por ID (ronda 1)', () => {
     expect('presupuestos' in completo).toBe(true);
   });
 
+  // Ronda 2 (hallazgo 2): un 42883 de un helper interno dentro de la RPC existente
+  // dispara el mismo código pero NO significa que falte `cm_save_project_state_patch`.
+  // Caer al guardado completo con la lista de 10 borraría el 11º que otro editor
+  // guardó: se propaga el error, no se escribe nada más y el borrador se conserva.
+  it('Ronda 2: un 42883 de helper interno NO cae al guardado completo', async () => {
+    vi.resetModules();
+    const modulo = await import('../storage/rpc.ts');
+    const base = estadoCon(2);
+    modulo.fijarBaseCm(scope, base);
+    const cambiado = structuredClone(base);
+    cambiado.presupuestos[0].items[0].cantidad = 5;
+    rpc.mockReset();
+    rpc.mockImplementation(async (fn: string) =>
+      fn === 'cm_save_project_state_patch'
+        ? {
+            data: null,
+            error: {
+              code: '42883',
+              message: 'function public.cm_presupuestos_helper_guardar(uuid, jsonb) does not exist',
+            },
+          }
+        : { data: null, error: null },
+    );
+    await expect(modulo.saveToSupabase(cambiado, scope)).rejects.toThrow(
+      /cm_save_project_state_patch/,
+    );
+    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual(['cm_save_project_state_patch']);
+    // El borrador sigue pendiente: la base no avanzó con el fallo.
+    expect(modulo.cmPendientesDe(scope, cambiado)).toEqual(['presupuestos']);
+  });
+
+  it('Ronda 2: la ausencia real 42883 de cm_save_project_state_patch SÍ cae al protocolo anterior', async () => {
+    vi.resetModules();
+    const modulo = await import('../storage/rpc.ts');
+    const base = estadoCon(1);
+    modulo.fijarBaseCm(scope, base);
+    const cambiado = structuredClone(base);
+    cambiado.presupuestos[0].items[0].cantidad = 7;
+    rpc.mockReset();
+    rpc.mockImplementation(async (fn: string) =>
+      fn === 'cm_save_project_state_patch'
+        ? {
+            data: null,
+            error: {
+              code: '42883',
+              message:
+                'function public.cm_save_project_state_patch(uuid, jsonb, jsonb) does not exist',
+            },
+          }
+        : { data: null, error: null },
+    );
+    await modulo.saveToSupabase(cambiado, scope);
+    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual([
+      'cm_save_project_state_patch',
+      'cm_save_project_state',
+    ]);
+    const completo = rpc.mock.calls.find(([fn]) => fn === 'cm_save_project_state')?.[1].p_state;
+    expect('presupuestos' in completo).toBe(true);
+  });
+
   // H-6: 42P01 (relación ausente) y PGRST205 (tabla fuera del schema cache) NO significan que
   // falte la FUNCIÓN del parche. Caer al guardado completo con la lista de presupuestos enviada
   // borraría en el servidor los presupuestos que otro editor guardó y este cliente no tenía.

@@ -217,14 +217,21 @@ export function superponerPresupuestos(
 }
 
 /** ¿El backend NO tiene la función RPC (llamada a procedimiento remoto de Supabase) del parche?
- *  Solo ausencia CONFIRMADA de función: `42883` (undefined_function) o `PGRST202` (fuera del
- *  schema cache) con mensaje que lo confirme. `42P01`/`PGRST205` son tabla/relación ausente,
- *  no función: caer al guardado completo con ellos borraría presupuestos que otro cliente
- *  guardó (el RPC completo elimina las filas ausentes de la lista enviada). Permisos, red y
- *  errores ambiguos tampoco caen aquí: se propagan y el borrador pendiente se conserva. */
+ *  Solo ausencia CONFIRMADA de `public.cm_save_project_state_patch`: `42883`
+ *  (undefined_function) o `PGRST202` (fuera del schema cache) cuyo mensaje identifica
+ *  explícitamente esa función (`public.cm_save_project_state_patch`). Un `42883` de un
+ *  helper interno dentro de la RPC existente NO cae aquí (dispara el mismo código, pero
+ *  caer al guardado completo borraría presupuestos que otro editor guardó: la RPC
+ *  completa elimina las filas ausentes de la lista enviada). `42P01`/`PGRST205` son
+ *  tabla/relación ausente, no función: tampoco caen aquí. Permisos, red y errores
+ *  ambiguos tampoco: se propagan y el borrador pendiente se conserva. */
 function esRpcAusente(error: { message?: string; code?: string }): boolean {
   const msg = error.message ?? '';
-  return (error.code === '42883' || error.code === 'PGRST202') && /function|routine/i.test(msg);
+  return (
+    (error.code === '42883' || error.code === 'PGRST202') &&
+    /function|routine/i.test(msg) &&
+    /public\.cm_save_project_state_patch\b/.test(msg)
+  );
 }
 
 /** Disponibilidad en esta pestaña del RPC (llamada a procedimiento remoto de Supabase) `cm_save_project_state_patch`: `null` = sin probar, `false` = backend sin migración de parche (usa el RPC completo). */
