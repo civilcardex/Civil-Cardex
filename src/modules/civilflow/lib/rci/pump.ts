@@ -19,6 +19,7 @@ import {
   type HzEntry,
 } from './tables';
 import { cOf, isSi, num, pfUnit, route } from './hydraulics';
+import { resolverVrp } from './vrp';
 import type {
   BombaResult,
   CalcCtx,
@@ -75,8 +76,11 @@ export function siamesaCalc(st: RciState, R: RciResult, ctx: CalcCtx): SiaResult
   if (!String(S.dn || '').trim()) S.dn = '4"';
   const E = R.edif,
     nOut = E.outs.length,
-    up = E.gabRows.slice(0, nOut);
-  const extra = E.gabRows.slice(nOut).reduce((a, r) => a + (r.qExtra || 0), 0);
+    /* Verticales por tramo (vertGab): con descomposición por cambio de sección ya no hay
+     * una fila por salida; sin la marca (edificios armados a mano) cae al corte por salidas. */
+    vertGab = (E.gabRows || []).filter((r) => r.vertGab),
+    up = vertGab.length ? vertGab : E.gabRows.slice(0, nOut);
+  const extra = E.gabRows.reduce((a, r) => a + (r.qExtra || 0), 0);
   const zS = (num(S.npt) ?? 0) - E.zB + (num(S.h) ?? 0.75);
   /* Ø de la siamesa <4″ guardado → al mínimo de diseño (sin opciones <4″, ped. usuario). */
   const dnSia = S.dn && (PIPES[S.mat]?.[S.dn]?.inch ?? 0) >= 4 ? S.dn : '4"';
@@ -147,76 +151,193 @@ export function bombaPerfilCalc(
       Math.pow(IDs / PIPES['Acero SCH 40'][dnSuc].id, 4.87)
     : 0;
   const LtS = (num(b.lSuc) || 0) + leqS;
+  /* Gobierna el piso que exige más presión neta en la bomba */
   const Hmin = num(b.hmin) || 0,
     Hmax = num(b.hmax) || 0;
   const psuc = (q: number): number => PSI_M * Hmin - pfUnit(q, Cs, IDs) * LtS;
   /* Mangueras: las de la tipología de cada piso (cada riesgo tiene su caudal de mangueras) */
   const hoseOf = (o: { t?: { roc?: { hz: HzEntry } | null } | null } | null | undefined): number =>
     !isSi(st.mang.mangBomba) ? 0 : o && o.t && o.t.roc ? o.t.roc.hz.hose : hz.hose;
-  /* Gobierna el piso que exige más presión neta en la bomba */
-  const cand = E.pf.filter((o) => o.res && o.res.valid);
-  const net = (o: PisoOut): number => o.res!.Pend - psuc(o.Q! + hoseOf(o));
-  const gov = cand.reduce<Edificio['gov']>((a, o) => (!a || net(o) > net(a) ? o : a), null);
-  E.gov = gov;
-  const alim: RouteResult = gov
-    ? gov.res!
-    : { rows: [], Pend: 0, Qend: 0, qFix: 0, nIndiv: 0, nSpr: 0, valid: false };
-  const effAlim: TuberiaRow[] = gov ? gov.rows! : [];
-  const D1Q = alim.Qend + (E.gov ? hoseOf(E.gov) : 0);
-  const D1: Demanda = { Q: D1Q, Pdes: alim.Pend, Psuc: psuc(D1Q), P: 0 };
-  D1.P = D1.Pdes - D1.Psuc;
+  const Pc = ctx.Pcomp,
+    hmin = num(E.M.holgura) || 0,
+    fChurn = num(b.fchurn) || 1.2,
+    qrM = num(b.qrManual),
+    margenB = num(b.margen) || 0;
+
+  /* Bucle bomba ↔ VRP (plan §3.5): la VRP de un piso depende de la estática, que depende de la
+   * bomba elegida, y su pérdida cambia la demanda. Se repite hasta repetir la firma del estado
+   * (Pnom, piso que gobierna, pisos con VRP y Leq). Sin converger se marca E.vrpCiclo y los
+   * resultados afectados se tratan como pendientes, nunca como cumplimiento. */
+  let alim: RouteResult = {
+    rows: [],
+    Pend: 0,
+    Qend: 0,
+    qFix: 0,
+    nIndiv: 0,
+    nSpr: 0,
+    valid: false,
+  };
+  let effAlim: TuberiaRow[] = [];
+  let D1: Demanda = { Q: 0, Pdes: 0, Psuc: 0, P: 0 };
   let D2: Demanda | null = null;
-  if (spActivo && gab && gab.valid) {
-    D2 = { Q: gab.Qend, Pdes: gab.Pend, Psuc: psuc(gab.Qend), P: 0 };
-    D2.P = D2.Pdes - D2.Psuc;
-  }
-  const Qdem = Math.max(
-    D1.Q,
-    D2 ? D2.Q : 0,
-    Math.max(0, ...E.pf.filter((o) => o.res && o.res.valid).map((o) => o.Q! + hoseOf(o))),
-  );
-  const qrM = num(b.qrManual);
-  const Qnom = qrM || (P20.find((r) => r[0] >= Qdem - 1e-9) || P20[P20.length - 1])[0];
-  const Pnom = Math.ceil(Math.max(D1.P, D2 ? D2.P : 0) * (1 + (num(b.margen) || 0)) - 1e-9);
-  const f = num(b.fchurn) || 1.2;
-  const Pchurn = f * Pnom,
+  let Qdem = 0,
+    Qnom = 0,
+    Pnom = 0,
+    Pchurn = 0,
+    P150 = 0,
+    ca = 0,
+    cb = 0,
+    Pmaxsis = 0;
+  let curve = (_q: number): number => 0;
+  let converged = false,
+    firmaPrev = '';
+  E.vrpCiclo = false;
+  for (let it = 0; it < 6 && !converged; it++) {
+    const cand = E.pf.filter((o) => o.res && o.res.valid);
+    const net = (o: PisoOut): number => o.res!.Pend - psuc(o.Q! + hoseOf(o));
+    const gov = cand.reduce<Edificio['gov']>((a, o) => (!a || net(o) > net(a) ? o : a), null);
+    E.gov = gov;
+    alim = gov
+      ? gov.res!
+      : { rows: [], Pend: 0, Qend: 0, qFix: 0, nIndiv: 0, nSpr: 0, valid: false };
+    effAlim = gov ? gov.rows! : [];
+    const D1Q = alim.Qend + (E.gov ? hoseOf(E.gov) : 0);
+    D1 = { Q: D1Q, Pdes: alim.Pend, Psuc: psuc(D1Q), P: 0 };
+    D1.P = D1.Pdes - D1.Psuc;
+    D2 = null;
+    if (spActivo && gab && gab.valid) {
+      D2 = { Q: gab.Qend, Pdes: gab.Pend, Psuc: psuc(gab.Qend), P: 0 };
+      D2.P = D2.Pdes - D2.Psuc;
+    }
+    Qdem = Math.max(
+      D1.Q,
+      D2 ? D2.Q : 0,
+      Math.max(0, ...E.pf.filter((o) => o.res && o.res.valid).map((o) => o.Q! + hoseOf(o))),
+    );
+    Qnom = qrM || (P20.find((r) => r[0] >= Qdem - 1e-9) || P20[P20.length - 1])[0];
+    Pnom = Math.ceil(Math.max(D1.P, D2 ? D2.P : 0) * (1 + margenB) - 1e-9);
+    Pchurn = fChurn * Pnom;
     P150 = 0.65 * Pnom;
-  const ca = (((0.5 * f - 0.85) / 0.75) * Pnom) / (Qnom * Qnom);
-  const cb = ((1 - f) * Pnom - ca * Qnom * Qnom) / Qnom;
-  const curve = (q: number): number => (q > 1.5 * Qnom + 1e-9 ? 0 : ca * q * q + cb * q + Pchurn);
-  D1.disp = curve(D1.Q);
-  if (D2) D2.disp = curve(D2.Q);
-  const Pmaxsis = Pchurn + PSI_M * Math.max(Hmax, 0);
-  {
-    /* ---------- Perfil de presiones ---------- */
-    const Pc = ctx.Pcomp,
-      hmin = num(E.M.holgura) || 0;
+    ca = (((0.5 * fChurn - 0.85) / 0.75) * Pnom) / (Qnom * Qnom);
+    cb = ((1 - fChurn) * Pnom - ca * Qnom * Qnom) / Qnom;
+    curve = (q: number): number => (q > 1.5 * Qnom + 1e-9 ? 0 : ca * q * q + cb * q + Pchurn);
+    D1.disp = curve(D1.Q);
+    if (D2) D2.disp = curve(D2.Q);
+    Pmaxsis = Pchurn + PSI_M * Math.max(Hmax, 0);
     const avail = (q: number): number => psuc(q) + curve(q);
+
+    /* ---------- Perfil de presiones ---------- */
     E.pf.forEach((o) => {
       if (o.zT === null) return;
       o.Pst = Pmaxsis - PSI_M * o.zT;
       o.PstS = Pmaxsis - PSI_M * (o.zS as number);
+      /* VRP en la derivación: se requiere si la estática supera la presión de los componentes.
+       * Decisión del piso: Auto / Sí / No. Un piso solo de mangueras no crea derivación ficticia. */
+      const tieneDeriv = !o.f.sinRoc;
+      o.vrpReq = tieneDeriv && o.Pst > Pc;
+      o.vrpSet = o.Preq !== undefined ? Math.ceil(o.Preq + Math.max(hmin, 5)) : null;
+      o.vrp = tieneDeriv && (o.f.vrp === 'Sí' || (o.f.vrp !== 'No' && o.vrpReq));
+      o.vrpFalta = tieneDeriv && o.vrpReq && o.f.vrp === 'No';
+      o.vrpLeq = null;
+      o.vrpDp = null;
+      o.vrpDifMin = null;
+      o.vrpPendiente = null;
+      o.vrpDispAntes = null;
+      o.vrpMargen = null;
+      if (!tieneDeriv) o.vrpOrigen = 'no';
+      else if (!o.vrp) o.vrpOrigen = o.vrpFalta ? 'falta' : 'no';
+      else o.vrpOrigen = o.f.vrp === 'Sí' ? 'forzada' : 'auto';
+      const filaDer = (o.rows || [])[0];
+      if (o.vrp) {
+        const tramo = o.res?.rows[0];
+        if (!filaDer || !tramo?.ok) {
+          o.vrpPendiente = 'Sin ruta de derivación calculada para valorar la VRP.';
+          o.vrpOrigen = 'pendiente';
+        } else {
+          /* J del tramo con el caudal LOCAL que atraviesa la válvula (no la demanda total de
+           * la bomba si parte circula por otra vía), material y Ø interior efectivos. */
+          const Qloc = tramo.Q;
+          const mat = canonicalRciPipeMaterial(String(filaDer.mat || '')) || RCI_MATERIAL_DEFECTO;
+          const { dnUsed: dn, id: idmm, C, pfu: J } = tramo;
+          const acc = (ctx.esp || []).find(
+            (x) =>
+              String(x.cod || '')
+                .trim()
+                .toUpperCase() === 'VRP',
+          );
+          const rr = resolverVrp({
+            modo: String(acc?.modo || ''),
+            dn,
+            mat,
+            Q: Qloc,
+            J,
+            C,
+            idmm,
+            leqDirecta: acc?.valor,
+            /* Cada modo lee su propio campo del catálogo (L/D, Leq fija o Δp/Q ref.). */
+            valorLD: acc?.valor,
+            dpRef: acc?.valor,
+            qRef: acc?.qref,
+          });
+          o.vrpLeq = rr.leq;
+          o.vrpDp = rr.dpFriccion;
+          o.vrpDifMin = rr.difMinRegulacionPsi ?? null;
+          o.vrpPendiente = rr.pendiente ?? null;
+          if (rr.pendiente) o.vrpOrigen = 'pendiente';
+        }
+      }
+      /* Contabilidad única: la Leq de la VRP viaja UNA vez en esta fila (leqVrp) y su ΔP no se
+       * suma aparte (resolverVrp ya la convirtió a metros con la J del tramo). */
+      if (filaDer) {
+        const nuevo = o.vrp && o.vrpLeq !== null ? o.vrpLeq : undefined;
+        if (nuevo !== filaDer.leqVrp) {
+          if (nuevo === undefined) delete filaDer.leqVrp;
+          else filaDer.leqVrp = nuevo;
+          if (o.Preq !== undefined && o.Q !== undefined)
+            o.res = route(o.rows!, o.Preq, o.Q, ctx, 'alim');
+        }
+      }
       if (o.res && o.res.valid) {
         o.Qp = o.Q! + hoseOf(o);
         o.avail = avail(o.Qp);
         o.holg = o.avail - o.res.Pend;
         o.disp = o.Preq! + o.holg;
         o.okH = o.holg >= hmin - 1e-6;
+        if (o.vrp) {
+          /* Disponible AGUAS ARRIBA de la válvula = aguas abajo + su ΔP (la pérdida ya viaja en
+           * la ruta: no se descuenta dos veces). Gobierna el MAYOR límite inferior entre la
+           * paridad del HTML (ΔP) y el mínimo de regulación publicado; no se suman. */
+          o.vrpDispAntes = o.disp + (o.vrpDp ?? 0);
+          if (o.vrpSet !== null && o.vrpLeq !== null && o.vrpDp !== null) {
+            const difDisp = o.vrpDispAntes - o.vrpSet;
+            const difReq = Math.max(o.vrpDp, o.vrpDifMin ?? 0);
+            o.vrpMargen = difDisp - difReq;
+          }
+        }
       }
-      /* VRP en la derivación: se requiere si la estática supera la presión de los componentes. Decisión del piso: Auto / Sí / No */
-      o.vrpReq = o.Pst > Pc;
-      o.vrpSet = o.Preq !== undefined ? Math.ceil(o.Preq + Math.max(hmin, 5)) : null;
-      o.vrp = o.f.vrp === 'Sí' || (o.f.vrp !== 'No' && o.vrpReq);
-      o.vrpFalta = o.vrpReq && o.f.vrp === 'No';
       if (o.f.salida && o.f.salida !== 'Ninguna') {
-        /* NFPA 14: válvula reguladora si la residual de 1½" supera 100 psi o si la estática de cualquier salida supera 175 psi */
-        /* La manguera de 1½" por CLASE (la salida GRIS 'Sí' ya no distingue diámetro — el
-         * gabinete GAB del dibujo es un solo símbolo): Clase II y III la llevan, Clase I es
-         * solo de 2½". Ej: Clase III con salida 'Sí' → el chequeo de 100 psi sigue vivo. */
-        const has15 = ctx.claseSP !== 'Clase I';
+        /* NFPA 14: válvula reguladora si la residual de 1½" supera 100 psi o si la estática de
+         * cualquier salida supera 175 psi. Decide la salida EFECTIVA del piso (si incluye 1½");
+         * la clase general solo es respaldo de datos históricos sin esa distinción. */
+        const sal = String(o.f.salida || '');
+        const has15 = sal.includes('1½') || (o.f.salida === 'Sí' && ctx.claseSP !== 'Clase I');
         if (has15) {
-          const rr = route(
-            [
+          /* Residual por la MISMA vertical de la ruta de gabinetes (sección por piso y
+           * ajustes Leq incluidos), desde la salida de este piso hasta Base + cuarto;
+           * sin tramo localizado cae a la fila única con el dnM global de antes. */
+          const vertGab = (E.gabRows || []).filter((r) => r.vertGab);
+          const idx = vertGab.findIndex((r) => r.ni === 'Gab ' + o.f.nombre);
+          let filasRes15: TuberiaRow[];
+          if (idx >= 0) {
+            filasRes15 = [];
+            for (let i = idx; i < vertGab.length; i++) {
+              /* Sin aportes de gabinete: el residual fija Q=100 en la ruta, no suma salidas. */
+              filasRes15.push({ ...vertGab[i], salida: false, qFijo: '', qExtra: 0 });
+              if (vertGab[i].nf === 'Base') break;
+            }
+            filasRes15 = filasRes15.concat(E.cuarto);
+          } else {
+            filasRes15 = [
               {
                 ni: 'S',
                 nf: 'Base',
@@ -227,12 +348,9 @@ export function bombaPerfilCalc(
                 zf: E.zBase,
               },
               ...E.cuarto,
-            ],
-            0,
-            100,
-            ctx,
-            'alim',
-          );
+            ];
+          }
+          const rr = route(filasRes15, 0, 100, ctx, 'alim');
           o.res15 = rr.valid ? avail(100) - rr.Pend : null;
         }
         o.regRes = has15 && (o.res15 as number) > 100;
@@ -242,6 +360,16 @@ export function bombaPerfilCalc(
         o.regFalta = o.regReq && o.f.vreg === 'No';
       }
     });
+    const firma = [
+      Pnom,
+      E.gov ? E.gov.f.i : 'x',
+      ...E.pf.map((o) => `${o.vrp ? 1 : 0}:${o.vrpLeq ?? 'x'}:${o.vrpPendiente ? 'p' : ''}`),
+    ].join('|');
+    if (firma === firmaPrev) converged = true;
+    else firmaPrev = firma;
+  }
+  if (!converged) E.vrpCiclo = true;
+  {
     const zs = E.pf
       .flatMap((o) => (o.zT === null ? [] : [o.zT, o.zS as number]))
       .concat([E.zBase, 0]);

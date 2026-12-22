@@ -351,8 +351,8 @@ export const PSI_M = 0.433 * 3.28084;
 export const GPM_M3S = 0.0000630902;
 
 /** Un accesorio especial del catálogo del proyecto. Modos: "LD" (longitud equivalente = L/D ×
- *  diámetro interior), "Leq" (metros de tubería equivalente) o "dp" (pérdida en psi a un caudal
- *  de referencia, escalada con Q^1,85). */
+ *  diámetro interior), "Leq" (metros de tubería equivalente), "dp" (pérdida en psi a un caudal
+ *  de referencia, escalada con Q^1,85) o "tablaVictaulic" (VRP por Ø en acero, ver vrp.ts). */
 export interface EspAcc {
   cod: string;
   nombre: string;
@@ -371,4 +371,14 @@ export const ESP_DEF = (): EspAcc[] => [
   { cod: 'FY', nombre: 'Filtro en Y', modo: 'LD', valor: 150, qref: '' },
   /* Mariposa ≈35·Ø interior (la Leq NFPA de mariposa es ~35 diámetros en 2″–4″). */
   { cod: 'VM', nombre: 'Válvula mariposa', modo: 'LD', valor: 35, qref: '' },
+  /* VRP de la derivación: igual que los demás especiales, con L/D por defecto y un valor
+   * precargado EDITABLE derivado de la tabla Victaulic 867-42T-20 en 4″ (9 m / 108,2 mm →
+   * ≈83). La tabla ya no es una opción del selector; el usuario cambia método y valor. */
+  {
+    cod: 'VRP',
+    nombre: 'Válvula reductora de presión',
+    modo: 'LD',
+    valor: 83,
+    qref: '',
+  },
 ];

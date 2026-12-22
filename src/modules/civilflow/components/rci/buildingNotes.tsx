@@ -84,18 +84,27 @@ export function perfilSideFilas(pf: PisoOut[], Pc = 175, hmin = 0): FilaPerfilSi
       st = 'NO';
     }
     if (o.vrp) {
-      a.push(
-        `VRP en la derivación (estática ${fmtNum(o.Pst, 1)} > ${Pc})${o.vrpSet ? `, ajuste ≈ ${o.vrpSet} psi` : ''}`,
-      );
-      if (st === 'OK') st = 'REVISAR';
+      /* En Auto la VRP se asume: solo se avisa si falta el dato o si no alcanza la presión
+       * antes de la válvula. Incluida y correcta = nada que revisar aquí. */
+      if (o.vrpPendiente) {
+        a.push(
+          `VRP incluida en la derivación (estática ${fmtNum(o.Pst, 1)} > ${Pc})${o.vrpSet ? `, ajuste ≈ ${o.vrpSet} psi` : ''}; falta el dato del fabricante`,
+        );
+        if (st === 'OK') st = 'REVISAR';
+      } else if (o.vrpMargen !== null && o.vrpMargen !== undefined && o.vrpMargen < 0) {
+        a.push(
+          `VRP incluida en la derivación, pero la presión antes de la válvula no alcanza (margen ${fmtNum(o.vrpMargen, 1)} psi)`,
+        );
+        st = 'NO';
+      }
     }
     if (o.vrpFalta) {
       a.push('requiere VRP y está marcada «No» en Tipologías');
       st = 'NO';
     }
-    if (o.reg || o.regFalta) {
+    if (o.regFalta) {
       a.push(
-        `${o.regFalta ? 'requiere válvula reguladora y está marcada «No» en Tipologías' : 'válvula reguladora en la salida'} (${
+        `requiere válvula reguladora y está marcada «No» en Tipologías (${
           o.regEst
             ? `estática ${fmtNum(o.PstS, 0)} psi > 175`
             : o.regRes
@@ -103,8 +112,7 @@ export function perfilSideFilas(pf: PisoOut[], Pc = 175, hmin = 0): FilaPerfilSi
               : 'elegida por el diseñador'
         })`,
       );
-      if (o.regFalta) st = 'NO';
-      else if (st === 'OK') st = 'REVISAR';
+      st = 'NO';
     }
     if (a.length) filas.push({ st, piso: o.f.nombre, txt: `${a.join('; ')}.` });
   }

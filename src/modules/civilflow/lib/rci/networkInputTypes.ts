@@ -27,6 +27,14 @@ export interface TuberiaRow {
   ret?: NumIn;
   esp?: string;
   leqOtros?: NumIn;
+  /** Leq (Longitud Equivalente) manual del tramo (m): SUSTITUYE el total automático; 0 explícito
+   *  válido y distinto de undefined/null/'' (auto). Las pérdidas directas dp (psi) van aparte. */
+  leqManual?: NumIn | null;
+  /** Identidad física estable de un tramo SINTÉTICO de la ruta de gabinetes (claveTramoRuta):
+   *  liga el ajuste ajustesLeqRuta al tramo entre dos nudos, nunca a un índice de fila visible. */
+  rutaId?: string;
+  /** true solo en filas verticales válidas de la ruta de gabinetes (las consume la siamesa/residual). */
+  vertGab?: boolean;
   zi?: NumIn;
   zf?: NumIn;
   /* Solo ramales: geometría y rociadores */
@@ -258,6 +266,25 @@ export interface RciGabinete {
   planId: string;
 }
 
+/** Sección del montante RCI (Red Contra Incendio) en UN piso: lo que el dibujo midió en ese
+ *  piso (material/diámetro del bajante asociado), no el primer montante del proyecto.
+ *  Ej: {planId:'p3', piso:'P3', dnNominal:'4"', modo:'manual'} usa 4" en la fila que nace en P3. */
+export interface SeccionMontantePiso {
+  /** Id estable del plano del piso. */
+  planId: string;
+  /** Nombre del piso (label); desempate cuando varios pisos comparten planId (ejemplo 'A'). */
+  piso: string;
+  /** Montante físico asociado (código/id del bajante); ausente = sin distinguir. */
+  montanteId?: string;
+  material?: string;
+  /** Diámetro nominal dibujado ('auto'/'' = sin elegir en el dibujo). */
+  dnNominal?: string;
+  /** 'manual' = diámetro físico concreto del dibujo; 'auto' = lo resuelve el motor (dnM global). */
+  modo?: 'auto' | 'manual';
+  /** Diámetro ya resuelto al extraer (espejo del nominal concreto; el motor lo usa si viene). */
+  dnResuelto?: string;
+}
+
 /** Montante NFPA 14 (standpipe): material/diámetro, alturas de salida de manguera (hS) y de
  *  derivación del piso (hD, en m sobre el NPT (Nivel de Piso Terminado)), cota de la base y la
  *  ruta del cuarto de bombas. */
@@ -346,6 +373,9 @@ export interface PisoRow {
   /** Distancia máxima de rociador a muro (m). Vacío = la global de roc.Dmuro. */
   Dmuro?: NumIn;
   salida: string;
+  /** Montante físico EXPLÍCITO de este piso (asociación gabinete↔montante); sin él el motor
+   *  solo usa la sección cuando hay UNA sola candidata para el piso (ambigua = pendiente). */
+  montanteId?: string;
   tip: string;
   /** Id del plano dueño de la fila (lo escribe el extractor; GRIS). Ej: '12'. */
   planId?: string;
@@ -402,6 +432,14 @@ export interface RciState {
    *  plano. Alimenta la ruta de montantes/gabinetes de building.ts. Ej:
    *  [{code:'GAB1', npt:3.5, planId:'12'}]. */
   gabinetes?: RciGabinete[];
+  /** Ajustes manuales de Leq (m) de los tramos SINTÉTICOS de la ruta de gabinetes, por identidad
+   *  física (claveTramoRuta: montante + nudo inicial + nudo final). 0 es un ajuste válido. Una
+   *  clave sin tramo vivo queda desvinculada (nunca salta a otro tramo por posición). Los tramos
+   *  del cuarto son filas persistidas: su ajuste vive en su propio `leqManual`. */
+  ajustesLeqRuta?: Record<string, number>;
+  /** Secciones del montante por piso leídas del dibujo (gris); sin ellas el motor usa el
+   *  diámetro global del montante (mont.dn/dnM) como antes. */
+  seccionesMontante?: SeccionMontantePiso[];
   /** Coeficientes C adoptados por el diseñador, por material: { "Acero SCH 40": { h: 120, s: 100 } }. */
   cmat?: Record<string, { h?: NumIn; s?: NumIn }>;
   /** Interruptor del cálculo automático de red (legado de la UI). */

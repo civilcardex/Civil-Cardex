@@ -30,8 +30,15 @@ export interface PipeCalc {
   ok: true;
   id: number;
   C: number;
+  /** Leq EFECTIVA (m): la manual si existe; si no, leqAuto. */
   leq: number;
+  /** Leq automática (m) de accesorios vigentes, aunque haya manual encima. */
+  leqAuto: number;
+  /** Leq manual aplicada (m) o null en modo auto. */
+  leqManual: number | null;
   leqFit: number;
+  /** Leq (m) de la VRP gestionada en esta fila (0 si no aplica); ya incluida en leqAuto. */
+  leqVrp: number;
   Lt: number;
   pfu: number;
   Pf: number;
@@ -232,6 +239,10 @@ export interface TipCalc {
 export interface PisoRowF {
   i: number;
   nombre: string;
+  /** Id del plano del piso (identidad estable para secciones/ajustes); '' si el row no lo trae. */
+  planId?: string;
+  /** Montante físico explícito del piso (asociación gabinete↔montante), si el diseñador lo fijó. */
+  montanteId?: string;
   npt: number | null;
   salida: string;
   sinRoc: boolean;
@@ -262,6 +273,21 @@ export interface PisoOut {
   vrpSet?: number | null;
   vrp?: boolean;
   vrpFalta?: boolean;
+  /** Leq (m) de la VRP efectiva de la derivación, ya sumada UNA vez a la fila de derivación. */
+  vrpLeq?: number | null;
+  /** Pérdida de fricción (psi) de la VRP al caudal local = J × Leq. */
+  vrpDp?: number | null;
+  /** Diferencial mínimo de regulación publicado (psi), límite aparte de la fricción. */
+  vrpDifMin?: number | null;
+  /** Origen del estado VRP: automática por estática, forzada en Tipologías, faltante por «No»,
+   *  sin derivación de rociadores («no») o pendiente de datos del fabricante. */
+  vrpOrigen?: 'auto' | 'forzada' | 'falta' | 'pendiente' | 'no' | null;
+  /** Motivo cuando la VRP no puede valorarse (sin Ø, sin J, sin ficha, fuera de rango…). */
+  vrpPendiente?: string | null;
+  /** Presión disponible aguas ARRIBA de la VRP (psi): o.disp + ΔP de la válvula. */
+  vrpDispAntes?: number | null;
+  /** Margen (psi) contra el mayor de los límites inferiores (ΔP fricción, dif. mínimo). */
+  vrpMargen?: number | null;
   res15?: number | null;
   regRes?: boolean;
   regEst?: boolean;
@@ -283,6 +309,9 @@ export interface Edificio {
   active?: TipCalc;
   pf: PisoOut[];
   outs: PisoOut[];
+  /** Pisos con salida definida pero SIN cota (NPT faltante): nunca entran a `outs`; building les
+   *  deja una fila incompleta visible al final de la vertical (no desaparecen en silencio). */
+  outsSinCota?: PisoOut[];
   gabRows: TuberiaRow[];
   dnM: string;
   qMax: number;
@@ -295,4 +324,7 @@ export interface Edificio {
   PstMax?: number;
   hmin?: number;
   Pc?: number;
+  /** true si el bucle bomba ↔ VRP no convergió en el tope de iteraciones: resultados
+   *  provisionales que deben mostrarse como pendientes, no como cumplimiento. */
+  vrpCiclo?: boolean;
 }

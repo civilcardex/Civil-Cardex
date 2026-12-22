@@ -26,8 +26,22 @@ export {
   pipeRow,
   route,
   cOf,
+  salidaPropuestaPorClase,
+  claveTramoRuta,
 } from './hydraulics';
 export { interpPV, siamesaCalc, bombaPerfilCalc, tanqueCalc } from './pump';
+export {
+  resolverVrp,
+  leqTablaVictaulic,
+  contarVrpEnEsp,
+  quitarUnaVrpDelEsp,
+  PERFIL_VRP_VICTAULIC_867,
+  VRP_VICTAULIC_867_LEQ_ACERO_M,
+  VRP_VICTAULIC_867_DIF_MIN_REG_PSI,
+  type VrpEntrada,
+  type VrpResolucion,
+  type ModoVrp,
+} from './vrp';
 export { checks, type DibujoPiso } from './checks';
 export {
   type RciState,
@@ -56,6 +70,7 @@ export {
   type Verificacion,
   type MontCfg,
   type MontanteCfg,
+  type SeccionMontantePiso,
   type Red,
   type PisoRow,
   type RciPisos,
@@ -66,8 +81,9 @@ export {
 
 /** Motor de cálculo completo. tips = agrupación de pisos (clasificar(st)); si falta, edificio()
  *  usa la red de Entradas como única tipología implícita. `dibujo` = geometría del piso activo
- *  del visor (muros/ramales en m) para las verificaciones de dibujo. Igual que RCI.compute del HTML. */
-export function compute(st: RciState, tips?: Tips, dibujo?: DibujoPiso): RciResult {
+ *  del visor (muros/ramales en m) o VARIOS pisos en el informe, para las verificaciones de
+ *  dibujo. Igual que RCI.compute del HTML. */
+export function compute(st: RciState, tips?: Tips, dibujo?: DibujoPiso | DibujoPiso[]): RciResult {
   const R = {} as RciResult;
   const c = st.clas,
     ro = st.roc;

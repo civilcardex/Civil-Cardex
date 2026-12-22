@@ -1,0 +1,59 @@
+﻿.rci-bracing {
+  container-type: inline-size;
+  width: 100%;
+  margin: 0;
+  color: var(--txt2, #c3d1d5);
+  font:
+    12px/1.4 Arial,
+    sans-serif;
+}
+.rci-bracing-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 48fr) minmax(0, 24fr) minmax(0, 28fr);
+  gap: 12px;
+  max-width: 1160px;
+  margin: auto;
+}
+.rci-bracing-grid strong {
+  display: block;
+  color: var(--txt, #eef3f5);
+  font-size: 14px;
+  margin-bottom: 5px;
+}
+.rci-bracing-grid svg {
+  display: block;
+  width: 100%;
+  height: clamp(165px, min(18cqw, 88vh - 530px), 210px);
+  fill: currentColor;
+  font:
+    14px Arial,
+    sans-serif;
+  margin-bottom: 5px;
+}
+.rci-bracing-key {
+  display: grid;
+  grid-template-columns: 20px auto;
+  gap: 2px 4px;
+}
+@container (min-width: 960px) {
+  .rci-bracing-key {
+    width: 150%;
+  }
+}
+@container (max-width: 959px) {
+  .rci-bracing-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .rci-bracing-grid > :first-child {
+    grid-column: 1 / -1;
+  }
+  .rci-bracing-grid svg {
+    height: auto;
+    max-height: 275px;
+  }
+}
+@container (max-width: 540px) {
+  .rci-bracing-grid {
+    grid-template-columns: 1fr;
+  }
+}

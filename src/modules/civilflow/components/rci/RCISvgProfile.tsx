@@ -208,11 +208,26 @@ export function PerfilSvg({
             /* +16 (no +8): el círculo de la bomba (r=10 en mx) llegaba hasta mx+10 y el
              * primer carácter del nombre del piso más bajo se montaba sobre él. */
             const xLblPiso = mx + 16;
-            const maxCharsPiso = Math.max(6, Math.floor((dx0 - 4 - xLblPiso) / 5.5));
-            const nombreCorto =
-              o.f.nombre.length + sufijoNpt.length > maxCharsPiso
-                ? `${o.f.nombre.slice(0, Math.max(1, maxCharsPiso - sufijoNpt.length - 1))}…`
-                : o.f.nombre;
+            /* Ancho real disponible entre el montante y la tabla de datos. En vez de truncar
+             * el nombre a ~6 caracteres, la letra se reduce (11 → 8,5 px) hasta que quepa
+             * completo con su «· NPT x»; solo por debajo de 8,5 px se recorta el nombre. */
+            const ANCHO_CHAR = 0.55;
+            const anchoDispPiso = dx0 - 4 - xLblPiso;
+            const fsMin = 8.5;
+            const fsPiso = Math.min(
+              11,
+              Math.max(fsMin, anchoDispPiso / Math.max(1, lblPisoFull.length * ANCHO_CHAR)),
+            );
+            const cabeAFsMin = lblPisoFull.length * ANCHO_CHAR * fsMin <= anchoDispPiso;
+            const nombreCorto = cabeAFsMin
+              ? o.f.nombre
+              : `${o.f.nombre.slice(
+                  0,
+                  Math.max(
+                    1,
+                    Math.floor(anchoDispPiso / (ANCHO_CHAR * fsMin)) - sufijoNpt.length - 1,
+                  ),
+                )}…`;
             const lblPiso = `${nombreCorto}${sufijoNpt}`;
             const yLblPiso = yAltoLineas - 9;
             /* Chip 35 px arriba: con 28 el borde inferior del chip tocaba las letras del
@@ -252,7 +267,7 @@ export function PerfilSvg({
                   x={xLblPiso}
                   y={yLblPiso}
                   style={{
-                    fontSize: 11,
+                    fontSize: fsPiso,
                     fontWeight: 600,
                     fill: c.ink,
                     /* Halo del fondo: cualquier línea que pase por detrás queda tapada

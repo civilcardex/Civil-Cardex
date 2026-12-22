@@ -18,6 +18,7 @@ export type {
   RciGabinete,
   MontCfg,
   MontanteCfg,
+  SeccionMontantePiso,
   Red,
   PisoRow,
   RciPisos,

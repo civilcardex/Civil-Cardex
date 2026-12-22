@@ -28,6 +28,34 @@ export const num = parseNumEs;
 /** ¿El valor de entrada es "Sí"? Los selectores del HTML guardan "Sí"/"No". */
 export const isSi = (v: unknown): boolean => v === 'Sí' || v === true || v === 'Si';
 
+/**
+ * Salida de manguera propuesta al crear un piso, según la clase de montantes (NFPA 14).
+ * @param clase - 'Clase I' | 'Clase II' | 'Clase III' (u otra/vacía si aún no se eligió).
+ * @param hayMontantesOGabinetes - el piso tiene montante o gabinete dibujado/asociado.
+ * @returns '2½"' (Clase I), '1½"' (Clase II), '2½" + 1½"' (Clase III), 'Ninguna' sin
+ *   montante/gabinete, o '' = aún sin decidir cuando hay montante pero falta la clase.
+ *   Ej: salidaPropuestaPorClase('Clase II', true) = '1½"'.
+ */
+export function salidaPropuestaPorClase(
+  clase: string | undefined | null,
+  hayMontantesOGabinetes: boolean,
+): string {
+  if (!hayMontantesOGabinetes) return 'Ninguna';
+  if (clase === 'Clase I') return '2½"';
+  if (clase === 'Clase II') return '1½"';
+  if (clase === 'Clase III') return '2½" + 1½"';
+  return '';
+}
+
+/**
+ * Identidad física de un tramo de la ruta de gabinetes: montante + nudo inicial + nudo final.
+ * @returns clave estable para ajustesLeqRuta (nunca un índice de fila).
+ *   Ej: claveTramoRuta('M1', 'gab:P3', 'gab:P2') = 'M1|gab:P3->gab:P2'.
+ */
+export function claveTramoRuta(montanteId: string, nudoIni: string, nudoFin: string): string {
+  return `${montanteId}|${nudoIni}->${nudoFin}`;
+}
+
 /** Techo entero tolerante: ceilE(3.0000000001) = 3, ceilE(3.1) = 4. Evita falsos +1 por
  *  redondeo binario al dividir el área de diseño entre el área por rociador. */
 export const ceilE = (x: number): number => Math.ceil(x - 1e-9);
@@ -111,16 +139,26 @@ export function espLoss(
       unk.push(cod);
       return;
     }
-    const v = num(it.valor) || 0;
+    const v = num(it.valor);
+    /* Valor vacío o modo no resoluble (p. ej. tablaVictaulic, que la VRP de la derivación
+     * resuelve en vrp.ts): se marca como pendiente, NUNCA se asume pérdida 0. */
+    if (v === null) {
+      unk.push(cod);
+      det.push(`${n}×${cod}: sin valor`);
+      return;
+    }
     if (it.modo === 'dp') {
       const qr = num(it.qref);
       const d = qr && qr > 0 ? v * Math.pow(Q / qr, 1.85) : v;
       dp += n * d;
       det.push(`${n}×${cod}: ${d.toFixed(2)} psi`);
-    } else {
+    } else if (it.modo === 'Leq' || it.modo === 'LD') {
       const l = it.modo === 'Leq' ? v : (v * idmm) / 1000;
       leq += n * l;
       det.push(`${n}×${cod}: ${l.toFixed(2)} m`);
+    } else {
+      unk.push(cod);
+      det.push(`${n}×${cod}: modo ${it.modo} sin dato aquí`);
     }
   });
   return { leq, dp, unk, det };
@@ -152,7 +190,20 @@ export function pipeRow(row: TuberiaRow, P: number, Q: number, ctx: CalcCtx): Pi
   const leqBase = FIT.reduce((s, f, i) => s + (num(row[f]) || 0) * LEQ[row.dn!][i], 0);
   const es = espLoss(row.esp, ctx.esp, id, Q);
   const leqFit = leqBase * cfOf(C) * Math.pow(id / ref40, 4.87);
-  const leq = leqFit + (num(row.leqOtros) || 0) + es.leq;
+  /* Leq de la VRP (Válvula Reductora de Presión) gestionada en esta fila: se suma UNA vez a la
+   * automática (sin contar de nuevo su ΔP, que la convirtió a metros en pump.ts). */
+  const leqVrpNum = num(row.leqVrp);
+  const leqVrp = leqVrpNum !== null && leqVrpNum >= 0 ? leqVrpNum : 0;
+  const leqAuto = leqFit + (num(row.leqOtros) || 0) + es.leq + leqVrp;
+  /* Leq manual: SUSTITUYE el total automático (no suma: 8 auto + 10 manual = 10, no 18).
+   * 0 explícito es válido y distinto de undefined/null/'' (auto). Las pérdidas directas en psi
+   *  (dpEsp) conservan su tratamiento aparte y NO las toca el manual. Inválido/negativo → auto. */
+  const leqManNum =
+    row.leqManual === undefined || row.leqManual === null || row.leqManual === ''
+      ? null
+      : num(row.leqManual);
+  const leqManual = leqManNum !== null && leqManNum >= 0 ? leqManNum : null;
+  const leq = leqManual ?? leqAuto;
   const Lt = L + leq;
   const pfu = pfUnit(Q, C, id);
   const Pf = pfu * Lt + es.dp;
@@ -164,7 +215,10 @@ export function pipeRow(row: TuberiaRow, P: number, Q: number, ctx: CalcCtx): Pi
     id,
     C,
     leq,
+    leqAuto,
+    leqManual,
     leqFit,
+    leqVrp,
     Lt,
     pfu,
     Pf,
