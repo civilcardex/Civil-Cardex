@@ -80,9 +80,10 @@ export function resolverUcBase(ucIds: readonly string[], aps: ApsItem[]) {
 }
 
 /**
- * Descarga de un aparato según su ctrl de catálogo: 'Tanque' → tanque, texto que empiece por
- * 'Válvula'/'Valvula' → válvula, el resto sin dato. Usa el ctrl del proyecto y, si no está, el
- * default del catálogo. Ej: ctrl 'Válvula de mezclado' → 'valvula'; 'Llave' → undefined.
+ * Descarga de un aparato según su ctrl de catálogo: 'Tanque' → tanque; válvula SOLO si el texto
+ * acredita descarga ('Válvula de descarga', 'flush'); una mezcladora o llave no es descarga de
+ * inodoro y queda sin dato. Usa el ctrl del proyecto y, si no está, el default del catálogo.
+ * Ej: ctrl 'Válvula de descarga' → 'valvula'; 'Válvula de mezclado' → undefined.
  * @param id - id del aparato.
  * @param aps - catálogo del proyecto (puede no traer el aparato).
  * @returns el tipo de descarga o undefined si no se puede decidir.
@@ -96,7 +97,7 @@ export function descargaDeAparato(id: string, aps: ApsItem[]): 'tanque' | 'valvu
     .trim()
     .toLowerCase();
   if (ctrl.startsWith('tanque')) return 'tanque';
-  if (ctrl.startsWith('válvula') || ctrl.startsWith('valvula')) return 'valvula';
+  if (/v[aá]lvula/.test(ctrl) && /descarga|flush/.test(ctrl)) return 'valvula';
   return undefined;
 }
 

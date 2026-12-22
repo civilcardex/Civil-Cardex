@@ -32,10 +32,11 @@ describe('calcUCacumulado · claves', () => {
 describe('descargaDeAparato · ctrl → columna Hunter', () => {
   const aps = (ctrl: string) => [{ id: 'x', ctrl }] as unknown as ApsItem[];
 
-  it('tanque, válvula (con o sin tilde) y el resto sin dato', () => {
+  it('tanque, válvula de descarga (con o sin tilde) y el resto sin dato', () => {
     expect(descargaDeAparato('x', aps('Tanque'))).toBe('tanque');
-    expect(descargaDeAparato('x', aps('Válvula de mezclado'))).toBe('valvula');
+    expect(descargaDeAparato('x', aps('Válvula de mezclado'))).toBeUndefined();
     expect(descargaDeAparato('x', aps('Valvula de descarga'))).toBe('valvula');
+    expect(descargaDeAparato('x', aps('Válvula flush'))).toBe('valvula');
     expect(descargaDeAparato('x', aps('Llave'))).toBeUndefined();
     expect(descargaDeAparato('x', aps('Grifería'))).toBeUndefined();
   });
@@ -43,5 +44,6 @@ describe('descargaDeAparato · ctrl → columna Hunter', () => {
   it('sin el aparato en aps usa el ctrl por defecto del catálogo', () => {
     expect(descargaDeAparato('san', [])).toBe('tanque');
     expect(descargaDeAparato('lvm', [])).toBeUndefined();
+    expect(descargaDeAparato('duc', [])).toBeUndefined();
   });
 });

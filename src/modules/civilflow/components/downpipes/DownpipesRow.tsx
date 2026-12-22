@@ -1,6 +1,6 @@
 /** Fila de la tabla de bajantes: UD (Unidades de Desague), diámetros por piso y aportes del
  *  bajante, con las celdas editables sincronizadas al dibujo. */
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { Tramo } from '../../context/tramosReducer';
 import type { FilaBajante } from '../../utils/bajanteRowModel.ts';
@@ -55,6 +55,10 @@ export function DownpipesRow({
   // apunta a su mensaje para que el lector anuncie el error, no solo vea el borde rojo.
   const sanWarnId = useId();
   const ventWarnId = useId();
+  /* Aviso PERSISTENTE de la última edición de Ø: el modal global se cierra, pero la causa
+   * queda visible en la fila hasta el siguiente cambio válido. */
+  const [avisoSan, setAvisoSan] = useState<string | null>(null);
+  const [avisoVent, setAvisoVent] = useState<string | null>(null);
   const {
     rStr,
     origenVal,
@@ -197,16 +201,21 @@ export function DownpipesRow({
             const matched = entradaPor(DIAM_BAN, 'pulg', val);
             let nom = matched ? matched.nom : '';
             if (val > 0 && maxSanConectDiam > 0 && val < maxSanConectDiam) {
-              avisarDiametroInvalido(
-                `El diámetro del bajante no puede ser inferior al del ramal sanitario (${maxSanConectDiam}")`,
-              );
+              const m = `El diámetro del bajante no puede ser inferior al del ramal sanitario (${maxSanConectDiam}")`;
+              setAvisoSan(m);
+              avisarDiametroInvalido(m);
               nom = '';
             }
             if (!nom && val > 0) return;
             const targetKey = sanBajKey || tKey;
-            // Regla entre pisos: si se bloquea, no avanzar optimista.
-            if (writeBajantePropToDrawing(targetKey, 'san', 'dNominal', nom, plans) === false)
+            // Regla entre pisos: si se bloquea, no avanzar optimista y dejar la causa visible.
+            if (writeBajantePropToDrawing(targetKey, 'san', 'dNominal', nom, plans) === false) {
+              setAvisoSan(
+                'Cambio bloqueado por la regla entre pisos: el bajante inferior no puede tener menor diámetro que el superior.',
+              );
               return;
+            }
+            setAvisoSan(null);
             // #6: immediate local state for real-time chequeo
             updTramoSan(targetKey, 'bajDprop', nom ? val : 0);
           }}
@@ -244,6 +253,14 @@ export function DownpipesRow({
             &quot;)
           </div>
         )}
+        {avisoSan ? (
+          <div
+            role="alert"
+            style={{ fontSize: 11, color: 'var(--err)', marginTop: 2, lineHeight: 1.2 }}
+          >
+            {avisoSan}
+          </div>
+        ) : null}
       </td>
       <td className="c" style={{ fontSize: 11, padding: '1px 1px' }}>
         {renderStatus(chequeo)}
@@ -325,21 +342,31 @@ export function DownpipesRow({
             const val = parseFloat(e.target.value) || 0;
             const matched = entradaPor(DIAM_VENT, 'pulg', val);
             let nom = matched ? matched.nom : '';
+            let aviso: string | null = null;
             if (val > 0 && ventRamalDiamPulg > 0 && val < ventRamalDiamPulg) {
-              avisarDiametroInvalido(
-                `El diámetro de la ventilación no puede ser inferior al del ramal de ventilación (${ventRamalDiamPulg}")`,
-              );
+              aviso = `El diámetro de la ventilación no puede ser inferior al del ramal de ventilación (${ventRamalDiamPulg}")`;
+              avisarDiametroInvalido(aviso);
               nom = '';
             }
-            if (!nom && val > 0) return;
+            if (!nom && val > 0) {
+              setAvisoVent(aviso);
+              return;
+            }
             if (ventBajKey) {
               // Item 1: cambiar el "D vent propuesto" debe actualizar
               // TODOS los bajantes de ventilación conectados al mismo
-              // bajante sanitario (no solo uno).
-              for (const vk of ventBajKeys.length ? ventBajKeys : [ventBajKey]) {
-                // Bloqueado (regla entre pisos) = no avanzar optimista.
+              // bajante sanitario (no solo uno) y SIEMPRE el propio.
+              const objetivos = new Set<string>([
+                tKey,
+                ...(ventBajKeys.length ? ventBajKeys : [ventBajKey]),
+              ]);
+              for (const vk of objetivos) {
+                // Bloqueado (regla entre pisos) = no avanzar el dibujo, pero el estado local
+                // SÍ refleja lo elegido para que el desplegable responda (el aviso de bloqueo
+                // queda visible en la fila).
                 if (writeBajantePropToDrawing(vk, 'vent', 'dNominal', nom, plans) === false)
-                  continue;
+                  aviso =
+                    'Cambio bloqueado por la regla entre pisos: el bajante inferior no puede tener menor diámetro que el superior.';
                 // #6: immediate local state for real-time chequeo
                 updTramoSan(vk, 'bajDprop', nom ? val : 0);
               }
@@ -374,6 +401,7 @@ export function DownpipesRow({
             );
             // #6: immediate local state for vent chequeo
             updTramoSan(tKey, 'ventDprop', nom ? val : 0);
+            setAvisoVent(aviso);
           }}
           style={{
             fontSize: 11,
@@ -412,6 +440,14 @@ export function DownpipesRow({
             &quot;)
           </div>
         )}
+        {avisoVent ? (
+          <div
+            role="alert"
+            style={{ fontSize: 11, color: 'var(--err)', marginTop: 2, lineHeight: 1.2 }}
+          >
+            {avisoVent}
+          </div>
+        ) : null}
       </td>
       <td
         className="c"

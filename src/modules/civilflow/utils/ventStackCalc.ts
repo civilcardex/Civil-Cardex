@@ -54,10 +54,14 @@ export interface BajanteVentilacionResult {
 
 /** Pulgadas del bajante vent (Ventilacion) (diamPulg vivo, si no parsea dNominal). Ej: {diamPulg: 3} → 3; {dNominal: '4"'} → 4; vacío → 0. */
 export function ventBajPulg(b: { diamPulg?: unknown; dNominal?: unknown }): number {
-  const n = Number(b.diamPulg);
-  if (Number.isFinite(n) && n > 0) return n;
+  /* El rótulo dNominal manda: es lo que escriben los selectores de Ø al editarlo, mientras
+   * diamPulg puede quedar con el valor viejo hasta el autosave (el desplegable «no cambiaba»).
+   * Sin rótulo válido se usa el diamPulg ya sincronizado. */
   const lbl = b.dNominal ? String(b.dNominal) : '';
-  return lbl ? diamPulgFromLabel(lbl) : 0;
+  const deLbl = lbl ? diamPulgFromLabel(lbl) : 0;
+  if (deLbl > 0) return deLbl;
+  const n = Number(b.diamPulg);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 /**
