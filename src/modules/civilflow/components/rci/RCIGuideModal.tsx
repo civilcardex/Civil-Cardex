@@ -1,4 +1,4 @@
-/** Guía de diseño RCI (Red Contra Incendio) como modal: recorrido de 9 pasos con nav izquierda
+/** Guía de diseño RCI (Red Contra Incendio) como modal: recorrido de 11 pasos con nav izquierda
  *  por fase, cuerpo del paso activo y botones Anterior/Siguiente; «Ir a…» salta y cierra. Ej:
  *  RciDesign monta <RciGuiaModal ctx pisoNombre onClose /> al pulsar «Guía de diseño». */
 import { useEffect, useRef, useState } from 'react';
@@ -11,7 +11,7 @@ import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
 
 /* ---------------- Datos del recorrido (los del GUIDE del HTML) ---------------- */
 
-/** Los 9 pasos con su fase: la agrupación gris de la nav izquierda. */
+/** Los 11 pasos con su fase: la agrupación gris de la nav izquierda. */
 const PASOS: { fase: string; t: string }[] = [
   { fase: 'Rociadores', t: 'Clasifica el riesgo' },
   { fase: 'Rociadores', t: 'Distribuye los rociadores' },
@@ -19,6 +19,8 @@ const PASOS: { fase: string; t: string }[] = [
   { fase: 'Rociadores', t: 'Ubica el área de diseño' },
   { fase: 'Rociadores', t: 'Numera la ruta crítica' },
   { fase: 'Tipologías', t: 'Clasifica los pisos' },
+  { fase: 'Soportes', t: 'Colgantes y soportes' },
+  { fase: 'Soportes', t: 'Riostras sísmicas' },
   { fase: 'Dibujo', t: '¿Listo para dibujar?' },
   { fase: 'Dibujo', t: 'Captura la red en el plano' },
   { fase: 'Cálculo', t: 'Revisa el cálculo y las verificaciones' },
@@ -28,8 +30,9 @@ const PASOS: { fase: string; t: string }[] = [
 const FASES: Record<string, string> = {
   Rociadores: '1. Rociadores',
   Tipologías: '2. Tipologías',
-  Dibujo: '3. Módulo de dibujo',
-  Cálculo: '4. Cálculo',
+  Soportes: '3. Soportes',
+  Dibujo: '4. Módulo de dibujo',
+  Cálculo: '5. Cálculo',
 };
 
 const BTN: CSSProperties = {
@@ -126,7 +129,7 @@ export default function RciGuiaModal({
         return <BotonIr txt="Ir a Ramales" go={['hidraulica']} />;
       case 5:
         return <BotonIr txt="Ir a Tipologías" go={['pisos']} />;
-      case 8:
+      case 10:
         return (
           <>
             <BotonIr txt="Ir a Hidráulica" go={['hidraulica']} />{' '}
@@ -150,9 +153,6 @@ export default function RciGuiaModal({
           background: 'var(--bg2)',
           border: '1px solid var(--line)',
           borderRadius: 8,
-          /* Viewport-based: dentro de <dialog> el padre es fit-content y un 100%
-           * colapsaría la card al contenido (descentrado). 40px = padding del dialog.
-           * 1400px: los DOS esquemas del paso 3 caben en UNA fila sin scroll (ped. usuario). */
           width: 'min(1400px, calc(100vw - 40px))',
           height: 'auto',
           maxHeight: '88vh',

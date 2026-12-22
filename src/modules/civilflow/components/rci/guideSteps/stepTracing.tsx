@@ -1,19 +1,21 @@
 /** Pasos 2 y 3 de la Guía de diseño RCI (Red Contra Incendio): distribuir rociadores y organizar
  *  ramales y tramos, ilustrativos con ROC_GUIA. Ej: <PasoRociadores /> pinta el plano con las cotas "S", "L" y "≤". */
-import { CorteSvg, PlanSvg } from '../RCISvgFloorplan.tsx';
-import { BLOQUE, BLOQUE_COMPACTO, GPAIR, TXT, UL, type PropsPasoGuia, ROC_GUIA } from './shared.ts';
+import { BLOQUE, BLOQUE_COMPACTO, GPAIR, TXT, UL, type PropsPasoGuia } from './shared.ts';
 
 /* 2 · Distribuye los rociadores */
 export function PasoRociadores(_props: PropsPasoGuia) {
   return (
     <>
       <div style={BLOQUE_COMPACTO}>
-        <PlanSvg
-          roc={ROC_GUIA}
-          opts={{
-            dims: true,
-            feed: false,
-            label: 'Separaciones entre rociadores, entre ramales y a muro',
+        <img
+          src="/iconos_civilflow/diseno_redes/rci/sprinklerLayout.webp"
+          alt="Distribución de rociadores y separaciones S y L"
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            maxWidth: '100%',
+            margin: '0 auto',
           }}
         />
       </div>
@@ -48,19 +50,31 @@ export function PasoRamales(_props: PropsPasoGuia) {
        * caben el grid auto-fit baja uno debajo del otro. */}
       <div style={GPAIR}>
         <div style={BLOQUE}>
-          <PlanSvg
-            roc={ROC_GUIA}
-            opts={{
-              labels: true,
-              nodes: true,
-              verCorte: true,
-              label: 'Ramales paralelos que entregan en tramos hasta la derivación del montante',
+          <img
+            src="/iconos_civilflow/diseno_redes/rci/ramalLayout.webp"
+            alt="Ramales y troncal de distribución en planta"
+            style={{
+              display: 'block',
+              width: '100%',
+              height: 'auto',
+              maxWidth: '100%',
+              margin: '0 auto',
             }}
           />
         </div>
         {/* mont del ejemplo: CorteSvg usa sus defaults internos. */}
         <div style={{ ...BLOQUE, display: 'flex', alignItems: 'center' }}>
-          <CorteSvg roc={ROC_GUIA} mont={ROC_GUIA_MONT} />
+          <img
+            src="/iconos_civilflow/diseno_redes/rci/tramoLayout.webp"
+            alt="Tramos desde el montante hasta los ramales en corte"
+            style={{
+              display: 'block',
+              width: '100%',
+              height: 'auto',
+              maxWidth: '100%',
+              margin: '0 auto',
+            }}
+          />
         </div>
       </div>
       <p style={TXT}>
@@ -94,6 +108,3 @@ export function PasoRamales(_props: PropsPasoGuia) {
     </>
   );
 }
-
-/** Montante de EJEMPLO para el corte del paso 3 (altura derivación 2,5 m, gabinete 1,2 m). */
-const ROC_GUIA_MONT = { hD: 2.5, hS: 1.2 };

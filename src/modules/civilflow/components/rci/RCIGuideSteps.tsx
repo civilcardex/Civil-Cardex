@@ -1,4 +1,4 @@
-/** Contenido de los 9 pasos de la Guía de diseño RCI (Red Contra Incendio): textos, tablas,
+/** Contenido de los 11 pasos de la Guía de diseño RCI (Red Contra Incendio): textos, tablas,
  *  franjas de estado y esquemas SVG del paso activo (el shell vive en RciGuiaModal). Ej:
  *  <PasoGuia paso={0} ctx={ctx} irGo={(go) => irGo(go)} /> pinta «Clasifique el riesgo». */
 import type { RciCtx } from './RCIUI.tsx';
@@ -7,6 +7,7 @@ import { PasoRiesgo } from './guideSteps/stepRisk.tsx';
 import { PasoRociadores, PasoRamales } from './guideSteps/stepTracing.tsx';
 import { PasoAreaDiseno, PasoRutaCritica } from './guideSteps/stepDesignArea.tsx';
 import { PasoTipologias } from './guideSteps/stepTypologies.tsx';
+import { PasoSoportes, PasoRiostras } from './guideSteps/stepSupports.tsx';
 import { PasoListo } from './guideSteps/stepReady.tsx';
 import { PasoDibujo, PasoRevision } from './guideSteps/stepDrawing.tsx';
 
@@ -41,13 +42,19 @@ export function PasoGuia({
     /* 6 · Clasifique los pisos */
     case 5:
       return <PasoTipologias ctx={ctx} irGo={irGo} />;
-    /* 7 · ¿Listo para dibujar? */
+    /* 7 · Colgantes y soportes */
     case 6:
-      return <PasoListo ctx={ctx} irGo={irGo} />;
-    /* 8 · Captura la red en el plano */
+      return <PasoSoportes ctx={ctx} irGo={irGo} />;
+    /* 8 · Riostras sísmicas */
     case 7:
+      return <PasoRiostras ctx={ctx} irGo={irGo} />;
+    /* 9 · ¿Listo para dibujar? */
+    case 8:
+      return <PasoListo ctx={ctx} irGo={irGo} />;
+    /* 10 · Captura la red en el plano */
+    case 9:
       return <PasoDibujo ctx={ctx} irGo={irGo} />;
-    /* 9 · Revisa el cálculo y las verificaciones */
+    /* 11 · Revisa el cálculo y las verificaciones */
     default:
       return <PasoRevision ctx={ctx} irGo={irGo} />;
   }

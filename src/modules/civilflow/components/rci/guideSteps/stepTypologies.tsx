@@ -71,7 +71,7 @@ export function PasoTipologias(_props: PropsPasoGuia) {
   return (
     /* Alzado arriba (ancho completo) y la explicación debajo. */
     <div style={{ display: 'grid', gap: 12 }}>
-      <div style={BLOQUE_COMPACTO}>
+      <div style={{ ...BLOQUE_COMPACTO, width: '100%', maxWidth: 720, boxSizing: 'border-box' }}>
         <ElevSvg pisos={FILAS_EJEMPLO} groups={TIPS_EJEMPLO} zBomba={-3} compact={false} />
       </div>
       <div style={{ minWidth: 0 }}>

@@ -1,18 +1,23 @@
 /** Pasos 8 y 9 de la Guía de diseño RCI (Red Contra Incendio): capturar la red en el plano y
  *  revisar el cálculo y las verificaciones. Ej: <PasoDibujo ctx={ctx} /> pinta «Orden de
  *  trazado en el módulo de dibujo». */
-import { PlanSvg } from '../RCISvgFloorplan.tsx';
-import { BLOQUE_COMPACTO, TXT, UL, type PropsPasoGuia, ROC_GUIA } from './shared.ts';
+import { BLOQUE_COMPACTO, TXT, UL, type PropsPasoGuia } from './shared.ts';
 
 /* 8 · Captura la red en el plano */
 export function PasoDibujo(_props: PropsPasoGuia) {
-  const ro = ROC_GUIA;
   return (
     <>
       <div style={BLOQUE_COMPACTO}>
-        <PlanSvg
-          roc={ro}
-          opts={{ order: true, nodes: true, label: 'Orden de trazado en el módulo de dibujo' }}
+        <img
+          src="/iconos_civilflow/diseno_redes/rci/networkDrawing.webp"
+          alt="Orden de captura de la red en el plano"
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            maxWidth: '100%',
+            margin: '0 auto',
+          }}
         />
       </div>
       <p style={TXT}>
@@ -55,12 +60,14 @@ export function PasoDibujo(_props: PropsPasoGuia) {
 
 /* 9 · Revisa el cálculo y las verificaciones */
 export function PasoRevision(_props: PropsPasoGuia) {
+  const texto = { ...TXT, fontSize: 15, lineHeight: 1.6, margin: '12px 0' };
+  const lista = { ...UL, ...texto, display: 'grid', rowGap: 7 };
   return (
     <>
-      <p style={TXT}>
+      <p style={texto}>
         Con la red capturada, el resto del cálculo es automático. Revisa en este orden:
       </p>
-      <ol style={UL}>
+      <ol style={lista}>
         <li>
           <b>Hidráulica.</b> Que fluyan TODOS los rociadores dentro del área de diseño, que ningún
           tramo tenga velocidad alta y que ningún nudo quede con presión baja.
@@ -78,10 +85,10 @@ export function PasoRevision(_props: PropsPasoGuia) {
           quede verificado.
         </li>
       </ol>
-      <p style={TXT}>
+      <p style={texto}>
         <b>Criterios a tener presentes</b>
       </p>
-      <ul style={UL}>
+      <ul style={lista}>
         <li>
           <b>Componentes.</b> Presión de trabajo estándar 175 psi; donde la estática la supera, VRP
           en la derivación del piso (columna «VRP» de Tipologías) o componentes de mayor presión.

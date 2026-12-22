@@ -1,6 +1,5 @@
 /** Pasos 4 y 5 de la Guía de diseño RCI (Red Contra Incendio): ubicar el área de diseño y numerar
  *  la ruta crítica, ilustrativos con ROC_GUIA. Ej: <PasoAreaDiseno /> pinta el plano centrado y las notas debajo. */
-import { PlanSvg } from '../RCISvgFloorplan.tsx';
 import { n2 } from '../RCISvgSchemas.tsx';
 import { BLOQUE_COMPACTO, TXT, UL, type PropsPasoGuia, ROC_GUIA } from './shared.ts';
 
@@ -8,13 +7,18 @@ import { BLOQUE_COMPACTO, TXT, UL, type PropsPasoGuia, ROC_GUIA } from './shared
 export function PasoAreaDiseno(_props: PropsPasoGuia) {
   const ro = ROC_GUIA;
   return (
-    /* SVG CENTRADO y a ancho amplio (ped. usuario 2026-11-13: agrandar y centralizar), notas
-     * debajo — el paso entero cabe sin scroll gracias a las cotas sin valores. */
     <div className="guia-paso-col">
-      <div className="guia-bloque-ancho">
-        <PlanSvg
-          roc={ro}
-          opts={{ area: true, nodes: true, label: 'Área de diseño en el extremo más remoto' }}
+      <div className="guia-bloque-ancho" style={{ maxWidth: 620 }}>
+        <img
+          src="/iconos_civilflow/diseno_redes/rci/designArea.webp"
+          alt="Área de diseño en el extremo remoto"
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            maxWidth: '100%',
+            margin: '0 auto',
+          }}
         />
       </div>
       <div style={{ minWidth: 0 }}>
@@ -50,14 +54,15 @@ export function PasoRutaCritica(_props: PropsPasoGuia) {
   return (
     <>
       <div style={BLOQUE_COMPACTO}>
-        <PlanSvg
-          roc={ro}
-          opts={{
-            area: true,
-            number: true,
-            nodes: true,
-            brazo: true,
-            label: 'Numeración de rociadores y nudos',
+        <img
+          src="/iconos_civilflow/diseno_redes/rci/criticalRoute.webp"
+          alt="Ruta crítica con rociadores y nudos numerados"
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            maxWidth: '100%',
+            margin: '0 auto',
           }}
         />
       </div>
