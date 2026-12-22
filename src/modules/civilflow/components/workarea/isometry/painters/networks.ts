@@ -11,6 +11,7 @@ import {
 import { project, ISO_SCALE, type IsoRamal, type IsoBajante } from '../geometry';
 import { calculaConexionVertical, calculaSpansVerticales } from './isometryConnections.ts';
 import { drawIsoCuboid } from '../isoDrawUtils.ts';
+import { pintaAccesoriosRciIso } from './rciAccesoriosIso';
 import type { IsoSegment } from '../useIsometryInteraction.ts';
 import type { PlanItem } from '../../../../context/PlansContext.tsx';
 import type { VistaIso } from './isoView.ts';
@@ -218,6 +219,21 @@ export function pintaRedes(args: {
         const lbl = `${r.label || r.id} L=${r.totalL}m`;
         ctx.fillText(lbl, mp.sx, mp.sy - 8);
       }
+    }
+
+    /* Accesorios RCI sobre la tubería real (rociadores, válvulas, soportes y riostras). */
+    if (netId === 'rci') {
+      pintaAccesoriosRciIso({
+        ctx,
+        ramales: netData.ramales,
+        pisosVisibles,
+        proyecta: (p, nivel) => {
+          const z = (nptMap[nivel] || 0) - prof * 1000;
+          const zPix = getZPix(z, nivel);
+          const iso = getIsoCoords(p[0], p[1], nivel);
+          return project(iso.x, iso.y, zPix, rotZ, rotX, scaleZ, zoom, offX, offY, cx, cy);
+        },
+      });
     }
 
     for (const b of netData.bajantes) {
