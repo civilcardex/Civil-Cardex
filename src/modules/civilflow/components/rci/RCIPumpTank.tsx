@@ -81,11 +81,7 @@ function CardKv({
       ayuda={ayuda}
       extra={
         esquema && abrirEsquema ? (
-          <button
-            type="button"
-            onClick={() => abrirEsquema(esquema)}
-            style={{ ...BTN_MIN, whiteSpace: 'nowrap' }}
-          >
+          <button type="button" onClick={() => abrirEsquema(esquema)} className="rci-scheme-link">
             Ver esquema
           </button>
         ) : undefined
@@ -106,12 +102,14 @@ function CardKv({
   );
 }
 
-/** Celdas de las tablas replicadas del HTML (Demandas y Cuarto): densidad de la tabla RCI. */
-const TH_KV = { ...TH, fontSize: 11 } as const;
+/** Celdas de las tablas replicadas del HTML (Demandas y Cuarto): densidad de la tabla RCI.
+ *  Sin MAYÚSCULAS forzadas (el th global de .tbl las impone): solo la primera letra. */
+const TH_KV = { ...TH, fontSize: 11, textTransform: 'none' } as const;
 const TD_KV = { ...TD, fontSize: 13, padding: '3px 6px' } as const;
 /** Etiqueta de fila (th de la primera columna, alineada a la izquierda como el HTML). */
 const TH_ROW: CSSProperties = {
   ...TD_KV,
+  textTransform: 'none',
   textAlign: 'left',
   whiteSpace: 'nowrap',
   color: 'var(--txt2)',
@@ -222,10 +220,18 @@ function TablaCuarto({ edif, gab }: { edif: Edificio; gab: RouteResult | null })
   );
 }
 
-/** Curva envolvente NFPA 20 sobre canvas (líneas 100 % / 150 % y puntos D1/D2 ya los dibuja
- *  dibujaCurvaBomba). Re-pinta al cambiar la bomba y al cambiar el ancho del contenedor.
- *  Ej: <CurvaBomba bomba={R.bomba} /> con 500 gpm @ 141 psi y churn a 169 psi. */
-function CurvaBomba({ bomba }: { bomba: BombaResult }) {
+/** Curva envolvente NFPA 20 sobre canvas (líneas 100 % / 150 %, churn, límite de componentes
+ *  y puntos D1/D2 con margen). Re-pinta al cambiar la bomba o los límites y al cambiar el
+ *  ancho del contenedor. Ej: <CurvaBomba bomba={R.bomba} Pcomp={175} Pmaxsis={174} />. */
+function CurvaBomba({
+  bomba,
+  Pcomp,
+  Pmaxsis,
+}: {
+  bomba: BombaResult;
+  Pcomp: number | null;
+  Pmaxsis: number;
+}) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const cv = ref.current;
@@ -239,20 +245,20 @@ function CurvaBomba({ bomba }: { bomba: BombaResult }) {
       const g = cv.getContext('2d');
       if (!g) return;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      dibujaCurvaBomba(g, w, h, bomba, temaResuelto());
+      dibujaCurvaBomba(g, w, h, bomba, temaResuelto(), { Pcomp, Pmaxsis });
     };
     pintar();
     const ro = new ResizeObserver(pintar);
     ro.observe(cv);
     return () => ro.disconnect();
-  }, [bomba]);
+  }, [bomba, Pcomp, Pmaxsis]);
   return (
     <canvas
       ref={ref}
       role="img"
       aria-label="Curva envolvente de la bomba y puntos de demanda D1 y D2"
-      /* Mismo alto que el canvas del HTML (height 230). */
-      style={{ width: '100%', height: 230, display: 'block' }}
+      /* Alto mayor que el canvas del HTML (230): la curva y sus etiquetas respiran. */
+      style={{ width: '100%', height: 280, display: 'block' }}
     />
   );
 }
@@ -265,6 +271,14 @@ const LEGEND: React.CSSProperties = {
   marginTop: 6,
   fontSize: 11,
   color: 'var(--txt2)',
+};
+/** Nota de criterios bajo la leyenda de la curva (HTML de referencia). */
+const NOTA_CURVA: React.CSSProperties = {
+  margin: '6px 0 0',
+  fontSize: 11,
+  color: 'var(--txt3)',
+  lineHeight: 1.45,
+  maxWidth: 1100,
 };
 
 /** Pestaña Bomba y tanque del diseño RCI. Ej: <RciBombaTanque ctx={ctx} /> dentro de RciDesign. */
@@ -341,64 +355,77 @@ export function RciBombaTanque({ ctx }: { ctx: RciCtx }) {
             </div>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <SecRci
-              id="curva"
-              titulo="Curva envolvente y demandas"
-              icono="/iconos/curva_envolvente_demandas.webp"
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' }}>
+            {/* Columna izquierda (~70 %): curva envolvente y demandas. */}
+            <div
+              style={{ flex: '1 1 68%', minWidth: 320, display: 'flex', flexDirection: 'column' }}
             >
-              <CurvaBomba bomba={R.bomba} />
-              <div style={LEGEND}>
-                <span>
-                  <i
-                    style={{
-                      display: 'inline-block',
-                      width: 16,
-                      height: 0,
-                      borderTop: '2px solid var(--txt)',
-                      verticalAlign: 'middle',
-                      marginRight: 5,
-                    }}
-                  />
-                  Curva envolvente NFPA 20
-                </span>
-                <span>
-                  <i
-                    style={{
-                      display: 'inline-block',
-                      width: 8,
-                      height: 8,
-                      borderRadius: 4,
-                      background: 'var(--rci)',
-                      verticalAlign: 'middle',
-                      marginRight: 5,
-                    }}
-                  />
-                  D1 rociadores + mangueras
-                </span>
-                <span>
-                  <i
-                    style={{
-                      display: 'inline-block',
-                      width: 8,
-                      height: 8,
-                      borderRadius: 4,
-                      background: 'var(--af)',
-                      verticalAlign: 'middle',
-                      marginRight: 5,
-                    }}
-                  />
-                  D2 montantes
-                </span>
-              </div>
-            </SecRci>
-            {/* bgrid del HTML: dos columnas iguales (Jockey | Tanque). */}
+              <SecRci
+                id="curva"
+                titulo="Curva envolvente y demandas"
+                icono="/iconos/curva_envolvente_demandas.webp"
+              >
+                <CurvaBomba bomba={R.bomba} Pcomp={R.edif.Pc ?? null} Pmaxsis={R.bomba.Pmaxsis} />
+                <div style={LEGEND}>
+                  <span>
+                    <i
+                      style={{
+                        display: 'inline-block',
+                        width: 16,
+                        height: 0,
+                        borderTop: '2px solid var(--txt)',
+                        verticalAlign: 'middle',
+                        marginRight: 5,
+                      }}
+                    />
+                    Curva envolvente NFPA 20
+                  </span>
+                  <span>
+                    <i
+                      style={{
+                        display: 'inline-block',
+                        width: 8,
+                        height: 8,
+                        borderRadius: 4,
+                        background: 'var(--rci)',
+                        verticalAlign: 'middle',
+                        marginRight: 5,
+                      }}
+                    />
+                    D1 rociadores + mangueras
+                  </span>
+                  <span>
+                    <i
+                      style={{
+                        display: 'inline-block',
+                        width: 8,
+                        height: 8,
+                        borderRadius: 4,
+                        background: 'var(--af)',
+                        verticalAlign: 'middle',
+                        marginRight: 5,
+                      }}
+                    />
+                    D2 montantes
+                  </span>
+                </div>
+                <p style={NOTA_CURVA}>
+                  Presión neta = descarga − succión: en obra, el manómetro de descarga marca esta
+                  presión más la de succión. La bomba cumple si cada demanda (D1, D2) queda por
+                  debajo de la curva; la distancia vertical entre el punto y la curva es el margen.
+                  Puntos de prueba NFPA 20: cierre (churn) ≤ 140 % de la presión nominal, 100 % del
+                  caudal a la presión nominal y 150 % del caudal a ≥ 65 % de la nominal.
+                </p>
+              </SecRci>
+            </div>
+            {/* Columna derecha (~25 %): jockey arriba y tanque abajo, apilados. */}
             <div
               style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                flex: '1 1 24%',
+                minWidth: 210,
+                display: 'flex',
+                flexDirection: 'column',
                 gap: 12,
-                alignItems: 'start',
               }}
             >
               <CardKv

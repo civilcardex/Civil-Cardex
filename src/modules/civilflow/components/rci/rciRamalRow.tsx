@@ -3,30 +3,15 @@
  * el panel de ayuda (o cambiar estado local del padre) no repinta las 21 celdas de cada ramal.
  * Ej: alternar «Ver ayuda» deja intactas las filas R1/R2/R3.
  */
-import { memo, useState, type CSSProperties } from 'react';
+import { memo, useState } from 'react';
 import { anchoValor, celdaEditable, TDC, CELDA } from './RCIEditableCell.tsx';
+import { ACC_TXT } from './RCIInputTableStyles.ts';
 import { RciAccessoriesModal, type AccChanges } from './RCIAccessoriesModal.tsx';
 import type { FilaRamalRci } from '../../utils/rci/RCIRowsModel.ts';
 import { brazoAccessories } from '../../utils/rci/RCIRowsModel.ts';
 import { fmtEs } from '../../lib/rci/fmtEs.ts';
 import type { EspAcc } from '../../lib/rci/types.ts';
 import { diamOpcionesDe } from '../../utils/rci/diamOptions.ts';
-
-/** Texto de la celda Accesorios del brazo: DOS LÍNEAS de solo lectura — la lista de partes
- *  («1 codo 90° · 1 tee») y debajo la longitud equivalente total, solo del cálculo y de
- *  lo leído del dibujo (sin longitud adicional editable). */
-const ACC_TXT: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'flex-start',
-  gap: 1,
-  width: '100%',
-  color: 'var(--txt2)',
-  fontSize: 10,
-  lineHeight: 1.2,
-  padding: '2px 5px',
-  textAlign: 'left',
-};
 
 /** Nombre EXACTO de la etiqueta del trazo en el dibujo (RRCI1…): vive en f.id tras el «|»
  *  (planId|idTrazo). Sin id estable (fila de ejemplo) cae al nombre calculado R1… Sin

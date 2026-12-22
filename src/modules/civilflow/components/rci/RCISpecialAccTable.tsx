@@ -222,7 +222,8 @@ function TablaEsp({ estado, editar }: { estado: RciState; editar: EditarRci }) {
         </div>
         <p style={NOTAC}>
           L/D: la longitud equivalente es L/D × diámetro interior del tramo. Δp: pérdida del
-          fabricante a un caudal de referencia, escalada con (Q/Qref)^1,85.
+          fabricante a un caudal de referencia, escalada con (Q/Qref)^1,85. La VRP trae L/D de
+          referencia (≈83, de 9 m en 4″ según Victaulic 867-42T-20): editable como los demás.
         </p>
       </div>
     </section>

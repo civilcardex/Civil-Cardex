@@ -9,6 +9,7 @@ import { BTN, IN, NOTA, TDC12, type EditarRci } from './RCIInputTableStyles.ts';
 import { RciInputTableScroll } from './RCIInputTableScroll.tsx';
 import { TH10 } from '../../styles/sharedTableStyles.ts';
 import { MATERIALES } from '../../utils/rci/RCIRowsModel.ts';
+import { FILA_BASE_CUARTO } from '../../utils/rci/rowsModel/defaults.ts';
 import { NOM, RCI_STANDPIPE_DEFAULT } from '../../lib/rci/tables.ts';
 import { PumpSvg } from './RCISvgSchemas.tsx';
 import type { RciState } from '../../lib/rci/types.ts';
@@ -29,26 +30,11 @@ const FC_CUARTO: [string, string][] = [
 /** Tubería del cuarto de bombas (st.mont.cuarto): de la base del montante a la brida de
  *  descarga (CB). Una fila con la longitud total, sus accesorios y el desnivel; los resultados
  *  (pérdidas y presión en la brida) viven en la pestaña Bomba y tanque. */
-/** Fila Base→CB del HTML de referencia (MONT_DEF): SIEMPRE visible aunque el estado aún no
- *  la haya sembrado — su primera edición la crea en el estado (ped. usuario 2026-11-26). */
 /* Ø del cuarto: 'auto' o desde 4″ (ped. usuario 2026-12-10) — este tramo transporta el
  * caudal completo del montante; un Ø de ramal (<4″) no es opción. */
 const DN_CUARTO: string[] = ['auto', ...NOM.slice(NOM.indexOf(RCI_STANDPIPE_DEFAULT))];
 
-const FILA_BASE: Record<string, unknown> = {
-  ni: 'Base',
-  nf: 'CB',
-  mat: 'Acero SCH 10',
-  dn: 'auto',
-  L: 5,
-  tee: 1,
-  comp: 1,
-  ret: 1,
-  esp: '',
-  leqOtros: '',
-  zi: 0,
-  zf: 0,
-};
+/** Fila Base→CB de referencia: vive en rowsModel/defaults (compartida con Gabinetes). */
 
 /** Tabla del cuarto de bombas (tramo Base→CB): muestra la fila base sembrada hasta la primera
  *  edición. Ej: sin filas guardadas se ve Base→CB con L 5 y la primera edición la persiste. */
@@ -56,24 +42,24 @@ function TablaCuarto({ estado, editar }: { estado: RciState; editar: EditarRci }
   const [edit, toggleEdit] = useEditarTabla();
   const [esquema, setEsquema] = useState(false);
   const filasReales = estado.mont.cuarto || [];
-  /* El tramo Base→CB SIEMPRE va (el HTML de referencia lo siembra por defecto). Si el
-   *  estado aún no lo creó, se muestra la fila base y su primera edición la siembra. */
-  const filas = filasReales.length ? filasReales : [FILA_BASE];
+  /* Sin filas guardadas NO se muestra una fila fantasma: la tabla y el motor leen los mismos
+   * datos (antes la UI enseñaba Base→CB y el cálculo recibía el cuarto vacío). El diseñador
+   * puede completar el tramo de referencia con el botón de abajo. */
+  const filas = filasReales;
   const setC =
     (i: number, k: string, esNum = false) =>
     (v: string) =>
-      editar((e) => {
-        const actual = e.mont.cuarto.length ? e.mont.cuarto : [{ ...FILA_BASE }];
-        return {
-          ...e,
-          mont: {
-            ...e.mont,
-            cuarto: actual.map((r, j) =>
-              j === i ? { ...r, [k]: esNum && v !== '' ? Number(v) : v } : r,
-            ),
-          },
-        };
-      });
+      editar((e) => ({
+        ...e,
+        mont: {
+          ...e.mont,
+          cuarto: e.mont.cuarto.map((r, j) =>
+            j === i ? { ...r, [k]: esNum && v !== '' ? Number(v) : v } : r,
+          ),
+        },
+      }));
+  const completar = () =>
+    editar((e) => ({ ...e, mont: { ...e.mont, cuarto: [{ ...FILA_BASE_CUARTO }] } }));
   return (
     <section className="card" style={{ width: 'fit-content', maxWidth: '100%' }}>
       <div className="card-h" style={{ padding: '6px 12px' }}>
@@ -260,6 +246,25 @@ function TablaCuarto({ estado, editar }: { estado: RciState; editar: EditarRci }
             </tbody>
           </table>
         </RciInputTableScroll>
+        {!filas.length ? (
+          <div
+            style={{
+              ...NOTA,
+              display: 'flex',
+              gap: 8,
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              margin: '6px 0',
+            }}
+          >
+            <span>
+              Sin tramo Base → CB guardado: el cuarto no aporta pérdidas hasta que lo complete.
+            </span>
+            <button type="button" disabled={!edit} onClick={completar} style={BTN}>
+              Completar tramo Base → CB (referencia)
+            </button>
+          </div>
+        ) : null}
         <p style={NOTA}>
           Una fila con la longitud total, sus accesorios y el desnivel. Los resultados (pérdidas y
           presión en la brida) están en la pestaña Bomba y tanque.

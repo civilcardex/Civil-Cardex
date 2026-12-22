@@ -25,13 +25,36 @@ export function PressureFloorStates({
         if (o.res && !o.okH) L.push(['✗ Falta holgura', c.fire, 1]);
         if (o.vrpFalta)
           L.push(['✗ Falta VRP', c.fire, 1], ['marcada «No» en Tipologías', c.fire, 0]);
-        else if (o.vrp) L.push(['⚠ Requiere VRP', c.fire, 1], ['en la derivación', c.fire, 0]);
+        else if (o.vrp) {
+          /* En Auto la válvula se ASUME y su Leq ya viaja en la derivación: no es una
+           * advertencia pendiente, es una pieza incluida. Solo es aviso si falta el dato o
+           * no alcanza la presión antes de ella. */
+          const tramo = o.res?.rows[0];
+          if (tramo?.ok && tramo.chkV === 'V ALTA')
+            L.push(['✗ VRP incluida', c.fire, 1], ['velocidad alta', c.fire, 0]);
+          else if (o.vrpPendiente || o.vrpMargen == null || !o.res?.valid || o.Q === 0)
+            L.push(
+              ['⚠ VRP incluida', c.warn, 1],
+              [o.Q === 0 ? 'sin caudal' : 'datos pendientes', c.warn, 0],
+            );
+          else if (o.vrpMargen !== null && o.vrpMargen !== undefined && o.vrpMargen < 0)
+            L.push(['✗ VRP incluida', c.fire, 1], ['presión insuficiente antes', c.fire, 0]);
+          else
+            L.push(
+              ['✓ VRP incluida', c.ok, 1],
+              [o.vrpOrigen === 'forzada' ? '(elegida)' : '(Auto)', c.ok, 0],
+            );
+        }
         if (o.regFalta)
           L.push(
             ['✗ Falta válv. reguladora', c.fire, 1],
             ['marcada «No» en Tipologías', c.fire, 0],
           );
-        else if (o.reg) L.push(['⚠ Válvula reguladora', c.warn, 1], ['en gabinete', c.warn, 0]);
+        else if (o.reg)
+          L.push(
+            ['✓ Válvula reguladora', c.ok, 1],
+            [`incluida (${o.regReq ? 'Auto' : 'elegida'})`, c.ok, 0],
+          );
         if (!o.res)
           L.push([
             o.f.sinRoc ? 'Sin rociadores' : o.vrp ? 'ajuste: falta la red' : 'Sin red',

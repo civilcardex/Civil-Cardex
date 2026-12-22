@@ -16,9 +16,8 @@ export const TABS_RCI = [
   { id: 'gabinetes', lbl: 'Gabinetes' },
   { id: 'perfil', lbl: 'Perfil de presiones' },
   { id: 'bomba', lbl: 'Bomba y tanque' },
-  { id: 'sismo', lbl: 'Soportes' },
   { id: 'verificaciones', lbl: 'Verificaciones' },
-  { id: 'accesorios', lbl: 'Resumen de accesorios por diámetro' },
+  { id: 'accesorios', lbl: 'Cantidades de obra' },
 ] as const;
 /** Id válido de pestaña del diseño (la unión de los ids de TABS_RCI). Ej: 'hidraulica'. */
 export type TabRci = (typeof TABS_RCI)[number]['id'];
@@ -128,11 +127,13 @@ const CHIP_CNT: React.CSSProperties = {
   textAlign: 'center',
 };
 
-/** Item de sub-pestaña vertical: id, título y si debe ocultarse (secciones vacías). */
+/** Item de sub-pestaña vertical: id, título y si debe ocultarse o quedar deshabilitada. */
 export interface SubItemRci {
   id: string;
   titulo: string;
   oculto?: boolean;
+  /** Deshabilitada (visible pero sin acceso): su guía explica qué falta configurar. */
+  disabled?: boolean;
 }
 
 /** Nav vertical de sub-pestañas + contenido al lado (patrón .entr del HTML): a la izquierda la
@@ -181,7 +182,11 @@ export function SubTabsRci({
           <button
             key={s.id}
             onClick={() => setSub(s.id)}
+            disabled={s.disabled}
             aria-current={sub === s.id ? 'true' : undefined}
+            title={
+              s.disabled ? 'Requiere diseño sísmico activo (Entradas → Normativa local)' : undefined
+            }
             style={{
               display: 'flex',
               gap: portatil ? 5 : 6,
@@ -190,7 +195,8 @@ export function SubTabsRci({
               background: 'none',
               padding: portatil ? '3px 8px' : '4px 10px',
               borderRadius: 5,
-              cursor: 'pointer',
+              cursor: s.disabled ? 'not-allowed' : 'pointer',
+              opacity: s.disabled ? 0.45 : 1,
               color: sub === s.id ? 'var(--txt)' : 'var(--txt2)',
               fontWeight: sub === s.id ? 600 : 400,
               borderBottom: `2px solid ${sub === s.id ? 'var(--rci)' : 'transparent'}`,

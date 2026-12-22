@@ -18,6 +18,9 @@ import {
 } from '../../utils/fixtureEvents.ts';
 import { extraerGris, mezclarOverrides } from '../../utils/rci/extract.ts';
 import { TECHO_DEF } from '../../utils/rci/ExtractNetwork.ts';
+import { revisarApoyos } from '../../lib/rci/checks/drawingSupports';
+import { factorMPorPx } from '../../lib/PlanoEngine/planoCoords';
+import { escalaDeDoc } from '../../utils/planScale';
 import { registrarEvento, consumir } from '../../utils/rci/fuentesRci.ts';
 import { sembrarRci } from '../../utils/rci/RCIRowsModel.ts';
 import { inicializarZonasDeTipo } from '../../utils/rci/rciTypes.ts';
@@ -221,10 +224,27 @@ function Editor({ proyecto, recargar }: { proyecto: string | null; recargar: () 
     return () => window.removeEventListener(EV_PLAN_LOADED, sync);
   }, []);
   const { dibujo, rectFuego } = useRciDrawingSync(planIdActivo, trazosTick);
-  const R = useMemo(
-    () => (estado && tips ? compute(estado, tips, dibujo ?? undefined) : null),
-    [estado, tips, dibujo],
-  );
+  const R = useMemo(() => {
+    if (!estado || !tips) return null;
+    const avisosApoyo = revisarApoyos(
+      fuentes.map((f) => ({
+        ...f,
+        npt: f.cotaApoyos ?? null,
+        mPorPx: factorMPorPx(escalaDeDoc(f.planId) ?? 0.5),
+      })),
+      estado.local.reqSismo === 'Sí',
+      estado.local.losaRestr === 'Sí',
+    );
+    return compute(
+      estado,
+      tips,
+      dibujo
+        ? { ...dibujo, avisosApoyo }
+        : avisosApoyo.length
+          ? { muros: [], ramPts: [], avisosApoyo }
+          : undefined,
+    );
+  }, [estado, tips, dibujo, fuentes]);
 
   /** Índice de fila por planId (los ids de plano son estables aunque se renombre el piso). */
   const idxPorPlanId = useMemo(() => {
@@ -310,6 +330,35 @@ function Editor({ proyecto, recargar }: { proyecto: string | null; recargar: () 
   );
   const subActiva = subs[tab] ?? primeraSub(tab);
   const nav = useMemo(() => ({ tab, sub: subActiva, irA }), [tab, subActiva, irA]);
+
+  /* Enlace desde Informes («Ir al dato» de una incidencia): se aplica una ruta RCI pedida
+   * por evento si RCI ya está montado, o la guardada en sessionStorage si se monta después.
+   * La lectura de sessionStorage es una sola vez por montaje (una ruta no se aplica dos veces). */
+  const handoffLeido = useRef(false);
+  useEffect(() => {
+    const aplicar = (r: { tab?: string; sub?: string; campo?: string }): void => {
+      const destino = TABS_RCI.find((t) => t.id === r.tab)?.id;
+      if (destino) irA(destino, r.sub, r.campo);
+    };
+    const onRuta = (e: Event): void => {
+      const d = (e as CustomEvent).detail as { tab?: string } | undefined;
+      if (d) aplicar(d);
+    };
+    window.addEventListener('rci-ir-a', onRuta);
+    if (!handoffLeido.current) {
+      handoffLeido.current = true;
+      try {
+        const raw = sessionStorage.getItem('rci_ir_a');
+        if (raw) {
+          sessionStorage.removeItem('rci_ir_a');
+          aplicar(JSON.parse(raw) as { tab?: string });
+        }
+      } catch {
+        /* dato viejo o sessionStorage no disponible: se ignora */
+      }
+    }
+    return () => window.removeEventListener('rci-ir-a', onRuta);
+  }, [irA]);
 
   if (!estado || !tips || !R) {
     // Fallo real de lectura: aviso visible, jamás defaults editables que el autoguardado

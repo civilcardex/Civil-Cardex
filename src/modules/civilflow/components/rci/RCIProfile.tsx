@@ -1,10 +1,10 @@
 /** Sección 6 del diseño RCI (Red Contra Incendio): perfil de presiones del edificio — franja de
  *  resumen, el esquema del montante piso a piso con curvas y la tabla de presiones por piso.
  *  Ej: en el ejemplo P3 gobierna la bomba y P1 pide válvulas por su estática de 170.62 psi. */
+import { useState } from 'react';
 import { SecRci, SubTabsRci, type RciCtx, type SubItemRci, useNavRci } from './RCIUI.tsx';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';
-import TableScroll from '../shared/TableScroll.tsx';
 import { SUBS_POR_TAB } from '../../utils/rci/RCIRowsModelExtras.ts';
 import {
   accionPerfil,
@@ -13,20 +13,22 @@ import {
   txt,
   type ChipPerfil,
 } from '../../utils/rci/RCIRowsModel2.ts';
-import { PERFIL_SIDE_INFO, PF_NOTAS, perfilSideFilas } from './RCISvgBuilding.tsx';
+import { PERFIL_SIDE_INFO, perfilSideFilas } from './RCISvgBuilding.tsx';
+import { PerfilAyudasModal } from './PerfilAyudasModal.tsx';
 import { PerfilSvg } from './RCISvgProfile.tsx';
 import { colorTip } from './RCISvgSchemas.tsx';
 import { ResumenRci, type MetricaRci } from './RCISummary.tsx';
 
 const TH10 = { ...TH, fontSize: 11 } as const;
-const TDC = { ...TD, fontSize: 13, padding: '2px 4px' } as const;
+const TDC = { ...TD, fontSize: 11.5, padding: '2px 3px' } as const;
 
-/** Color de cada chip de acción (OK verde / NO rojo / REVISAR ámbar / PENDIENTE gris). */
+/** Verde para acciones resueltas, rojo para fallos y ámbar para datos pendientes. */
 const COLOR_ACC: Record<string, string> = {
   OK: 'var(--succ, #5DBB83)',
   NO: 'var(--err, #F04545)',
   REVISAR: '#E0A400',
-  PENDIENTE: 'var(--txt3)',
+  INC: 'var(--succ, #5DBB83)',
+  PENDIENTE: '#E0A400',
 };
 
 /** Texto corto del chip cuando no se pasa el texto largo de la acción. */
@@ -34,6 +36,7 @@ const TXT_ACC: Record<string, string> = {
   OK: 'OK',
   NO: 'Corregir',
   REVISAR: 'Revisar',
+  INC: 'Incluida',
   PENDIENTE: 'Pendiente',
 };
 
@@ -56,14 +59,8 @@ function ChipAccion({ c, txt: t }: { c: string; txt?: string }) {
   );
 }
 
-/** Sub-pestañas del Perfil: la de SUBS_POR_TAB (destino de «Ir al dato») más la tabla piso a piso. */
-const SUBS_PERFIL: SubItemRci[] = [
-  ...SUBS_POR_TAB['perfil'].map((s) => ({
-    id: s.id,
-    titulo: s.id === 'grafico' ? 'Gráfico del perfil' : s.l,
-  })),
-  { id: 'pisos', titulo: 'Presiones piso a piso' },
-];
+/** Sub-pestañas del Perfil: primero la tabla piso a piso y después el gráfico (plan RCI). */
+const SUBS_PERFIL: SubItemRci[] = SUBS_POR_TAB['perfil'].map((s) => ({ id: s.id, titulo: s.l }));
 
 /** Cuerpo de la Sección 6 "Perfil": sub 'grafico' (PerfilSvg + diagnóstico lateral) y sub
  *  'pisos' (tabla de presiones piso a piso con la acción sugerida). Ej: <RciPerfil ctx={ctx} />
@@ -72,11 +69,13 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
   const { estado, R, tips } = ctx;
   /* La sub abierta vive en la nav del shell (RciDesign). */
   const navPerf = useNavRci();
-  const activa = navPerf.sub ?? 'grafico';
+  const activa = navPerf.sub ?? 'pisos';
   const edif = R.edif;
   const b = R.bomba;
   const gov = edif.gov;
   const Pc = edif.Pc || 175;
+  /** Ayuda del perfil abierta: instalación típica o notas técnicas (null = cerrada). */
+  const [ayuda, setAyuda] = useState<'vrp' | 'notas' | null>(null);
   const filas = filasPerfilPiso(edif);
   /* Conteos del resumen: VRP (Válvula Reductora de Presión) y válvulas reguladoras 1½" por piso. */
   let nVrp = 0;
@@ -182,18 +181,21 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                     límites.
                   </p>
                 )}
-                <details style={{ marginTop: 6 }}>
-                  <summary style={{ fontSize: 10.5, cursor: 'pointer', color: 'var(--txt2)' }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                  <button type="button" className="rci-scheme-link" onClick={() => setAyuda('vrp')}>
+                    Ver instalación típica
+                  </button>
+                  <button
+                    type="button"
+                    className="rci-scheme-link"
+                    onClick={() => setAyuda('notas')}
+                  >
                     Notas técnicas
-                  </summary>
-                  <ul style={{ margin: '4px 0 0', paddingLeft: 15, fontSize: 10.5 }}>
-                    {PF_NOTAS(Pc).map((nn) => (
-                      <li key={nn.t} style={{ marginBottom: 3 }}>
-                        <b>{nn.t}:</b> {nn.d}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
+                  </button>
+                </div>
+                {ayuda ? (
+                  <PerfilAyudasModal modo={ayuda} Pc={Pc} onClose={() => setAyuda(null)} />
+                ) : null}
               </aside>
             </div>
           </SecRci>
@@ -204,15 +206,34 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
             titulo="Presiones piso a piso"
             icono="/iconos/presiones_piso_piso.webp"
           >
-            <TableScroll label="Perfil de presiones por piso">
+            <div>
               <table
                 className="tbl"
                 style={{
+                  width: '100%',
+                  tableLayout: 'fixed',
                   fontSize: 11,
                   borderCollapse: 'collapse',
+                  overflowWrap: 'anywhere',
                 }}
               >
                 <caption className="visually-hidden">Presiones piso a piso</caption>
+                <colgroup>
+                  {/* Anchos relativos: el contenido se comprime y envuelve en vez de scrollear. */}
+                  <col style={{ width: '7%' }} />
+                  <col style={{ width: '4%' }} />
+                  <col style={{ width: '5%' }} />
+                  <col style={{ width: '5%' }} />
+                  <col style={{ width: '5%' }} />
+                  <col style={{ width: '6%' }} />
+                  <col style={{ width: '6%' }} />
+                  <col style={{ width: '5%' }} />
+                  <col style={{ width: '6%' }} />
+                  <col style={{ width: '5%' }} />
+                  <col style={{ width: '6%' }} />
+                  <col style={{ width: '6%' }} />
+                  <col style={{ width: '34%' }} />
+                </colgroup>
                 <thead>
                   <tr>
                     <th scope="col" style={TH10}>
@@ -357,9 +378,13 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                         <td className="c" style={TDC}>
                           {f.res15 !== null ? fmt(f.res15, 1) : '—'}
                         </td>
-                        <td style={{ ...TDC, textAlign: 'left', whiteSpace: 'nowrap' }}>
+                        <td style={{ ...TDC, textAlign: 'left' }}>
                           {acc.map((a, i2) => (
-                            <span key={`${a.txt}-${i2}`} style={{ marginRight: 4 }}>
+                            <span
+                              title={a.detalle}
+                              key={`${a.txt}-${i2}`}
+                              style={{ marginRight: 4 }}
+                            >
                               <ChipAccion c={a.c} txt={a.txt} />
                             </span>
                           ))}
@@ -376,7 +401,7 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                   )}
                 </tbody>
               </table>
-            </TableScroll>
+            </div>
             <p
               style={{ margin: '6px 2px 0', fontSize: 11, color: 'var(--txt3)', lineHeight: 1.45 }}
             >

@@ -10,9 +10,8 @@ import { RciHidraulica } from './RCIHydraulics.tsx';
 import RciGabinetes from './RCICabinets.tsx';
 import RciPerfil from './RCIProfile.tsx';
 import { RciBombaTanque } from './RCIPumpTank.tsx';
-import { RciSismo } from './RCISeismic.tsx';
 import { RciVerificaciones } from './RCIChecks.tsx';
-import AccesoriosDiamPage from '../FittingsDiamPage.tsx';
+import { RciQuantitiesPage } from './RciQuantitiesPage.tsx';
 
 /** Área de contenido de la pestaña activa (el scroll lo reinicia el shell vía seccionRef). */
 export function RciDesignPanels({
@@ -54,10 +53,7 @@ export function RciDesignPanels({
       {tab === 'gabinetes' ? <RciGabinetes ctx={ctx} /> : null}
       {tab === 'perfil' ? <RciPerfil ctx={ctx} /> : null}
       {tab === 'bomba' ? <RciBombaTanque ctx={ctx} /> : null}
-      {tab === 'sismo' ? <RciSismo ctx={ctx} /> : null}
-      {tab === 'accesorios' ? (
-        <AccesoriosDiamPage net="rci" rciResult={ctx.R} rciEstado={ctx.estado} />
-      ) : null}
+      {tab === 'accesorios' ? <RciQuantitiesPage estado={ctx.estado} R={ctx.R} /> : null}
       {tab === 'verificaciones' ? <RciVerificaciones ctx={ctx} /> : null}
     </div>
   );

@@ -28,7 +28,21 @@ const BTN: CSSProperties = {
   fontSize: 11,
   cursor: 'pointer',
 };
+/** Celda de accesorios del brazo/tramo: DOS LÍNEAS compactas (lista de partes y Leq total).
+ *  La comparten la tabla de ramales y la ruta de gabinetes, en modo ver y editar. */
+const ACC_TXT: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: 1,
+  width: '100%',
+  color: 'var(--txt2)',
+  fontSize: 10,
+  lineHeight: 1.2,
+  padding: '2px 5px',
+  textAlign: 'left',
+};
 
 export type EditarRci = RciCtx['editar'];
 
-export { NOTA, TDCB, TDC12, IN, TH_TUBERIA, TDCC, INC, NOTAC, BTN };
+export { NOTA, TDCB, TDC12, IN, TH_TUBERIA, TDCC, INC, NOTAC, BTN, ACC_TXT };

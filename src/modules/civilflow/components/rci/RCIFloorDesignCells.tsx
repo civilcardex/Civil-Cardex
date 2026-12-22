@@ -348,14 +348,19 @@ export function RciFloorDesignCells({
       <td className="ds-td-13 c">{celdaEditable(edit, numCel(f, 'S'))}</td>
       <td className="ds-td-13 c">{celdaEditable(edit, numCel(f, 'L'))}</td>
 
-      <td className="ds-td-13 ds-td-nowrap c">
+      <td className="ds-td-13 ds-td-nowrap c" data-campo={`piso:${f.i}:salida`}>
         {celdaEditable(
           edit,
           <select
             value={f.salida}
+            aria-label={`Salidas de ${f.nombre}`}
+            title="Salidas de manguera del montante en este piso (NFPA 14); «(sin decidir)» = aún sin elegir"
             onChange={(e) => setPiso(f.i, 'salida')(e.target.value)}
             className="ds-celda12 ds-px-96"
           >
+            {/* '' = aún sin decidir (visible: un proyecto viejo puede traerla; la acción «Completar
+                salidas por clase» de Gabinetes la propone sin pisar las ya elegidas). */}
+            <option value="">(sin decidir)</option>
             {SALIDAS.map((o) => (
               <option key={o} value={o}>
                 {o}
