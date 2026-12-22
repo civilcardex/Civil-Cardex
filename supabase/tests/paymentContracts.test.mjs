@@ -39,7 +39,8 @@ test('pricing.ts re-exporta la fuente única y conserva la matemática de totale
 // coincide → sigue; difiere → 409 SIN crear nada; sin importe/basura → null (compatibilidad).
 
 test('calcularTotalOrdenConVerificacion: importe correcto confirma (true) con desglose completo', () => {
-  const r = calcularTotalOrdenConVerificacion(['flow'], 'mensual', {}, {}, 2500);
+  const precios = { flow: { mensual: 2500, semestral: 15000, anual: 30000 } };
+  const r = calcularTotalOrdenConVerificacion(['flow'], 'mensual', {}, precios, 2500);
   assert.equal(r.importeConfirmado, true);
   assert.equal(r.totalCentavos, 2500);
   assert.equal(r.desglose.moneda, 'USD');
@@ -52,7 +53,8 @@ test('calcularTotalOrdenConVerificacion: importe correcto confirma (true) con de
 
 test('calcularTotalOrdenConVerificacion: importe distinto del total server → false (edge responde 409)', () => {
   // 2 puestos: bruto 5000, volumen −10% → 4500; el cliente vio 2500 (precio viejo).
-  const r = calcularTotalOrdenConVerificacion(['flow'], 'mensual', { flow: 2 }, {}, 2500);
+  const precios = { flow: { mensual: 2500, semestral: 15000, anual: 30000 } };
+  const r = calcularTotalOrdenConVerificacion(['flow'], 'mensual', { flow: 2 }, precios, 2500);
   assert.equal(r.importeConfirmado, false);
   assert.equal(r.totalCentavos, 4500);
   assert.equal(r.desglose.descuentoVolumenPct, 10);
@@ -70,6 +72,26 @@ test('calcularTotalOrdenConVerificacion: ausente (undefined/null) → null (comp
     assert.equal(r.importeConfirmado, false, `importeEsperado=${String(invalido)}`);
     assert.equal(r.totalCentavos, 2500);
   }
+});
+
+// H-4 (ronda 4): catálogo BD vacío o parcial → false SIEMPRE, con o sin importe del cliente:
+// el cobro usaría el literal embebido (solo display). Catálogo completo + sin importe → null.
+test('calcularTotalOrdenConVerificacion: BD vacía o parcial nunca confirma (false), sin depender del importe', () => {
+  for (const precios of [{}, { flow: { mensual: 2500, semestral: 15000, anual: 30000 } }]) {
+    for (const importe of [undefined, null, 2500]) {
+      const r = calcularTotalOrdenConVerificacion(['flow', 'manage'], 'mensual', {}, precios, importe);
+      assert.equal(r.importeConfirmado, false, `precios=${JSON.stringify(precios)} importe=${String(importe)}`);
+    }
+  }
+  const completo = {
+    flow: { mensual: 2500, semestral: 15000, anual: 30000 },
+    manage: { mensual: 2500, semestral: 15000, anual: 30000 },
+  };
+  assert.equal(
+    calcularTotalOrdenConVerificacion(['flow', 'manage'], 'mensual', {}, completo, undefined)
+      .importeConfirmado,
+    null,
+  );
 });
 
 test('calcularTotalOrdenConVerificacion: redondeo de decimales del cliente y precios de BD', () => {

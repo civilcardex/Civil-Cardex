@@ -50,7 +50,8 @@ export interface PreciosBd {
 }
 
 /** Precio unitario VIGENTE del módulo en el periodo: la fila de app_precios si trae un valor
- *  positivo; si falta o es inválido cae al literal de CATALOGO (fallback bootstrap).
+ *  positivo; si falta o es inválido cae al literal de CATALOGO (solo para armar el desglose
+ *  mostrable — el cobro queda bloqueado vía importeConfirmado=false si falta BD).
  *  Ej: precioVigente('flow', 'semestral', { flow: { mensual: 2500, semestral: 13500, anual: 27000 } }) → 13500. */
 function precioVigente(
   id: ModuloId,
@@ -143,8 +144,9 @@ export interface TotalVerificado {
   desglose: DesgloseOrden;
   /** null = el cliente no mandó importe esperado (compatibilidad con clientes viejos);
    *  true = el importe que el cliente mostró coincide con el total REAL server y todos los
-   *  módulos pedidos tienen precio de BD; false = difiere O el cobro usaría un literal no
-   *  confirmado (el edge responde 409 sin crear nada). */
+   *  módulos pedidos tienen precio de BD; false = difiere O algún módulo pedido no tiene
+   *  precio válido en BD (vacío o parcial, con o sin importe del cliente: el cobro usaría
+   *  un literal no confirmado — el edge responde sin crear nada). */
   importeConfirmado: boolean | null;
 }
 
@@ -235,13 +237,12 @@ export function calcularTotalOrdenConVerificacion(
     totalCentavos,
     moneda: 'USD',
   };
-  // H-7: si app_precios respondió PARCIAL (algún módulo pedido sin fila válida), el cobro usaría
-  // el literal embebido → no se confirma: el edge responde 409 antes de crear pago o transacción.
-  // preciosBd vacío conserva el bootstrap de arranque; sin importe esperado se mantiene null.
-  const bdParcial =
-    Object.keys(preciosBd).length > 0 && modulosSinPrecioBd(unicos, preciosBd).length > 0;
+  // H-4 (ronda 4): catálogo BD vacío o parcial → no se confirma NUNCA, con o sin importe
+  // del cliente: el cobro usaría el literal embebido (solo display en /pricing) y el edge
+  // responde 409/500 antes de crear orden o transacción. El catálogo completo en BD sigue
+  // usando verificarImporteEsperado (null = cliente viejo sin importe).
   const importeConfirmado =
-    bdParcial && importeEsperadoCentavos != null
+    modulosSinPrecioBd(unicos, preciosBd).length > 0
       ? false
       : verificarImporteEsperado(importeEsperadoCentavos, totalCentavos);
   return {

@@ -40,6 +40,7 @@
 import {
   calcularTotalOrdenConVerificacion,
   descuentoPorPuestos,
+  modulosSinPrecioBd,
   puestosDe,
   type ModuloId,
   type PreciosBd,
@@ -113,8 +114,8 @@ Deno.serve(async (req: Request) => {
   const { modulos, periodo, puestos, modoSolicitado, tipoSolicitado } = interpretado;
 
   // 5 · Precio SIEMPRE server-side, desde app_precios (la verdad en BD — cambiar precio
-  //     = UPDATE en SQL Editor, sin deploy); pricing.ts queda como fallback si la fila del
-  //     módulo falta o trae un valor no positivo. ≥25 puestos = venta manual (negociado).
+  //     = UPDATE en SQL Editor, sin deploy); si la fila del módulo falta o trae un valor
+  //     no positivo, el cobro se bloquea (gate 5a). ≥25 puestos = venta manual (negociado).
   // FAIL-CLOSED: si la lectura de la verdad (app_precios) falla, NO se cobra con
   // literales viejos — el cliente podría estar mostrando precios de BD distintos.
   const { data: preciosRows, error: errPrecios } = await admin
@@ -136,7 +137,19 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // 5a · Clasificación del tipo de compra: la MISMA lógica pura que usa /pricing
+  // 5a · Catálogo completo obligatorio (H-4, ronda 4): TODOS los módulos pedidos deben traer
+  //      los 3 precios válidos en BD ANTES de clasificar/calcular/reservar. Vacío o parcial →
+  //      500 fail-closed sin orden ni transacción Paddle, sin depender del importe del cliente.
+  //      Los literales embebidos quedan solo como display en /pricing.
+  const sinPrecioBd = modulosSinPrecioBd(modulos, preciosBd);
+  if (sinPrecioBd.length > 0) {
+    console.error(
+      `crear-checkout: app_precios incompleto para ${sinPrecioBd.join(',')} — fail-closed, sin orden ni transacción`,
+    );
+    return json({ error: 'error_interno' }, 500, req);
+  }
+
+  // 5b · Clasificación del tipo de compra: la MISMA lógica pura que usa /pricing
   //      (purchaseType.ts) contra las suscripciones REALES del usuario (service client —
   //      el cliente no puede mentir su cupo actual; el tipo 'cambio_plan' solo entra si el
   //      cliente lo pidió explícito Y de verdad cruza individual↔empresarial).

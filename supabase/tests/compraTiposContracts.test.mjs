@@ -48,7 +48,10 @@ test('cotizarAmpliacion: sin fecha base → null (cotizar período completo); fe
 
 test('calcularTotalOrdenConVerificacion: ampliación + compra nueva se suman por módulo (desglose)', () => {
   const ahora = Date.parse('2026-12-03T12:00:00Z');
-  const precios = { flow: { mensual: 2500, semestral: 15000, anual: 30000 } };
+  const precios = {
+    flow: { mensual: 2500, semestral: 15000, anual: 30000 },
+    manage: { mensual: 2500, semestral: 15000, anual: 30000 },
+  };
   // flow en ampliación (+2 puestos a mitad de mes) + manage nuevo (1 puesto completo).
   const r = calcularTotalOrdenConVerificacion(
     ['flow', 'manage'],
