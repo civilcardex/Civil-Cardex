@@ -69,8 +69,8 @@ describe('RCISvgVrp (VrpSvg)', () => {
   it('dibuja la instalación típica con nota al pie', async () => {
     const cont = await renderYVer(<VrpSvg />);
     expect(cont.textContent).toContain('VRP');
-    expect(cont.textContent).toContain('Detector de flujo');
-    expect(cont.textContent).toContain('Gabinete');
+    expect(cont.querySelector('img')?.getAttribute('src')).toContain('/floorBranch.webp');
+    expect(cont.querySelector('img')?.alt).toContain('gabinete');
     expect(cont.textContent).toContain('Esquema típico de referencia');
   });
 });
