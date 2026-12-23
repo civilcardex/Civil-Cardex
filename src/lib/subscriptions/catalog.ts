@@ -7,6 +7,7 @@ import {
   DESCUENTO_POR_MODULO,
   DESCUENTO_POR_PUESTOS,
   PUESTOS_TOPE_AUTOMATICO,
+  descuentoPorPuestos,
   type ModuloId,
   type Periodo,
 } from '../../../supabase/functions/_shared/precios-data.ts';
@@ -17,6 +18,7 @@ export {
   DESCUENTO_POR_MODULO,
   DESCUENTO_POR_PUESTOS,
   PUESTOS_TOPE_AUTOMATICO,
+  descuentoPorPuestos,
   type ModuloId,
   type Periodo,
 };
@@ -63,14 +65,6 @@ export type PuestosPorModulo = Partial<Record<ModuloId, number>>;
 function puestosDe(puestos: PuestosPorModulo | undefined, id: ModuloId): number {
   const n = puestos?.[id];
   return typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
-}
-
-/** Descuento por volumen según los puestos TOTALES de la compra: 1 → 0 % · 2-4 → 10 % · 5-9 → 15 % · 10-24 → 20 % · 25+ (más que el tope) → null (se habla con ventas). */
-export function descuentoPorPuestos(totalPuestos: number): number | null {
-  if (!Number.isFinite(totalPuestos) || totalPuestos < 1) return 0;
-  if (totalPuestos > PUESTOS_TOPE_AUTOMATICO) return null;
-  const tramo = DESCUENTO_POR_PUESTOS.find((t) => totalPuestos >= t.min && totalPuestos <= t.max);
-  return tramo ? tramo.pct : 0;
 }
 
 /** Interruptor global del sistema de suscripciones. OFF = app como siempre. */

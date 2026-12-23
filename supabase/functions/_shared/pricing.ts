@@ -8,6 +8,7 @@ import {
   DESCUENTO_POR_MODULO,
   DESCUENTO_POR_PUESTOS,
   PUESTOS_TOPE_AUTOMATICO,
+  descuentoPorPuestos,
   type ModuloId,
   type Periodo,
 } from './precios-data.ts';
@@ -19,6 +20,7 @@ export {
   DESCUENTO_POR_MODULO,
   DESCUENTO_POR_PUESTOS,
   PUESTOS_TOPE_AUTOMATICO,
+  descuentoPorPuestos,
   type ModuloId,
   type Periodo,
 };
@@ -29,16 +31,6 @@ export {
 export function puestosDe(puestos: Record<string, number> | undefined, id: ModuloId): number {
   const n = puestos?.[id];
   return typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
-}
-
-/** Descuento por volumen de puestos: pct del tramo que cubre el total
- *  (0 si el total es inválido o <1; null si supera el tope automático → venta manual).
- *  Ej: 5 puestos totales → 0.15 (15 %); 25 puestos → null. */
-export function descuentoPorPuestos(totalPuestos: number): number | null {
-  if (!Number.isFinite(totalPuestos) || totalPuestos < 1) return 0;
-  if (totalPuestos > PUESTOS_TOPE_AUTOMATICO) return null;
-  const tramo = DESCUENTO_POR_PUESTOS.find((t) => totalPuestos >= t.min && totalPuestos <= t.max);
-  return tramo ? tramo.pct : 0;
 }
 
 /** Precios vigentes de un módulo leídos de app_precios (la verdad está en la Base de Datos). Ausente o

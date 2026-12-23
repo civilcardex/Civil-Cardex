@@ -33,3 +33,14 @@ export const DESCUENTO_POR_PUESTOS: { min: number; max: number; pct: number }[] 
 
 /** A partir de estos puestos el precio se negocia con la empresa (25+ → venta manual). */
 export const PUESTOS_TOPE_AUTOMATICO = 24;
+
+/** Descuento por volumen según los puestos TOTALES de la compra: 1 → 0 % · 2-4 → 10 % ·
+ *  5-9 → 15 % · 10-24 → 20 % · 25+ (más que el tope) → null (se habla con ventas).
+ *  Vive aquí para que cliente y servidor usen LA MISMA operación.
+ *  Ej: descuentoPorPuestos(5) → 0.15; descuentoPorPuestos(25) → null. */
+export function descuentoPorPuestos(totalPuestos: number): number | null {
+  if (!Number.isFinite(totalPuestos) || totalPuestos < 1) return 0;
+  if (totalPuestos > PUESTOS_TOPE_AUTOMATICO) return null;
+  const tramo = DESCUENTO_POR_PUESTOS.find((t) => totalPuestos >= t.min && totalPuestos <= t.max);
+  return tramo ? tramo.pct : 0;
+}
