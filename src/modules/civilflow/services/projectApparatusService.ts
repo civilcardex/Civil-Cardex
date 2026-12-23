@@ -25,23 +25,31 @@ export type CargaAparatosProyecto =
  *  Ej: `loadAparatosProyecto('uuid-p1')` → `{ estado: 'ok', aps, revision }`; sin filas → `'ausente'`; fallo de red → `'error'` (nunca ausencia). */
 export async function loadAparatosProyecto(proyectoId: string): Promise<CargaAparatosProyecto> {
   try {
-    const { data, error } = await supabase
-      .from(CF_TABLES.aparatosProyecto)
-      .select(
-        'client_id, s, n, g, ucaf, ucac, ud, pmin, pmax, qg, ctrl, blk_ud, procedencia, updated_at',
-      )
-      .eq('proyecto_id', proyectoId)
-      .order('client_id')
-      .limit(500);
-    if (error) throw error;
-    if (!data || data.length === 0) return { estado: 'ausente' }; // ausencia CONFIRMADA
+    /* PAGINADO: con un tope fijo de 500, un catálogo mayor se leía truncado y el guardado
+       (que reemplaza la copia completa) podía borrar las filas que no se cargaron. */
+    const PAGINA = 500;
+    const filas: Record<string, unknown>[] = [];
+    for (let desde = 0; ; desde += PAGINA) {
+      const { data, error } = await supabase
+        .from(CF_TABLES.aparatosProyecto)
+        .select(
+          'client_id, s, n, g, ucaf, ucac, ud, pmin, pmax, qg, ctrl, blk_ud, procedencia, updated_at',
+        )
+        .eq('proyecto_id', proyectoId)
+        .order('client_id')
+        .range(desde, desde + PAGINA - 1);
+      if (error) throw error;
+      filas.push(...((data ?? []) as Record<string, unknown>[]));
+      if (!data || data.length < PAGINA) break;
+    }
+    if (filas.length === 0) return { estado: 'ausente' }; // ausencia CONFIRMADA
     const revision =
-      data
+      filas
         .map((r) => r.updated_at as string | null)
         .filter(Boolean)
         .sort()
         .at(-1) ?? null;
-    const aps: ApsProyectoRow[] = ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    const aps: ApsProyectoRow[] = filas.map((r) => ({
       id: String(r.client_id),
       s: (r.s as string) ?? '',
       n: (r.n as string) ?? '',
