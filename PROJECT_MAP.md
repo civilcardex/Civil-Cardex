@@ -52,7 +52,8 @@ src/
 ├─ pages/             29              # públicas (Landing, Pricing, Company, legal, ModulePage)
 │  ├─ auth/           10              #   login, register, reset, perfil, proyectos
 │  ├─ learn/           4              #   "Aprende": artículos Hunter/NTC 1500 y fuerza tractiva
-│  └─ pricing/         3
+│  ├─ company/         4              #   CompanyPage: panel de suscripción, tabla de equipo, historial, hook de equipo
+│  └─ pricing/        13              #   PricingPage: hero/planes/faq/estado, selección, checkout, borrador y recuperación
 ├─ seo/                3              # prerenderEntry.tsx (SSR), routeMeta.ts (fuente única de rutas)
 ├─ styles/            21              # CSS por dominio (tokens, tables, landing, dialogs…)
 ├─ test/              18              # infra de test: renderEnJsdom, axe, domStubs, fixtures (glbFixture: GLB intercalado de prueba)
@@ -90,6 +91,7 @@ civilflow/
 │  └─ storage/         8              # strokesDb (trazos→BD), localStorage, strokesJournal, planPayload, planRowMappers, strokesArbitration, strokesSaveQueue, validateDocStrokes
 ├─ utils/             262             # cálculos y filas por disciplina (rain*, san*, gas*, water*),
 │                                     #   reportes PDF/DOCX/Excel, drawingSync*, asociaciones
+│  ├─ rainwater/       4              # asociaciones, áreas tributarias, distribución de Q y filas ll (re-export en rainwaterRows.ts)
 │  └─ waterDemand/       9              # motor de demanda por país: supply/san/vent/bomba separados, legado preservado
 ├─ constants/         26              # engineeringData* (aparatos/materiales/gas), countryStandards
 │                                     #   (matriz doctrina 6 países), storage-keys, rejillas/
@@ -108,6 +110,7 @@ civilmanager/
 ├─ raíz (11): WorkAreaCivilManager, context, storage, types, dto, calc (motor APU/AIU),
 │             codeGen, seedData (6 perfiles país + FP por país), excelImport, excelSafe
 ├─ budgets/    7      # presupuestos: árbol de proyectos, ítems, resumen AIU, entregables, import
+├─ calculations/ 8    # motor numérico puro: formato, moneda, cargos/jornales, recursos, APU y resumen (re-export en calc.ts)
 ├─ apu/        8      # catálogo + editor + export de APU
 ├─ catalogs/   5      # colaboradores, cuadrillas, equipos, insumos, proveedores
 ├─ config/    11      # parámetros APU, factor prestacional, perfil de país, listas

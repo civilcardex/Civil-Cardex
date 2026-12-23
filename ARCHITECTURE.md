@@ -110,7 +110,7 @@ Gates locales por cambio: los de la tabla de AGENTS.md §Verificaciones locales 
 
 ## Rendimiento y protección de artefactos
 
-`performance/` mide sin tocar la app: generadores sintéticos deterministas (XS–XXL), benchmarks de cálculo puro (Hunter, Manning, Renouard, RCI, geometría, APU) con baseline y comparador por checksum, y escenarios k6 SOLO contra un mock local (`performance/load/`, guard que rechaza hosts no-localhost). La capacidad real de Supabase bajo concurrencia exige staging: no se mide en producción.
+`performance/` mide sin tocar la app: generadores sintéticos deterministas (XS–XXL), benchmarks de cálculo puro (Hunter, Manning, Renouard, RCI, geometría, APU) con baseline y comparador por checksum, y escenarios k6. El mock local de `performance/load/` tiene un guard que rechaza hosts no-localhost; los escenarios y resultados contra STAGING viven en `performance/staging/` (concurrencia, autosave y plano por VU). La capacidad real de Supabase bajo concurrencia se mide en staging, nunca en producción.
 
 `scripts/checkArtifacts.mjs` audita cada artefacto antes de publicar (CI: jobs de deploy de www/app/docs): prohíbe sourcemaps, posibles secretos y tests dentro del bundle; con `--target=www|app|docs` además bloquea chunks del editor privado en los destinos que no deben llevarlos. `sourcemap: false` es explícito en `vite.config.js`. `wasm/geometry/` es un piloto experimental (paridad numérica vs TS) sin uso en la app.
 

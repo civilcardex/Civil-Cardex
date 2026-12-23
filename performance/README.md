@@ -8,6 +8,7 @@ Sin staging ni red real: mide funciones puras de cálculo en esta máquina, más
 
 ```sh
 bun performance/benchmarks.mjs            # todos los perfiles (XS..XXL) + puntos dedicados + exports
+bun performance/reports.mjs              # generación de tablas de memoria (EP + bajantes/vent) con datos sintéticos grandes
 bun performance/benchmarks.mjs --max-perfil=XL   # recorta el loop por perfil hasta XL (o --max-perfil XL)
 bun performance/benchmarks.mjs --output=<ruta>   # además de latest.json, copia a <ruta>
 bun performance/exports.mjs               # solo los benchmarks de exportación de documentos
@@ -212,6 +213,25 @@ bun performance/report.mjs
 ```
 
 Sin servidor: lee `baselines/latest.json` (última corrida) + `browser*.json` y los resúmenes de k6 en `load/results/` y emite tablas markdown (caso, perfil, mediana, checksum, Δ vs `reference.json` solo en la misma máquina, umbral, estado OK/REVISAR) más el resumen de capacidad de los escenarios k6. Los umbrales del banco de cálculo puro son de ORDEN DE MAGNITUD (no son gates de CI: los finos los aplican los specs con sus baselines de no-regresión). Los archivos ausentes se muestran como "sin baseline" sin romper.
+
+## Generación de tablas de memoria (`reports.mjs`)
+
+```sh
+bun performance/reports.mjs              # perfiles 10 / 50 / 200 pisos + EP
+```
+
+Mide la generación REAL de las tablas de memoria del informe sobre proyectos sintéticos (5 ramales por piso + un bajante por piso encadenado por `descargaEnId`): `computeBajanteVentTable` (tabla Bajantes de aguas negras y ventilación) y `computeEpTables` (12 tablas del Equipo de Presión). Usa un `localStorage` en memoria (`MemStorage`), sin DOM ni backend. Se mantiene fuera de `benchmarks.mjs` para no cambiar las claves de `baselines/reference.json` que compara `compare.mjs`.
+
+Corrida local 2026-12-23 (Bun 1.5.0, Windows, i5-12500H):
+
+| Caso | Perfil | Ops | Mediana |
+|---|---|---:|---:|
+| `report.bajanteVent` | 10 pisos (60 tramos) | 60 | ≈ 1,0–1,5 ms |
+| `report.bajanteVent` | 50 pisos (300 tramos) | 300 | ≈ 5,9–6,4 ms |
+| `report.bajanteVent` | 200 pisos (1200 tramos) | 1200 | ≈ 42,6–52,3 ms |
+| `report.epTables` | 50 pisos (12 tablas) | 12 | ≈ 0,3–0,4 ms |
+
+`checksum = filas + UD de la primera fila de bajante` (determinista). Comparación antes/después de la indexación (200 pisos, 1 corrida): **1270 ms → 50,5 ms (≈25×)** y la UD de la primera fila pasa de 562.800 (doble conteo) a 5.600 (igual que la pantalla). El resultado no incluye la generación del documento final: eso lo mide `exports.mjs` (docx/xlsx/pdf de 200 filas).
 
 ## Qué NO cubre
 
