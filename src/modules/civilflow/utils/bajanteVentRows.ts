@@ -80,40 +80,108 @@ export function computeBajanteVentTable(
     if (k) tramoById[k] = tr;
     if (tr._key) tramoPorClave.set(tr._key, tr);
   }
-  const getDescendantsUD = (tKey: string, visited = new Set<string>()): number => {
-    if (visited.has(tKey)) return 0;
-    visited.add(tKey);
-    const children = conexiones[tKey] || [];
+  /* Suma las UD de los descendientes en el grafo compuesto (ramales, secciones del mismo
+     bajante y bajantes que descargan en él). Comparte `visited` con getBajanteTotalUD para
+     no contar dos veces un nodo alcanzado por ambos caminos (grafo + descargaEnId). */
+  const getDescendantsUD = (tKey: string, visited: Set<string>): number => {
     let sum = 0;
-    for (const childKey of children) {
+    for (const childKey of conexiones[tKey] || []) {
+      if (visited.has(childKey)) continue;
       const childTramo = tramoPorClave.get(childKey);
-      if (childTramo)
-        sum += calcUDparcial(childTramo, udBase) + getDescendantsUD(childKey, visited);
+      if (!childTramo) continue;
+      visited.add(childKey);
+      sum += calcUDparcial(childTramo, udBase) + getDescendantsUD(childKey, visited);
     }
     return sum;
   };
+  /* Índice UNA vez: bajante destino → bajantes que descargan en él (por id y por código).
+     Antes cada evaluación recorría TODOS los tramos sanitarios (O(bajantes × tramos)). */
+  const claveBaj = (planId: unknown, id: string): string => `${String(planId)}|${id}`;
+  const descarganEn = new Map<string, string[]>();
+  for (const otherB of tramosSan) {
+    if (!otherB.esBajante || !otherB.descargaEnId) continue;
+    const [oPlanId, oTgtId] = splitPtr(otherB.descargaEnId, '');
+    const oKey = otherB._key || `${otherB.id}-${otherB.planId}`;
+    const sumar = (k: string): void => {
+      const lista = descarganEn.get(k);
+      if (lista) lista.push(oKey);
+      else descarganEn.set(k, [oKey]);
+    };
+    sumar(claveBaj(oPlanId, oTgtId));
+    const bObj = storageByPlan[String(oPlanId)]?.bajantes?.find((b) => b.id === oTgtId);
+    if (bObj?.code) sumar(claveBaj(oPlanId, bObj.code));
+  }
+  /* Memo por bajante: una travesía sin ciclos da un total estable. Los datos con ciclo
+     conservan la protección (visited) y no se memorizan. `esRaiz` se calcula ANTES de
+     añadir la clave: la condición anterior (visited.size === 1 al final) excluía a todo
+     bajante con descendientes y dejaba la memo sin efecto en cadenas. */
+  const memoUD = new Map<string, number>();
+  let cicloEnTravesia = false;
   const getBajanteTotalUD = (bKey: string, visited = new Set<string>()): number => {
-    if (visited.has(bKey)) return 0;
+    const esRaiz = visited.size === 0;
+    if (esRaiz) {
+      cicloEnTravesia = false;
+      const cacheado = memoUD.get(bKey);
+      if (cacheado !== undefined) return cacheado;
+    }
+    if (visited.has(bKey)) {
+      cicloEnTravesia = true;
+      return 0;
+    }
     visited.add(bKey);
     const [bId, planId] = splitTramo(bKey);
-    const planData = storageByPlan[planId];
-    const bObj = planData?.bajantes?.find((b) => b.id === bId);
     const tr = tramoPorClave.get(bKey);
     const propiasUD = tr ? calcUDparcial(tr, udBase) : 0;
-    let sum = propiasUD + getDescendantsUD(bKey);
-    for (const otherB of tramosSan) {
-      if (!otherB.esBajante || otherB._key === bKey) continue;
-      if (otherB.descargaEnId) {
-        const [oPlanId, oTgtId] = splitPtr(otherB.descargaEnId, '');
-        const matches =
-          String(oPlanId) === String(planId) &&
-          (oTgtId === bId || (bObj && bObj.code && oTgtId === bObj.code));
-        if (matches)
-          sum += getBajanteTotalUD(otherB._key || `${otherB.id}-${otherB.planId}`, visited);
-      }
+    // Mismo conjunto `visited` para el grafo y para las descargas entre bajantes: un bajante
+    // alcanzado por ambos caminos se cuenta UNA vez (antes se duplicaba).
+    let sum = propiasUD + getDescendantsUD(bKey, visited);
+    for (const oKey of descarganEn.get(claveBaj(planId, bId)) ?? []) {
+      if (visited.has(oKey)) continue;
+      sum += getBajanteTotalUD(oKey, visited);
     }
+    if (esRaiz && !cicloEnTravesia) memoUD.set(bKey, sum);
     return sum;
   };
+  /* Índices para la tabla (antes cada fila recorría planes, ramales, componentes y el mapa
+     de ventilación completos: O(filas × n)): plan por id, ids de ramales por plano, máximo
+     diámetro sanitario por plano, componente por clave y ventilación inversa san→vent. */
+  const planPorId = new Map<string, PlanItem>();
+  for (const pl of plans || []) {
+    if (!planPorId.has(String(pl.id))) planPorId.set(String(pl.id), pl);
+  }
+  const ramalIdsPorPlan = new Map<string, Set<string>>();
+  const diamSanPorPlan = new Map<string, Map<string, number>>();
+  for (const [planId, d] of Object.entries(storageByPlan)) {
+    const ids = new Set<string>();
+    const san = new Map<string, number>();
+    for (const r of (d.ramales || []) as Array<{
+      id: string;
+      net?: string;
+      _net?: string;
+      diamPulg?: number;
+      diametro?: string;
+    }>) {
+      ids.add(r.id);
+      // Primer ramal san por id (igual que maxSanRamalDiamPulg).
+      if ((r.net === 'san' || r._net === 'san') && !san.has(r.id)) {
+        san.set(r.id, r.diamPulg || diamPulgFromLabel(r.diametro || ''));
+      }
+    }
+    ramalIdsPorPlan.set(planId, ids);
+    diamSanPorPlan.set(planId, san);
+  }
+  const componentePorClave = new Map<string, string[]>();
+  for (const c of components) {
+    for (const k of c) if (!componentePorClave.has(k)) componentePorClave.set(k, c);
+  }
+  const ventKeysPorSan = new Map<string, string[]>();
+  for (const [vKey, sanKeys] of ventToSanMap) {
+    for (const sk of sanKeys) {
+      const lista = ventKeysPorSan.get(sk);
+      if (lista) lista.push(vKey);
+      else ventKeysPorSan.set(sk, [vKey]);
+    }
+  }
   const headers = [
     'No.',
     'Origen',
@@ -153,7 +221,7 @@ export function computeBajanteVentTable(
       const parts = splitPtr(t.descargaEnId, '');
       const dPlanId = parts[0];
       const targetRamal = parts[1] || '';
-      const targetPlan = plans?.find((p) => String(p.id) === String(dPlanId));
+      const targetPlan = planPorId.get(String(dPlanId));
       if (targetPlan && targetPlan.nivel != null) {
         targetPiso = targetPlan.nivel.toString();
         const targetPisoVal = fmtPiso(targetPiso, pisos);
@@ -163,29 +231,29 @@ export function computeBajanteVentTable(
         destinoVal = targetRamal || '—';
       }
     }
+    const ramalIds = ramalIdsPorPlan.get(planIdStr);
     const ramalesIds = (t.recibeDeIds || []).filter(
       // Solo ramales del MISMO piso del bajante (el id debe existir en el doc) y NUNCA
       // LDesvios (orig. usuario: el LD_ (ramal desvio entrepisos) es conector entre pisos,
       // no un ramal de la red — no va en "Ramales asociados").
-      (rid) =>
-        !rid.startsWith('LD_') && !!storageByPlan[planIdStr]?.ramales?.some((r) => r.id === rid),
+      (rid) => !rid.startsWith('LD_') && !!ramalIds?.has(rid),
     );
     const ramalesAsocVal = ramalesIds.length > 0 ? ramalesIds.join(', ') : '—';
-    let totalUD = getBajanteTotalUD(t._key || `${t.id}-${planIdStr}`);
+    const tKey = t._key || `${t.id}-${planIdStr}`;
+    let totalUD = getBajanteTotalUD(tKey);
     const isVentTramo = t._net === 'vent' || t.net === 'vent';
     if (isVentTramo) {
-      const sanKeys = [...(ventToSanMap.get(t._key || `${t.id}-${planIdStr}`) ?? [])];
+      const sanKeys = [...(ventToSanMap.get(tKey) ?? [])];
       totalUD = 0;
       for (const sk of sanKeys) totalUD += getBajanteTotalUD(sk);
     }
     const origenVal = fmtPiso(t.piso?.toString() || '', pisos);
-    const tKey = t._key || `${t.id}-${planIdStr}`;
-    const tComp = components.find((c) => c.includes(tKey)) || [tKey];
+    const tComp = componentePorClave.get(tKey) || [tKey];
     const isVent = t.net === 'vent' || t._net === 'vent';
     const ventBajKeys: string[] = [];
     const ventBajKeysSet = new Set<string>();
-    for (const [vKey, sanKeys] of ventToSanMap) {
-      if ([...sanKeys].some((sk) => tComp.includes(sk))) {
+    for (const k of tComp) {
+      for (const vKey of ventKeysPorSan.get(k) ?? []) {
         if (!ventBajKeysSet.has(vKey)) {
           ventBajKeysSet.add(vKey);
           ventBajKeys.push(vKey);
@@ -197,7 +265,7 @@ export function computeBajanteVentTable(
     if (isVent) {
       const sanKeys = [...(ventToSanMap.get(tKey) ?? [])];
       for (const sk of sanKeys) {
-        const comp = components.find((c) => c.includes(sk)) || [sk];
+        const comp = componentePorClave.get(sk) || [sk];
         for (const k of comp) {
           const x = tramoById[k];
           if (x && x.esBajante && x.net !== 'vent' && x._net !== 'vent') {
@@ -223,10 +291,15 @@ export function computeBajanteVentTable(
     if (!isVent) {
       resolvedSanDprop = t.bajDprop || 0;
       // Por defecto el bajante toma el mayor diámetro de sus ramales conectados
-      // (misma regla compartida que la tabla en pantalla).
+      // (misma regla compartida que la tabla en pantalla): índice del plano construido UNA vez.
       if (!resolvedSanDprop) {
-        const planIdStr = t.planId || planIdDeKey(t._key);
-        resolvedSanDprop = maxSanRamalDiamPulg(t.recibeDeIds, planIdStr, storageByPlan);
+        const diamSan = diamSanPorPlan.get(planIdStr);
+        let maxD = 0;
+        for (const rid of t.recibeDeIds || []) {
+          const dVal = diamSan?.get(rid);
+          if (dVal != null && dVal > maxD) maxD = dVal;
+        }
+        resolvedSanDprop = maxD;
       }
     } else {
       for (const sk of sanBajKeys) {

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { computeBajanteVentTable, maxSanRamalDiamPulg } from '../bajanteVentRows.ts';
+import { buildSanConnectivity } from '../sanConnectivity.ts';
 import type { Tramo } from '../../context/tramosReducer.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
 
@@ -174,5 +175,92 @@ describe('computeBajanteVentTable', () => {
     )!;
     // propias 1×2 + descendiente 2×2 = 6
     expect(fila(tabla, 'BAN1')![4]).toBe(6);
+  });
+
+  it('pantalla y memoria coinciden: cadena BAN3 → BAN2 → BAN1 sin doble conteo', () => {
+    localStorage.clear();
+    const plans = [
+      { id: 'p0', nivel: 0, status: 'confirmed' },
+      { id: 'p1', nivel: 1, status: 'confirmed' },
+      { id: 'p2', nivel: 2, status: 'confirmed' },
+    ] as unknown as PlanItem[];
+    const tramos = [
+      bajanteTramo({
+        id: 'BAN1',
+        code: 'BAN1',
+        planId: 'p0',
+        _key: 'BAN1-p0',
+        piso: 0,
+        fixtures: { lvm: 1 },
+      }),
+      bajanteTramo({
+        id: 'BAN2',
+        code: 'BAN2',
+        planId: 'p1',
+        _key: 'BAN2-p1',
+        piso: 1,
+        fixtures: { lvm: 2 },
+        descargaEnId: 'p0|BAN1',
+      }),
+      bajanteTramo({
+        id: 'BAN3',
+        code: 'BAN3',
+        planId: 'p2',
+        _key: 'BAN3-p2',
+        piso: 2,
+        fixtures: { lvm: 3 },
+        descargaEnId: 'p1|BAN2',
+      }),
+    ];
+    const udBase = [{ id: 'lvm', ud: 2 }];
+    const tabla = computeBajanteVentTable(tramos, plans, udBase, [{ n: 0 }, { n: 1 }, { n: 2 }])!;
+    const pantalla = buildSanConnectivity(
+      tramos,
+      plans,
+      udBase.map((d) => ({ ...d, nombre: d.id })),
+    );
+    // Una sola fuente: la memoria muestra el MISMO UD que la tabla en pantalla.
+    expect(fila(tabla, 'BAN1')![4]).toBe(pantalla.componentTotalMap['BAN1-p0']);
+    expect(fila(tabla, 'BAN2')![4]).toBe(pantalla.componentTotalMap['BAN2-p1']);
+    expect(fila(tabla, 'BAN3')![4]).toBe(pantalla.componentTotalMap['BAN3-p2']);
+    expect([fila(tabla, 'BAN1')![4], fila(tabla, 'BAN2')![4], fila(tabla, 'BAN3')![4]]).toEqual([
+      12, 10, 6,
+    ]);
+  });
+
+  it('caracterización: un ciclo entre bajantes termina y conserva la suma de los implicados', () => {
+    localStorage.clear();
+    const plans = [
+      { id: 'p0', nivel: 0, status: 'confirmed' },
+      { id: 'p1', nivel: 1, status: 'confirmed' },
+    ] as unknown as PlanItem[];
+    const tramos = [
+      bajanteTramo({
+        id: 'BAN1',
+        code: 'BAN1',
+        planId: 'p0',
+        _key: 'BAN1-p0',
+        piso: 0,
+        fixtures: { lvm: 1 },
+        descargaEnId: 'p1|BAN2',
+      }),
+      bajanteTramo({
+        id: 'BAN2',
+        code: 'BAN2',
+        planId: 'p1',
+        _key: 'BAN2-p1',
+        piso: 1,
+        fixtures: { lvm: 2 },
+        descargaEnId: 'p0|BAN1',
+      }),
+    ];
+    const tabla = computeBajanteVentTable(
+      tramos,
+      plans,
+      [{ id: 'lvm', ud: 2 }],
+      [{ n: 0 }, { n: 1 }],
+    )!;
+    expect(fila(tabla, 'BAN1')![4]).toBe(6);
+    expect(fila(tabla, 'BAN2')![4]).toBe(6);
   });
 });
