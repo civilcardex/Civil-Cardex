@@ -45,7 +45,7 @@ test('en tableta la sección desplaza las filas sin mover la barra de redes', as
     ['Gas', 'Diseño de red', 'Diseño de red de gas'],
     ['Contra incendio', 'Hidráulica', 'Tabla de ramales del piso'],
     ['Bomba aguas residuales', '1. Datos de entrada', '1. Datos de entrada — B-01'],
-    ['Equipo presión', '', '1. Caudales de diseño'],
+    ['Equipo presión', '', '1. Caudal y pérdidas'],
   ]) {
     if (red === 'Bomba aguas residuales') {
       await page.evaluate(() => {
