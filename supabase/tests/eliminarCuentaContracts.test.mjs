@@ -26,6 +26,22 @@ const OTRO = '10000000-0000-4000-8000-000000000003';
 const leerArchivo = async (relativa) =>
   readFile(new URL(relativa, import.meta.url), 'utf8');
 
+/** Archivos de la edge eliminar-cuenta en orden de contrato: Storage → pendientes → handler →
+ *  autenticación → orquestación. El texto combinado sirve para las comprobaciones de texto. */
+const FUENTES_EDGE = [
+  'storageCleanup.ts',
+  'pendingDeletion.ts',
+  'index.ts',
+  'authentication.ts',
+  'deleteAccount.ts',
+];
+const leerEdge = async () =>
+  (
+    await Promise.all(
+      FUENTES_EDGE.map((archivo) => leerArchivo(`../functions/eliminar-cuenta/${archivo}`)),
+    )
+  ).join('\n');
+
 test('migraciones 20261212000001+2: pagos anonimizados que sobreviven, membresías limpias e incidencias deny-all', async (t) => {
   let PGlite;
   try {
@@ -248,7 +264,7 @@ test('migraciones 20261212000001+2: pagos anonimizados que sobreviven, membresí
 
 test('edge eliminar-cuenta: contrato de errores, orden del flujo y config.toml', async () => {
   const [edge, mig1, mig2, mig3, mig4, config] = await Promise.all([
-    leerArchivo('../functions/eliminar-cuenta/index.ts'),
+    leerEdge(),
     leerArchivo('../migrations/20261212000001_eliminar_cuenta.sql'),
     leerArchivo('../migrations/20261212000002_incidencias.sql'),
     leerArchivo('../migrations/20261214000001_eliminacion_pendientes.sql'),
@@ -458,8 +474,8 @@ test('edge eliminar-cuenta: contrato de errores, orden del flujo y config.toml',
 /** Carga `retirarPdfs` desde el índice edge con `anotarPendiente` simulado. */
 async function cargarRetirarPdfs(anotarPendiente) {
   const ts = createRequire(import.meta.url)('typescript');
-  const edge = await leerArchivo('../functions/eliminar-cuenta/index.ts');
-  const fuente = edge.slice(edge.indexOf('async function retirarPdfs'), edge.indexOf('Deno.serve('));
+  const edge = await leerArchivo('../functions/eliminar-cuenta/storageCleanup.ts');
+  const fuente = edge.slice(edge.indexOf('async function retirarPdfs'));
   const js = ts.transpileModule(fuente, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -544,12 +560,27 @@ test('edge eliminar-cuenta: retiro en lotes de ≤1000 y pendiente exacto si fal
  *  marcador, con las constantes/dependencias que espera en el ámbito. */
 async function cargarHelper(nombre, siguiente, dependencias) {
   const ts = createRequire(import.meta.url)('typescript');
-  const edge = await leerArchivo('../functions/eliminar-cuenta/index.ts');
-  const inicio = edge.indexOf(`async function ${nombre}`);
-  assert.ok(inicio >= 0, `no está ${nombre} en el edge`);
-  const fin = edge.indexOf(siguiente, inicio);
+  const fuentes = await Promise.all(
+    FUENTES_EDGE.map((archivo) => leerArchivo(`../functions/eliminar-cuenta/${archivo}`)),
+  );
+  const fuente = fuentes.find((texto) => texto.includes(`async function ${nombre}`));
+  assert.ok(fuente, `no está ${nombre} en el edge`);
+  const inicio = fuente.indexOf(`async function ${nombre}`);
+  let fin = fuente.indexOf(siguiente, inicio);
+  if (fin > inicio) {
+    // Si `siguiente` es una función exportada, no arrastrar su `export` al fragmento.
+    const antes = fuente.slice(inicio, fin);
+    const ultimoExport = antes.lastIndexOf('export ');
+    if (ultimoExport !== -1 && antes.slice(ultimoExport + 7).trim() === '') {
+      fin = inicio + ultimoExport;
+    }
+  } else {
+    // El marcador puede vivir en otro archivo: cortar antes de la próxima declaración exportada.
+    const corte = fuente.slice(inicio).search(/\nexport /);
+    fin = corte === -1 ? fuente.length : inicio + corte;
+  }
   assert.ok(fin > inicio, `no está ${siguiente} tras ${nombre}`);
-  const js = ts.transpileModule(edge.slice(inicio, fin), {
+  const js = ts.transpileModule(fuente.slice(inicio, fin), {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const nombres = Object.keys(dependencias);
@@ -640,6 +671,60 @@ test('edge eliminar-cuenta: el reintento fusiona los pendientes previos en UNA f
 
   // Sin pendientes: null (no crea filas).
   assert.equal(await reconciliarPendientes(adminPendientes([]), 'u'), null);
+});
+
+test('edge eliminar-cuenta: reconciliarPendientes reintenta si otro request cambió la fila (CAS)', async () => {
+  const filas = [
+    {
+      id: 7, usuario_id: 'u', bucket: 'plan_pdfs', estado: 'pendiente',
+      rutas: ['u/1.pdf'], intentos: 0, actualizada_en: 't0',
+    },
+  ];
+  const base = adminPendientes(filas);
+  let updates = 0;
+  const admin = {
+    from: (tabla) => {
+      const real = base.from(tabla);
+      return {
+        ...real,
+        update: (valores) => {
+          updates++;
+          if (updates === 1) {
+            // Otro request actualizó la fila entre el SELECT y el UPDATE: cambia la revisión
+            // y añade su ruta. El CAS debe fallar y reintentar sobre lo nuevo, sin perderla.
+            filas[0].actualizada_en = 't1';
+            filas[0].rutas = [...filas[0].rutas, 'u/ajena.pdf'];
+            const builder = {
+              eq: () => builder,
+              in: () => builder,
+              select: () => builder,
+              then: (resolve) => resolve({ data: [], error: null }),
+            };
+            return builder;
+          }
+          return real.update(valores);
+        },
+      };
+    },
+  };
+  const reconciliarPendientes = await cargarHelper(
+    'reconciliarPendientes',
+    'async function registrarPendiente',
+    {
+      TABLA_PENDIENTES: 'app_eliminacion_pendientes',
+      BUCKET_PDFS: 'plan_pdfs',
+      ESTADOS_ABIERTOS: ['pendiente', 'en_curso', 'auth_pendiente'],
+      admin,
+    },
+  );
+  const trabajo = await reconciliarPendientes(admin, 'u');
+  assert.deepEqual(
+    [...trabajo.rutas].sort(),
+    ['u/1.pdf', 'u/ajena.pdf'],
+    'el reintento por CAS conserva la ruta que sumó el request concurrente',
+  );
+  assert.equal(filas[0].actualizada_en !== 't0', true);
+  assert.equal(filas[0].intentos, 1);
 });
 
 test('edge eliminar-cuenta: deleteUser se reintenta y 404 cuenta como éxito', async () => {
