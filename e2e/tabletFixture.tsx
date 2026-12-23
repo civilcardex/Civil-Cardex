@@ -35,7 +35,7 @@ import '../src/styles/tables.css';
 
 // RPC simulados tipados contra el contrato generado de la BD (src/lib/database.types.ts):
 // un nombre mal escrito no compila y cada rama trabaja con sus Args reales.
-type RpcNombre = 'cm_get_data' | 'cm_save_project_state';
+type RpcNombre = 'cm_get_data' | 'cm_save_project_state' | 'cm_patch_state';
 type RpcArgs<N extends RpcNombre> = Database['public']['Functions'][N]['Args'];
 
 /** Entradas contra incendio (rci: Red Contra Incendio) reales sobre el ejemplo de
@@ -328,6 +328,54 @@ if (isManager) {
       if (name === 'cm_get_data') {
         return { data: snapshot, error: null };
       }
+      /** Persiste el estado visible con la marca de versión del proyecto (updated_at). */
+      const persistir = (estado: Record<string, unknown>): void => {
+        sessionStorage.setItem(
+          'tablet-cm',
+          JSON.stringify({
+            ...estado,
+            proyectos: snapshot.proyectos.map((proyecto) =>
+              proyecto.id === id ? { ...proyecto, updated_at: new Date().toISOString() } : proyecto,
+            ),
+          }),
+        );
+      };
+      if (name === 'cm_patch_state') {
+        // Parche por registro (el camino nuevo del guardado): p_state lleva los singletons y
+        // p_patch los upserts/deleteIds por colección; se aplican sobre el snapshot como el
+        // servidor para que la siguiente lectura devuelva lo editado.
+        const { p_state, p_patch } = args as RpcArgs<'cm_patch_state'>;
+        const estado: Record<string, unknown> = { ...snapshot };
+        for (const [clave, p] of Object.entries(
+          (p_patch ?? {}) as Record<
+            string,
+            { upserts?: Record<string, unknown>[]; deleteIds?: string[] }
+          >,
+        )) {
+          const borrados = new Set((p.deleteIds ?? []).map(String));
+          const lista = [...((estado[clave] as { id?: unknown }[]) ?? [])].filter(
+            (r) => !borrados.has(String(r.id)),
+          );
+          for (const fila of p.upserts ?? []) {
+            const i = lista.findIndex((r) => String(r.id) === String(fila.id));
+            if (i >= 0) lista[i] = { ...lista[i], ...fila };
+            else lista.push(fila);
+          }
+          estado[clave] = lista;
+        }
+        const { factoresPrestaciones, config, config_listas, categorias_apu, ...sueltos } =
+          (p_state ?? {}) as Record<string, unknown>;
+        Object.assign(estado, sueltos);
+        estado.config = {
+          ...(estado.config as Record<string, unknown> | undefined),
+          ...(config === undefined ? {} : { config }),
+          ...(config_listas === undefined ? {} : { config_listas }),
+          ...(categorias_apu === undefined ? {} : { categorias_apu }),
+        };
+        if (factoresPrestaciones !== undefined) estado.factores = factoresPrestaciones;
+        persistir(estado);
+        return { data: null, error: null };
+      }
       // Cast puntual: TS no correlaciona args con name dentro de la unión (y el
       // contrato tipa p_state como unknown); el cast ata la rama al Args del RPC.
       const saveArgs = args as RpcArgs<'cm_save_project_state'>;
@@ -336,23 +384,17 @@ if (isManager) {
       }
       const { factoresPrestaciones, config, config_listas, categorias_apu, ...colecciones } =
         saveArgs.p_state as Record<string, unknown>;
-      sessionStorage.setItem(
-        'tablet-cm',
-        JSON.stringify({
-          ...snapshot,
-          ...colecciones,
-          ...(factoresPrestaciones === undefined ? {} : { factores: factoresPrestaciones }),
-          config: {
-            ...snapshot.config,
-            ...(config === undefined ? {} : { config }),
-            ...(config_listas === undefined ? {} : { config_listas }),
-            ...(categorias_apu === undefined ? {} : { categorias_apu }),
-          },
-          proyectos: snapshot.proyectos.map((proyecto) =>
-            proyecto.id === id ? { ...proyecto, updated_at: new Date().toISOString() } : proyecto,
-          ),
-        }),
-      );
+      persistir({
+        ...snapshot,
+        ...colecciones,
+        ...(factoresPrestaciones === undefined ? {} : { factores: factoresPrestaciones }),
+        config: {
+          ...snapshot.config,
+          ...(config === undefined ? {} : { config }),
+          ...(config_listas === undefined ? {} : { config_listas }),
+          ...(categorias_apu === undefined ? {} : { categorias_apu }),
+        },
+      });
       return { data: null, error: null };
     },
   });
