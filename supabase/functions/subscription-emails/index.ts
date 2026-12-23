@@ -2,7 +2,7 @@
 //
 // Solo entra quien presente el secreto compartido en el encabezado X-Subscription-Email-Secret (comparación en tiempo constante); sin él → 401 y no se reclama ningún correo.
 // Con autorización: barre los avisos agotados, reclama un lote (RPC (función en la Base de Datos invocada a distancia) reclamar_correos_suscripcion) y envía cada aviso con clave de idempotencia por entorno y clave.
-// El aviso de pago fallido solo sale si la orden sigue 'pendiente' y Paddle confirma estado fallido o cancelado; si el cobro entró después, el aviso se cierra con rastro sin enviarse.
+// El aviso de pago fallido solo sale si la orden sigue 'pendiente' y Paddle confirma el rechazo (failed/canceled/past_due); un estado sin cobro confirmado ni rechazo (billed, draft, ready) se reintenta, y si el cobro entró después el aviso se cierra con rastro sin enviarse.
 // Ej: petición sin el secreto → { error: 'no_autorizado' } (401); con el secreto y el lote vacío → { enviados: 0, fallidos: 0 }.
 
 import { timingSafeEqual } from 'node:crypto';
@@ -94,9 +94,11 @@ async function mensaje(correo: Correo, admin: ReturnType<typeof clienteAdmin>) {
 
 /** El estado LOCAL puede irse detrás del webhook: un pago rechazado y luego capturado
  *  seguiría 'pendiente' aquí. Antes de enviar el aviso se pregunta a Paddle por el txn_id.
- *  transactions.get() devuelve la ENTIDAD: el status está en el nivel superior (el cast
- *  antiguo a .data?.status leía siempre '' — el aviso de pago fallido nunca se enviaba).
- *  true = ya se cobró (no enviar); false = sigue fallido; null = no se pudo confirmar (reintentar). */
+ *  transactions.get() devuelve la ENTIDAD: el status está en el nivel superior.
+ *  Estados documentados: paid/completed = cobrado; failed/canceled/past_due = rechazo
+ *  (past_due = cobro automático no acreditado); billed/draft/ready = factura emitida o
+ *  intento en curso SIN cobro confirmado → no se cierra como exitoso ni se avisa todavía.
+ *  true = ya se cobró (no enviar); false = rechazo confirmado; null = no confirmado (reintentar). */
 async function pagoCapturado(
   correo: Correo,
   admin: ReturnType<typeof clienteAdmin>,
@@ -111,9 +113,9 @@ async function pagoCapturado(
   try {
     const txn = await paddle.transactions.get(pago.txn_id);
     const estado = String(txn.status ?? '').toLowerCase();
-    if (['paid', 'completed', 'billed', 'captured'].includes(estado)) return true;
-    if (['failed', 'canceled'].includes(estado)) return false;
-    return null;
+    if (['paid', 'completed', 'captured'].includes(estado)) return true;
+    if (['failed', 'canceled', 'past_due'].includes(estado)) return false;
+    return null; // billed/draft/ready/desconocido: sin cobro ni rechazo confirmados
   } catch {
     return null;
   }
