@@ -28,7 +28,7 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
     ]);
     const saves = rpc.mock.calls
       .slice(1)
-      .filter(([fn]) => fn === 'cm_save_project_state')
+      .filter(([fn]) => fn === 'cm_save_project_state' || fn === 'cm_patch_state')
       .map(([, args]) => args);
     expect(saves).toHaveLength(2);
     for (const args of saves) {
@@ -86,7 +86,9 @@ describe('guardado LWW de CivilManager (el local siempre pisa la nube)', () => {
     confirmar({ data: null, error: null });
     await Promise.all([primero, segundo]);
 
-    expect(rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state')).toHaveLength(1);
+    expect(
+      rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state' || fn === 'cm_patch_state'),
+    ).toHaveLength(1);
     expect(drafts.get(key(scope))).toMatchObject({ state: nuevo, pending: true });
     expect(getWorkspaceSaveStatus(permiso)).toBe('draft');
 

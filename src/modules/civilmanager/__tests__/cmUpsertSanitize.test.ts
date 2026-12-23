@@ -204,7 +204,7 @@ describe('civilManagerSave sanea payloads Supabase', () => {
     rpcSaveState.error = { code: '23503', message: 'violates foreign key constraint' };
     await expect(
       saveToSupabase(seedState(), { userId: 'u1', proyectoId: PROYECTO }),
-    ).rejects.toThrow(/cm_save_project_state/);
+    ).rejects.toThrow(/cm_(patch_state|save_project_state)/);
     expect(rpcSaveState.captured).toHaveLength(0);
   });
 });

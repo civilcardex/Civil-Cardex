@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cmPendientesDe, fijarBaseCm, saveToSupabase } from '../storage/rpc.ts';
+import { cmPatchDeColeccion, cmPendientesDe, fijarBaseCm, saveToSupabase } from '../storage/rpc.ts';
 import { limpiarFilas } from '../storage/serialize.ts';
 import { defaultState } from '../storage.ts';
 import type { CivilManagerState } from '../types.ts';
 import type { CmStorageScope } from '../storage/session.ts';
 
-interface PatchPresupuestos {
+interface PatchColeccion {
   upserts: Record<string, unknown>[];
   deleteIds: string[];
 }
@@ -64,12 +64,12 @@ function estadoEditado(base: CivilManagerState): CivilManagerState {
   return cambiado;
 }
 
-/** Semántica del RPC cm_save_project_state_patch reproducida EN EL TEST: a la base le quita
- *  los deleteIds y superpone los upserts por ID. Si el cliente envía el parche correcto,
+/** Semántica del RPC cm_patch_state reproducida EN EL TEST: a la base le quita los
+ *  deleteIds y superpone los upserts por ID. Si el cliente envía el parche correcto,
  *  base+parche DEBE reconstruir el guardado completo de la colección tocada. */
 function aplicarPatch(
   base: Record<string, unknown>[],
-  patch: PatchPresupuestos,
+  patch: PatchColeccion,
 ): Record<string, unknown>[] {
   const borrados = new Set(patch.deleteIds);
   const porId = new Map(
@@ -84,7 +84,7 @@ interface Escenario {
   cambiado: CivilManagerState;
   enviadas: string[];
   pState: Record<string, unknown>;
-  patch: PatchPresupuestos;
+  patch: Record<string, PatchColeccion>;
 }
 
 /** Escenario compartido: base confirmada + guardado parcial (insumos y presupuestos tocados). */
@@ -93,13 +93,13 @@ async function escenario(): Promise<Escenario> {
   const cambiado = estadoEditado(base);
   fijarBaseCm(scope, base);
   const enviadas = await saveToSupabase(cambiado, scope);
-  const llamada = rpc.mock.calls.find(([fn]) => fn === 'cm_save_project_state_patch');
+  const llamada = rpc.mock.calls.find(([fn]) => fn === 'cm_patch_state');
   expect(llamada).toBeDefined();
   const args = llamada![1] as {
     p_state: Record<string, unknown>;
-    p_presupuestos_patch: PatchPresupuestos;
+    p_patch: Record<string, PatchColeccion>;
   };
-  return { base, cambiado, enviadas, pState: args.p_state, patch: args.p_presupuestos_patch };
+  return { base, cambiado, enviadas, pState: args.p_state, patch: args.p_patch };
 }
 
 beforeEach(() => {
@@ -109,59 +109,57 @@ beforeEach(() => {
 });
 
 describe('guardado parcial con dos colecciones tocadas (alcance del PATCH)', () => {
-  it('el payload lleva SOLO lo tocado: insumos en p_state, presupuestos por ID, resto omitido', async () => {
-    const { cambiado, enviadas, pState, patch } = await escenario();
+  it('el payload lleva SOLO lo tocado: parche por ID de ambas, singletons fuera', async () => {
+    const { enviadas, pState, patch } = await escenario();
     // Exactamente las dos colecciones editadas, en el orden de CLAVES_CM.
     expect(enviadas).toEqual(['insumos', 'presupuestos']);
-    // El PATCH reemplaza al guardado completo: NUNCA va la RPC de lista completa.
-    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual(['cm_save_project_state_patch']);
-    // Las colecciones NO editadas no viajan (ni como vacías): el server conserva las suyas.
-    expect(Object.keys(pState)).toEqual(['insumos']);
-    // De la colección tocada viaja SU COLECCIÓN COMPLETA saneada, no un recorte ambiguo.
-    expect(pState.insumos).toEqual(
-      limpiarFilas(
-        'cm_insumos',
-        cambiado.insumos as unknown as Record<string, unknown>[],
-        scope.userId,
-        scope.proyectoId,
-      ),
-    );
-    // Presupuestos van por ID: altas/cambios completos y borrados explícitos.
-    expect(patch.upserts.map((p) => p.id)).toEqual(['P1', 'P3']);
-    expect(patch.deleteIds).toEqual(['P0']);
+    // El parche reemplaza al guardado completo: NUNCA va la RPC de lista completa.
+    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual(['cm_patch_state']);
+    // Nada de configuración cambió: p_state vacío. Las colecciones NO editadas no viajan.
+    expect(pState).toEqual({});
+    expect(Object.keys(patch)).toEqual(['insumos', 'presupuestos']);
+    // De la colección tocada viaja SOLO la fila cambiada, no la lista entera.
+    expect(patch.insumos.upserts.map((i) => i.id)).toEqual(['i1']);
+    expect(patch.insumos.deleteIds).toEqual([]);
+    // Presupuestos: altas/cambios completos y borrados explícitos.
+    expect(patch.presupuestos.upserts.map((p) => p.id)).toEqual(['P1', 'P3']);
+    expect(patch.presupuestos.deleteIds).toEqual(['P0']);
   });
 
   it('base + parche == guardado completo para las tocadas, y nada queda pendiente', async () => {
-    const { base, cambiado, pState, patch } = await escenario();
-    // Reconstrucción que hace el server: presupuestos = base - borrados + upserts (por ID).
-    const presupuestosReconstruidos = aplicarPatch(
-      limpiarFilas(
-        'cm_presupuestos',
-        base.presupuestos as unknown as Record<string, unknown>[],
-        scope.userId,
-        scope.proyectoId,
-      ),
-      patch,
-    );
-    expect(presupuestosReconstruidos).toEqual(
-      limpiarFilas(
-        'cm_presupuestos',
-        cambiado.presupuestos as unknown as Record<string, unknown>[],
-        scope.userId,
-        scope.proyectoId,
-      ),
-    );
-    // insumos: p_state PISA el valor de la base con la colección completa del estado.
-    expect(pState.insumos).toEqual(
-      limpiarFilas(
-        'cm_insumos',
-        cambiado.insumos as unknown as Record<string, unknown>[],
-        scope.userId,
-        scope.proyectoId,
-      ),
-    );
+    const { base, cambiado, patch } = await escenario();
+    // Reconstrucción que hace el server: base - borrados + upserts (por ID).
+    const tablas: Array<[keyof CivilManagerState, string]> = [
+      ['insumos', 'cm_insumos'],
+      ['presupuestos', 'cm_presupuestos'],
+    ];
+    for (const [clave, tabla] of tablas) {
+      const reconstruido = aplicarPatch(
+        limpiarFilas(
+          tabla,
+          base[clave] as unknown as Record<string, unknown>[],
+          scope.userId,
+          scope.proyectoId,
+        ),
+        patch[clave as string],
+      );
+      expect(reconstruido).toEqual(
+        limpiarFilas(
+          tabla,
+          cambiado[clave] as unknown as Record<string, unknown>[],
+          scope.userId,
+          scope.proyectoId,
+        ),
+      );
+    }
     // Reabrir y comparar: contra la base confirmada NO queda nada pendiente. Si el PATCH
     // hubiera dejado una colección tocada a medias, cmPendientesDe la marcaría aquí.
     expect(cmPendientesDe(scope, cambiado)).toEqual([]);
+  });
+
+  it('reordenar no envía filas; borrar sí queda en deleteIds', () => {
+    const base = [insumo('i1', 10), insumo('i2', 20)];
+    expect(cmPatchDeColeccion([base[1], base[0]], base)).toEqual({ upserts: [], deleteIds: [] });
+    expect(cmPatchDeColeccion([base[1]], base)).toEqual({ upserts: [], deleteIds: ['i1'] });
   });
 });

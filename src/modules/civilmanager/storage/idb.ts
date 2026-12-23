@@ -1,3 +1,4 @@
+import type { FilasPendientes } from './confirmedBase.ts';
 import { devError } from '../../../utils/devError.ts';
 import { idbTx, openIdb } from '../../../lib/idb';
 import { migrateState } from './serialize.ts';
@@ -22,6 +23,7 @@ interface StoredSnapshot {
   scope: string[] | null;
   /** Alcance fino por ID de presupuestos respecto a la base confirmada (ej: `{ editados: ['P2'], eliminados: ['P0'] }`).
    *  Ausente en borradores anteriores al parche: la recuperación cae al alcance por colección. */
+  filas?: FilasPendientes;
   presupuestos?: { editados: string[]; eliminados: string[] };
 }
 
@@ -43,6 +45,7 @@ export async function loadFromIdb(scope: CmStorageScope) {
           pending: record.pending,
           scope: record.scope ?? null,
           presupuestos: record.presupuestos,
+          filas: record.filas,
         }
       : null;
   } catch (e) {
@@ -65,6 +68,7 @@ export async function saveToIdb(
   scopeCol: string[] | null = null,
   /** IDs de presupuestos editados y eliminados frente a la base; ausente en borradores legados. */
   presupuestos?: { editados: string[]; eliminados: string[] },
+  filas?: FilasPendientes,
 ): Promise<boolean> {
   try {
     const db = await openIdb(DB_NAME, DB_VERSION, STORE_NAME, 'k');
@@ -75,6 +79,7 @@ export async function saveToIdb(
         version,
         pending,
         scope: scopeCol,
+        filas,
         presupuestos,
       } satisfies StoredSnapshot),
     );

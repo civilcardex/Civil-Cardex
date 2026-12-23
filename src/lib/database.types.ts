@@ -2731,6 +2731,12 @@ export interface Database {
         Args: { p_proyecto_id: string; p_state: unknown; p_presupuestos_patch: unknown };
         Returns: undefined;
       };
+      // Añadido a mano: la migración 20261222000002 aún no se regeneró con genDbTypes
+      // (requiere Supabase local). Regenerar en la próxima ronda con base local.
+      cm_patch_state: {
+        Args: { p_proyecto_id: string; p_state: unknown; p_patch: unknown };
+        Returns: undefined;
+      };
       cf_set_project_country: {
         Args: { p_proyecto_id: string; p_pais_codigo: string };
         Returns: undefined;

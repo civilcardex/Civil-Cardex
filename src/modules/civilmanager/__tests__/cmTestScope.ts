@@ -1,3 +1,4 @@
+import type { FilasPendientes } from '../storage/confirmedBase.ts';
 import { vi } from 'vitest';
 import type { CivilManagerState } from '../types.ts';
 import type { CmStorageScope } from '../storage/session.ts';
@@ -16,6 +17,7 @@ export interface CmTestDraft {
   version: string | null;
   pending: boolean;
   scope: string[] | null;
+  filas?: FilasPendientes;
   presupuestos?: { editados: string[]; eliminados: string[] };
 }
 
@@ -48,7 +50,8 @@ export function cmIdbMock() {
       pending: boolean,
       scope: string[] | null = null,
       presupuestos?: { editados: string[]; eliminados: string[] },
-    ) => drafts.set(cmTestScopeKey(value), { state, version, pending, scope, presupuestos }),
+      filas?: FilasPendientes,
+    ) => drafts.set(cmTestScopeKey(value), { state, version, pending, scope, presupuestos, filas }),
     hayRespaldoLegado: async () => false,
   };
 }

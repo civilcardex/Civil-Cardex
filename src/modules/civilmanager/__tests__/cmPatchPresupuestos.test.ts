@@ -126,17 +126,17 @@ describe('parche de presupuestos por ID (ronda 1)', () => {
 
     const enviadas = await saveToSupabase(cambiado, scope);
     expect(enviadas).toEqual(['presupuestos']);
-    const llamadas = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state_patch');
+    const llamadas = rpc.mock.calls.filter(([fn]) => fn === 'cm_patch_state');
     expect(llamadas).toHaveLength(1);
     const [, args] = llamadas[0];
     expect('presupuestos' in args.p_state).toBe(false);
-    expect(args.p_presupuestos_patch.upserts).toHaveLength(1);
-    expect(args.p_presupuestos_patch.deleteIds).toEqual([]);
+    expect(args.p_patch.presupuestos.upserts).toHaveLength(1);
+    expect(args.p_patch.presupuestos.deleteIds).toEqual([]);
     expect(rpc.mock.calls.some(([fn]) => fn === 'cm_save_project_state')).toBe(false);
 
     // El mismo estado ya está confirmado: no hay segundo envío.
     await saveToSupabase(cambiado, scope);
-    expect(rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state_patch')).toHaveLength(1);
+    expect(rpc.mock.calls.filter(([fn]) => fn === 'cm_patch_state')).toHaveLength(1);
   });
 
   it('un error de permisos en el parche NO se reinterpreta como lista completa', async () => {
@@ -146,7 +146,7 @@ describe('parche de presupuestos por ID (ronda 1)', () => {
     cambiado.presupuestos[0].items[0].cantidad = 42;
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'no_autorizado' } });
     await expect(saveToSupabase(cambiado, scope)).rejects.toThrow(/no_autorizado/);
-    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual(['cm_save_project_state_patch']);
+    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual(['cm_patch_state']);
   });
 
   it('backend sin la RPC de parche cae al protocolo anterior sin perder el guardado', async () => {
@@ -159,18 +159,27 @@ describe('parche de presupuestos por ID (ronda 1)', () => {
     cambiado.presupuestos[0].items[0].cantidad = 7;
     rpc.mockReset();
     rpc.mockImplementation(async (fn: string) =>
-      fn === 'cm_save_project_state_patch'
+      fn === 'cm_patch_state'
         ? {
             data: null,
             error: {
               code: 'PGRST202',
-              message: 'Could not find the function public.cm_save_project_state_patch',
+              message: 'Could not find the function public.cm_patch_state',
             },
           }
-        : { data: null, error: null },
+        : fn === 'cm_save_project_state_patch'
+          ? {
+              data: null,
+              error: {
+                code: 'PGRST202',
+                message: 'Could not find the function public.cm_save_project_state_patch',
+              },
+            }
+          : { data: null, error: null },
     );
     await modulo.saveToSupabase(cambiado, scope);
     expect(rpc.mock.calls.map(([fn]) => fn)).toEqual([
+      'cm_patch_state',
       'cm_save_project_state_patch',
       'cm_save_project_state',
     ]);
@@ -191,20 +200,32 @@ describe('parche de presupuestos por ID (ronda 1)', () => {
     cambiado.presupuestos[0].items[0].cantidad = 5;
     rpc.mockReset();
     rpc.mockImplementation(async (fn: string) =>
-      fn === 'cm_save_project_state_patch'
+      fn === 'cm_patch_state'
         ? {
             data: null,
             error: {
               code: '42883',
-              message: 'function public.cm_presupuestos_helper_guardar(uuid, jsonb) does not exist',
+              message: 'function public.cm_patch_state(uuid, jsonb, jsonb) does not exist',
             },
           }
-        : { data: null, error: null },
+        : fn === 'cm_save_project_state_patch'
+          ? {
+              data: null,
+              error: {
+                code: '42883',
+                message:
+                  'function public.cm_presupuestos_helper_guardar(uuid, jsonb) does not exist',
+              },
+            }
+          : { data: null, error: null },
     );
     await expect(modulo.saveToSupabase(cambiado, scope)).rejects.toThrow(
       /cm_save_project_state_patch/,
     );
-    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual(['cm_save_project_state_patch']);
+    expect(rpc.mock.calls.map(([fn]) => fn)).toEqual([
+      'cm_patch_state',
+      'cm_save_project_state_patch',
+    ]);
     // El borrador sigue pendiente: la base no avanzó con el fallo.
     expect(modulo.cmPendientesDe(scope, cambiado)).toEqual(['presupuestos']);
   });
@@ -218,19 +239,28 @@ describe('parche de presupuestos por ID (ronda 1)', () => {
     cambiado.presupuestos[0].items[0].cantidad = 7;
     rpc.mockReset();
     rpc.mockImplementation(async (fn: string) =>
-      fn === 'cm_save_project_state_patch'
+      fn === 'cm_patch_state'
         ? {
             data: null,
             error: {
               code: '42883',
-              message:
-                'function public.cm_save_project_state_patch(uuid, jsonb, jsonb) does not exist',
+              message: 'function public.cm_patch_state(uuid, jsonb, jsonb) does not exist',
             },
           }
-        : { data: null, error: null },
+        : fn === 'cm_save_project_state_patch'
+          ? {
+              data: null,
+              error: {
+                code: '42883',
+                message:
+                  'function public.cm_save_project_state_patch(uuid, jsonb, jsonb) does not exist',
+              },
+            }
+          : { data: null, error: null },
     );
     await modulo.saveToSupabase(cambiado, scope);
     expect(rpc.mock.calls.map(([fn]) => fn)).toEqual([
+      'cm_patch_state',
       'cm_save_project_state_patch',
       'cm_save_project_state',
     ]);
@@ -255,15 +285,26 @@ describe('parche de presupuestos por ID (ronda 1)', () => {
       cambiado.presupuestos[0].items[0].cantidad = 5;
       rpc.mockReset();
       rpc.mockImplementation(async (fn: string) =>
-        fn === 'cm_save_project_state_patch'
-          ? { data: null, error: { code, message } }
-          : { data: null, error: null },
+        fn === 'cm_patch_state'
+          ? {
+              data: null,
+              error: {
+                code: '42883',
+                message: 'function public.cm_patch_state(uuid, jsonb, jsonb) does not exist',
+              },
+            }
+          : fn === 'cm_save_project_state_patch'
+            ? { data: null, error: { code, message } }
+            : { data: null, error: null },
       );
       // Se propaga el error (el llamador conserva el borrador) y no se escribe nada más.
       await expect(modulo.saveToSupabase(cambiado, scope)).rejects.toThrow(
         /cm_save_project_state_patch/,
       );
-      expect(rpc.mock.calls.map(([fn]) => fn)).toEqual(['cm_save_project_state_patch']);
+      expect(rpc.mock.calls.map(([fn]) => fn)).toEqual([
+        'cm_patch_state',
+        'cm_save_project_state_patch',
+      ]);
     },
   );
 

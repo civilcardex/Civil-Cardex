@@ -9,7 +9,9 @@ const basesConfirmadas = new Map<string, CivilManagerState>();
 
 /** Alcance de un borrador recuperado SIN lectura remota válida: claves de colección editadas
  *  y, si aplica, el alcance fino de presupuestos por ID. */
+export type FilasPendientes = Record<string, { editados: string[]; eliminados: string[] }>;
 export interface AlcanceRecuperado {
+  filas?: FilasPendientes;
   claves: string[];
   presupuestos: { editados: string[]; eliminados: string[] } | null;
   /** Estado del borrador al recuperarlo: lo editado DESPUÉS se suma al alcance al conciliar. */
@@ -31,10 +33,16 @@ export function marcarBorradorSinBase(
   base: CivilManagerState,
   claves: string[] | null,
   presupuestos: AlcanceRecuperado['presupuestos'] = null,
+  filas?: FilasPendientes,
 ): void {
   const key = cmScopeKey(scope);
   if (!key) return;
-  alcanceRecuperado.set(key, { claves: claves ?? [], presupuestos, base: structuredClone(base) });
+  alcanceRecuperado.set(key, {
+    claves: claves ?? [],
+    presupuestos,
+    filas,
+    base: structuredClone(base),
+  });
 }
 
 /** Alcance marcado para `scope` (null si no hay borrador recuperado sin remoto). */

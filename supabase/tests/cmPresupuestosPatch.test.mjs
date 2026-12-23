@@ -235,6 +235,104 @@ test('CM: parche de presupuestos por ID escribe solo lo enviado y revierte enter
     await db.exec('set role authenticated');
     await as(owner);
 
+    // ═══ cm_patch_state: parche genérico por REGISTRO de las 8 colecciones ══════════════
+    await db.exec('reset role');
+    await apply('20261222000002_cm_patch_generico');
+    assert.match(
+      String((await db.query('select public.deployment_schema_version() as v')).rows[0].v),
+      /20261222000002/,
+    );
+    assert.equal(
+      (await db.query('select public.cm_patch_state_disponible() as ok')).rows[0].ok,
+      true,
+    );
+    await db.exec('set role authenticated');
+    await as(owner);
+    const patchEstado = (pState, pPatch) =>
+      db.query('select public.cm_patch_state($1,$2,$3)', [
+        project,
+        JSON.stringify(pState),
+        JSON.stringify(pPatch),
+      ]);
+    const insumos = async () =>
+      (
+        await db.query(
+          'select id, costo_unitario from public.cm_insumos where proyecto_id=$1 order by id',
+          [project],
+        )
+      ).rows.map((r) => [r.id, Number(r.costo_unitario)]);
+    const insumoFila = (id, costo) => ({
+      id,
+      codigo: `IN-${id}`,
+      nombre: `Insumo ${id}`,
+      unidad: 'KG',
+      costo_unitario: costo,
+    });
+
+    await db.query('select public.cm_save_state($1,$2)', [
+      project,
+      JSON.stringify({ insumos: [insumoFila('I1', 10), insumoFila('I2', 20)] }),
+    ]);
+    // DOS editores con listas viejas: A cambia I1 y B cambia I2. Con listas completas, el
+    // segundo borraba el trabajo del primero; con parche por registro sobreviven AMBOS.
+    await patchEstado({}, { insumos: { upserts: [insumoFila('I1', 11)], deleteIds: [] } });
+    await patchEstado({}, { insumos: { upserts: [insumoFila('I2', 22)], deleteIds: [] } });
+    assert.deepEqual(await insumos(), [
+      ['I1', 11],
+      ['I2', 22],
+    ]);
+    // Un alta ajena (no está en la base de ninguno) tampoco se pierde.
+    await patchEstado({}, { insumos: { upserts: [insumoFila('I3', 30)], deleteIds: [] } });
+    await patchEstado({}, { insumos: { upserts: [insumoFila('I1', 12)], deleteIds: [] } });
+    assert.deepEqual(await insumos(), [
+      ['I1', 12],
+      ['I2', 22],
+      ['I3', 30],
+    ]);
+    // Borrado explícito por ID y reintento idempotente del mismo borrado.
+    await patchEstado({}, { insumos: { upserts: [], deleteIds: ['I2'] } });
+    await patchEstado({}, { insumos: { upserts: [], deleteIds: ['I2'] } });
+    assert.deepEqual(
+      (await insumos()).map(([id]) => id),
+      ['I1', 'I3'],
+    );
+    // Presupuestos también por registro: crear uno nuevo no toca los existentes.
+    const antesPresupuestos = (await presupuestos()).rows.length;
+    await patchEstado({}, { presupuestos: { upserts: [fila('GEN')], deleteIds: [] } });
+    assert.equal((await presupuestos()).rows.length, antesPresupuestos + 1);
+    assert.ok((await presupuestos()).rows.some((f) => f.id === 'P-GEN'));
+
+    // Payloads ambiguos: se rechazan enteros.
+    await assert.rejects(
+      patchEstado({}, { insumos: { upserts: [insumoFila('X', 1)], deleteIds: ['X'] } }),
+      /conflicto_patch/,
+    );
+    await assert.rejects(
+      patchEstado({}, { insumos: { upserts: [insumoFila('D', 1), insumoFila('D', 2)], deleteIds: [] } }),
+      /upsert_duplicado/,
+    );
+    await assert.rejects(patchEstado({ insumos: [] }, {}), /coleccion_en_state/);
+    await assert.rejects(
+      patchEstado({}, { inventado: { upserts: [], deleteIds: [] } }),
+      /payload_malformado/,
+    );
+    await assert.rejects(
+      patchEstado({}, { insumos: { upserts: 'x', deleteIds: [] } }),
+      /payload_malformado/,
+    );
+    // Permisos: lector y tercero no parchean.
+    await as(lector);
+    await assert.rejects(
+      patchEstado({}, { insumos: { upserts: [insumoFila('L', 1)], deleteIds: [] } }),
+      /no_autorizado/,
+    );
+    await as(stranger);
+    await assert.rejects(
+      patchEstado({}, { insumos: { upserts: [insumoFila('S', 1)], deleteIds: [] } }),
+      /no_autorizado/,
+    );
+    await as(owner);
+
     // Lector y tercero no pueden escribir.
     await as(lector);
     await assert.rejects(patch([fila('X')]), /no_autorizado/);

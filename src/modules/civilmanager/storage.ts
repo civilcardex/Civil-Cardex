@@ -1,3 +1,4 @@
+import { filasPendientesDe } from './storage/budgetChanges.ts';
 import { loadFromIdb, saveToIdb } from './storage/idb.ts';
 import {
   CLAVES_CM,
@@ -38,7 +39,15 @@ export async function saveCmDraft(
   const key = cmScopeKey(scope);
   latestDrafts.set(key, state);
   const alcance = cmPendientesDe(scope, state);
-  return saveToIdb(scope, state, null, true, alcance, cmPresupuestosPendientesDe(scope, state));
+  return saveToIdb(
+    scope,
+    state,
+    null,
+    true,
+    alcance,
+    cmPresupuestosPendientesDe(scope, state),
+    filasPendientesDe(scope, state, alcance),
+  );
 }
 
 /** Borrador de SALIDA (H-02): pending solo si quedan colecciones/presupuestos sin confirmar
@@ -57,7 +66,15 @@ export async function guardarCmSalida(
   const pendiente =
     alcance.length > 0 || presupuestos.editados.length > 0 || presupuestos.eliminados.length > 0;
   const acceso: WorkspaceWriteScope = { modulo: 'manage', ...scope };
-  const ok = await saveToIdb(scope, state, null, pendiente, alcance, presupuestos);
+  const ok = await saveToIdb(
+    scope,
+    state,
+    null,
+    pendiente,
+    alcance,
+    presupuestos,
+    filasPendientesDe(scope, state, alcance),
+  );
   if (pendiente) reportWorkspaceSave(acceso, 'manager', ok ? 'draft' : 'draft-failed');
   if (!ok) throw new Error('IndexedDB rechazó la escritura del borrador de salida.');
 }
@@ -74,7 +91,7 @@ export async function civilManagerLoad(scope: CmStorageScope): Promise<CivilMana
     remote = await loadFromSupabase(scope);
   } catch (error) {
     if (!draft) throw error;
-    // Sin lectura remota NO se borra la base ni se autoriza un guardado completo: se conserva
+    // Sin lectura remota se descarta la base obsoleta y se conserva
     // el alcance del borrador para reconciliarlo cuando la red vuelva.
     const conPresupuestos =
       !!draft.presupuestos &&
@@ -86,13 +103,20 @@ export async function civilManagerLoad(scope: CmStorageScope): Promise<CivilMana
       : conPresupuestos
         ? []
         : null;
-    marcarBorradorSinBase(scope, draft.state, claves, conPresupuestos ? draft.presupuestos : null);
+    fijarBaseCm(scope, null);
+    marcarBorradorSinBase(
+      scope,
+      draft.state,
+      claves,
+      conPresupuestos ? draft.presupuestos : null,
+      draft.filas,
+    );
     return draft.state;
   }
   if (!remote) throw new Error('Proyecto no encontrado o sin acceso.');
   fijarBaseCm(scope, remote.state);
   // Una carga exitosa sin borrador pendiente deja el alcance recuperado sin sentido.
-  if (!draft?.pending) limpiarAlcanceRecuperado(scope);
+  limpiarAlcanceRecuperado(scope);
   if (draft?.pending) {
     // H-01 MIXTO: el borrador de IDB (IndexedDB) puede traer alcance por colecciones Y por ID de
     // presupuestos a la vez; se componen sobre el remoto de CM (Civil Manager) — colecciones
@@ -108,14 +132,14 @@ export async function civilManagerLoad(scope: CmStorageScope): Promise<CivilMana
         const claves = conPresupuestos
           ? draft.scope.filter((k) => k !== 'presupuestos')
           : draft.scope;
-        mezcla = superponerColecciones(mezcla, draft.state, claves);
+        mezcla = superponerColecciones(mezcla, draft.state, claves, draft.filas);
       }
       if (draft.presupuestos && conPresupuestos)
         mezcla = superponerPresupuestos(mezcla, draft.state, draft.presupuestos);
       limpiarAlcanceRecuperado(scope); // ya conciliado contra el servidor
       return mezcla;
     }
-    return draft.state; // legado: sin alcance registrado, estado entero del borrador
+    return draft.state; // Legado sin alcance: conservar el contrato de captura completa.
   }
   await saveToIdb(scope, remote.state, null, false);
   return remote.state;
@@ -195,7 +219,12 @@ export async function civilManagerSave(
         }
         if (hayPresupuestos) claves.delete('presupuestos'); // manda la capa por ID
         fijarBaseCm(scope, remoto.state);
-        conciliado = superponerColecciones(remoto.state, enVuelo, [...claves]);
+        conciliado = superponerColecciones(
+          remoto.state,
+          enVuelo,
+          [...claves],
+          filasPendientesDe(scope, enVuelo, [...claves]),
+        );
         if (hayPresupuestos)
           conciliado = superponerPresupuestos(conciliado, enVuelo, presupuestos!);
         enVuelo = conciliado;
@@ -203,13 +232,15 @@ export async function civilManagerSave(
         latestDrafts.set(key, enVuelo);
         limpiarAlcanceRecuperado(scope);
       }
+      const pendientesLocales = cmPendientesDe(scope, enVuelo);
       const local = await saveToIdb(
         scope,
         enVuelo,
         null,
         true,
-        cmPendientesDe(scope, enVuelo),
+        pendientesLocales,
         cmPresupuestosPendientesDe(scope, enVuelo),
+        filasPendientesDe(scope, enVuelo, pendientesLocales),
       );
       if (getWorkspaceWriteAccess(acceso) !== 'allowed') {
         reportWorkspaceSave(acceso, 'manager', local ? 'draft' : 'draft-failed');
@@ -237,6 +268,7 @@ export async function civilManagerSave(
         pendientes.length > 0,
         pendientes,
         cmPresupuestosPendientesDe(scope, final),
+        filasPendientesDe(scope, final, pendientes),
       );
       reportWorkspaceSave(
         acceso,

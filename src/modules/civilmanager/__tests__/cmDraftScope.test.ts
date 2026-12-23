@@ -35,6 +35,19 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     };
   }
 
+  /** Último guardado remoto y su carga útil: `p_state` (singletons/completo) y `p_patch`
+   *  (colecciones por ID). Sirve para ambos protocolos (nuevo y respaldo). */
+  function ultimoGuardado(): {
+    fn: string;
+    p_state: Record<string, unknown>;
+    p_patch: Record<string, { upserts: Record<string, unknown>[]; deleteIds: string[] }>;
+  } {
+    const [fn, args] = rpc.mock.calls
+      .filter(([f]) => f === 'cm_patch_state' || f === 'cm_save_project_state')
+      .at(-1)!;
+    return { fn, p_state: args.p_state, p_patch: args.p_patch ?? {} };
+  }
+
   it('H-01: dos clientes en colecciones distintas conservan AMBOS cambios', async () => {
     // B edita insumos y queda pendiente (su alcance: solo insumos).
     const borradorB = defaultState();
@@ -72,10 +85,9 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     // El guardado de B envía SOLO su alcance: el equipo de A no vuelve a subirse.
     rpc.mockResolvedValue({ data: null, error: null });
     await civilManagerSave(cargado!, scope);
-    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
-      .p_state as Record<string, unknown> | undefined;
-    expect(Object.keys(enviado!)).toContain('insumos');
-    expect(Object.keys(enviado!)).not.toContain('equipos');
+    const { p_patch } = ultimoGuardado();
+    expect(Object.keys(p_patch)).toContain('insumos');
+    expect(p_patch.equipos).toBeUndefined();
   });
 
   it('H-01 mixto: proveedor por colecciones + presupuestos por ID se componen sin pisarse', async () => {
@@ -116,8 +128,8 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
       error: null,
     });
     const cargado = await civilManagerLoad(scope);
-    // Capa por colecciones: el proveedor del borrador pisa el del remoto.
-    expect(cargado?.proveedores.map((p) => p.nombre)).toEqual(['Proveedor de B']);
+    // El proveedor remoto conserva su identidad.
+    expect(cargado?.proveedores.map((p) => p.nombre)).toEqual(['Proveedor de A', 'Proveedor de B']);
     // Capa por ID: P1 editado del borrador, P0 borrado NO revive y P2 ajeno SOBREVIVE.
     expect(cargado?.presupuestos.map((p) => p.id)).toEqual(['P2', 'P1']);
     expect(cargado?.presupuestos.find((p) => p.id === 'P1')?.nombre).toBe(
@@ -128,17 +140,12 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
 
     rpc.mockResolvedValue({ data: null, error: null });
     await civilManagerSave(cargado!, scope);
-    // El siguiente delta envía solo lo pendiente: alcance de colecciones + parche por ID, SIN P2.
-    const envio = rpc.mock.calls
-      .filter(([fn]) => fn === 'cm_save_project_state_patch')
-      .at(-1)![1] as {
-      p_state: Record<string, unknown>;
-      p_presupuestos_patch: { upserts: Array<{ id: string }>; deleteIds: string[] };
-    };
-    expect(Object.keys(envio.p_state)).toContain('proveedores');
+    // El siguiente delta envía solo lo pendiente: colecciones por ID, SIN P2.
+    const envio = ultimoGuardado();
+    expect(Object.keys(envio.p_patch)).toContain('proveedores');
     expect('presupuestos' in envio.p_state).toBe(false);
-    expect(envio.p_presupuestos_patch.upserts.map((p) => p.id)).toEqual(['P1']);
-    expect(envio.p_presupuestos_patch.deleteIds).toEqual(['P0']);
+    expect(envio.p_patch.presupuestos.upserts.map((p) => p.id)).toEqual(['P1']);
+    expect(envio.p_patch.presupuestos.deleteIds).toEqual(['P0']);
   });
 
   it('H-02: una confirmación tardía deja la edición de salida pendiente con su alcance', async () => {
@@ -194,8 +201,7 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     expect(cargado).toBe(legado); // sin alcance: estado entero del borrador
     rpc.mockResolvedValue({ data: null, error: null });
     await civilManagerSave(legado, scope);
-    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
-      .p_state as Record<string, unknown> | undefined;
+    const { p_state: enviado } = ultimoGuardado();
     // Solo lo que difiere de la base sube: nada ambiguo se reenvía entero.
     expect(Object.keys(enviado!)).toContain('config');
     expect(Object.keys(enviado!)).not.toContain('equipos');
@@ -221,8 +227,7 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     });
     rpc.mockResolvedValue({ data: null, error: null });
     await civilManagerSave(local, scope);
-    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
-      .p_state as Record<string, unknown> | undefined;
+    const { p_state: enviado } = ultimoGuardado();
     expect(Object.keys(enviado!)).toContain('config');
     expect(Object.keys(enviado!)).not.toContain('presupuestos');
   });
@@ -250,10 +255,9 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     rpc.mockResolvedValueOnce({ data: remotoCon([]), error: null });
     rpc.mockResolvedValue({ data: null, error: null });
     await civilManagerSave(recuperado!, scope);
-    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
-      .p_state as Record<string, unknown> | undefined;
-    expect(Object.keys(enviado!)).toContain('config');
-    expect(Object.keys(enviado!)).toContain('equipos');
+    const { p_state, p_patch } = ultimoGuardado();
+    expect(Object.keys(p_state)).toContain('config');
+    expect(Object.keys(p_patch)).toContain('equipos');
   });
 
   it('borrador sin base: una edición durante la relectura diferida viaja y conserva lo ajeno', async () => {
@@ -307,11 +311,10 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     });
     await saving;
 
-    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
-      .p_state as Record<string, unknown> | undefined;
-    expect(Object.keys(enviado!)).toContain('config');
-    expect(Object.keys(enviado!)).toContain('insumos'); // la edición de durante la espera no se pierde
-    expect(Object.keys(enviado!)).not.toContain('equipos');
+    const { p_state, p_patch } = ultimoGuardado();
+    expect(Object.keys(p_state)).toContain('config');
+    expect(Object.keys(p_patch)).toContain('insumos'); // la edición de durante la espera no se pierde
+    expect(p_patch.equipos).toBeUndefined();
     const guardado = drafts.get(key(scope))?.state;
     expect(guardado?.insumos.map((i) => i.id)).toEqual(['iB']);
     expect(guardado?.equipos.map((e) => e.id)).toEqual(['eAjeno']); // lo ajeno del remoto sobrevive
@@ -364,7 +367,7 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
       error: null,
     });
     const cargado = await civilManagerLoad(scope);
-    expect(cargado?.proveedores.map((p) => p.nombre)).toEqual(['Proveedor de B']); // alcance
+    expect(cargado?.proveedores.map((p) => p.nombre)).toEqual(['Proveedor de A', 'Proveedor de B']); // alcance
     expect(cargado?.presupuestos.map((p) => p.id)).toEqual(['PX']); // remoto intacto
   });
 
@@ -414,8 +417,7 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     };
     await saveCmDraft(scope, editado);
     await civilManagerSave(editado, scope);
-    const enviado = rpc.mock.calls.filter(([fn]) => fn === 'cm_save_project_state').at(-1)![1]
-      .p_state as Record<string, unknown> | undefined;
+    const { p_state: enviado } = ultimoGuardado();
     expect(Object.keys(enviado!)).toContain('config');
     expect(Object.keys(enviado!)).not.toContain('equipos');
   });
@@ -489,5 +491,52 @@ describe('alcance del borrador recuperado de CivilManager (dos clientes y presup
     });
     const cargado = await civilManagerLoad(scope);
     expect(cargado?.presupuestos.map((p) => p.id).sort()).toEqual(['P1', 'P2']);
+  });
+
+  it.each([false, true])(
+    'H-01: recupera solo filas editadas o eliminadas, carga offline=%s',
+    async (offline) => {
+      const original = defaultState();
+      original.proveedores = ['a', 'b', 'c'].map((id) => ({
+        id,
+        codigo: id,
+        nombre: id,
+      })) as CivilManagerState['proveedores'];
+      fijarBaseCm(scope, original);
+      const local = structuredClone(original);
+      local.proveedores[0].nombre = 'local';
+      local.proveedores.pop();
+      await saveCmDraft(scope, local);
+      const data = {
+        ...remotoCon([]),
+        proveedores: [...original.proveedores, { id: 'd', codigo: 'd', nombre: 'nuevo' }],
+      };
+      data.proveedores[1].nombre = 'remoto';
+      if (offline) {
+        rpc.mockResolvedValueOnce({ data: null, error: { message: 'offline' } });
+        const recuperado = await civilManagerLoad(scope);
+        await guardarCmSalida(scope, recuperado!);
+      }
+      rpc
+        .mockResolvedValueOnce({ data, error: null })
+        .mockResolvedValue({ data: null, error: null });
+      const mezcla = offline ? await civilManagerSave(local, scope) : await civilManagerLoad(scope);
+      expect(mezcla?.proveedores.map((p) => p.nombre).sort()).toEqual(['local', 'nuevo', 'remoto']);
+      if (!offline) await civilManagerSave(mezcla!, scope);
+      const patch = ultimoGuardado().p_patch.proveedores;
+      expect(patch.deleteIds).toEqual(['c']);
+      expect(patch.upserts.map((p) => p.id)).toEqual(['a']);
+    },
+  );
+  it('H-07: el mero reordenamiento de proveedores no deja un borrador pendiente', async () => {
+    const original = defaultState();
+    original.proveedores = ['a', 'b'].map((id) => ({
+      id,
+      codigo: id,
+      nombre: id,
+    })) as CivilManagerState['proveedores'];
+    fijarBaseCm(scope, original);
+    await guardarCmSalida(scope, { ...original, proveedores: [...original.proveedores].reverse() });
+    expect(drafts.get(key(scope))?.pending).toBe(false);
   });
 });
