@@ -62,6 +62,14 @@ export const EP_EXTRA_KEYS = [
   'mat',
   'hfauto',
   'potSel',
+  'seriePot',
+  'potSelKw',
+  'fsJust',
+  'fsIncluido',
+  'modBomba',
+  'potMaxCurva',
+  'velBomba',
+  'opMin',
   'usos',
   'cisHu',
   'cisHs',
@@ -69,6 +77,11 @@ export const EP_EXTRA_KEYS = [
   'cisQa',
   'cisHsum',
   'cisDc',
+  'dnBsuc',
+  'dnBimp',
+  'pn2Pct',
+  'tanqueSel',
+  'hfsuc',
 ] as const;
 
 /** Campos del estado EP (Equipo de Presion) ↔ columnas de la fila en BD (Base de Datos): `[columna snake_case, clave EPData]`.

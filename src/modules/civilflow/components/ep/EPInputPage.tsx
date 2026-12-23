@@ -1,38 +1,33 @@
-/** Página 1 del diseño de ep (Equipo de Presión): entrada de datos (acometida, aparatos,
- *  presiones mínimas) que alimenta el cálculo del sistema. Ej: marcar «tanque hidroneumático»
- *  -> el dimensionamiento de bom (Bomba) cambia de doctrina.
- *  Orquesta estado y reparte props: barra y tarjetas por bloque viven en EPInputToolbar y
- *  EPInput*Card.tsx; los modales de referencia, en EPInputModals.tsx. */
+/** Página 1 del EPC: las 3 tablas de entrada de V24. La barra superior y los modales de
+ *  referencia viven en PressureEquipmentDesign (aparecen en TODAS las páginas); aquí llegan
+ *  solo como callbacks (onVerGuia, onImportar, onCisterna). */
 import React, { useEffect, useState } from 'react';
-import type { EPData } from './EPShared';
+import { CampoEp, LazyInp, TablaCampos, type EPData } from './EPShared';
+import Card from '../shared/Card';
+import EditButton from '../shared/EditButton';
+import { calcEpc } from './epAdapter';
 import { dec } from '../../utils/parseDecimal.ts';
-import { EP_APARATOS, apLim } from './epAparatos.ts';
+import { apLim } from './epAparatos.ts';
 import { type EpUn } from './epUnidades.ts';
-import EPInputToolbar from './EPInputToolbar.tsx';
 import EPInputFlowsCard from './EPInputFlowsCard.tsx';
-import EPInputLossesCard from './EPInputLossesCard.tsx';
 import EPInputPressuresCard from './EPInputPressuresCard.tsx';
 import EPInputPumpsCard from './EPInputPumpsCard.tsx';
-import EPInputModals from './EPInputModals.tsx';
 
 interface EPInputPageProps {
   ep: EPData;
   updEP: (field: keyof EPData, val: EPData[keyof EPData]) => void;
-  /** Unidad de presentación activa (m.c.a./bar/psi/kPa) y su setter (persistido arriba). */
+  /** Unidad de presentación activa (m.c.a./bar/psi/kPa), persistida en el contenedor. */
   unidad: EpUn;
-  setUnidad: (u: EpUn) => void;
+  /** ⓘ de un campo: el contenedor abre el esquema guía resaltando el grupo. */
+  onVerGuia: (grupo: string) => void;
+  /** «Importar Perfil»: el contenedor abre el modal de importación. */
+  onImportar: () => void;
+  /** «Usos y geometría»: el contenedor abre el modal de cisterna. */
+  onCisterna: () => void;
 }
 
-function EPInputPage({ ep, updEP, unidad, setUnidad }: EPInputPageProps) {
-  const qac = dec(ep.qac),
-    qasc = dec(ep.qasc);
-  const nt = dec(ep.nt) || 1,
-    nr = dec(ep.nr);
+function EPInputPage({ ep, updEP, unidad, onVerGuia, onImportar, onCisterna }: EPInputPageProps) {
   const isRed = ep.modo === 'red';
-
-  const ntot = nt + nr;
-  const Qd = Math.max(qac, qasc);
-  const Qb = nt > 0 ? Qd / nt : Qd;
 
   /* Pmin dentro del rango del aparato elegido: restauración automática — el motor
    *  además alerta si queda bajo el confort (grifería de baja presión). */
@@ -48,114 +43,107 @@ function EPInputPage({ ep, updEP, unidad, setUnidad }: EPInputPageProps) {
 
   const [editCaudales, setEditCaudales] = useState(false);
   const [editPresiones, setEditPresiones] = useState(false);
-  /* Importación del Perfil de presiones (F1.5): revisión todo-o-nada + marcas de origen. */
-  const [impAbierto, setImpAbierto] = useState(false);
-  /* Modales de referencia y guía flotante (ped. 2026-11-20): Aparatos carga el confort en
-   *  Pmin; Simbología filtra por montaje; Cisterna solo en modo cis; la Guía es toggle. */
-  const [apaAbierto, setApaAbierto] = useState(false);
-  const [simAbierto, setSimAbierto] = useState(false);
-  const [cisAbierto, setCisAbierto] = useState(false);
-  const [guiaAbierta, setGuiaAbierta] = useState(false);
-  const [focoGuia, setFocoGuia] = useState<string | null>(null);
-  const pickAparato = (i: number): void => {
-    updEP('apsel', String(i));
-    const lim = apLim(i);
-    if (lim) updEP('pmin', String(lim.confort));
-  };
-  const cargarPerfil = (doc: { ts: number; datos: Record<string, number | string> }): void => {
-    const d = doc.datos;
-    const set = (k: keyof EPData, v: number | string): void => {
-      updEP(k, typeof v === 'number' ? String(Math.round(Number(v) * 1000) / 1000) : String(v));
-    };
-    if (d.qac != null) set('qac', d.qac);
-    if (d.hfac != null) set('hfac', d.hfac);
-    if (d.pmin != null) set('pmin', d.pmin);
-    if (d.pmax != null) set('pmax', d.pmax);
-    if (d.zbomba != null) set('zbomba', d.zbomba);
-    if (d.ztop != null) set('ztop', d.ztop);
-    if (d.poffmax != null) set('poffmax', d.poffmax);
-    if (d.apcrit) {
-      set('apcrit', String(d.apcrit));
-      const i = EP_APARATOS.findIndex((a) => a.nombre === String(d.apcrit));
-      set('apsel', String(i));
-    }
-  };
-  const [editPerdidas, setEditPerdidas] = useState(false);
+  const [editCis, setEditCis] = useState(false);
+  const calc = React.useMemo(() => calcEpc(ep), [ep]);
+  const almacenamiento = isRed ? null : calc;
   const [editBombas, setEditBombas] = useState(false);
 
   return (
     <div className="flex-col-6 flex-1 min-h-0">
-      <EPInputToolbar
-        isRed={isRed}
-        updEP={updEP}
-        unidad={unidad}
-        setUnidad={setUnidad}
-        onGuia={() => setGuiaAbierta(!guiaAbierta)}
-        onAparatos={() => setApaAbierto(true)}
-        onSimbologia={() => setSimAbierto(true)}
-        onCisterna={() => setCisAbierto(true)}
-      />
-
-      {/* Flujo de lectura: 1 arriba-izq, 2 debajo, 3 arriba-der, 4 debajo-der. */}
-      <div className="ep-grid-2">
-        <div className="flex-col-8">
-          <EPInputFlowsCard
-            ep={ep}
-            updEP={updEP}
-            unidad={unidad}
-            editCaudales={editCaudales}
-            setEditCaudales={setEditCaudales}
-          />
-          <EPInputLossesCard
-            ep={ep}
-            updEP={updEP}
-            unidad={unidad}
-            editPerdidas={editPerdidas}
-            setEditPerdidas={setEditPerdidas}
-          />
-        </div>
-        <div className="flex-col-8">
-          <EPInputPressuresCard
-            ep={ep}
-            updEP={updEP}
-            unidad={unidad}
-            isRed={isRed}
-            editPresiones={editPresiones}
-            setEditPresiones={setEditPresiones}
-            onImportar={() => setImpAbierto(true)}
-          />
+      {/* Una fila de 3 columnas (colapsa a 2 y a 1 con el ancho): cada tabla ocupa su columna. */}
+      <div className="ep-grid-3">
+        <EPInputFlowsCard
+          hfotros={calc.hfotros}
+          ep={ep}
+          updEP={updEP}
+          unidad={unidad}
+          editCaudales={editCaudales}
+          setEditCaudales={setEditCaudales}
+          onVerGuia={onVerGuia}
+        />
+        <EPInputPressuresCard
+          ep={ep}
+          updEP={updEP}
+          unidad={unidad}
+          isRed={isRed}
+          editPresiones={editPresiones}
+          setEditPresiones={setEditPresiones}
+          onImportar={onImportar}
+          onVerGuia={onVerGuia}
+        />
+        {almacenamiento && (
+          <Card
+            title="3. Cisterna"
+            className="ep-card-col"
+            iconImg="/iconos_civilflow/diseno_redes/equipos/succion_cisterna.webp"
+            iconClassName="card-icon-22"
+            bodyClassName="card-b-p4"
+            headerRight={
+              <div className="flex-row-6">
+                <button type="button" className="ep-btn-mini" onClick={onCisterna}>
+                  Usos y geometría ▸
+                </button>
+                <EditButton edit={editCis} setEdit={setEditCis} />
+              </div>
+            }
+          >
+            <TablaCampos ariaLabel="Cisterna">
+              <CampoEp
+                texto="Consumo diario"
+                titulo="Suma de cantidades por dotación de cada uso"
+                unidad="L/d"
+              >
+                <span className="ep-mb">{Math.round(almacenamiento.cdia)}</span>
+              </CampoEp>
+              <CampoEp
+                texto="Días de autonomía"
+                titulo="Días de consumo que debe almacenar la cisterna"
+                unidad="días"
+              >
+                <LazyInp
+                  ep={ep}
+                  updEP={updEP}
+                  disabled={!editCis}
+                  field="diasAut"
+                  ariaLabel="Días de autonomía"
+                />
+              </CampoEp>
+              <CampoEp
+                texto="Reserva contra incendio"
+                titulo="Volumen reservado para la red contra incendio"
+                unidad="L"
+              >
+                <LazyInp
+                  ep={ep}
+                  updEP={updEP}
+                  disabled={!editCis}
+                  field="bciL"
+                  ariaLabel="Reserva contra incendio"
+                />
+              </CampoEp>
+              <CampoEp
+                texto="Volumen construido"
+                titulo="Área total por altura construida"
+                unidad="m³"
+              >
+                <span className="ep-mb">
+                  {almacenamiento.cis ? almacenamiento.cis.vgeo.toFixed(1) : '—'}
+                </span>
+              </CampoEp>
+            </TablaCampos>
+          </Card>
+        )}
+        {isRed && (
           <EPInputPumpsCard
             ep={ep}
             updEP={updEP}
             unidad={unidad}
             editBombas={editBombas}
             setEditBombas={setEditBombas}
-            ntot={ntot}
-            nt={nt}
-            nr={nr}
-            Qb={Qb}
+            onVerGuia={onVerGuia}
           />
-        </div>
+        )}
       </div>
-      <EPInputModals
-        ep={ep}
-        updEP={updEP}
-        isRed={isRed}
-        impAbierto={impAbierto}
-        apaAbierto={apaAbierto}
-        simAbierto={simAbierto}
-        cisAbierto={cisAbierto}
-        guiaAbierta={guiaAbierta}
-        focoGuia={focoGuia}
-        setFocoGuia={setFocoGuia}
-        cargarPerfil={cargarPerfil}
-        pickAparato={pickAparato}
-        onCerrarImp={() => setImpAbierto(false)}
-        onCerrarApa={() => setApaAbierto(false)}
-        onCerrarSim={() => setSimAbierto(false)}
-        onCerrarCis={() => setCisAbierto(false)}
-        onCerrarGuia={() => setGuiaAbierta(false)}
-      />
     </div>
   );
 }

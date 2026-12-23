@@ -43,7 +43,6 @@ vi.mock('../storageService.ts', () => ({
 vi.mock('../../components/PageNav.tsx', () => ({ default: () => null }));
 vi.mock('../../components/ep/EPInputPage.tsx', () => ({ default: () => null }));
 vi.mock('../../components/ep/EPVerificationPage.tsx', () => ({ default: () => null }));
-vi.mock('../../components/ep/EPTankPage.tsx', () => ({ default: () => null }));
 
 import { loadEpDatos } from '../epService.ts';
 

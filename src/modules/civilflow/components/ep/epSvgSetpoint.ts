@@ -1,13 +1,11 @@
-/** Barra de SETPOINT del EPC (ped. 2026-11-20 — port de svgSetpoint del HTML de referencia): línea de
- *  presiones mín. descarga → arranque → P objetivo → parada con la marca de la parada máxima
- *  admisible del Perfil (si existe); etiquetas arriba y abajo con resolución de colisión.
- *  Función PURA sobre EpcR + unidad de presentación. Ej: svgSetpoint(calc, 'm.c.a.', 1). */
+/** Barra de SETPOINT del EPC: presiones mín. descarga → arranque → P objetivo → parada, con la
+ *  marca de la parada máxima admisible del Perfil (si existe); etiquetas arriba y abajo con
+ *  resolución de colisión. Colores del PROYECTO (tokens del tema oscuro) con `style` porque los
+ *  atributos de presentación no resuelven var().
+ *  Función PURA sobre EpcR + unidad de presentación. Ej: svgSetpoint(calc, 'mca'). */
 import type { EpcR } from './epEngine.ts';
 
-const F = (n: number, d = 2): string =>
-  isFinite(n)
-    ? n.toLocaleString('es-CO', { minimumFractionDigits: d, maximumFractionDigits: d })
-    : '—';
+const F = (n: number, d = 2): string => (isFinite(n) ? n.toFixed(d) : '—');
 
 const UNI: Record<string, { f: number; s: string; d: number }> = {
   mca: { f: 1, s: 'm.c.a.', d: 1 },
@@ -16,13 +14,35 @@ const UNI: Record<string, { f: number; s: string; d: number }> = {
   kpa: { f: 9.80665, s: 'kPa', d: 0 },
 };
 
-/** Barra SVG del setpoint. Ej: svgSetpoint(calc,'m.c.a.',1) con las 5 marcas. */
+/** Colores de la barra sobre el tema del proyecto: pista, zona mín→arranque, banda de
+ *  operación, marcas (mín, arranque, objetivo, parada, máxima admisible). */
+const C = {
+  pista: 'var(--bg4)',
+  zona: 'var(--af)',
+  banda: 'var(--acc2)',
+  min: 'var(--txt3)',
+  arranque: 'var(--acc2)',
+  set: 'var(--ll)',
+  parada: 'var(--san)',
+  max: 'var(--err)',
+  maxVrp: 'var(--warn)',
+};
+
+/** Barra SVG del setpoint. Ej: svgSetpoint(calc,'mca') con las 5 marcas. */
 export function svgSetpoint(r: EpcR, unidad: string): string {
   const U = UNI[unidad] || UNI.mca;
   const P = (v: number): string => F(v * U.f, U.d);
   const { pdesc, ponMca, pset, poffMca, poffmax } = r;
-  const lo = Math.floor(Math.min(pdesc) - 4);
-  const hi = Math.ceil(Math.max(poffMca, poffmax || 0) + 4);
+  // Dominio con TODAS las marcas (incl. poffmax bajo el mínimo): ninguna etiqueta queda fuera.
+  const vals = [pdesc, ponMca, pset, poffMca, poffmax].filter(
+    (v): v is number => v != null && isFinite(v),
+  );
+  let lo = Math.floor(Math.min(...vals) - 4);
+  let hi = Math.ceil(Math.max(...vals) + 4);
+  if (hi - lo < 10) {
+    lo -= 5;
+    hi += 5;
+  }
   const W = 380,
     H = 74,
     x0 = 8,
@@ -30,21 +50,21 @@ export function svgSetpoint(r: EpcR, unidad: string): string {
   const X = (v: number): number => x0 + ((v - lo) / (hi - lo)) * (x1 - x0);
   const yB = 30;
   const vrp = poffmax != null && poffMca > poffmax + 1e-6;
-  const cM = vrp ? '#2E6DA4' : '#A32D2D';
-  const FF = "'Segoe UI',system-ui,sans-serif";
-  let g = `<rect x="${x0}" y="${yB}" width="${x1 - x0}" height="10" rx="5" fill="#EEF2F6"/>`;
+  const cM = vrp ? C.maxVrp : C.max;
+  const FF = 'var(--body)';
+  let g = `<rect x="${x0}" y="${yB}" width="${x1 - x0}" height="10" rx="5" style="fill:${C.pista}"/>`;
   g +=
-    `<rect x="${X(pdesc)}" y="${yB}" width="${X(ponMca) - X(pdesc)}" height="10" fill="#B7D4C2"/>` +
-    `<rect x="${X(ponMca)}" y="${yB}" width="${X(poffMca) - X(ponMca)}" height="10" fill="#2D6A4F" opacity=".75"/>`;
+    `<rect x="${X(pdesc)}" y="${yB}" width="${Math.max(X(ponMca) - X(pdesc), 0)}" height="10" style="fill:${C.zona};opacity:.45"/>` +
+    `<rect x="${X(ponMca)}" y="${yB}" width="${Math.max(X(poffMca) - X(ponMca), 0)}" height="10" style="fill:${C.banda};opacity:.7"/>`;
   if (poffmax != null && poffmax < hi)
-    g += `<rect x="${X(poffmax)}" y="${yB - 6}" width="${Math.max(x1 - X(poffmax), 0)}" height="22" fill="${cM}" opacity=".12"/><line x1="${X(poffmax)}" y1="${yB - 10}" x2="${X(poffmax)}" y2="${yB + 20}" stroke="${cM}" stroke-width="2" stroke-dasharray="4 2"/>`;
+    g += `<rect x="${X(poffmax)}" y="${yB - 6}" width="${Math.max(x1 - X(poffmax), 0)}" height="22" style="fill:${cM};opacity:.12"/><line x1="${X(poffmax)}" y1="${yB - 10}" x2="${X(poffmax)}" y2="${yB + 20}" style="stroke:${cM}" stroke-width="2" stroke-dasharray="4 2"/>`;
   const top: Array<[number, string, string]> = [
-    [ponMca, `arranque ${P(ponMca)}`, '#2D6A4F'],
-    [poffMca, `parada ${P(poffMca)}`, '#D85A30'],
+    [ponMca, `arranque ${P(ponMca)}`, C.arranque],
+    [poffMca, `parada ${P(poffMca)}`, C.parada],
   ];
   const bot: Array<[number, string, string]> = [
-    [pdesc, `mín ${P(pdesc)}`, '#5B7A99'],
-    [pset, `P objetivo ${P(pset)}`, '#1A3A5C'],
+    [pdesc, `mín ${P(pdesc)}`, C.min],
+    [pset, `P objetivo ${P(pset)}`, C.set],
   ];
   if (poffmax != null)
     top.push([poffmax, vrp ? `máx sin VRP ${P(poffmax)}` : `máx ${P(poffmax)}`, cM]);
@@ -61,17 +81,17 @@ export function svgSetpoint(r: EpcR, unidad: string): string {
         )
           row++;
         used[row].push([x - w / 2, x + w / 2]);
-        return `<text x="${x}" y="${rows[row]}" font-size="8.5" text-anchor="middle" fill="${c}" font-weight="700" font-family="${FF}">${t}</text>`;
+        return `<text x="${x}" y="${rows[row]}" font-size="8.5" text-anchor="middle" style="fill:${c}" font-weight="700" font-family="${FF}">${t}</text>`;
       })
       .join('');
   };
   const tick = (v: number, c: string): string =>
-    `<line x1="${X(v)}" y1="${yB - 4}" x2="${X(v)}" y2="${yB + 14}" stroke="${c}" stroke-width="2"/>`;
+    `<line x1="${X(v)}" y1="${yB - 4}" x2="${X(v)}" y2="${yB + 14}" style="stroke:${c}" stroke-width="2"/>`;
   g +=
-    tick(pdesc, '#5B7A99') +
-    tick(ponMca, '#2D6A4F') +
-    tick(pset, '#1A3A5C') +
-    tick(poffMca, '#D85A30') +
+    tick(pdesc, C.min) +
+    tick(ponMca, C.arranque) +
+    tick(pset, C.set) +
+    tick(poffMca, C.parada) +
     lay(top, [yB - 8, yB - 19]) +
     lay(bot, [yB + 24, yB + 35]);
   return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block" role="img"><title>Setpoint: P mínima en la descarga, arranque, P objetivo, parada y parada máxima admisible</title>${g}</svg>`;

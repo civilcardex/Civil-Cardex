@@ -43,7 +43,7 @@ export function aMca(vUn: number, un: EpUn): number {
 }
 
 /** Valor en m.c.a. formateado en la unidad activa ('—' si no es finito). Ej:
- *  fmtUn(51, 'bar') → '5.00' · fmtUn(51, 'kpa') → '500' · fmtUn(2.5, 'mca') → '2.5'. */
+ *  fmtUn(51, 'bar') → '5.00'. fmtUn(51, 'kpa') → '500'. fmtUn(2.5, 'mca') → '2.5'. */
 export function fmtUn(vMca: number | null | undefined, un: EpUn, dec?: number): string {
   if (vMca == null || !isFinite(vMca)) return '—';
   return (vMca * EP_UNI[un].f).toFixed(dec ?? EP_UNI[un].d);

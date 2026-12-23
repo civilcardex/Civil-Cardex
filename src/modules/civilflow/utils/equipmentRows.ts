@@ -2,206 +2,37 @@
 // Equipo de Presión aquí. Re-exports intactos — los consumidores no cambiaron.
 import type { MemoriaTable } from './exportReportFinal.ts';
 import { loadFromStorage } from '../services/storageService.ts';
-import { dec } from './parseDecimal.ts';
 import { fmt as f2 } from './formatUtils.ts';
-import type { EPData } from '../components/ep/EPShared';
-import { NEMA_HP } from '../components/ep/calcs.ts';
-import { AGUA_DENSIDAD, GRAVEDAD } from './calcSanitaryCore.ts';
+import { EP_DEFAULTS, type EPData } from '../components/ep/EPShared';
+import { estadoTanque } from '../components/ep/epTank.ts';
+import { calcEpc } from '../components/ep/epAdapter.ts';
 import { perfilDe } from '../constants/countryStandards';
 import { fmtGuion } from './formatUtils.ts';
-import { construirTablasDiametrosEP, ramalCol } from './pressureEquipmentTables.ts';
+import { construirTablasDiametrosEP } from './pressureEquipmentTables.ts';
 
 export { computeBombaTables, bombaAlertas } from './pumpReport.ts';
 
 const or = (v: string | number | undefined | null): string =>
   v === '' || v == null ? '—' : String(v);
 
-// Equipo de presión (PressureEquipmentDesign.tsx → EPInputPage.tsx + EPVerificationPage.tsx, 3
-// páginas de pantalla) — misma idea que Bomba AR arriba: cada card/tabla de cada página,
-// replicada desde los mismos campos `ep` crudos y las mismas fórmulas que calculan las pantallas
-// en vivo, en vez de un resumen aplanado.
-/** Física ep (Equipo de Presion) compartida (computeEpTables y resumen leen lo mismo, sin drift). */
-function epBase(ep: EPData) {
-  const qac = dec(ep.qac),
-    qasc = dec(ep.qasc);
-  const hfac = dec(ep.hfac),
-    hfacs = dec(ep.hfacs),
-    hfotros = dec(ep.hfotros);
-  const pred = dec(ep.pred),
-    pmin = dec(ep.pmin),
-    pmax = dec(ep.pmax);
-  const zbomba = dec(ep.zbomba),
-    ztop = dec(ep.ztop),
-    zcis = dec(ep.zcis),
-    hfcis = dec(ep.hfcis);
-  const nt = dec(ep.nt) || 1,
-    nr = dec(ep.nr);
-  const etab = dec(ep.etab) || 0.65,
-    etam = dec(ep.etam) || 0.85;
-  const fs = dec(ep.fs) || 1.15,
-    ciclos = dec(ep.ciclos) || 6;
-  const alfa = dec(ep.alfa) || 0.3;
-  const vsuc = dec(ep.vsuc) || 1.5,
-    vimp = dec(ep.vimp) || 2.0;
-  const isRed = ep.modo === 'red';
-  const ntot = nt + nr;
-
-  const Qd = Math.max(qac, qasc);
-  const Qm3h = Qd * 3.6;
-  const Qgpm = Qd * 15.85;
-  const Qb = nt > 0 ? Qd / nt : Qd;
-
-  const Hg = isRed ? ztop - zbomba : ztop - zcis;
-  const HfCrit = Math.max(hfac, hfacs);
-  const Hf = isRed ? HfCrit + hfotros : HfCrit + hfotros + hfcis;
-  const HMT = isRed ? Hg + Hf + pmin - pred : Hg + Hf + pmin;
-
-  const Phid = AGUA_DENSIDAD * GRAVEDAD * (Qd / 1000) * (HMT > 0 ? HMT : 0);
-  const Pfreno_w = etab * etam > 0 ? Phid / (etab * etam) : 0;
-  const Pfreno_hp = Pfreno_w / 745.7;
-  const Pins_hp = Pfreno_hp * fs;
-  const Pins_kw = (Pfreno_hp * 745.7 * fs) / 1000;
-
-  let autoNema = NEMA_HP[NEMA_HP.length - 1];
-  for (const h of NEMA_HP) {
-    if (h >= Pins_hp) {
-      autoNema = h;
-      break;
-    }
-  }
-  const customHp = dec(ep.pcomercial);
-  const nemaSel = customHp > 0 ? customHp : autoNema;
-  const margenPct = Pins_hp > 0 ? ((nemaSel - Pins_hp) / Pins_hp) * 100 : 0;
-  const pComercialOk = nemaSel >= Pins_hp;
-
-  const Pon = HMT;
-  const Poff = Pon * 1.1;
-  const PN2 = Pon * 0.9;
-  const Pon_bar = Pon / 10.2;
-  const Poff_bar = Poff / 10.2;
-  const PN2_bar = PN2 / 10.2;
-  const Vu = ciclos > 0 ? (Qd * 60) / (4 * ciclos) : 0;
-  const Vt = alfa > 0 ? Vu / alfa : 0;
-
-  const hmtOk = HMT > 0 && HMT < pmax;
-  const alertaPmax = HMT > pmax && pmax > 0;
-  const hgOk = Hg > 0;
-  // Hf >= 0 era siempre true (dec() devuelve 0 ante vacío → check muerto): "con dato" =
-  // al menos UNA pérdida crítica del fabricante > 0 (hfac o hfacs).
-  const hfOk = Math.max(dec(ep.hfac), dec(ep.hfacs)) > 0;
-  const pminOk = pmin > 0;
-  const predOk = pred > 0;
-
-  return {
-    qac,
-    qasc,
-    hfac,
-    hfacs,
-    hfotros,
-    pred,
-    pmin,
-    pmax,
-    zbomba,
-    ztop,
-    zcis,
-    hfcis,
-    nt,
-    nr,
-    etab,
-    etam,
-    fs,
-    ciclos,
-    alfa,
-    vsuc,
-    vimp,
-    isRed,
-    ntot,
-    Qd,
-    Qm3h,
-    Qgpm,
-    Qb,
-    Hg,
-    HfCrit,
-    Hf,
-    HMT,
-    Phid,
-    Pfreno_w,
-    Pfreno_hp,
-    Pins_hp,
-    Pins_kw,
-    autoNema,
-    nemaSel,
-    margenPct,
-    pComercialOk,
-    Pon,
-    Poff,
-    PN2,
-    Pon_bar,
-    Poff_bar,
-    PN2_bar,
-    Vu,
-    Vt,
-    hmtOk,
-    alertaPmax,
-    hgOk,
-    hfOk,
-    pminOk,
-    predOk,
-  };
+/** Física ep: UN solo motor (calcEpc/epEngine — el de la pestaña). Sin cálculo paralelo:
+ *  pantalla, verificaciones, resumen y memoria leen el mismo resultado. */
+function epCalc(ep: EPData) {
+  return calcEpc({ ...EP_DEFAULTS, ...ep });
 }
 
-/** Tablas de la memoria del ep (Equipo de Presion): lee la bomba guardada ('ep') y arma parámetros, presiones, Hg/Hf y alertas contra el perfil del país. */
+/** Tablas de la memoria del ep: lee el ep guardado y formatea el resultado del motor único. */
 export function computeEpTables(pais?: string): MemoriaTable[] {
   const ep = loadFromStorage<EPData | null>('ep', null);
   if (!ep) return [];
   const perfil = perfilDe(pais);
-
-  const {
-    pred,
-    pmin,
-    pmax,
-    zbomba,
-    ztop,
-    nt,
-    nr,
-    ciclos,
-    vsuc,
-    vimp,
-    isRed,
-    ntot,
-    Qd,
-    Qm3h,
-    Qgpm,
-    Qb,
-    Hg,
-    HfCrit,
-    Hf,
-    HMT,
-    Phid,
-    Pfreno_w,
-    Pfreno_hp,
-    Pins_hp,
-    Pins_kw,
-    nemaSel,
-    margenPct,
-    pComercialOk,
-    Pon,
-    Poff,
-    Pon_bar,
-    Poff_bar,
-    PN2_bar,
-    Vu,
-    Vt,
-    hmtOk,
-    alertaPmax,
-    hgOk,
-    hfOk,
-    pminOk,
-    predOk,
-  } = epBase(ep);
-  const rSucColector = ramalCol(Qd, vsuc);
-  const rImpColector = ramalCol(Qd, vimp);
-
+  const c = epCalc(ep);
+  const estadoAdoptado = estadoTanque(c);
+  const isRed = c.isRed;
+  const nt = c.nt;
+  const nr = c.nr;
+  const ntot = c.ntot;
+  const ciclos = c.ciclos;
   const fmtHp = fmtGuion(true, 3);
   const fmtBar = fmtGuion(false);
   const fmtLps = fmtGuion(true, 3);
@@ -210,6 +41,7 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
   const fmtMca = fmtGuion(false);
   const fmtL = fmtGuion(true, 1);
   const fmtW = (v: number) => (v > 0 ? v.toFixed(0) : '—');
+  const pmaxCmp = c.poffmax != null ? c.poffmax : c.pmax;
 
   const caudalesDiseno: MemoriaTable = {
     title: 'Equipo presión — caudales de diseño',
@@ -219,13 +51,13 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
         'Caudal diseño AF (red agua fría)',
         or(ep.qac),
         'L/s',
-        'Hunter / RAS 2000 — Caudal probable de la red de agua fría',
+        'Hunter / RAS 2000 — Caudal probable de la red de agua fría (Qd del equipo)',
       ],
       [
         'Caudal diseño ACS (red agua caliente)',
         or(ep.qasc),
         'L/s',
-        'Hunter / RAS 2000 — Típico 60–70% del Qac',
+        'Escenario ACS separado: no se suma al Qd del equipo',
       ],
     ],
   };
@@ -249,18 +81,36 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
     headers: ['Parámetro', 'Valor', 'Ud.', 'Comentario / Referencia'],
     rows: [
       ['Pérdidas red AF', or(ep.hfac), 'm.c.a.', 'Darcy-Weisbach'],
+      ['Pérdidas red ACS', or(ep.hfacs), 'm.c.a.', 'Escenario ACS separado'],
       [
-        'Pérdidas red ACS',
-        or(ep.hfacs),
+        'Pérdidas cuarto de bombas',
+        fmtMca(c.hfotros),
         'm.c.a.',
-        'Darcy-Weisbach — MAX(Hf_ac, Hf_acs) como pérdida crítica',
+        c.hfauto
+          ? 'Método K con accesorios del esquema sugerido (+10 % tramos)'
+          : 'Digitada por el usuario (total histórico: se usa una vez en la HMT)',
       ],
-      [
-        'Pérdidas adicionales',
-        or(ep.hfotros),
-        'm.c.a.',
-        'Opcional — calentador, filtros, válvulas de zona',
-      ],
+      ...(c.hfauto
+        ? c.HC.p.map(
+            ([nombre, v]) =>
+              [
+                `  · ${nombre}`,
+                fmtMca(v),
+                'm.c.a.',
+                'Camino activo por bomba (no se suman ramas en paralelo)',
+              ] as [string, string, string, string],
+          )
+        : []),
+      ...(isRed
+        ? []
+        : [
+            [
+              'Pérdidas de succión Hf_suc (cisterna)',
+              or(ep.hfcis),
+              'm.c.a.',
+              'Fondo de cisterna → bomba',
+            ],
+          ]),
     ],
   };
 
@@ -271,7 +121,7 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
       ['Bombas en trabajo', or(ep.nt)],
       ['Bombas en reserva', or(ep.nr)],
       ['Total bombas', String(ntot)],
-      ['Caudal por bomba Qb', fmtLps(Qb)],
+      ['Caudal por bomba Qb', fmtLps(c.qb)],
     ],
   };
 
@@ -282,8 +132,41 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
       ['Eficiencia bomba (η_b)', or(ep.etab), 'dec'],
       ['Eficiencia motor (η_m)', or(ep.etam), 'dec'],
       ['Factor de seguridad potencia', or(ep.fs), 'dec'],
-      ['Ciclos/hora (n)', `${or(ep.ciclos)} (${ciclos > 10 ? 'No O.K.' : 'OK'})`, 'arr/h'],
-      ['Fracción útil tanque (α)', or(ep.alfa), 'dec'],
+      ['Justificación del factor', c.fsJust || '—', ''],
+      [
+        'Margen ya incluido por el fabricante',
+        c.fsAplicado ? 'No (se aplica)' : 'Sí (no se duplica)',
+        '',
+      ],
+      [
+        'Serie comercial del motor',
+        c.potSerie === 'iec' ? 'IEC (placa en kW)' : 'NEMA (placa en HP)',
+        '',
+      ],
+      ['Modelo de bomba (fabricante)', c.modBomba || 'sin ficha: predimensionamiento', ''],
+      [
+        'Máx. potencia al eje de la curva',
+        c.potMaxCurvaHp == null ? 'sin dato' : f2(c.potMaxCurvaHp),
+        'HP',
+      ],
+      [
+        'Cobertura de la potencia máxima declarada',
+        c.curvaEstado === 'cumple'
+          ? '✓ cubre'
+          : c.curvaEstado === 'no-cumple'
+            ? '✗ no cubre'
+            : 'pendiente',
+        '',
+      ],
+      [
+        'Peor caso en paralelo (predim.)',
+        c.opMin != null && c.opPeor
+          ? `${c.opPeor.n} bomba(s): ${f2(c.opPeor.pinsHp)} HP`
+          : 'operación normal',
+        '',
+      ],
+      ['Ciclos/hora (n)', `${or(ep.ciclos)} (${ciclos > 20 ? 'No O.K.' : 'OK'})`, 'arr/h'],
+      ['Fracción útil tanque (α)', c.alfa > 0 ? c.alfa.toFixed(4) : '—', 'dec (Boyle, calculada)'],
       ['Velocidad succión (V_suc)', or(ep.vsuc), 'm/s'],
       ['Velocidad impulsión (V_imp)', or(ep.vimp), 'm/s'],
     ],
@@ -293,18 +176,20 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
     title: `Equipo presión — altura manométrica total (${isRed ? 'succión directa' : 'succión desde cisterna'})`,
     headers: ['Parámetro', 'Valor', 'Unidad'],
     rows: [
-      ['Desnivel geométrico', `${hgOk ? '✓' : '✗'} ${f2(ztop - zbomba)}`, 'm.c.a.'],
-      ...(!isRed ? [['Desnivel total', fmtMca(Hg), 'm.c.a.']] : []),
-      ['Pérdidas de carga críticas', `${hfOk ? '✓' : '✗'} ${f2(HfCrit)}`, 'm.c.a.'],
-      ...(!isRed ? [['Pérdidas de carga totales', `${hfOk ? '✓' : '✗'} ${f2(Hf)}`, 'm.c.a.']] : []),
-      ['Presión mínima punto crítico', `${pminOk ? '✓' : '✗'} ${f2(pmin)}`, 'm.c.a.'],
+      ['Desnivel geométrico', `${c.hgOk ? '✓' : '✗'} ${f2(c.hg)}`, 'm.c.a.'],
+      ['Pérdidas red AF (Hf_ac)', `${c.hfac > 0 ? '✓' : '✗'} ${f2(c.hfac)}`, 'm.c.a.'],
+      ['Pérdidas cuarto de bombas', `${f2(c.hfotros)}`, 'm.c.a.'],
+      ...(!isRed ? [['Pérdidas de succión Hf_suc', `${f2(c.hfcis)}`, 'm.c.a.']] : []),
+      ['Presión mínima punto crítico', `${c.pminOk ? '✓' : '✗'} ${f2(c.pmin)}`, 'm.c.a.'],
       ...(isRed
-        ? [['Presión disponible acometida', `${predOk ? '✓' : '✗'} ${f2(pred)}`, 'm.c.a.']]
+        ? [['Presión disponible acometida', `${c.predOk ? '✓' : '✗'} ${f2(c.pred)}`, 'm.c.a.']]
         : []),
-      ['Altura manométrica total HMT', `${hmtOk ? '✓' : '✗'} ${f2(HMT)}`, 'm.c.a.'],
+      ['Altura manométrica total HMT', `${c.hmtOk ? '✓' : '✗'} ${f2(c.HMT)}`, 'm.c.a.'],
       [
         'Verificación presión máxima del sistema',
-        alertaPmax ? `⚠ ${f2(HMT)} > ${f2(pmax)}` : '✓ HMT dentro del límite',
+        c.alertaPmax
+          ? `⚠ parada ${f2(c.poffMca)} > máxima ${f2(pmaxCmp)}`
+          : '✓ parada dentro del límite',
         'm.c.a.',
       ],
     ],
@@ -314,21 +199,62 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
     title: 'Equipo presión — potencia de la bomba',
     headers: ['Parámetro', 'Valor', 'Ud.'],
     rows: [
-      ['Potencia hidráulica', fmtW(Phid), 'W'],
-      ['Potencia al freno', fmtW(Pfreno_w), 'W'],
-      ['Potencia al freno', fmtHp(Pfreno_hp), 'HP'],
+      ['Potencia hidráulica por bomba', fmtW(c.phid), 'W'],
+      ['Potencia al eje por bomba', fmtW(c.Pfreno_w), 'W'],
+      ['Potencia al eje por bomba', fmtHp(c.Pfreno_hp), 'HP'],
       [
-        'Potencia calculada con factor de seguridad',
-        Pins_hp > 0 ? `${f2(Pins_hp)} HP / ${Pins_kw > 0 ? f2(Pins_kw) : '—'} kW` : '—',
+        'Potencia mecánica de diseño por bomba (eje × FS)',
+        c.Pins_hp > 0 ? `${f2(c.Pins_hp)} HP / ${c.Pins_kw > 0 ? f2(c.Pins_kw) : '—'} kW` : '—',
         '',
       ],
-      ['Potencia comercial seleccionada', String(nemaSel), 'HP'],
+      ['Entrada eléctrica del motor por bomba', fmtW(c.Pelec_w), 'W'],
+      ['Entrada eléctrica del motor por bomba', c.Pelec_kw > 0 ? f2(c.Pelec_kw) : '—', 'kW'],
       [
-        'Margen potencia comercial vs calculada',
-        `${pComercialOk ? '+' : ''}${margenPct.toFixed(1)}%`,
+        `Requisito de selección (${c.potSerie === 'iec' ? 'IEC' : 'NEMA'})`,
+        c.potSerie === 'iec' ? f2(c.potReqKw) : f2(c.Pins_hp),
+        c.potSerie === 'iec' ? 'kW' : 'HP',
+      ],
+      [
+        `Potencia sugerida (${c.potSerie === 'iec' ? 'IEC' : 'NEMA'})`,
+        c.potSerie === 'iec' ? f2(c.potSugKw) : f2(c.potSugHp),
+        c.potSerie === 'iec' ? 'kW' : 'HP',
+      ],
+      [
+        'Potencia comercial seleccionada',
+        c.potSerie === 'iec'
+          ? `${f2(c.potComKw)} kW (${f2(c.nemaSel)} HP)`
+          : `${c.nemaSel} HP (${f2(c.potComKw)} kW)`,
+        '',
+      ],
+      ['Origen de la potencia comercial', c.potOrigen === 'manual' ? 'Manual' : 'Automática', ''],
+      [
+        'Margen de la placa sobre el requisito',
+        `${c.pComercialOk ? '+' : ''}${c.margenPct.toFixed(1)}%`,
         '%',
       ],
-      ['Verificación potencia comercial', pComercialOk ? '✓ Adecuada' : '⚠ Insuficiente', ''],
+      [
+        'Verificación potencia comercial',
+        c.potFueraCatalogo
+          ? '✗ Fuera de catálogo'
+          : c.pComercialOk
+            ? '✓ Adecuada'
+            : '✗ Insuficiente',
+        '',
+      ],
+      ['Demanda mecánica en servicio (× nt)', f2(c.potSvcHpTot), 'HP'],
+      ['Placa instalada total (× todas)', f2(c.potInstHpTot), 'HP'],
+      ['Demanda eléctrica simultánea en servicio', f2(c.peleKwSvcTot), 'kW'],
+      ['Factor de seguridad aplicado', `${or(ep.fs)}${c.fsJust ? ' — ' + c.fsJust : ''}`, 'dec'],
+      [
+        'Potencia máxima declarada al eje',
+        c.curvaEstado === 'cumple'
+          ? `✓ cubre ${f2(c.potMaxCurvaHp ?? 0)} HP`
+          : c.curvaEstado === 'no-cumple'
+            ? `✗ no cubre ${f2(c.potMaxCurvaHp ?? 0)} HP`
+            : 'pendiente (sin ficha)',
+        '',
+      ],
+      ['Selección', 'Predimensionamiento · operación pendiente de verificar', ''],
     ],
   };
 
@@ -336,10 +262,10 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
     title: 'Equipo presión — caudales',
     headers: ['Parámetro', 'Valor', 'Ud.'],
     rows: [
-      ['Qd = MAX(Qac, Qasc)', fmtLps(Qd), 'L/s'],
-      ['Qd en m³/h', fmtM3h(Qm3h), 'm³/h'],
-      ['Qd en GPM', fmtGpm(Qgpm), 'GPM'],
-      ['Qb = Qd / Nt', fmtLps(Qb), 'L/s'],
+      ['Qd = Qac', fmtLps(c.Qd), 'L/s'],
+      ['Qd en m³/h', fmtM3h(c.Qm3h), 'm³/h'],
+      ['Qd en GPM', fmtGpm(c.Qgpm), 'GPM'],
+      ['Qb = Qd / Nt', fmtLps(c.Qb), 'L/s'],
     ],
   };
 
@@ -347,40 +273,62 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
     title: 'Equipo presión — setpoint y tanque hidroneumático',
     headers: ['Parámetro', 'Valor', 'Unidad', 'Fórmula'],
     rows: [
-      ['Presión de arranque', fmtMca(Pon), 'm.c.a.', 'P_arranque = HMT'],
-      ['Presión de paro', fmtMca(Poff), 'm.c.a.', 'P_paro = P_arranque × 1.10'],
-      ['Presión de arranque en bar', fmtBar(Pon_bar), 'bar', 'P_arranque = HMT / 10.2'],
-      ['Presión de paro en bar', fmtBar(Poff_bar), 'bar', 'P_paro = P_arranque × 1.10'],
-      ['Precarga de nitrógeno N₂', fmtBar(PN2_bar), 'bar', 'P_precarga = 0.90 × P_arranque'],
-      ['Volumen útil Vu', fmtL(Vu), 'L', 'Vu = Qd × 60 / (4 × n)'],
-      ['Volumen total tanque Vt', fmtL(Vt), 'L', 'Vt = Vu / α'],
-      ['Volumen total tanque Vt', Vt > 0 ? (Vt / 1000).toFixed(3) : '—', 'm³', 'Vt / 1000'],
+      [
+        'Presión de arranque',
+        fmtMca(c.Pon),
+        'm.c.a.',
+        'P mín. descarga + margen, redondeado hacia arriba',
+      ],
+      ['Presión de paro', fmtMca(c.Poff), 'm.c.a.', 'P_arranque + banda de control'],
+      ['Presión de arranque en bar', fmtBar(c.Pon_bar), 'bar', 'P_arranque × 0,0980665'],
+      ['Presión de paro en bar', fmtBar(c.Poff_bar), 'bar', 'P_paro × 0,0980665'],
+      ['Precarga de nitrógeno N₂', fmtBar(c.PN2_bar), 'bar', 'P_precarga = % × P_arranque'],
+      ['Volumen útil Vu', fmtL(c.Vu), 'L', 'Vu = Qmín × Tc / 4'],
+      [
+        'Volumen total tanque Vt',
+        estadoAdoptado === 'Sin determinar' ? '—' : fmtL(c.vtk),
+        'L',
+        'Vt = Vu / α (Boyle)',
+      ],
+      [
+        'Volumen adoptado',
+        estadoAdoptado === 'Sin determinar' ? '—' : fmtL(c.Vt),
+        'L',
+        c.tanqueSel > 0 ? 'Tanque comercial elegido' : 'Mínimo calculado',
+      ],
+      [
+        'Volumen útil disponible del adoptado',
+        estadoAdoptado === 'Sin determinar' ? '—' : fmtL(c.vuDisp),
+        'L',
+        'α × volumen adoptado',
+      ],
+      ['Verificación del tanque', estadoAdoptado, '', ''],
+      ['Arranques por hora máximos', or(ep.ciclos), 'arr/h — máximo del motor/variador'],
     ],
   };
 
-  const [diametrosUsuario, diametrosNominales] = construirTablasDiametrosEP({
-    base: { Qd, Qb, vsuc, vimp },
-    dnsuc: ep.dnsuc,
-    dnimp: ep.dnimp,
-  });
+  const [diametrosUsuario, diametrosNominales] = construirTablasDiametrosEP(c);
 
   const especTecnica: MemoriaTable = {
     title: 'Equipo presión — especificación técnica del equipo',
     headers: ['Parámetro', 'Valor'],
     rows: [
-      ['Caudal nominal', `${fmtLps(Qd)} L/s = ${fmtM3h(Qm3h)} m³/h = ${fmtGpm(Qgpm)} GPM`],
-      ['Altura manométrica total', `${fmtMca(HMT)} m.c.a. = ${fmtBar(HMT / 10.2)} bar`],
+      ['Caudal nominal', `${fmtLps(c.Qd)} L/s = ${fmtM3h(c.Qm3h)} m³/h = ${fmtGpm(c.Qgpm)} GPM`],
+      ['Altura manométrica total', `${fmtMca(c.HMT)} m.c.a. = ${fmtBar((c.HMT * 9.81) / 100)} bar`],
       [
         'Configuración de bombas',
-        `${ntot} uds: ${nt} trabajo + ${nr} reserva · Qb = ${fmtLps(Qb)} L/s c/u`,
+        `${ntot} uds: ${nt} trabajo + ${nr} reserva · Qb = ${fmtLps(c.Qb)} L/s c/u`,
       ],
       [
         'Potencia comercial',
-        `${nemaSel} HP = ${(nemaSel * 0.7457).toFixed(0)} kW (calc: ${Pins_hp > 0 ? f2(Pins_hp) : '—'} HP)`,
+        `${c.potSerie === 'iec' ? 'IEC' : 'NEMA'}: ${c.potSerie === 'iec' ? f2(c.potComKw) + ' kW' : c.nemaSel + ' HP'} (calc: ${c.Pins_hp > 0 ? f2(c.Pins_hp) : '—'} HP)${c.predimensionamiento ? ' · predimensionamiento' : ''}`,
       ],
-      ['Setpoint P_arranque / P_paro', `${fmtBar(Pon_bar)} / ${fmtBar(Poff_bar)} bar`],
-      ['Tanque acumulador', `${fmtL(Vt)} L · Precarga N₂ = ${fmtBar(PN2_bar)} bar`],
-      ['DN succión / impulsión', `DN ${rSucColector.dn} / DN ${rImpColector.dn} mm (PVC Sch 40)`],
+      ['Setpoint P_arranque / P_paro', `${fmtBar(c.Pon_bar)} / ${fmtBar(c.Poff_bar)} bar`],
+      [
+        'Tanque acumulador',
+        `${estadoAdoptado === 'Sin determinar' ? '—' : fmtL(c.Vt)} L · Precarga N₂ = ${fmtBar(c.PN2_bar)} bar`,
+      ],
+      ['DN succión / impulsión', `DN ${c.dnSuc.dn} / DN ${c.dnImp.dn} mm (${c.matNombre})`],
       ['Control', `VFD × ${ntot} · Transductor 4–20 mA · PLC/SCADA`],
       ['Normas', 'NTC 1500:2018 · RAS 2000 Tít. B · NSR-10 Tít. H · NFPA 20'],
     ],
@@ -402,19 +350,13 @@ export function computeEpTables(pais?: string): MemoriaTable[] {
   ];
 }
 
-/** Alertas ep (Equipo de Presion) del resumen (misma física que computeEpTables). */
+/** Alertas ep (Equipo de Presion) del resumen: los ERRORES BLOQUEANTES del motor único
+ *  (los mismos que ve la pantalla). Las advertencias y recomendaciones NO impiden emitir.
+ *  Ej: NPSH insuficiente → ['NPSH disponible …']. */
 export function epAlertas(): string[] | null {
   const ep = loadFromStorage<EPData | null>('ep', null);
   if (!ep) return null;
-  const c = epBase(ep);
-  const fallos: string[] = [];
-  if (!c.hmtOk) fallos.push(c.HMT <= 0 ? 'HMT sin datos' : 'HMT > Pmax del sistema');
-  if (!c.pComercialOk) fallos.push('Potencia comercial < potencia requerida');
-  // Mismos marcadores ✗ de la tabla "altura manométrica total" (validación completa
-  // pedida por el usuario: el gate juzga TODO lo que la tabla marca, no solo 2 filas).
-  if (!c.hgOk) fallos.push('Desnivel geométrico sin dato');
-  if (!c.hfOk) fallos.push('Pérdidas de carga críticas sin dato');
-  if (!c.pminOk) fallos.push('Presión del punto crítico sin dato');
-  if (c.isRed && !c.predOk) fallos.push('Presión disponible de acometida sin dato');
-  return fallos;
+  return epCalc(ep)
+    .alertas.filter((a) => a.tipo === 'er')
+    .map((a) => a.msg);
 }

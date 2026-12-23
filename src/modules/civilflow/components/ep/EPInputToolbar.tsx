@@ -1,6 +1,6 @@
-/** Barra superior de la entrada del ep (Equipo de Presión): modo de succión, botones de
- *  referencia (Guía, Aparatos, Simbología, Cisterna) y selector de unidad de presión.
- *  Ej: pulsar «Succión cisterna» cambia el modo y hace aparecer el botón «Cisterna». */
+/** Barra superior del EPC (Equipo de Presión), común a todas las páginas: modo de succión,
+ *  botones de referencia (Guía, Aparatos, Simbología) y selector de unidad de presión.
+ *  Ej: pulsar «Succión cisterna» cambia el modo del cálculo a succión desde cisterna. */
 import type { EPData } from './EPShared';
 import { EP_UNIDADES, EP_UNI, type EpUn } from './epUnidades.ts';
 
@@ -13,7 +13,6 @@ interface EPInputToolbarProps {
   onGuia: () => void;
   onAparatos: () => void;
   onSimbologia: () => void;
-  onCisterna: () => void;
 }
 
 export default function EPInputToolbar({
@@ -24,7 +23,6 @@ export default function EPInputToolbar({
   onGuia,
   onAparatos,
   onSimbologia,
-  onCisterna,
 }: EPInputToolbarProps) {
   return (
     <div className="flex-row-6 justify-start">
@@ -87,16 +85,6 @@ export default function EPInputToolbar({
       >
         Simbología
       </button>
-      {!isRed ? (
-        <button
-          type="button"
-          className="ep-btn-mini"
-          onClick={onCisterna}
-          title="Usos, geometría y reposición de la cisterna"
-        >
-          Cisterna
-        </button>
-      ) : null}
       <span style={{ flex: 1 }} />
       <div
         className="ep-un-seg"

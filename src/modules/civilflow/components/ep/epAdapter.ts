@@ -2,16 +2,33 @@
  *  números en m.c.a. siempre — la unidad del proyecto convierte en la UI, no aquí.
  *  Ej: epEngineIn(ep).qac = 12.8 con ep.qac '12,80'. */
 import { dec } from '../../utils/parseDecimal.ts';
-import { calcularEpc, EP_USO_CAT, type EpcDn, type EpcIn, type EpcR } from './epEngine.ts';
+import {
+  calcularEpc,
+  EP_USO_CAT,
+  type EpcDn,
+  type EpcIn,
+  type EpcR,
+  type SeriePot,
+} from './epEngine.ts';
 import { apMatch } from './epAparatos.ts';
 import type { EPData } from './EPShared.ts';
 
-const n = (v: string): number => (v.trim() === '' ? 0 : dec(v));
-const nO = (v: string): number | null => (v.trim() === '' ? null : dec(v));
+const g = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const n = (v: unknown): number => {
+  const s = g(v);
+  return s.trim() === '' ? 0 : dec(s);
+};
+const nO = (v: unknown): number | null => (g(v).trim() === '' ? null : dec(g(v)));
+/** Cota: vacío = NaN (dato AUSENTE) para que 0 m siga siendo una cota válida. */
+const nCota = (v: unknown): number => (g(v).trim() === '' ? NaN : dec(g(v)));
 
 /** EPData → EpcIn en m.c.a. Ej: epEngineIn(ep).qac = 12.8 con ep.qac '12,80'. */
 export function epEngineIn(ep: EPData): EpcIn {
-  const apsel = ep.apsel.trim() === '' ? apMatch(ep.apcrit) : parseInt(ep.apsel, 10) || -1;
+  // parseInt('0') || -1 convertía el índice VÁLIDO 0 (primer aparato) en -1 «otro» y se
+  // perdían sus límites. Vacío → se deduce del nombre; texto inválido → -1.
+  const selTxt = g(ep.apsel).trim();
+  const selNum = parseInt(selTxt, 10);
+  const apsel = selTxt === '' ? apMatch(g(ep.apcrit)) : Number.isNaN(selNum) ? -1 : selNum;
   // qasc/hfacs (diseño ACS aparte) no entran al motor: el equipo abastece agua fría +
   // calentadores con UN caudal; los alias del panel se derivan en calcEpc, no aquí.
   return {
@@ -20,11 +37,11 @@ export function epEngineIn(ep: EPData): EpcIn {
     hfac: n(ep.hfac),
     pred: n(ep.pred),
     pmin: n(ep.pmin),
-    apcrit: ep.apcrit,
+    apcrit: g(ep.apcrit),
     apsel,
     pmax: n(ep.pmax),
-    zbomba: n(ep.zbomba),
-    ztop: n(ep.ztop),
+    zbomba: nCota(ep.zbomba),
+    ztop: nCota(ep.ztop),
     poffmax: nO(ep.poffmax),
     altitud: n(ep.altitud),
     temp: n(ep.temp) || 20,
@@ -37,24 +54,40 @@ export function epEngineIn(ep: EPData): EpcIn {
     fs: n(ep.fs) || 1.25,
     vsuc: n(ep.vsuc) || 1.2,
     vimp: n(ep.vimp) || 2,
-    nt: n(ep.nt) || 1,
+    nt: n(ep.nt),
     nr: n(ep.nr),
     mat: ep.mat || 'pvc40',
     hfauto: ep.hfauto !== 'false',
     hfotros: n(ep.hfotros),
-    zcis: n(ep.zcis),
+    zcis: nCota(ep.zcis),
     hfcis: n(ep.hfcis),
     diasauto: n(ep.diasAut) || 1,
     vincendio: n(ep.bciL),
     /* Cisterna: usos (JSON) y geometría desde el formulario. */
-    usos: parseUsos(ep.usos),
+    usos: parseUsos(g(ep.usos)),
     cisHu: n(ep.cisHu) || 2,
     cisHs: n(ep.cisHs),
     cisBl: n(ep.cisBl),
-    cisQa: ep.cisQa.trim() === '' ? null : n(ep.cisQa),
+    cisQa: nO(g(ep.cisQa)),
     cisHsum: n(ep.cisHsum) || 24,
     cisDc: ep.cisDc === 'true',
     potSel: n(ep.potSel),
+    seriePot: g(ep.seriePot) === 'iec' ? 'iec' : 'nema',
+    potSelKw: n(g(ep.potSelKw)),
+    fsJust: g(ep.fsJust),
+    fsIncluido: g(ep.fsIncluido) === 'true',
+    modBomba: g(ep.modBomba),
+    potMaxCurvaHp: nO(ep.potMaxCurva),
+    velBomba: nO(ep.velBomba),
+    opMin: nO(ep.opMin),
+    dnSucSel: n(ep.dnsuc),
+    dnImpSel: n(ep.dnimp),
+    dnBsucSel: n(g(ep.dnBsuc)),
+    dnBimpSel: n(g(ep.dnBimp)),
+    npshr: nO(ep.npshr),
+    pn2Pct: n(g(ep.pn2Pct)) || 90,
+    tanqueSel: n(g(ep.tanqueSel)),
+    hfSucMan: nO(g(ep.hfsuc)),
   };
 }
 
@@ -92,8 +125,12 @@ export interface EpCalc extends EpcR {
   HMT: number;
   HfCrit: number;
   Phid: number;
+  /** Al eje: hidráulica / η_bomba. */
   Pfreno_w: number;
   Pfreno_hp: number;
+  /** Entrada eléctrica del motor: al eje / η_motor (sin FS). */
+  Pelec_w: number;
+  Pelec_kw: number;
   Pins_hp: number;
   Pins_kw: number;
   Pon: number;
@@ -108,6 +145,27 @@ export interface EpCalc extends EpcR {
   Vt: number;
   autoNema: number;
   nemaSel: number;
+  /** Serie/requisito/sugerencia y totales (P2/P3/P6): misma fuente que el motor. */
+  potSerie: SeriePot;
+  potReqHp: number;
+  potReqKw: number;
+  potSugHp: number;
+  potSugKw: number;
+  potFueraCatalogo: boolean;
+  potSvcHpTot: number;
+  potInstHpTot: number;
+  peleKwSvcTot: number;
+  peleKwInstTot: number;
+  fsJust: string;
+  fsAplicado: boolean;
+  modBomba: string;
+  potMaxCurvaHp: number | null;
+  curvaEstado: 'sin-dato' | 'cumple' | 'no-cumple';
+  curvaCaso: string | null;
+  opPuntos: EpcR['opPuntos'];
+  opPeor: EpcR['opPeor'];
+  opMin: EpcR['opMin'];
+  predimensionamiento: boolean;
   margenPct: number;
   pComercialOk: boolean;
   alertaPmax: boolean;
@@ -145,9 +203,11 @@ export function calcEpc(ep: EPData): EpCalc {
     Hf: isRed ? r.hfac + r.hfotros : r.hfac + r.hfotros + r.hfcis,
     HMT: r.hmt,
     HfCrit: ep.hfacs !== '' ? Math.max(r.hfac, n(ep.hfacs)) : r.hfac,
-    Phid: 1000 * 9.81 * (r.qb / 1000) * Math.max(r.hmt, 0),
+    Phid: r.phid,
     Pfreno_w: r.pb,
     Pfreno_hp: r.pbhp,
+    Pelec_w: r.peleW,
+    Pelec_kw: r.peleKw,
     Pins_hp: r.pins,
     Pins_kw: r.pinkw,
     Pon: r.ponMca,
@@ -159,12 +219,34 @@ export function calcEpc(ep: EPData): EpCalc {
     vsuc: r.vsuc,
     vimp: r.vimp,
     Vu: r.vu,
-    Vt: isFinite(r.vtk) ? r.vtk : 0,
-    autoNema: r.potComHp,
+    Vt: r.vtkAdoptado,
+    autoNema: r.potSugHp,
     nemaSel: r.potComHp,
-    margenPct: r.pins > 0 ? ((r.potComHp - r.pins) / r.pins) * 100 : 0,
+    potSerie: r.seriePot,
+    potReqHp: r.potReqHp,
+    potReqKw: r.potReqKw,
+    potSugHp: r.potSugHp,
+    potSugKw: r.potSugKw,
+    potFueraCatalogo: r.potFueraCatalogo,
+    potSvcHpTot: r.potSvcHpTot,
+    potInstHpTot: r.potInstHpTot,
+    peleKwSvcTot: r.peleKwSvcTot,
+    peleKwInstTot: r.peleKwInstTot,
+    fsJust: r.fsJust,
+    fsAplicado: r.fsAplicado,
+    modBomba: r.modBomba,
+    potMaxCurvaHp: r.potMaxCurvaHp,
+    curvaEstado: r.curvaEstado,
+    curvaCaso: r.curvaCaso,
+    opPuntos: r.opPuntos,
+    opPeor: r.opPeor,
+    opMin: r.opMin,
+    predimensionamiento: r.predimensionamiento,
+    margenPct: r.potMargenPct,
     pComercialOk: r.potComHp >= r.pins,
-    alertaPmax: r.pmax > 0 && r.poffMca > r.pmax,
+    // Presión MÁXIMA comparada contra la PARADA (misma referencia: descarga) — nunca contra la HMT.
+    // Límite único: el del Perfil si existe, si no la P máx. del sistema (evaluarPmax).
+    alertaPmax: r.pmaxEval.exceso,
     hgOk: r.hg > 0,
     hfOk: r.hfotros >= 0 && r.hfac >= 0,
     pminOk: r.pmin > 0,

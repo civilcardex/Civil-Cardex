@@ -91,14 +91,29 @@
   gap: 8px;
   justify-content: flex-end;
 }
+/* Botón secundario del EPC sobre tema oscuro (antes: celeste claro de V24). Ej: «+ Agregar
+ *  uso» en el modal de cisterna. */
 .ep-btn-lt {
-  border: 1px solid var(--brd, #d0d0d0);
-  background: var(--az4, #d6e4f0);
-  color: var(--az1, #1a3a5c);
+  border: 1px solid var(--line);
+  background: var(--bg3);
+  color: var(--txt2);
   border-radius: 6px;
-  padding: 7px 14px;
-  font: 700 12px var(--ff, sans-serif);
+  padding: 5px 12px;
+  font: 600 12px var(--body, sans-serif);
   cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.ep-btn-lt:hover:not(:disabled) {
+  background: var(--bg4);
+  border-color: var(--acc2);
+  color: var(--txt);
+}
+.ep-btn-lt:focus-visible {
+  outline: 2px solid var(--acc2);
+  outline-offset: 1px;
 }
 .ep-btn-lt:disabled {
   opacity: 0.45;

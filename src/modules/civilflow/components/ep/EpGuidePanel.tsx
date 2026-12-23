@@ -36,8 +36,8 @@ export function EpGuiaModal({
             {modo === 'cisterna' ? 'succión desde cisterna' : 'succión desde la red'}
           </span>
         </h3>
-        {/* Hoja blanca que AJUSTA su ancho al alto disponible × proporción del dibujo: el SVG
-            llena la hoja de lado a lado (el ancho del modal manda cuando la ventana es alta). */}
+        {/* Hoja con fondo del proyecto (var(--bg2)) que AJUSTA su ancho al alto disponible ×
+            proporción del dibujo: el SVG llena la hoja (el ancho del modal manda si la ventana es alta). */}
         <div className="ep-guia-sheet">
           <div
             className={`ep-guia-b${foco ? ' foc' : ''}`}

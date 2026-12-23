@@ -12,6 +12,7 @@ import { EP_APARATOS } from './epAparatos.ts';
 import { simbDe } from './epSymbols.ts';
 import { svgCorteCis, svgPlantaCis } from './epSvgCis.ts';
 import { type EpcR } from './epEngine.ts';
+import { sanitizarInputDecimal } from '../../utils/parseDecimal.ts';
 
 const F = (n: number, d = 2): string =>
   isFinite(n)
@@ -77,8 +78,8 @@ export function EpAparatosModal({
           </table>
         </div>
         <p className="ep-dim">
-          <b>Mínima:</b> funciona con grifería de baja presión (tanque elevado) · <b>Confort:</b>{' '}
-          grifería estándar en sistema presurizado, IPC Tabla 604.3 · <b>Máxima:</b> estática, IPC
+          <b>Mínima:</b> funciona con grifería de baja presión (tanque elevado). <b>Confort:</b>{' '}
+          grifería estándar en sistema presurizado, IPC Tabla 604.3. <b>Máxima:</b> estática, IPC
           604.8 (80 psi). * Ver nota al pasar el mouse.
         </p>
       </div>
@@ -183,76 +184,73 @@ export function EpCisternaModal({
   const svg =
     vista === 'corte' ? svgCorteCis(cis, Number(ep.zcis), calc.vincendio > 0) : svgPlantaCis(cis);
   return (
-    <ModalShell ariaLabel="Cisterna · usos, geometría y reposición" minWidth={880}>
+    <ModalShell ariaLabel="Cisterna. usos, geometría y reposición" minWidth={1100}>
       <div
         className="ep-imp"
-        style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.25fr) minmax(0,1fr)', gap: 14 }}
+        style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.15fr)', gap: 14 }}
       >
+        <button type="button" className="ep-modal-x" aria-label="Cerrar" onClick={cerrar}>
+          ✕
+        </button>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-          <div className="ep-cis-t">1 · Consumo diario por usos</div>
+          <div className="ep-cis-t">1. Consumo diario por usos</div>
           <p className="ep-dim">
             Dotaciones <b>referenciales</b>: ajústelas a la norma del país.
           </p>
           <TankUsageTable usos={usos} cdia={cdia} guardar={(json) => updEP('usos', json)} />
-          <div className="ep-cis-t">2 · Geometría y reposición</div>
+          <div className="ep-cis-t">2. Geometría y reposición</div>
           <div className="ep-cis-f">
             <label>
               <span>Altura útil</span>
               <input
-                type="number"
-                step="0.1"
-                min="0.3"
+                type="text"
+                inputMode="decimal"
                 value={ep.cisHu}
-                onChange={(e) => updEP('cisHu', e.target.value)}
+                onChange={(e) => updEP('cisHu', sanitizarInputDecimal(e.target.value))}
               />
               <i>m</i>
             </label>
             <label>
               <span>Sedimentos</span>
               <input
-                type="number"
-                step="0.05"
-                min="0"
+                type="text"
+                inputMode="decimal"
                 value={ep.cisHs}
-                onChange={(e) => updEP('cisHs', e.target.value)}
+                onChange={(e) => updEP('cisHs', sanitizarInputDecimal(e.target.value))}
               />
               <i>m</i>
             </label>
             <label>
               <span>Borde libre</span>
               <input
-                type="number"
-                step="0.05"
-                min="0"
+                type="text"
+                inputMode="decimal"
                 value={ep.cisBl}
-                onChange={(e) => updEP('cisBl', e.target.value)}
+                onChange={(e) => updEP('cisBl', sanitizarInputDecimal(e.target.value))}
               />
               <i>m</i>
             </label>
             <label>
               <span>Q acometida</span>
               <input
-                type="number"
-                step="0.1"
-                min="0"
+                type="text"
+                inputMode="decimal"
                 value={ep.cisQa}
-                onChange={(e) => updEP('cisQa', e.target.value)}
+                onChange={(e) => updEP('cisQa', sanitizarInputDecimal(e.target.value))}
               />
               <i>L/s</i>
             </label>
             <label>
               <span>Horas de suministro</span>
               <input
-                type="number"
-                step="1"
-                min="1"
-                max="24"
+                type="text"
+                inputMode="decimal"
                 value={ep.cisHsum}
-                onChange={(e) => updEP('cisHsum', e.target.value)}
+                onChange={(e) => updEP('cisHsum', sanitizarInputDecimal(e.target.value))}
               />
               <i>h/d</i>
             </label>
-            <label style={{ gridTemplateColumns: '1fr auto' }}>
+            <label>
               <span>Dos compartimentos</span>
               <input
                 type="checkbox"
@@ -261,7 +259,7 @@ export function EpCisternaModal({
               />
             </label>
           </div>
-          <div className="ep-cis-t">3 · Notas</div>
+          <div className="ep-cis-t">3. Notas</div>
           <ul className="ep-dim" style={{ paddingLeft: 16, lineHeight: 1.4 }}>
             <li>Desagüe y rebose a caja de descarga libre (brecha de aire ≥ 2 Ø) y sifón.</li>
             <li>
@@ -273,11 +271,6 @@ export function EpCisternaModal({
               estructural.
             </li>
           </ul>
-          <div className="ep-imp-btns">
-            <button type="button" className="ep-btn-az" onClick={cerrar}>
-              Listo
-            </button>
-          </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
           <div className="ep-cis-view">
@@ -296,11 +289,8 @@ export function EpCisternaModal({
               Planta
             </button>
           </div>
-          <div
-            style={{ maxHeight: '44vh', overflow: 'auto' }}
-            dangerouslySetInnerHTML={{ __html: svg }}
-          />
-          <table className="ep-rev-tab">
+          <div className="ep-cis-dibujo" dangerouslySetInnerHTML={{ __html: svg }} />
+          <table className="ep-cis-res">
             <tbody>
               <tr>
                 <td>Dimensiones internas {cis.nC === 2 ? '(2 compartimentos)' : ''}</td>
@@ -310,7 +300,7 @@ export function EpCisternaModal({
                 </td>
               </tr>
               <tr>
-                <td>Sumergencia S = D·(1 + 2,3·Fr) · ANSI/HI 9.8</td>
+                <td>Sumergencia S = D·(1 + 2,3·Fr). ANSI/HI 9.8</td>
                 <td className="n">{cis.subS.toFixed(2)} m</td>
               </tr>
               {calc.vincendio > 0 ? (
@@ -339,6 +329,11 @@ export function EpCisternaModal({
               </tr>
             </tbody>
           </table>
+        </div>
+        <div className="ep-imp-btns" style={{ gridColumn: '1 / -1' }}>
+          <button type="button" className="ep-btn-az" onClick={cerrar}>
+            Listo
+          </button>
         </div>
       </div>
     </ModalShell>

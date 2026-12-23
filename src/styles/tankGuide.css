@@ -1,32 +1,111 @@
 /* ── EPC · Cisterna (F2): tabla de usos y SVGs ── */
+/* Título de sección del modal de cisterna (antes sin estilo: se pegaba al campo). */
+.ep-cis-t {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--txt);
+  margin: 8px 0 2px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--line);
+}
+/* Geometría y reposición con la estructura del HTML V24: campos en 2 columnas y, dentro
+ *  de cada uno, [nombre | input | unidad] con el valor a la derecha y su caja visible. */
+.ep-cis-f {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+}
+.ep-cis-f label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 30px;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+}
+.ep-cis-f label > span {
+  min-width: 0;
+  color: var(--txt2);
+}
+.ep-cis-f label > input:not([type='checkbox']) {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 12.5px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg3);
+  color: var(--txt);
+  text-align: right;
+}
+.ep-cis-f label > i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--txt3);
+}
+/* La casilla ocupa la fila completa: nombre a la izquierda y casilla a la derecha. */
+.ep-cis-f label:has(> input[type='checkbox']) {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+/* Tabla de usos: columnas fijas (antes se solapaban select e input). */
 .ep-usos {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 12px;
   margin: 4px 0 6px;
 }
+.ep-usos th:not(:last-child),
+.ep-usos td:not(:last-child) {
+  border-right: 1px solid var(--line);
+}
 .ep-usos th {
-  background: var(--az4, #d6e4f0);
-  color: var(--az1, #1a3a5c);
-  padding: 3px 5px;
+  background: var(--bg4);
+  color: var(--txt2);
+  padding: 3px 4px;
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.4px;
   text-align: left;
 }
+.ep-usos th:nth-child(1) {
+  width: 34%;
+}
+.ep-usos th:nth-child(2) {
+  width: 14%;
+}
+.ep-usos th:nth-child(3) {
+  width: 9%;
+}
+.ep-usos th:nth-child(4) {
+  width: 14%;
+}
+.ep-usos th:nth-child(5) {
+  width: 11%;
+}
+.ep-usos th:nth-child(6) {
+  width: 9%;
+}
+.ep-usos th:nth-child(7) {
+  width: 9%;
+}
 .ep-usos td {
-  padding: 3px 5px;
-  border-bottom: 1px solid #f0f0f0;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
 }
 .ep-usos select,
 .ep-usos input {
   width: 100%;
   min-width: 0;
+  box-sizing: border-box;
   font-size: 11px;
   padding: 2px 4px;
-  border: 1px solid var(--brd, #d0d0d0);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: #fff;
+  background: var(--bg3);
+  color: var(--txt);
 }
 .ep-usos .ep-num {
   text-align: right;
@@ -56,22 +135,57 @@
 }
 .ep-cis-view {
   display: inline-flex;
-  border: 1.5px solid var(--az2, #2e6da4);
+  align-self: flex-start;
+  border: 1px solid var(--line);
   border-radius: 5px;
   overflow: hidden;
   margin-bottom: 6px;
 }
 .ep-cis-vb {
   border: 0;
-  background: #fff;
-  color: var(--az1, #1a3a5c);
-  font: 600 11px var(--ff, sans-serif);
+  background: var(--bg3);
+  color: var(--txt2);
+  font: 600 11px var(--body, sans-serif);
   padding: 4px 12px;
   cursor: pointer;
 }
 .ep-cis-vb.on {
-  background: var(--az2, #2e6da4);
+  background: var(--acc);
   color: #fff;
+}
+/* Dibujo del corte/planta: panel del proyecto, sin scroll anidado dentro del modal. */
+.ep-cis-dibujo {
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+}
+.ep-cis-dibujo svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+/* Resumen numérico bajo el dibujo. */
+.ep-cis-res {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  margin-top: 6px;
+}
+.ep-cis-res td {
+  padding: 4px 5px;
+  border-bottom: 1px solid var(--line);
+  color: var(--txt2);
+}
+.ep-cis-res td:first-child {
+  border-right: 1px solid var(--line);
+}
+.ep-cis-res td.n {
+  text-align: center;
+  color: var(--txt);
+  font-family: var(--mono, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .ep-cis-svg-wrap svg {
   width: 100%;
@@ -90,7 +204,7 @@
 .ep-guia-sheet {
   width: min(100%, calc((100vh - 240px) * 1.277));
   margin: 0 auto;
-  background: #fff;
+  background: var(--bg2);
   border: 1px solid var(--line, #3a3a44);
   border-radius: 6px;
   padding: 6px;
@@ -103,7 +217,7 @@
 }
 .ep-guia-b svg text {
   paint-order: stroke;
-  stroke: #fff;
+  stroke: var(--bg2);
   stroke-width: 3px;
   stroke-linejoin: round;
 }
@@ -129,11 +243,11 @@
 .ep-guia-b[data-foco] .gg.hl line,
 .ep-guia-b[data-foco] .gg.hl path,
 .ep-guia-b[data-foco] .gg.hl rect {
-  stroke: #e85d04 !important;
+  stroke: var(--ll) !important;
   stroke-width: 2.6px;
 }
 .ep-guia-b[data-foco] .gg.hl text {
-  fill: #e85d04 !important;
+  fill: var(--ll) !important;
   font-weight: 700;
 }
 /* Selector segmentado de unidades del EPC (m.c.a./bar/psi/kPa): tarjetas en línea, la
@@ -165,18 +279,31 @@
 .ep-un-seg button:not([data-on='true']):hover {
   background: var(--bg4, #2a2a33);
 }
-/* ── EPC · barra de mini-botones (Guía/Aparatos/Simbología/Cisterna/Importar) ──
+/* ── EPC · barra de mini-botones (Guía/Aparatos/Simbología/Cisterna/Importar) ── */
 .ep-btn-mini {
-  border: 1px solid var(--brd, #d0d0d0);
-  background: var(--az4, #d6e4f0);
-  color: var(--az1, #1a3a5c);
-  border-radius: 5px;
-  padding: 4px 10px;
-  font: 700 11px var(--ff, sans-serif);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--acc2);
+  background: transparent;
+  color: var(--acc2);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font: 600 11px var(--body, sans-serif);
+  letter-spacing: 0.2px;
   cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
 }
 .ep-btn-mini:hover {
-  background: #c4d8ec;
+  background: var(--acc2);
+  color: #fff;
+}
+.ep-btn-mini:focus-visible {
+  outline: 2px solid var(--acc2);
+  outline-offset: 1px;
 }
 /* ── EPC · modales sobre la card oscura del dialog: tokens del tema ── */
 .civ-modal .ep-imp-h {
@@ -281,18 +408,38 @@
 }
 .ep-modal-x {
   position: absolute;
-  top: 6px;
-  right: 8px;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
   background: none;
-  border: 0;
   color: var(--txt3, #b0b8b9);
-  font-size: 16px;
+  font-size: 13px;
   line-height: 1;
-  padding: 2px 4px;
   cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
 }
 .ep-modal-x:hover {
   color: var(--txt, #fff);
+  background: var(--bg4);
+  border-color: var(--line);
+}
+.ep-modal-x:focus-visible {
+  outline: 2px solid var(--acc2);
+  outline-offset: 1px;
+}
+/* Reserva la esquina de la X: el contenido de la primera fila no pasa por debajo. */
+.civ-modal .ep-imp {
+  padding-right: 46px;
 }
 .civ-modal .ep-imp-h {
   padding-right: 30px;
@@ -307,27 +454,52 @@
 /* ── EPC · densidad vertical: filas de tablas más compactas para que la página quepa sin
  *  scroll (ped. usuario 2026-11-20). Solo dentro de .ep-card-col, no toca otras tablas. */
 .ep-card-col .tbl-calc td.tbl-l {
-  font-size: 12.5px;
+  font-size: 16px;
   line-height: 1.25;
   min-width: 0;
 }
+/* Letra un poco mayor que la densidad anterior (11 px) y filas con aire: las líneas
+ *  divisorias horizontal/vertical vienen de .tbl (tableLayout.css). */
 .ep-card-col .tbl td {
-  font-size: 11px;
-  padding-top: 2px;
-  padding-bottom: 2px;
+  font-size: 15.5px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+/* Columna Concepto unificada con «4 · Equipo sugerido»: texto del cuerpo, 12 px, peso
+ *  normal, alineado a la izquierda y sin mayúsculas forzadas. */
+.ep-card-col .tbl tbody th {
+  font-family: var(--body);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  color: var(--txt);
+  background: transparent;
+  white-space: normal;
+}
+/* Columna Valor: el número un punto menor que el concepto. */
+.ep-card-col .tbl td.ep-mb {
+  font-size: 14px;
 }
 .ep-card-col .tbl th {
-  padding-top: 3px;
-  padding-bottom: 3px;
+  font-size: 12.5px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.ep-card-col .tbl th:last-child,
+.ep-card-col .tbl td:last-child {
+  border-right: 0;
 }
 .ep-card-col .ep-param-name {
-  font-size: 12px;
+  font-size: 15.5px;
   line-height: 1.25;
 }
 .ep-card-col .ep-param-sub {
-  font-size: 10.5px;
+  font-size: 12.5px;
   line-height: 1.2;
 }
 .ep-card-col .ep-comment {
-  font-size: 11px;
+  font-size: 13px;
 }

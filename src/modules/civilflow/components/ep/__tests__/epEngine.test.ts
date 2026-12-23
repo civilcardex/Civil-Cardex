@@ -3,7 +3,13 @@
  *  a mano contra el HTML de referencia). Caso red + variante cisterna. */
 import { describe, expect, it } from 'vitest';
 import { calcularEpc, EP_MATS, type EpcIn } from '../epEngine.ts';
+import { sugerirPotencia } from '../epCatalog.ts';
+import { svgSetpoint } from '../epSvgSetpoint.ts';
+import { svgMontaje } from '../epSvgMontaje.ts';
 import { apMatch } from '../epAparatos.ts';
+import { evaluarPmax } from '../epDiagnostics.ts';
+import { epEngineIn, calcEpc } from '../epAdapter.ts';
+import type { EPData } from '../EPShared.ts';
 
 const base: EpcIn = {
   modo: 'red',
@@ -53,24 +59,28 @@ describe('motor EPC — prueba de aceptación de la HU (caso red)', () => {
     expect(x).toBeCloseTo(esperado, Math.max(0, 2 - Math.floor(Math.log10(Math.abs(esperado)))));
 
   it('P mínima en la descarga = 53,23 m.c.a.', () => cer(R.pdesc, 53.23));
-  it('Arranque 56,0 · P objetivo 58,5 · parada 61,0', () => {
+  it('Arranque 56,0. P objetivo 58,5. parada 61,0', () => {
     expect(R.ponMca).toBe(56);
     expect(R.pset).toBe(58.5);
     expect(R.poffMca).toBe(61);
   });
   it('Hf_otros calculado = 1,43 m.c.a.', () => expect(R.hfotros).toBeCloseTo(1.43, 2));
-  it('HMT de selección 49,93 · altura a caudal cero 51,0', () => {
+  it('HMT de selección 49,93. altura a caudal cero 51,0', () => {
     expect(R.hmt).toBeCloseTo(49.93, 1);
     expect(R.hcero).toBeCloseTo(51, 0);
   });
   it('NPSH disponible 19,82 m (0 msnm, 20 °C)', () => expect(R.npshd).toBeCloseTo(19.82, 1));
-  it('Qb 6,40 · potencia sugerida 8,11 HP · motor 10 HP (7,5 kW)', () => {
+  it('Qb 6,40. mecánica de diseño 7,30 HP. motor 7,5 HP (5,59 kW)', () => {
     expect(R.qb).toBeCloseTo(6.4, 2);
-    expect(R.pins).toBeCloseTo(8.11, 1);
-    expect(R.potComHp).toBe(10);
-    expect(R.potComKw).toBe(7.5);
+    // Potencia AL EJE × FS (sin η_motor): 8,11 histórico ÷ 0,90 = 7,30 HP.
+    expect(R.pins).toBeCloseTo(7.3, 1);
+    expect(R.pbhp).toBeCloseTo(7.3 / 1.25, 1);
+    // Entrada eléctrica = al eje ÷ η_motor (sin FS).
+    expect(R.peleKw).toBeCloseTo((R.pbhp * 0.7457) / 0.9, 1);
+    expect(R.potComHp).toBe(7.5);
+    expect(R.potComKw).toBeCloseTo(5.59275, 6);
   });
-  it('Tanque 449 L · precarga N₂ 50,4 m.c.a.', () => {
+  it('Tanque 449 L. precarga N₂ 50,4 m.c.a.', () => {
     expect(R.vtk).toBeCloseTo(449, 0);
     expect(R.pn2Mca).toBeCloseTo(50.4, 1);
   });
@@ -97,8 +107,8 @@ describe('motor EPC — variante cisterna de la HU', () => {
 
   it('HMT 61,85 m', () => expect(R.hmt).toBeCloseTo(61.85, 1));
   it('NPSH 7,90 m', () => expect(R.npshd).toBeCloseTo(7.9, 1));
-  it('Motor 12,5 HP', () => expect(R.potComHp).toBe(12.5));
-  it('Cisterna 2 × 3,80 × 1,90 m · H 5,25 m · 75,7 m³ construidos', () => {
+  it('Motor 10 HP (mecánica de diseño sin η_motor)', () => expect(R.potComHp).toBe(10));
+  it('Cisterna 2 × 3,80 × 1,90 m. H 5,25 m. 75,7 m³ construidos', () => {
     expect(R.cis?.nC).toBe(2);
     expect(R.cis?.lC).toBeCloseTo(3.8, 2);
     expect(R.cis?.bC).toBeCloseTo(1.9, 2);
@@ -256,5 +266,314 @@ describe('regresiones de la auditoría (hallazgos cerrados V9→actual)', () => 
   it('MATS: los 6 materiales cargan y el acero admite 200 m.c.a. en todos los DN', () => {
     expect(Object.keys(EP_MATS)).toHaveLength(6);
     expect(EP_MATS.ac40.d.every((x) => x[2] === 200)).toBe(true);
+  });
+});
+
+/* Plan EPC (fases C/D/E/G): regresiones de la matriz I2 — casos 05,06,08,10,11,12. */
+describe('plan EPC — regresiones I2', () => {
+  it('06. DN manual de succión cambia velocidad, pérdidas y vuelve con Auto', () => {
+    const auto = calcularEpc(base);
+    const man = calcularEpc({ ...base, dnSucSel: 80 });
+    expect(man.dnSuc.dn).toBe(80);
+    expect(man.dnSuc.manual).toBe(true);
+    expect(man.dnSuc.vreal).toBeGreaterThan(auto.dnSuc.vreal);
+    expect(man.hfotros).not.toBeCloseTo(auto.hfotros, 2);
+    expect(man.alertas.some((a) => a.msg.includes('Velocidad real en succión colector'))).toBe(
+      true,
+    );
+    const deVuelta = calcularEpc({ ...base, dnSucSel: 0 });
+    expect(deVuelta.dnSuc.dn).toBe(auto.dnSuc.dn);
+    expect(deVuelta.hfotros).toBeCloseTo(auto.hfotros, 6);
+  });
+  it('06b. DN manual inexistente en el catálogo: usa auto y avisa er', () => {
+    const R = calcularEpc({ ...base, dnSucSel: 999 });
+    expect(R.dnSuc.invalido).toBe(true);
+    expect(R.dnSuc.dn).toBe(calcularEpc(base).dnSuc.dn);
+    expect(
+      R.alertas.some((a) => a.tipo === 'er' && a.msg.includes('no existe en el catálogo')),
+    ).toBe(true);
+  });
+  it('05. cambiar η_motor solo mueve la eléctrica, no el eje ni la selección mecánica', () => {
+    const a = calcularEpc(base);
+    const b = calcularEpc({ ...base, etam: 0.8 });
+    expect(b.pb).toBeCloseTo(a.pb, 6);
+    expect(b.pins).toBeCloseTo(a.pins, 6);
+    expect(b.peleKw).toBeCloseTo((a.peleKw * 0.9) / 0.8, 4);
+  });
+  it('10. parada vs máxima: el aviso muestra parada frente a máximo (nunca HMT)', () => {
+    const R = calcularEpc({ ...base, poffmax: 50 });
+    const al = R.alertas.find((a) => a.msg.includes('máxima admisible del Perfil'));
+    expect(al).toBeDefined();
+    expect(al!.msg).toContain('parada (61 m.c.a.)');
+    expect(al!.msg).toContain('(50 m.c.a.)');
+  });
+  it('11. eficiencia 0 → potencias en 0 sin infinito; banda 0 → tanque 0 sin Infinity', () => {
+    const R = calcularEpc({ ...base, etab: 0 });
+    expect(R.pb).toBe(0);
+    expect(Number.isFinite(R.peleKw)).toBe(true);
+    const T = calcularEpc({ ...base, dif: 0 });
+    expect(T.vtk).toBe(0);
+    expect(Number.isFinite(T.vtk)).toBe(true);
+  });
+  it('12. precarga % y tanque comercial elegido mandan en el volumen adoptado', () => {
+    const R = calcularEpc({ ...base, pn2Pct: 80, tanqueSel: 600 });
+    expect(R.pn2Mca).toBeCloseTo(56 * 0.8, 4);
+    expect(R.vtkAdoptado).toBe(600);
+    expect(R.vuDisp).toBeCloseTo(R.alfa * 600, 4);
+  });
+  it('08. pérdidas manuales: hfsuc alimenta el NPSH sin tocar el total manual', () => {
+    const R = calcularEpc({ ...base, hfauto: false, hfotros: 3, hfSucMan: 0.7 });
+    expect(R.hfotros).toBe(3);
+    expect(R.hfsc).toBe(0.7);
+    const sinDato = calcularEpc({ ...base, hfauto: false, hfotros: 3, hfSucMan: null });
+    expect(sinDato.hfsc).toBeCloseTo(calcularEpc(base).HC.suc, 6);
+  });
+  it('NPSHr del fabricante por debajo → er de cavitación en red y en cisterna', () => {
+    const red = calcularEpc({ ...base, npshr: 25 });
+    expect(red.alertas.some((a) => a.msg.includes('NPSHr del fabricante'))).toBe(true);
+    const cis = calcularEpc({ ...base, modo: 'cis', zcis: -4, hfcis: 0.5, npshr: 9 });
+    expect(cis.alertas.some((a) => a.msg.includes('NPSHr del fabricante'))).toBe(true);
+  });
+  it('potencia manual corta se conserva y se avisa (no se pisa en silencio)', () => {
+    const R = calcularEpc({ ...base, potSel: 3 });
+    expect(R.potComHp).toBe(3);
+    expect(R.alertas.some((a) => a.msg.includes('no cubre la calculada'))).toBe(true);
+  });
+  it('04. reserva no cambia Qb; más bombas en trabajo sí', () => {
+    const a = calcularEpc(base);
+    expect(calcularEpc({ ...base, nr: 3 }).qb).toBeCloseTo(a.qb, 6);
+    expect(calcularEpc({ ...base, nt: 4 }).qb).toBeCloseTo(12.8 / 4, 6);
+  });
+});
+
+/* Plan EPC (fases 0 y 1): fuente única de verificación y selección manual conservada. */
+describe('plan EPC — fase 0/1', () => {
+  it('pmax: una sola evaluación con el límite del Perfil, del sistema o sin dato', () => {
+    const e = evaluarPmax(61, 50, 51);
+    expect(e).toMatchObject({ limite: 50, fuente: 'perfil', exceso: true });
+    expect(e.excesoMca).toBeCloseTo(11, 6);
+    expect(evaluarPmax(50, 50, 51).exceso).toBe(false); // justo en el límite: no hay exceso
+    expect(evaluarPmax(61, null, 60)).toMatchObject({
+      limite: 60,
+      fuente: 'sistema',
+      exceso: true,
+    });
+    expect(evaluarPmax(61, null, 0)).toMatchObject({
+      limite: null,
+      fuente: 'sin-dato',
+      exceso: false,
+    });
+  });
+  it('la parada usa el mismo límite en el resultado y en la alerta', () => {
+    const R = calcularEpc({ ...base, poffmax: null, pmax: 50 });
+    expect(R.pmaxEval).toMatchObject({ fuente: 'sistema', limite: 50, exceso: true });
+    expect(R.alertas.some((a) => a.msg.includes('máxima admisible del sistema'))).toBe(true);
+  });
+  it('potencia manual igual a la sugerida sigue siendo manual', () => {
+    const auto = calcularEpc(base);
+    const man = calcularEpc({ ...base, potSel: auto.potComHp });
+    expect(man.potComHp).toBe(auto.potComHp);
+    expect(man.potOrigen).toBe('manual');
+    expect(auto.potOrigen).toBe('auto');
+  });
+  it('NPSH: distingue sin dato, cumple y no cumple', () => {
+    expect(calcularEpc(base).npshEstado).toBe('sin-dato');
+    expect(calcularEpc({ ...base, npshr: 5 }).npshEstado).toBe('cumple');
+    expect(calcularEpc({ ...base, npshr: 25 }).npshEstado).toBe('no-cumple');
+  });
+  it('cota 0 m es dato válido (no «faltante»)', () => {
+    const R = calcularEpc({ ...base, zbomba: 0 });
+    expect(R.incompleto ?? []).not.toContain('Cota de la descarga z_bomba');
+  });
+  it('índice 0 del aparato crítico se conserva; vacío deduce; texto inválido → -1', () => {
+    expect(epEngineIn({ apsel: '0', apcrit: 'Lavamanos' } as unknown as EPData).apsel).toBe(0);
+    expect(epEngineIn({ apsel: '', apcrit: 'Ducha' } as unknown as EPData).apsel).toBe(
+      apMatch('Ducha'),
+    );
+    expect(epEngineIn({ apsel: 'texto' } as unknown as EPData).apsel).toBe(-1);
+  });
+  it('aparato con índice 0: se aplican SUS límites (no se confunde con «otro»)', () => {
+    const R = calcularEpc({ ...base, apsel: 0, pmin: 0.5 });
+    expect(R.apIdx).toBe(0);
+    expect(R.alertas.some((a) => a.msg.includes('por debajo del confort'))).toBe(true);
+  });
+  it('aparato personalizado (índice -1): conserva nombre y presión, sin alerta de confort', () => {
+    const R = calcularEpc({ ...base, apsel: -1, apcrit: 'Equipo especial', pmin: 3 });
+    expect(R.apcrit).toBe('Equipo especial');
+    expect(R.pmin).toBe(3);
+    expect(R.alertas.some((a) => a.msg.includes('confort'))).toBe(false);
+  });
+  it('presión máxima excedida: pantalla y memoria leen la MISMA evaluación', () => {
+    const c = calcEpc({
+      qac: '12,8',
+      hfac: '11,9',
+      pred: '10',
+      pmin: '7,13',
+      pmax: '51',
+      zbomba: '-2,5',
+      ztop: '31,7',
+      poffmax: '50',
+      dif: '5',
+    } as unknown as EPData);
+    expect(c.alertaPmax).toBe(true);
+    expect(c.pmaxEval).toMatchObject({ exceso: true, limite: 50, fuente: 'perfil' });
+  });
+});
+
+/* Plan EPC (fases P1-P7): potencia por serie, curva del fabricante y paralelo. */
+describe('plan EPC — potencia (P1-P7)', () => {
+  it('P7/I1: caso de referencia reproducible (7,30 HP de diseño, motor 7,5 HP / 5,59 kW)', () => {
+    expect(R_pins()).toBeCloseTo(7.3, 1);
+    function R_pins(): number {
+      return calcularEpc(base).pins;
+    }
+    const r = calcularEpc(base);
+    expect(r.potReqHp).toBe(r.pins);
+    expect(r.potSugHp).toBe(7.5);
+    expect(r.potComKw).toBeCloseTo(5.59275, 6);
+    expect(r.seriePot).toBe('nema');
+    expect(r.fsAplicado).toBe(true);
+  });
+  it('P3: serie IEC elige por kW (7,30 HP = 5,44 kW → 5,5 kW)', () => {
+    const r = calcularEpc({ ...base, seriePot: 'iec' });
+    expect(r.seriePot).toBe('iec');
+    expect(r.potSugKw).toBe(5.5);
+    expect(r.potComKw).toBe(5.5);
+    expect(r.potComHp).toBeCloseTo(5.5 / 0.7457, 6);
+    expect(r.potMargenPct).toBeCloseTo(((5.5 - r.potReqKw) / r.potReqKw) * 100, 6);
+  });
+  it('P3: IEC justo por debajo/en el límite/por encima de un escalón', () => {
+    // Requisito exacto en kW: pins 7,30 HP × 0,7457 ≈ 5,44 kW → 5,5.
+    const r = calcularEpc({ ...base, seriePot: 'iec' });
+    expect(r.potReqKw).toBeCloseTo(5.44, 1);
+    // Con FS menor el requisito baja al escalón 5,5 igual; con 1,5 sube a 7,5 kW.
+    expect(calcularEpc({ ...base, seriePot: 'iec', fs: 1.5 }).potSugKw).toBe(7.5);
+    // Fuera de catálogo IEC: requisito enorme.
+    const big = calcularEpc({ ...base, seriePot: 'iec', qac: 500, fs: 2 });
+    expect(big.potFueraCatalogo).toBe(true);
+    expect(big.alertas.some((a) => a.tipo === 'er' && a.msg.includes('fuera de catálogo'))).toBe(
+      true,
+    );
+  });
+  it('P3: manual IEC en kW se conserva aunque quede corto', () => {
+    const r = calcularEpc({ ...base, seriePot: 'iec', potSelKw: 3 });
+    expect(r.potOrigen).toBe('manual');
+    expect(r.potComKw).toBe(3);
+    expect(r.potComHp).toBeCloseTo(3 / 0.7457, 6);
+    expect(r.alertas.some((a) => a.tipo === 'er' && a.msg.includes('no cubre la calculada'))).toBe(
+      true,
+    );
+  });
+  it('P4: margen ya incluido no duplica el factor', () => {
+    const r = calcularEpc({ ...base, fsIncluido: true });
+    expect(r.fsAplicado).toBe(false);
+    expect(r.pins).toBeCloseTo(r.pbhp, 6);
+    expect(r.potSugHp).toBe(7.5);
+  });
+  it('5,55 kW caben en 7,5 HP pero superan el escalón IEC de 5,5 kW', () => {
+    expect(sugerirPotencia(5.55 / 0.7457, 5.55, 'nema').hp).toBe(7.5);
+    expect(sugerirPotencia(5.55 / 0.7457, 5.55, 'iec').kw).toBe(7.5);
+    expect(calcularEpc({ ...base, potSel: 7.5 }).potComKw).toBeCloseTo(5.59275, 6);
+  });
+  it('P5: motor que cubre el diseño pero no la curva se detecta', () => {
+    const ok = calcularEpc({ ...base, modBomba: 'X-100', potMaxCurvaHp: 6 });
+    expect(ok.curvaEstado).toBe('cumple');
+    expect(ok.predimensionamiento).toBe(true);
+    expect(calcularEpc({ ...base, potMaxCurvaHp: 6, opMin: 1 }).predimensionamiento).toBe(true);
+    expect(ok.curvaCaso).toContain('X-100');
+    const corto = calcularEpc({ ...base, modBomba: 'X-100', potMaxCurvaHp: 9 });
+    expect(corto.curvaEstado).toBe('no-cumple');
+    expect(
+      corto.alertas.some((a) => a.tipo === 'er' && a.msg.includes('máxima potencia absorbida')),
+    ).toBe(true);
+    expect(calcularEpc(base).predimensionamiento).toBe(true);
+  });
+  it('P6: sin operación reducida no hay aviso; con opMin=1 sí y se rotula predimensionamiento', () => {
+    expect(calcularEpc(base).opPeor?.n).toBe(2);
+    expect(calcularEpc(base).alertas.some((a) => a.msg.includes('en operación la potencia'))).toBe(
+      false,
+    );
+    const r = calcularEpc({ ...base, opMin: 1 });
+    expect(r.opMin).toBe(1);
+    expect(r.opPeor?.n).toBe(1);
+    expect(r.opPeor?.pinsHp).toBeCloseTo(14.6, 0);
+    expect(
+      r.alertas.some((a) => a.tipo === 'wa' && a.msg.includes('en operación la potencia')),
+    ).toBe(true);
+    expect(r.opPuntos).toHaveLength(2);
+  });
+  it('P2: totales por servicio e instalado y demanda eléctrica', () => {
+    const r = calcularEpc(base);
+    expect(r.potSvcHpTot).toBeCloseTo(r.pins * 2, 6);
+    expect(r.potInstHpTot).toBeCloseTo(7.5 * 3, 6);
+    expect(r.peleKwSvcTot).toBeCloseTo(r.peleKw * 2, 6);
+    expect(r.peleKwInstTot).toBeCloseTo(r.peleKw * 3, 6);
+  });
+  it('P1: cambiar solo η_motor no mueve el eje ni la selección (ya existía) y el diagnóstico usa el motor', () => {
+    const a = calcularEpc(base);
+    const b = calcularEpc({ ...base, etam: 0.8 });
+    expect(b.pins).toBe(a.pins);
+    expect(b.potComHp).toBe(a.potComHp);
+    expect(b.peleKw).not.toBe(a.peleKw);
+  });
+});
+
+/* Plan EPC (matriz I2 restante + G montaje). */
+describe('plan EPC — matriz I2 restante', () => {
+  it('02/03. coma decimal y punto dan el mismo valor físico', () => {
+    const a = epEngineIn({ qac: '12,8' } as unknown as EPData);
+    const b = epEngineIn({ qac: '12.8' } as unknown as EPData);
+    expect(a.qac).toBeCloseTo(12.8, 6);
+    expect(b.qac).toBe(a.qac);
+  });
+  it('07. material sin equivalencia comercial: manual inválido cae a auto sin ocultarlo', () => {
+    const R = calcularEpc({ ...base, mat: 'pvc40', dnSucSel: 315 });
+    expect(R.dnSuc.invalido).toBe(true);
+    expect(R.dnSuc.manual).toBeFalsy();
+    expect(
+      R.alertas.some((a) => a.tipo === 'er' && a.msg.includes('no existe en el catálogo')),
+    ).toBe(true);
+  });
+  it('09. subir altitud o temperatura baja el NPSH disponible', () => {
+    const a = calcularEpc(base);
+    const alt = calcularEpc({ ...base, altitud: 2000 });
+    const temp = calcularEpc({ ...base, temp: 40 });
+    expect(alt.npshd).toBeLessThan(a.npshd);
+    expect(temp.npshd).toBeLessThan(a.npshd);
+  });
+  it('13. cambiar red → cisterna conserva caudales y presiones (mismo EpcIn)', () => {
+    const red = calcularEpc(base);
+    const cis = calcularEpc({
+      ...base,
+      modo: 'cis',
+      zcis: -4,
+      hfcis: 0.5,
+      usos: [{ k: 0, c: 192, d: 150 }],
+    });
+    expect(cis.qd).toBe(red.qd);
+    expect(cis.pdesc).toBe(red.pdesc);
+    expect(cis.cis).not.toBeNull();
+  });
+  it('G. montaje dibuja exactamente nt+nr bombas y diferencia la reserva', () => {
+    const r = calcEpc({ qac: '12,8', nt: '2', nr: '1' } as unknown as EPData);
+    const svg = svgMontaje(r);
+    expect(svg).toContain('BOMBA 1');
+    expect(svg).toContain('BOMBA 2');
+    expect(svg).toContain('RESERVA 3');
+    expect(svg).toContain('2 en trabajo + 1 en reserva');
+    const una = calcEpc({ qac: '5', nt: '1', nr: '0' } as unknown as EPData);
+    expect(svgMontaje(una)).not.toContain('BOMBA 2');
+  });
+});
+
+/* Plan EPC (fase G): esquemas coherentes con el cálculo. */
+describe('plan EPC — esquemas', () => {
+  it('setpoint: poffmax por debajo del mínimo sigue dentro del dibujo (dominio completo)', () => {
+    const R = calcularEpc({ ...base, poffmax: 20 });
+    const svg = svgSetpoint(R, 'mca');
+    // La marca de 20 no debe quedar recortada: su etiqueta existe y el rect de dominio la precede.
+    expect(svg).toContain('máx sin VRP 20');
+    const firstTextX = Number(/<text x="([\d.]+)"/.exec(svg)?.[1] ?? -1);
+    expect(firstTextX).toBeGreaterThanOrEqual(0);
   });
 });

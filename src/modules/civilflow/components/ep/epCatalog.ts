@@ -128,7 +128,7 @@ export const EP_MATS: Record<string, MatEpc> = {
   pe11: {
     clave: 'pe11',
     corto: 'PEAD SDR 11',
-    nombre: 'PEAD PE100 SDR 11 · PN 16 (ISO 4427, DN = diámetro exterior)',
+    nombre: 'PEAD PE100 SDR 11. PN 16 (ISO 4427, DN = diámetro exterior)',
     vs: 1.2,
     vi: 2.0,
     ref: 'PN 16 a 20 °C',
@@ -145,7 +145,7 @@ export const EP_POT_COM_HP = [
   0.25, 0.33, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 5.5, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50,
   60, 75, 100, 125, 150,
 ];
-/** Conversión HP (potencia comercial NEMA) → kW eléctricos aproximados. Ej: EP_HP2KW[7.5] → 5.5 kW. */
+/** Correspondencia comercial histórica entre series, sin uso en la conversión física. Ej: EP_HP2KW[7.5] → 5.5 kW. */
 export const EP_HP2KW: Record<number, number> = {
   0.25: 0.18,
   0.33: 0.25,
@@ -174,7 +174,53 @@ export const EP_HP2KW: Record<number, number> = {
   150: 110,
 };
 
-/** Categorías de uso de la cisterna: [nombre, unidad, dotación referencial L/unidad·d]. */
+/** Potencias comerciales IEC en kW (serie métrica IEC 60072: la placa es la potencia
+ *  AL EJE en kW; se compara contra la mecánica de diseño en kW, no contra HP).
+ *  Ej: requisito 5,44 kW → 5,5 kW. */
+export const EP_POT_COM_KW_IEC = [
+  0.18, 0.25, 0.37, 0.55, 0.75, 1.1, 1.5, 2.2, 3, 4, 5.5, 7.5, 11, 15, 18.5, 22, 30, 37, 45, 55, 75,
+  90, 110, 132, 160, 200, 250, 315,
+];
+
+/** Serie comercial del motor: NEMA (placa en HP) o IEC (placa en kW). */
+export type SeriePot = 'nema' | 'iec';
+
+/** Conversión HP↔kW física (1 HP = 0,7457 kW): separa la conversión de la búsqueda
+ *  del tamaño comercial. Ej: hpAKw(7.5) ≈ 5,59 kW. */
+export const hpAKw = (hp: number): number => hp * 0.7457;
+export const kwAHp = (kw: number): number => kw / 0.7457;
+
+/** Primer tamaño comercial que cubre el requisito, en la serie elegida. Sin redondeo
+ *  previo: compara el requisito exacto (frontera incluida). `fuera` = ni el mayor cubre.
+ *  Ej: sugerirPotencia(7.3, 5.44, 'iec') → { kw: 5.5, fuera: false }. */
+export function sugerirPotencia(
+  reqHp: number,
+  reqKw: number,
+  serie: SeriePot,
+): { hp: number; kw: number; fuera: boolean } {
+  if (serie === 'iec') {
+    const i = EP_POT_COM_KW_IEC.findIndex((kw) => kw >= reqKw - 1e-9);
+    const kw = EP_POT_COM_KW_IEC[i < 0 ? EP_POT_COM_KW_IEC.length - 1 : i];
+    return { hp: kwAHp(kw), kw, fuera: i < 0 };
+  }
+  const i = EP_POT_COM_HP.findIndex((hp) => hp >= reqHp - 1e-9);
+  const hp = EP_POT_COM_HP[i < 0 ? EP_POT_COM_HP.length - 1 : i];
+  return { hp, kw: hpAKw(hp), fuera: i < 0 };
+}
+
+/** Máximo de cada serie (para el diagnóstico «fuera de catálogo»). */
+export const EP_POT_MAX: Record<SeriePot, { hp: number; kw: number; un: string }> = {
+  nema: {
+    hp: EP_POT_COM_HP[EP_POT_COM_HP.length - 1],
+    kw: hpAKw(EP_POT_COM_HP[EP_POT_COM_HP.length - 1]),
+    un: 'HP',
+  },
+  iec: {
+    hp: kwAHp(EP_POT_COM_KW_IEC[EP_POT_COM_KW_IEC.length - 1]),
+    kw: EP_POT_COM_KW_IEC[EP_POT_COM_KW_IEC.length - 1],
+    un: 'kW',
+  },
+};
 export const EP_USO_CAT: Array<[string, string, number]> = [
   ['Vivienda', 'hab', 150],
   ['Oficinas', 'm²', 6],

@@ -29,7 +29,7 @@ export interface PerfilDoc {
   datos: Record<string, number | string>;
 }
 
-/** Lee números con coma o punto decimal (12,80 · 12.80 · 1.234,5 · 1,234.5) — auditoría V10. */
+/** Lee números con coma o punto decimal (12,80. 12.80. 1.234,5. 1,234.5) — auditoría V10. */
 export function numES(t: string): number {
   const m = String(t)
     .replace(/\s/g, '')
@@ -164,7 +164,7 @@ export function validarPerfil(
       isFinite(cur) &&
       Math.abs(cur - v!) > 0.01 + 0.002 * Math.abs(v!)
     )
-      ch = ` · reemplaza ${show(cur)}`;
+      ch = `. reemplaza ${show(cur)}`;
     if (st === 'er') nEr++;
     rows.push({ k, lbl, un, actual: show(cur), nuevo: show(v), st, m: m + ch });
   }
@@ -281,13 +281,13 @@ export function EpProfileImportModal({
   return (
     <ModalShell ariaLabel="Importar datos del Perfil de presiones" minWidth={640}>
       <div className="ep-imp">
-        <h3 className="ep-imp-h">Datos del Perfil de presiones · revisar y cargar</h3>
+        <h3 className="ep-imp-h">Datos del Perfil de presiones. revisar y cargar</h3>
         <div className={`ep-rev-src${!doc ? ' ep-rev-no' : ''}`}>
           {doc ? (
             <>
               <b>{doc.fuente === 'pegado' ? 'Texto pegado' : 'Perfil de presiones'}</b> ·{' '}
               {new Date(doc.ts).toLocaleString('es-CO')}
-              {doc.datos?.apcrit ? <> · punto crítico: {String(doc.datos.apcrit)}</> : null}
+              {doc.datos?.apcrit ? <>. punto crítico: {String(doc.datos.apcrit)}</> : null}
             </>
           ) : (
             'No hay datos del Perfil en este navegador: abra el Perfil de presiones y calcule (Resumen). Si usa otro navegador u otro equipo, pegue la tabla abajo.'

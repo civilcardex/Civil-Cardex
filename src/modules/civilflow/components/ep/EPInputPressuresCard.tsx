@@ -1,11 +1,11 @@
-/** Tarjeta 3 «Presiones y cotas» de la entrada del ep (Equipo de Presión): presión de
- *  acometida (solo en modo red), aparato crítico con su presión de confort, cotas y entorno
- *  (altitud, temperatura). Ej: en modo red la fila «Presión acometida» sí se muestra. */
+/** Tabla 2 «Presiones y cotas» de la entrada del ep (Equipo de Presión), tal cual el HTML de
+ *  referencia: succión (Pred en red; z_cis + Hf_suc en cisterna), aparato crítico con su Pmin,
+ *  cotas, presión máxima, parada máxima del Perfil, altitud y temperatura.
+ *  Ej: en modo cisterna la fila de succión muestra el nivel de la cisterna, no Pred. */
 import React from 'react';
 import Card from '../shared/Card.tsx';
-import Tbl from '../shared/Tbl';
 import EditButton from '../shared/EditButton.tsx';
-import { LazyInp, Param, Comment, type EPData } from './EPShared';
+import { CampoEp, LazyInp, TablaCampos, type EPData } from './EPShared';
 import { EP_APARATOS, apLim } from './epAparatos.ts';
 import { unS, type EpUn } from './epUnidades.ts';
 
@@ -17,6 +17,7 @@ interface EPInputPressuresCardProps {
   editPresiones: boolean;
   setEditPresiones: React.Dispatch<React.SetStateAction<boolean>>;
   onImportar: () => void;
+  onVerGuia?: (grupo: string) => void;
 }
 
 export default function EPInputPressuresCard({
@@ -27,14 +28,25 @@ export default function EPInputPressuresCard({
   editPresiones,
   setEditPresiones,
   onImportar,
+  onVerGuia,
 }: EPInputPressuresCardProps) {
+  const inp = (field: keyof EPData, aria: string, conUnidad = false) => (
+    <LazyInp
+      unidad={conUnidad ? unidad : undefined}
+      ep={ep}
+      updEP={updEP}
+      disabled={!editPresiones}
+      field={field}
+      ariaLabel={aria}
+    />
+  );
   return (
     <Card
       className="ep-card-col"
       iconImg="/iconos_civilflow/diseno_redes/equipos/presiones_y_cotas.webp"
       iconClassName="card-icon-22"
-      title="3. Presiones y cotas"
-      bodyClassName="card-b-p0"
+      title="2. Presiones y cotas"
+      bodyClassName="card-b-p4"
       headerRight={
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <button
@@ -49,174 +61,153 @@ export default function EPInputPressuresCard({
         </div>
       }
     >
-      <Tbl
-        caption="Presiones y cotas"
-        thClassName="tbl-th-11"
-        tdClassName="tbl-td-12"
-        tdlClassName="tbl-tdl-13"
-        cols={['Parámetro', 'Valor', 'Ud.', 'Comentario / Referencia']}
-        rows={[
-          ...(isRed
-            ? ([
-                [
-                  <Param name="Presión acometida" sub="Red pública en entrega" />,
-                  <LazyInp
-                    unidad={unidad}
-                    ep={ep}
-                    updEP={updEP}
-                    disabled={!editPresiones}
-                    field="pred"
-                    ariaLabel="Presión acometida"
-                  />,
-                  unS(unidad),
-                  <Comment>
-                    <span className="ep-note-600">Medida en campo</span> · Usar convertidor 1. Ej:
-                    200 kPa = 20.39 m.c.a.
-                  </Comment>,
-                ],
-              ] as React.ReactNode[][])
-            : []),
-          [
-            <Param name="Aparato crítico" sub="Tipo de aparato más desfavorable" />,
-            <select
-              className="ds-si"
-              value={ep.apsel}
-              onChange={(e) => {
-                const i = parseInt(e.target.value, 10);
-                const a = apLim(i);
-                updEP('apsel', e.target.value);
-                if (a) updEP('pmin', String(a.confort));
-                updEP('apcrit', a ? a.nombre : '');
-              }}
-              aria-label="Tipo de aparato crítico"
-              disabled={!editPresiones}
+      <TablaCampos ariaLabel="Presiones y cotas">
+        {isRed ? (
+          <CampoEp
+            titulo="Presión mínima garantizada por la empresa de servicios, medida en la succión del equipo."
+            texto="Presión en la succión"
+            g="g-pred"
+            onVerGuia={onVerGuia}
+            unidad={unS(unidad)}
+          >
+            {inp('pred', 'Presión en la succión', true)}
+          </CampoEp>
+        ) : (
+          <>
+            <CampoEp
+              titulo="NAM, misma referencia de cotas."
+              texto="Nivel mínimo de la cisterna"
+              g="g-zcis"
+              onVerGuia={onVerGuia}
+              unidad="m"
             >
-              {EP_APARATOS.map((a, i) => (
-                <option key={a.nombre} value={String(i)}>
-                  {a.nombre}
-                </option>
-              ))}
-              <option value="-1">Otro (escribir)</option>
-            </select>,
-            '',
-            <Comment>
-              <span className="ep-note-600">Tabla de 3 niveles</span> · Al elegir el tipo se carga
-              su presión de confort en Pmin (editable entre la mínima y la máxima del aparato).
-            </Comment>,
-          ],
-          [
-            <Param name="Presión mínima punto crítico" sub="Aparato más desfavorable" />,
-            <LazyInp
-              unidad={unidad}
-              ep={ep}
-              updEP={updEP}
+              {inp('zcis', 'Nivel mínimo de la cisterna')}
+            </CampoEp>
+            <CampoEp
+              titulo="Tubería y accesorios desde la toma (campana o válvula de pie) hasta el colector de succión del cuarto de bombas. Las pérdidas dentro del cuarto se calculan aparte."
+              texto="Pérdidas de carga en la succión"
+              g="g-hfs"
+              onVerGuia={onVerGuia}
+              unidad={unS(unidad)}
+            >
+              {inp('hfcis', 'Pérdidas de carga en la succión', true)}
+            </CampoEp>
+          </>
+        )}
+        <CampoEp
+          titulo="Presión mínima de diseño en el aparato crítico. Se carga la de confort del aparato elegido; editable entre su mínima y su máxima."
+          texto="Presión mínima del aparato"
+          g="g-pm"
+          onVerGuia={onVerGuia}
+          unidad={unS(unidad)}
+        >
+          {inp('pmin', 'Presión mínima del aparato', true)}
+        </CampoEp>
+        <CampoEp
+          titulo="Tipo de aparato más desfavorable: define el rango de Pmin y carga su presión de confort"
+          texto="Aparato crítico"
+          onVerGuia={onVerGuia}
+        >
+          <select
+            className="ds-si"
+            value={ep.apsel}
+            onChange={(e) => {
+              const i = parseInt(e.target.value, 10);
+              const a = apLim(i);
+              updEP('apsel', e.target.value);
+              // «Otro» conserva el nombre actual (se edita en el campo personalizado).
+              if (a) {
+                updEP('pmin', String(a.confort));
+                updEP('apcrit', a.nombre);
+              }
+            }}
+            aria-label="Tipo de aparato crítico"
+            disabled={!editPresiones}
+          >
+            {EP_APARATOS.map((a, i) => (
+              <option key={a.nombre} value={String(i)}>
+                {a.nombre}
+              </option>
+            ))}
+            <option value="-1">Otro (personalizado)</option>
+          </select>
+        </CampoEp>
+        {ep.apsel === '-1' && (
+          <CampoEp
+            titulo="Nombre libre del aparato crítico cuando no está en la tabla (ej: equipo especial del proyecto). Sus límites de presión se revisan con la ficha del fabricante."
+            texto="Aparato crítico personalizado"
+            onVerGuia={onVerGuia}
+            unidad=""
+          >
+            <input
+              className="ds-si"
+              type="text"
+              value={ep.apcrit}
               disabled={!editPresiones}
-              field="pmin"
-              ariaLabel="Presión mínima punto crítico"
-              className="ni"
-            />,
-            unS(unidad),
-            <Comment>
-              <span className="ep-note-600">IPC 604.3 · confort</span> · Entre la mínima y la máxima
-              del aparato elegido; por debajo del confort se acepta con alerta (grifería de baja
-              presión).
-            </Comment>,
-          ],
-          [
-            <Param name="P parada máxima" sub="Del Perfil de presiones" />,
-            <LazyInp
-              unidad={unidad}
-              ep={ep}
-              updEP={updEP}
-              disabled={!editPresiones}
-              field="poffmax"
-              ariaLabel="P parada máxima admisible"
-              className="ni"
-            />,
-            unS(unidad),
-            <Comment>
-              <span className="ep-note-600">Perfil</span> · Menor entre el límite de la tubería y la
-              estática en pisos sin VRP. Vacío = sin verificar.
-            </Comment>,
-          ],
-          [
-            <Param name="Altitud" sub="Para la presión atmosférica (NPSH)" />,
-            <LazyInp
-              unidad={unidad}
-              ep={ep}
-              updEP={updEP}
-              disabled={!editPresiones}
-              field="altitud"
-              ariaLabel="Altitud del proyecto"
-            />,
-            'm s.n.m.',
-            <Comment>
-              <span className="ep-note-600">Patm</span> · 10,33 m.c.a. a nivel del mar, decrece con
-              la altitud.
-            </Comment>,
-          ],
-          [
-            <Param name="Temperatura del agua" sub="Para la presión de vapor (NPSH)" />,
-            <LazyInp
-              unidad={unidad}
-              ep={ep}
-              updEP={updEP}
-              disabled={!editPresiones}
-              field="temp"
-              ariaLabel="Temperatura del agua"
-            />,
-            '°C',
-            <Comment>
-              <span className="ep-note-600">Antoine</span> · 20 °C → 0,24 m.c.a. de vapor.
-            </Comment>,
-          ],
-          [
-            <Param name="Presión máxima sistema" sub="Límite 500 kPa = 51.0 m.c.a." />,
-            <LazyInp
-              unidad={unidad}
-              ep={ep}
-              updEP={updEP}
-              disabled={!editPresiones}
-              field="pmax"
-              ariaLabel="Presión máxima sistema"
-              className="ni"
-            />,
-            unS(unidad),
-            <Comment>
-              <span className="ep-note-600">NSR-10 H.4.2</span> · Instalar RRP si Pred supera este
-              valor.
-            </Comment>,
-          ],
-          [
-            <Param name="Cota bomba" />,
-            <LazyInp
-              unidad={unidad}
-              ep={ep}
-              updEP={updEP}
-              disabled={!editPresiones}
-              field="zbomba"
-              ariaLabel="Cota bomba"
-              className="ni"
-            />,
-            'm',
-            <Comment>Nivel de instalación del equipo. Referencia = 0.00 m.</Comment>,
-          ],
-          [
-            <Param name="Cota punto más desfavorable" sub="Piso más alto o aparato más lejano" />,
-            <LazyInp
-              unidad={unidad}
-              ep={ep}
-              updEP={updEP}
-              disabled={!editPresiones}
-              field="ztop"
-              ariaLabel="Cota punto más desfavorable"
-              className="ni"
-            />,
-            'm',
-            <Comment>Del levantamiento topográfico o planos arquitectónicos.</Comment>,
-          ],
-        ]}
-      />
+              onChange={(e) => updEP('apcrit', e.target.value)}
+              aria-label="Nombre del aparato crítico personalizado"
+            />
+          </CampoEp>
+        )}
+        <CampoEp
+          titulo="Cota de la descarga del equipo (presostato o transductor)."
+          texto="Cota de la descarga"
+          g="g-zb"
+          onVerGuia={onVerGuia}
+          unidad="m"
+        >
+          {inp('zbomba', 'Cota de la descarga')}
+        </CampoEp>
+        <CampoEp
+          titulo="NPT del piso crítico + altura de la salida del aparato."
+          texto="Cota del aparato crítico"
+          g="g-zt"
+          onVerGuia={onVerGuia}
+          unidad="m"
+        >
+          {inp('ztop', 'Cota del aparato crítico')}
+        </CampoEp>
+        <CampoEp
+          titulo="Estática máxima en aparatos (norma del país). Se verifica piso a piso en el Perfil."
+          texto="Presión máxima del sistema"
+          onVerGuia={onVerGuia}
+          unidad={unS(unidad)}
+        >
+          {inp('pmax', 'Presión máxima del sistema', true)}
+        </CampoEp>
+        <CampoEp
+          titulo="Del Perfil de presiones: menor entre el límite por tubería y la estática en pisos sin VRP. Vacío = sin verificar."
+          texto="Presión de parada máxima admisible (Perfil)"
+          onVerGuia={onVerGuia}
+          unidad={unS(unidad)}
+        >
+          {inp('poffmax', 'Presión de parada máxima admisible', true)}
+        </CampoEp>
+        <CampoEp
+          titulo="Para la presión atmosférica (NPSH y tanque)."
+          texto="Altitud del proyecto"
+          onVerGuia={onVerGuia}
+          unidad="m s.n.m."
+        >
+          {inp('altitud', 'Altitud del proyecto')}
+        </CampoEp>
+        <CampoEp
+          titulo="Para la presión de vapor (NPSH)."
+          texto="Temperatura del agua"
+          onVerGuia={onVerGuia}
+          unidad="°C"
+        >
+          {inp('temp', 'Temperatura del agua')}
+        </CampoEp>
+        <CampoEp
+          titulo="Curva de la bomba elegida: NPSH requerido al caudal de diseño. Sin este dato la comprobación de cavitación queda pendiente."
+          texto="NPSH requerido por el fabricante"
+          onVerGuia={onVerGuia}
+          unidad="m"
+        >
+          {inp('npshr', 'NPSH requerido por el fabricante')}
+        </CampoEp>
+      </TablaCampos>
     </Card>
   );
 }
