@@ -213,7 +213,9 @@ export function edificio(
     if (new Set(cand.map((s) => s.montanteId || '')).size > 1) return undefined;
     return cand[0];
   };
-  const seccionDe = (f: PisoRowF): { mat: string; dn: string; cruda?: SeccionMontantePiso } => {
+  const seccionDe = (
+    f: PisoRowF,
+  ): { mat: string; dn: string; dnNominal: string; cruda?: SeccionMontantePiso } => {
     const cruda = seccionCrudaDe(f);
     const mat = (cruda?.material && canonicalRciPipeMaterial(cruda.material)) || M.mat;
     const concreto =
@@ -221,8 +223,46 @@ export function edificio(
         ? cruda.dnNominal || cruda.dnResuelto
         : cruda?.dnResuelto || cruda?.dnNominal;
     const dn = concreto && concreto !== 'auto' && PIPES[mat]?.[concreto] ? concreto : dnM;
-    return { mat, dn, cruda };
+    /* Modo visible del desplegable de Gabinetes: 'auto' manda aunque el Ø efectivo sea el
+     * global resuelto (dnM); sin sección cruda manda el Ø global digitado en Montantes. */
+    const dnNominal = cruda
+      ? cruda.modo === 'manual'
+        ? dn
+        : 'auto'
+      : M.dn && M.dn !== 'auto'
+        ? dnM
+        : 'auto';
+    return { mat, dn, dnNominal, cruda };
   };
+  /* Segunda pasada: el ramal final de derivación (el que llega al gabinete/montante de cada
+   * piso) toma SIEMPRE el Ø efectivo de la sección del montante de su piso base, y sus pérdidas
+   * alimentan P/Q de la tipología (ped. usuario 2026-12-30). dnM/secciones quedan de la primera
+   * pasada (sin realimentar: una sola corrección). */
+  groups.forEach((g) => {
+    const t0 = typ[g.id];
+    if (!t0?.rd) return;
+    const red2 = (st.redes || {})[g.planta];
+    if (!red2) return;
+    const rocT2 = g.roc || roc;
+    const cx2: CalcCtx = Object.assign({}, ctx, {
+      hD: num(M.hD) ?? 2.5,
+      K: rocT2.K,
+      Pmin: rocT2.Pmin,
+      sistema: g.sistema || ctx.sistema,
+      branches: {},
+      dnMontante: seccionDe(floors[g.base]).dn || undefined,
+    });
+    const raiz2 = String(red2.raiz || 'D').trim() || 'D';
+    const rd2 = computeRed(red2, raiz2, rocT2, cx2);
+    const ok2 = !!(rd2.rt && rd2.rt.solved && !rd2.errs.length);
+    typ[g.id] = {
+      ...t0,
+      rd: rd2,
+      ok: ok2,
+      P: ok2 ? (rd2.rt!.P as number) : null,
+      Q: ok2 ? (rd2.rt!.Q as number) : null,
+    };
+  });
   /* Identidad estable de un nudo de piso para ajustesLeqRuta: planId si es ÚNICO entre pisos;
    * si varios pisos comparten planId (ejemplo 'A'), desempata el nombre del piso. */
   const idNudoPiso = (f: PisoRowF): string =>
@@ -342,6 +382,7 @@ export function edificio(
           qFijo: j === 0 && k < nfl ? qo : '',
           mat: sec.mat,
           dn: sec.dn,
+          dnNominal: sec.dnNominal,
           dnKey: claveDn,
           L: Math.abs(a.z - b.z),
           zi: a.z,
@@ -363,6 +404,7 @@ export function edificio(
         qFijo: '',
         mat: sec.mat,
         dn: sec.dn,
+        dnNominal: sec.dnNominal,
         dnKey: claveDn,
         rutaId: claveTramoRuta(montRutaId, `gab:${idNudoPiso(o.f)}`, 'sin-cota'),
       });
@@ -383,6 +425,7 @@ export function edificio(
           qFijo: '',
           qExtra: k === 0 && extra > 0 ? extra : 0,
         });
+        copia.dnNominal = copia.dn;
         delete copia.vertGab;
         delete copia.rutaId;
         return copia;

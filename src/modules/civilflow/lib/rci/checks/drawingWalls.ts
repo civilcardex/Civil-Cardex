@@ -10,6 +10,7 @@ import { fmtEs as f1 } from '../fmtEs.ts';
 import { distToSegment, MIN_MURO_M } from '../../shared/geometry.ts';
 import { diamPulgFromLabel } from '../../../utils/diamInchesFromLabel.ts';
 import { num } from '../hydraulics';
+import { requiereSismo } from '../../../constants/rciCountryStandards.ts';
 import { evaluarSoportes, type GrupoSoportes, type IncidenciaSoporte } from './supportSpacing';
 import type { CentroRociador, ChecksCtx, ColganteDibujo, DibujoPiso } from './helpers';
 
@@ -198,7 +199,7 @@ function soportesDelPiso(ctx: ChecksCtx, dibujo: DibujoPiso, sufijo: string): vo
    * distancias son el arco REAL de la polilínea; el extremo remoto se mide hasta el rociador
    * de mayor arco. Sin Ø/material resolubles el intervalo queda pendiente, nunca cumple. */
   const soportes = (dibujo.colgantes ?? []).filter(
-    (c) => c.tipo !== 'cuatroVias' && (c.tipo === 'gravedad' || ctx.st.local.reqSismo === 'Sí'),
+    (c) => c.tipo !== 'cuatroVias' && (c.tipo === 'gravedad' || requiereSismo(ctx.st)),
   );
   if (soportes.length) {
     const hosts = hostsDeRed(ctx);

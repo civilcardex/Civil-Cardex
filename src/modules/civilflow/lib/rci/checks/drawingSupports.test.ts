@@ -65,7 +65,7 @@ describe('Apoyos en el dibujo', () => {
     ];
     expect(revisarApoyos([p], true, false)).toMatchObject([
       { detalle: expect.stringContaining('Vincule') },
-      { regla: 'Ramal sin soportes', medida: null },
+      { regla: 'Ramal sin soportes', medida: null, detalle: '' },
       { detalle: expect.stringContaining('superior') },
     ]);
   });

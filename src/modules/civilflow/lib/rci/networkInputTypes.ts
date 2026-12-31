@@ -33,6 +33,9 @@ export interface TuberiaRow {
   /** Identidad física estable de un tramo SINTÉTICO de la ruta de gabinetes (claveTramoRuta):
    *  liga el ajuste ajustesLeqRuta al tramo entre dos nudos, nunca a un índice de fila visible. */
   rutaId?: string;
+  /** Modo del Ø en la ruta de gabinetes: 'auto' o el Ø manual de la sección del piso (lo que
+   *  muestra el desplegable); `dn` sigue siendo el Ø EFECTIVO del cálculo. */
+  dnNominal?: string;
   /** true solo en filas verticales válidas de la ruta de gabinetes (las consume la siamesa/residual). */
   vertGab?: boolean;
   zi?: NumIn;

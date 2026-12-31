@@ -23,6 +23,9 @@ export interface CalcCtx {
   /** Catálogo de accesorios especiales (se asigna justo después de crear el ctx, como en el HTML). */
   esp?: EspAcc[];
   hD?: number | null;
+  /** Ø efectivo de la sección del montante del piso base: el ramal final de derivación
+   *  (derivFinal, el que llega al gabinete/montante) lo toma SIEMPRE (ped. usuario 2026-12-30). */
+  dnMontante?: string;
 }
 
 /** Cálculo de una tubería individual cuando los datos son completos. */

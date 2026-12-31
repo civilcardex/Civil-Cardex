@@ -102,11 +102,7 @@ export function revisarApoyos(pisos: PisoApoyos[], sismo: boolean, losas: boolea
         regla: 'Ramal sin soportes',
         medida: exceso ? largo : null,
         limite: exceso ? max : null,
-        detalle:
-          'Sin apoyos dibujados en ' +
-          largo.toFixed(2) +
-          ' m. ' +
-          (max === null ? 'Revise diámetro y material.' : 'Compruebe los colgantes del ramal.'),
+        detalle: max === null ? '' : 'Compruebe los colgantes del ramal.',
       });
     }
   }

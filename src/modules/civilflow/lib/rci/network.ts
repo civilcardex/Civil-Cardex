@@ -157,10 +157,15 @@ export function calcRamal(
   const sizes = NOM.filter((d) => PIPES[mat] && PIPES[mat][d] && PIPES[mat][d].inch >= 1);
   const Q0 = entrada?.Q ?? 0;
   const P0 = entrada?.P ?? ro.Prem;
-  let dn = r.dn && r.dn !== 'auto' ? r.dn : suggestDn(Q0 + n * ro.Q1 * 1.1, mat, ctx.Vmax);
+  /* Derivación al gabinete/montante: SIEMPRE el Ø de la sección del montante de su piso
+   * (ctx.dnMontante), sin subida por Vmax — el montante manda sobre el ramal de llegada. */
+  const dnForzado =
+    r.derivFinal && ctx.dnMontante && PIPES[mat]?.[ctx.dnMontante] ? ctx.dnMontante : undefined;
+  let dn =
+    dnForzado ?? (r.dn && r.dn !== 'auto' ? r.dn : suggestDn(Q0 + n * ro.Q1 * 1.1, mat, ctx.Vmax));
   let rows = build(dn),
     res = route(rows, P0, Q0, ctx, 'ramal');
-  if (!r.dn || r.dn === 'auto') {
+  if (!dnForzado && (!r.dn || r.dn === 'auto')) {
     let i = sizes.indexOf(dn);
     while (
       res.valid &&
