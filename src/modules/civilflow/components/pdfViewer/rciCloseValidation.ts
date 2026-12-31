@@ -6,6 +6,7 @@ import { factorMPorPx } from '../../lib/PlanoEngine/planoCoords';
 import type PlanoEngine from '../../lib/PlanoEngine/PlanoEngine.ts';
 import type { PlanItem } from '../../context/PlansContext.tsx';
 import { pisoLbl } from '../../constants';
+import { requiereSismo } from '../../constants/rciCountryStandards.ts';
 import { loadFromStorage } from '../../services/storageService.ts';
 import { RCI_ESTADO_VIVO_KEY } from '../../constants/storage-keys.ts';
 import { leerDocDePlan } from '../../utils/readPlanDrawing';
@@ -37,6 +38,7 @@ function numPositivo(v: unknown): number | null {
 /** Fila del espejo «rci_estado_vivo»: S/L/riesgo/tipo por planId más los globales del proyecto; espejo que la pestaña de diseño lee sin el visor abierto. Ej: {pisos:{rows:[{planId:'P1', S:4.3}]}, roc:{S:4.3}}. */
 type EstadoVivoRci = {
   clas?: { riesgo?: string };
+  meta?: { pais?: unknown };
   local?: { reqSismo?: unknown; losaRestr?: unknown };
   pisos?: {
     rows?: Array<{
@@ -148,8 +150,9 @@ export function revisarRciCierre(
   const incidencias: IncidenciaRci[] = [];
   const est = leerEstadoVivo();
   /* El diseño sísmico es una decisión del proyecto: sin «Sí» no se emiten incidencias sísmicas
-   * (los símbolos dibujados se conservan, pero no se evalúan como incumplimiento). */
-  const reqSismo = String(est?.local?.reqSismo ?? '') === 'Sí';
+   * (los símbolos dibujados se conservan, pero no se evalúan como incumplimiento). El valor
+   * vacío cuenta como el defecto del perfil del país, no como «sin definir». */
+  const reqSismo = requiereSismo(est as Parameters<typeof requiereSismo>[0] | null | undefined);
   const cacheTrazos = new Map<string, { ramales?: RamalRciIn[]; guideLines?: MuroLike[] } | null>();
   const trazosDe = (id: string | number) => {
     const key = String(id);

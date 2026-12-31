@@ -143,6 +143,42 @@ export function rciTxt(nombrePais: string | undefined | null): string {
   return perfilRciDe(nombrePais).citaRci;
 }
 
+/** Valor EFECTIVO de un campo Sí/No con defecto de perfil (reqSismo/exigeSP/exigeRoc): el digitado
+ *  manda; vacío o «Por determinar» toma el del perfil del país. Las verificaciones deben leer este
+ *  valor: el crudo '' no es «sin definir», es el defecto sin digitar. Ej: CO con reqSismo '' → 'Sí'. */
+export function valorPaisEfectivo(
+  e:
+    | {
+        local?: {
+          reqSismo?: string | null;
+          exigeSP?: string | null;
+          exigeRoc?: string | null;
+        } | null;
+        meta?: { pais?: string | null } | null;
+      }
+    | null
+    | undefined,
+  campo: 'reqSismo' | 'exigeSP' | 'exigeRoc',
+): 'Sí' | 'No' {
+  const v = String(e?.local?.[campo] ?? '').trim();
+  if (v === 'Sí' || v === 'No') return v;
+  const p = perfilRciDe(e?.meta?.pais);
+  return campo === 'reqSismo' ? (p.reqSismo ? 'Sí' : 'No') : p[campo];
+}
+
+/** ¿El proyecto requiere diseño sísmico? Atajo de valorPaisEfectivo para 'reqSismo'. Ej: perfil CO → true aunque el campo esté vacío. */
+export function requiereSismo(
+  e:
+    | {
+        local?: { reqSismo?: string | null } | null;
+        meta?: { pais?: string | null } | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  return valorPaisEfectivo(e, 'reqSismo') === 'Sí';
+}
+
 /* Reutiliza el índice de NORMAS_PAIS (nombre→id, eliminados → CO) sin duplicarlo. */
 function idDeNombre(nombre: string | undefined | null): string {
   const n = (nombre || '').trim().toLowerCase();

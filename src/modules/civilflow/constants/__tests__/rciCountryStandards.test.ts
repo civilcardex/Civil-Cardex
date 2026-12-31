@@ -2,7 +2,13 @@
  *  desconocido), CO trae NSR-10 y bloque sísmico; BO sin regla sísmica RCI verificable.
  *  Ej: perfilRciDe('Perú').codLocal = 'RNE A.130 · NTP 350.043-1'. */
 import { describe, it, expect } from 'vitest';
-import { NORMAS_RCI_PAIS, perfilRciDe, rciTxt } from '../rciCountryStandards.ts';
+import {
+  NORMAS_RCI_PAIS,
+  perfilRciDe,
+  requiereSismo,
+  rciTxt,
+  valorPaisEfectivo,
+} from '../rciCountryStandards.ts';
 import { NORMAS_PAIS } from '../countryStandards.ts';
 
 describe('normativa RCI por país', () => {
@@ -36,6 +42,28 @@ describe('normativa RCI por país', () => {
     const bo = perfilRciDe('Bolivia');
     expect(bo.reqSismo).toBeUndefined();
     expect(bo.normSis).toBeUndefined();
+  });
+
+  it('valorPaisEfectivo: vacío o «Por determinar» toma el defecto del perfil; lo digitado manda', () => {
+    const coVacio = {
+      meta: { pais: 'Colombia' },
+      local: { reqSismo: '', exigeSP: '', exigeRoc: '' },
+    };
+    expect(valorPaisEfectivo(coVacio, 'reqSismo')).toBe('Sí');
+    expect(requiereSismo(coVacio)).toBe(true);
+    expect(
+      valorPaisEfectivo({ meta: { pais: 'Bolivia' }, local: { reqSismo: '' } }, 'reqSismo'),
+    ).toBe('No');
+    expect(
+      valorPaisEfectivo({ meta: { pais: 'Colombia' }, local: { reqSismo: 'No' } }, 'reqSismo'),
+    ).toBe('No');
+    expect(
+      valorPaisEfectivo(
+        { meta: { pais: 'Colombia' }, local: { reqSismo: 'Por determinar' } },
+        'reqSismo',
+      ),
+    ).toBe('Sí');
+    expect(valorPaisEfectivo(null, 'reqSismo')).toBe('Sí'); // fallback Colombia
   });
 
   it('rciTxt devuelve la cita corta', () => {
