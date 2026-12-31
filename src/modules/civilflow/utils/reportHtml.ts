@@ -46,6 +46,14 @@ th,td{border:1px solid #c8cdd3;padding:4px 6px;text-align:left}
 th{background:#eef1f4}
 section{page-break-inside:avoid}
 .aviso-borrador{border:2px solid #dc2626;color:#dc2626;font-weight:700;padding:6px 10px;margin:0 0 12px}
+@page{size:A4 landscape;margin:12mm}
+@media print{
+body{margin:0;font-size:9.5px}
+table{table-layout:fixed}
+th,td{overflow-wrap:anywhere}
+section{page-break-inside:auto}
+tr{page-break-inside:avoid}
+}
 .marca-borrador{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:72px;font-weight:800;color:rgba(220,38,38,.16);transform:rotate(-30deg);pointer-events:none;z-index:9}
 </style></head><body>${aviso}<h1>${esc(titulo)}</h1>${secciones}</body></html>`;
 }

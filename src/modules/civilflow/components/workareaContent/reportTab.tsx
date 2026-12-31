@@ -1,10 +1,11 @@
 /** Pestaña «Informe»: resumen del proyecto y verificaciones (izquierda), descargas (debajo) y
  *  configuración de memorias por red (derecha), con vista previa de lo seleccionado.
  *  Ej: una incidencia RCI abre su modal con la norma y «Ir al dato» a la página RCI exacta. */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { useWorkAreaState } from '../useWorkAreaState.ts';
 import { useInfTablas } from './useReportTables.ts';
 import { useReportSelection } from './useReportSelection.ts';
+import { opcionesRedesMemoria } from './reportSelection.ts';
 import { useReportDownloadActions } from './useReportDownloadActions.ts';
 import { tablasDeMemoria } from './reportSelection.ts';
 import { irAlDato } from './reportNavigation.ts';
@@ -27,6 +28,16 @@ export function InfTab({ state }: { state: WorkAreaState }) {
   // Redes y tablas EXCLUIDAS de memoria y planos: una sola fuente para Descargas y
   // Configuración, persistida por proyecto (sets vacíos = todo incluido).
   const seleccion = useReportSelection(tables, state.redes);
+  // «Configuración de memorias» incluye también los equipos (Equipo presión y Bomba aguas
+  // residuales) cuando tienen tablas; «Redes/equipos a descargar» (planos) los incluye igual.
+  const redesMemoria = useMemo(
+    () =>
+      opcionesRedesMemoria(
+        seleccion.redesOpcionesPdf,
+        seleccion.redesTablas.map((r) => r.red),
+      ),
+    [seleccion.redesOpcionesPdf, seleccion.redesTablas],
+  );
   const descargas = useReportDownloadActions({
     tables,
     ocultasExport: seleccion.ocultasExport,
@@ -73,7 +84,7 @@ export function InfTab({ state }: { state: WorkAreaState }) {
         <MemoriaConfig
           rciCapitulos={tables.rciCapitulos}
           onGuardarRci={tables.guardarInfRci}
-          redes={seleccion.redesOpcionesPdf}
+          redes={redesMemoria}
           redesTablas={seleccion.redesTablas}
           excluidasRedes={seleccion.netsExcluidasPdf}
           excluidasTablas={seleccion.excluidasTablas}

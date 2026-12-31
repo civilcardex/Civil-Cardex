@@ -16,6 +16,16 @@ it('escapa títulos, encabezados y celdas, y arma una sección por tabla', () =>
   expect(html).toContain('Sin datos.');
 });
 
+it('impresión: página horizontal y tabla ajustada (la última columna no se corta)', () => {
+  const html = memoriaHtml('M', [
+    { title: 'T', headers: ['Fuerza Tractiva', '>0.15'], rows: [[0.19, 'O.K.']] },
+  ]);
+  expect(html).toContain('@page{size:A4 landscape');
+  expect(html).toContain('@media print');
+  expect(html).toContain('table-layout:fixed');
+  expect(html).toContain('&gt;0.15');
+});
+
 it('marca el documento como borrador solo cuando hay bloqueos', () => {
   const tablas = [{ title: 'T', headers: ['A'], rows: [[1]] }];
   const sin = memoriaHtml('M', tablas);

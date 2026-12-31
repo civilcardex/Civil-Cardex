@@ -8,11 +8,18 @@ let promise: Promise<typeof PdfjsDist> | null = null;
 export function getPdfjs(): Promise<typeof PdfjsDist> {
   if (cached) return Promise.resolve(cached);
   if (!promise) {
-    promise = import('pdfjs-dist').then((mod) => {
-      mod.GlobalWorkerOptions.workerSrc = workerUrl;
-      cached = mod;
-      return mod;
-    });
+    promise = import('pdfjs-dist')
+      .then((mod) => {
+        mod.GlobalWorkerOptions.workerSrc = workerUrl;
+        cached = mod;
+        return mod;
+      })
+      .catch((e) => {
+        /* Fallo transitorio (p. ej. Vite re-optimizando deps en dev): no cachear el rechazo,
+         * el siguiente intento debe re-importar en vez de repetir el error hasta recargar. */
+        promise = null;
+        throw e;
+      });
   }
   return promise;
 }

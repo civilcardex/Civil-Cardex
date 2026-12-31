@@ -57,7 +57,7 @@ const base: ResumenInforme = {
 };
 
 describe('construirItemsResumen', () => {
-  it('arma datos generales con niveles ordenados y fallos de normativa', () => {
+  it('arma datos generales con niveles ordenados (sin fila NORMATIVA)', () => {
     const rows = construirItemsResumen({
       ...base,
       normGate: normGate({
@@ -67,14 +67,14 @@ describe('construirItemsResumen', () => {
         sinCobertura: ['XX-1'],
       }),
     });
-    expect(rows.slice(0, 6)).toEqual([
+    expect(rows.slice(0, 5)).toEqual([
       ['PROYECTO', 'Torre'],
       ['DIRECCIÓN', 'Calle 1'],
       ['USO', 'Mixto'],
-      ['REDES', 'Sanitaria · Agua fría'],
-      ['NORMATIVA', '✗ Revisar requisitos incumplidos', ['CO-AF-1', 'XX-1']],
+      ['REDES/EQUIPOS', 'Sanitaria · Agua fría'],
       ['NIVELES', 'Piso 1 · Piso 2'],
     ]);
+    expect(rows.some((r) => r[0] === 'NORMATIVA')).toBe(false);
   });
 
   it('solo agrega filas de redes activas y resume su estado', () => {
@@ -98,7 +98,7 @@ describe('construirItemsResumen', () => {
       hasRci: true,
       avisoRci: '◌ Sin calcular',
     });
-    expect(rows.slice(6)).toEqual([
+    expect(rows.slice(5)).toEqual([
       ['SANITARIA', '✓ OK', []],
       ['AGUAS LLUVIAS', '✓ OK', []],
       ['AGUA FRÍA', '✗ Revisar', ['ACOMETIDA']],
@@ -107,6 +107,20 @@ describe('construirItemsResumen', () => {
       ['EQUIPO PRESIÓN', '✓ OK', []],
       ['BOMBA AR', '◌ Sin calcular', []],
       ['CONTRA INCENDIO', '◌ Sin calcular', []],
+    ]);
+  });
+
+  it('chip EQUIPO PRESIÓN: muestra los avisos del motor (no solo errores) y marca ⚠ si no hay errores', () => {
+    const rows = construirItemsResumen({
+      ...base,
+      hasEp: true,
+      alertasEp: [],
+      avisosEp: ['⚠ Advertencia: Sin bomba de reserva.', 'ℹ Recomendación: Revise la Pred.'],
+    });
+    expect(rows.find((r) => r[0] === 'EQUIPO PRESIÓN')).toEqual([
+      'EQUIPO PRESIÓN',
+      '⚠ Revisar',
+      ['⚠ Advertencia: Sin bomba de reserva.', 'ℹ Recomendación: Revise la Pred.'],
     ]);
   });
 

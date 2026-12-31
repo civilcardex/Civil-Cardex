@@ -7,6 +7,7 @@ import { NormativeEvidenceEditor } from './NormativeEvidenceEditor.tsx';
 import { REGLAS_NORMATIVAS } from '../../lib/normative/rules.ts';
 import type { ChequeoNormativo } from '../../lib/normative/evaluate.ts';
 import { getActiveProyectoId } from '../../services/storageService.ts';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 
 type WorkAreaState = ReturnType<typeof useWorkAreaState>;
 
@@ -102,7 +103,6 @@ export function ReportSummaryCard({
                   {fallos.slice(0, 14).map((e, i) => (
                     <span
                       key={`${e}-${i}`}
-                      title={`${e} no cumple — revíselo en su tabla de diseño`}
                       style={{
                         fontSize: 10.5,
                         fontFamily: 'var(--mono)',
@@ -115,7 +115,9 @@ export function ReportSummaryCard({
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {e}
+                      <InfoPopover texto={`${e} no cumple — revíselo en su tabla de diseño`}>
+                        {e}
+                      </InfoPopover>
                     </span>
                   ))}
                 </div>

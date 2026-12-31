@@ -8,7 +8,7 @@ export interface RedIncidencias {
 }
 
 /** Filas generales del resumen (se excluyen las de red y los chips de normativa/niveles). */
-const GENERAL = new Set(['PROYECTO', 'DIRECCIÓN', 'USO', 'REDES', 'NIVELES', 'NORMATIVA']);
+const GENERAL = new Set(['PROYECTO', 'DIRECCIÓN', 'USO', 'REDES/EQUIPOS', 'NIVELES', 'NORMATIVA']);
 
 /** Claves de GENERAL que no se muestran como chip (normativa va en cada incidencia; niveles, a pedido). */
 const OCULTAS = new Set(['NORMATIVA', 'NIVELES']);
@@ -123,7 +123,7 @@ export function InformeResumen({
                     key={r.red}
                     type="button"
                     onClick={() => onVer(r)}
-                    title={`Ver el detalle de ${r.red}`}
+                    aria-label={`Ver el detalle de ${r.red}`}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',

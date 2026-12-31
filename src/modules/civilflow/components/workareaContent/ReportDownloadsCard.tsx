@@ -1,5 +1,5 @@
 /** Tarjeta «Descargas» del Informe: insignia de estado, memorias finales (formato, descarga,
- *  vista previa y cancelación), anexo de aparatos, planos de red y selector «Redes a descargar».
+ *  vista previa y cancelación), anexo de aparatos, planos de red y selector «Redes/equipos a descargar».
  *  Ej: desmarcar san apaga su chip y deja de incluir sus tablas en memorias y planos. */
 import { REDES } from '../../constants/uiConfig';
 import type { useInfTablas } from './useReportTables.ts';
@@ -264,7 +264,7 @@ export function ReportDownloadsCard({
                 letterSpacing: 0.3,
               }}
             >
-              Redes a descargar:
+              Redes/equipos a descargar:
             </span>
             {redesOpcionesPdf.map((net) => {
               const checked = !netsExcluidasPdf.has(net);

@@ -1,6 +1,6 @@
 /** Tablas del Informe para bom (Bomba) y ep (Equipo de Presion): se reconstruyen en fresco
  *  al descargar, sin depender de haber visitado cada pantalla ni de useMemo obsoleto.
- *  Ej: buildEpTables() → computeEpTables(pais), una tabla por tarjeta sin resumen aplanado. */
+ *  Ej: buildEpTables() → computeEpTables(pais): secciones de la memoria de cálculo del HTML V24. */
 import { useCallback, useMemo } from 'react';
 import type { MemoriaTable } from '../../../utils/exportReportFinal.ts';
 import { computeBombaTables, computeEpTables, bombaAlertas } from '../../../utils/equipmentRows.ts';

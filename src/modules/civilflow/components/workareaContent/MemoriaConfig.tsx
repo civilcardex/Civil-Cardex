@@ -1,11 +1,12 @@
 /** Configuración de memorias del Informe: una tarjeta plegable por red con sus tablas
  *  seleccionables una a una; RCI añade sus capítulos agrupados. Contadores, tri-estado y
  *  expandir/contraer. Ej: Sanitaria 3/5 → solo salen esas tres tablas en memoria y vista previa. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { REDES } from '../../constants/uiConfig';
-import { SUBRED_DE } from './reportSelection.ts';
+import { agruparTablasEp } from './reportSelection.ts';
 import type { CapituloRci } from '../../utils/rci/rciReportChapters.ts';
 import type { RciInf } from '../../lib/rci/types.ts';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 
 /** Grupos del expediente RCI (orden del HTML): cada capítulo aparece una sola vez. */
 const GRUPOS: { titulo: string; ids: string[] }[] = [
@@ -81,7 +82,6 @@ function Chip({
 }) {
   return (
     <label
-      title={title}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -104,9 +104,42 @@ function Chip({
         style={{ accentColor: 'var(--acc)', width: 12, height: 12, flexShrink: 0 }}
       />
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {label}
+        {title ? <InfoPopover texto={title}>{label}</InfoPopover> : label}
       </span>
     </label>
+  );
+}
+
+/** Bloque de categoría de «Configuración de memorias» (título en mayúsculas + conteo +
+ *  chips). Misma retícula y espaciado para los grupos de RCI y de EPC.
+ *  Ej: <GrupoChips titulo="Generalidades" n={2} total={2}>…</GrupoChips>. */
+function GrupoChips({
+  titulo,
+  n,
+  total,
+  children,
+}: {
+  titulo: string;
+  n: number;
+  total: number;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <div
+        style={{
+          fontSize: 10.5,
+          fontWeight: 700,
+          color: 'var(--txt3)',
+          textTransform: 'uppercase',
+          letterSpacing: 0.3,
+          marginBottom: 3,
+        }}
+      >
+        {titulo} ({n}/{total})
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>{children}</div>
+    </div>
   );
 }
 
@@ -155,11 +188,9 @@ export function MemoriaConfig({
   const todoRci = (val: boolean): Record<string, boolean> =>
     Object.fromEntries(rciCapitulos.map((c) => [c.id, val]));
   const nombreRed = (net: string): string => REDES.find((r) => r.id === net)?.lbl || net;
-  /** Icono de la red tal como en «Redes activas»; null para subredes (ped. usuario). */
-  const iconoRed = (net: string): string | null => {
-    if (SUBRED_DE[net]) return null;
-    return REDES.find((r) => r.id === net)?.icoImg ?? null;
-  };
+  /** Icono de la red tal como en «Redes activas», también para subredes (Canal recolectora,
+   *  Ventilación, Rejillas) y equipos (Equipo presión, Bomba aguas residuales). */
+  const iconoRed = (net: string): string | null => REDES.find((r) => r.id === net)?.icoImg ?? null;
   /** Icono opcional dentro de un encabezado de red. */
   const IconoRed = ({ net }: { net: string }) => {
     const src = iconoRed(net);
@@ -180,7 +211,17 @@ export function MemoriaConfig({
   return (
     <section className="card">
       <div className="card-h">
-        <h2 className="card-t">Configuración de memorias</h2>
+        <h2 className="card-t">
+          <img
+            src="/iconos_civilflow/memorias_finales.webp"
+            alt=""
+            width={20}
+            height={20}
+            style={{ width: 20, height: 20, verticalAlign: 'middle', marginRight: 4 }}
+            loading="lazy"
+          />
+          Configuración de memorias
+        </h2>
         <span
           style={{
             marginLeft: 'auto',
@@ -235,6 +276,7 @@ export function MemoriaConfig({
           const tablas = redesTablas.find((r) => r.red === net)?.tablas ?? [];
           const nInc = tablas.filter((t) => !excluidasTablas.has(t.id)).length;
           const esRci = net === 'rci' && rciCapitulos.length > 0;
+          const esEp = net === 'ep' && tablas.length > 0;
           const incluida = tablas.length ? nInc === tablas.length : !excluidasRedes.has(net);
           const parcial = tablas.length > 0 && nInc > 0 && nInc < tablas.length;
           return (
@@ -304,36 +346,53 @@ export function MemoriaConfig({
                         if (!caps.length) return null;
                         const n = caps.filter((c) => c.incluido).length;
                         return (
-                          <div key={g.titulo}>
-                            <div
-                              style={{
-                                fontSize: 10.5,
-                                fontWeight: 700,
-                                color: 'var(--txt3)',
-                                textTransform: 'uppercase',
-                                letterSpacing: 0.3,
-                                marginBottom: 3,
-                              }}
-                            >
-                              {g.titulo} ({n}/{caps.length})
-                            </div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                              {caps.map((c) => (
-                                <Chip
-                                  key={c.id}
-                                  checked={c.incluido}
-                                  onChange={(v) => toggleCap(c.id, v)}
-                                  label={c.titulo}
-                                  title={`Incluir capítulo ${c.titulo}`}
-                                />
-                              ))}
-                            </div>
-                          </div>
+                          <GrupoChips key={g.titulo} titulo={g.titulo} n={n} total={caps.length}>
+                            {caps.map((c) => (
+                              <Chip
+                                key={c.id}
+                                checked={c.incluido}
+                                onChange={(v) => toggleCap(c.id, v)}
+                                label={c.titulo}
+                                title={`Incluir capítulo ${c.titulo}`}
+                              />
+                            ))}
+                          </GrupoChips>
                         );
                       })}
                     </div>
                   ) : null}
-                  {!esRci ? (
+                  {esEp ? (
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                        gap: 8,
+                      }}
+                    >
+                      {agruparTablasEp(tablas).map((g) => {
+                        const n = g.tablas.filter((t) => !excluidasTablas.has(t.id)).length;
+                        return (
+                          <GrupoChips
+                            key={g.titulo}
+                            titulo={g.titulo}
+                            n={n}
+                            total={g.tablas.length}
+                          >
+                            {g.tablas.map((t) => (
+                              <Chip
+                                key={t.id}
+                                checked={!excluidasTablas.has(t.id)}
+                                onChange={(v) => onToggleTabla(t.id, v)}
+                                label={t.titulo}
+                                title={`Incluir tabla ${t.titulo}`}
+                              />
+                            ))}
+                          </GrupoChips>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  {!esRci && !esEp ? (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                       {tablas.map((t) => (
                         <Chip
@@ -346,7 +405,7 @@ export function MemoriaConfig({
                       ))}
                     </div>
                   ) : null}
-                  {!esRci && !tablas.length ? (
+                  {!esRci && !esEp && !tablas.length ? (
                     <span style={{ fontSize: 12, color: 'var(--txt3)' }}>
                       Esta red no aporta tablas a la memoria.
                     </span>

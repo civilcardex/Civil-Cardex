@@ -99,7 +99,6 @@ export function useSanTables(args: {
         'Tramo',
         'Nivel',
         { label: 'Unidades de descarga', span: 3 },
-        'No. Descargas',
         ...hydraulicHeaderGroups('Velocidad real (m/s)'),
       ],
       headers: [
@@ -108,7 +107,6 @@ export function useSanTables(args: {
         'Propia',
         'Otros',
         'Total',
-        'No. Descargas',
         ...hydraulicHeaders('Velocidad real (m/s)'),
       ],
       rows: rows.map((r) => [

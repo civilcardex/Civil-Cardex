@@ -3,6 +3,7 @@
  *  Ej: <MemoriaPreviewModal titulo="Memoria RCI" tablas={seleccionadas} onClose={...} />. */
 import { useRef } from 'react';
 import { ModalOverlay } from '../../../../components/shared/ModalShell.tsx';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { memoriaHtml } from '../../utils/reportHtml.ts';
 import type { MemoriaTable } from '../../utils/reportExportShared.ts';
 
@@ -52,9 +53,9 @@ export function MemoriaPreviewModal({
           <button
             type="button"
             disabled={borrador}
-            title={
+            aria-label={
               borrador
-                ? 'Resuelve las verificaciones pendientes o incumplidas para imprimir la memoria final'
+                ? 'Imprimir / PDF (bloqueado: resuelve las verificaciones pendientes o incumplidas)'
                 : undefined
             }
             onClick={() => ref.current?.contentWindow?.print()}
@@ -67,6 +68,11 @@ export function MemoriaPreviewModal({
           >
             Imprimir / PDF
           </button>
+          {borrador && (
+            <InfoPopover texto="Resuelve las verificaciones pendientes o incumplidas para imprimir la memoria final">
+              <span aria-hidden="true">ⓘ</span>
+            </InfoPopover>
+          )}
           <button type="button" onClick={onClose} aria-label="Cerrar vista previa" style={BTN}>
             ✕
           </button>

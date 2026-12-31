@@ -15,6 +15,7 @@ import { num } from '../../lib/rci/index.ts';
 import { sembrarRci } from '../../utils/rci/RCIRowsModel.ts';
 import { construirInformeRci, type RciInforme } from '../../utils/rci/RCIReport.ts';
 import { dibujosDeFuentes } from '../../utils/rci/dibujoPiso.ts';
+import { requiereSismo } from '../../constants/rciCountryStandards.ts';
 import {
   nuevoAcumulador,
   seleccionarFuentes,
@@ -138,11 +139,7 @@ export function useRciInforme(hasRci: boolean) {
     const est = sembrarRci(mezclarOverrides(gris, prev).estado, proy.nombre);
     /* La memoria evalúa la MISMA geometría que el diseño (todos los pisos confirmados): un
      * soporte fuera de límite o una riostra de montante no puede desaparecer al informar. */
-    const dibujos = dibujosDeFuentes(
-      fuentes,
-      est.local.reqSismo === 'Sí',
-      est.local.losaRestr === 'Sí',
-    );
+    const dibujos = dibujosDeFuentes(fuentes, requiereSismo(est), est.local.losaRestr === 'Sí');
     return construirInformeRci(est, plans, dibujos);
     // La lectura cambia de identidad al guardar la selección/matrícula/revisiones.
   }, [fuentes, prev, proy.nombre, id, lectura, plans]);

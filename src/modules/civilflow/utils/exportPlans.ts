@@ -1,6 +1,7 @@
 import PlanoEngine from '../lib/PlanoEngine/PlanoEngine.ts';
 import { invalidarIndiceGeometria } from '../lib/PlanoEngine/renderers/frameIndex.ts';
 import { getPdfjs } from './lazyPdfjs';
+import { escalaDeLamina } from './planScale.ts';
 import { TRAZOS_PREFIX } from '../constants/storage-keys.ts';
 import { loadFromStorage } from '../services/storageService.ts';
 import type { PlanItem } from '../context/PlansContext.tsx';
@@ -9,8 +10,27 @@ import { pisoLbl } from '../constants';
 import { sanitizeFileName } from './formatUtils.ts';
 import { ExportCancelada } from './reportExportShared.ts';
 
-/** Sobremuestreo del raster de exportación: la página se dimensiona a escala 1 (las coordenadas persistidas están ancladas ahí) pero los píxeles reales se renderizan a este factor dentro del mismo cuadro — detalle real al acercar por encima del 100 % sin mover ningún elemento. */
+/** Sobremuestreo del raster de exportación: la página se dimensiona a la escala real de la lámina (`escalaDeLamina`, 1 en docs nuevos y `scaleM` en docs legados v<7) pero los píxeles reales se renderizan a este factor dentro del mismo cuadro — detalle real al acercar por encima del 100 % sin mover ningún elemento. */
 const RENDER_SCALE = 3;
+
+/** Escala base de la lámina para exportar: coincide con el visor en vivo (`parsePdf.ts`).
+ * Ej: doc v>=7 → 1; doc legado v<7 con `scaleM: 0.5` → 0.5. */
+export function escalaExportLamina(planId: string | number | null | undefined): number {
+  return escalaDeLamina(planId) ?? 1;
+}
+
+/** Tamaño LÓGICO de la página PDF de salida: el nativo de la lámina (escala 1), sin el factor
+ *  de la escala de captura del visor. Sin esto, un doc legado (escala 2) salía al doble de
+ *  tamaño físico que uno nuevo (escala 1) en el mismo PDF — páginas mezcladas grandes/chicas.
+ *  Ej: viewport 2268×3401 a escala 2 → página 1134×1701, igual que su gemelo en escala 1. */
+export function tamanoPaginaExport(
+  w: number,
+  h: number,
+  laminaScale: number,
+): { w: number; h: number } {
+  const s = laminaScale > 0 ? laminaScale : 1;
+  return { w: Math.round(w / s), h: Math.round(h / s) };
+}
 
 /** Elimina del motor de exportación TODO elemento de las redes excluidas, a nivel de datos:
  *  ramales, bajantes, áreas y fantasmas entrepisos. El trazo que no existe ningún renderer lo
@@ -48,10 +68,11 @@ async function renderPlanoComposite(
   let eng: PlanoEngine | null = null;
   try {
     const page = await pdf.getPage(1);
-    const viewport = page.getViewport({ scale: 1 });
-    const w = Math.floor(viewport.width);
-    const h = Math.floor(viewport.height);
-    const scaledViewport = page.getViewport({ scale: RENDER_SCALE });
+    const laminaScale = escalaExportLamina(plan.id);
+    const viewport = page.getViewport({ scale: laminaScale });
+    const w = viewport.width;
+    const h = viewport.height;
+    const scaledViewport = page.getViewport({ scale: laminaScale * RENDER_SCALE });
     const sw = Math.floor(scaledViewport.width);
     const sh = Math.floor(scaledViewport.height);
 
@@ -66,13 +87,20 @@ async function renderPlanoComposite(
 
     const detachedCw = document.createElement('div');
     eng = new PlanoEngine(detachedCw, null, drawCanvas);
-    // Conducir el propio sobremuestreo de PlanoEngine vía dpr (coincide sw/sh exactamente, no
-    // solo RENDER_SCALE, así que el canvas de overlay dibujado queda alineado píxel a píxel con
-    // el raster de pdfjs de arriba aun después de que ambos fueran redondeados hacia abajo
-    // independientemente) — todo lo demás sigue dibujando en coordenadas lógicas w/h.
-    eng.dpr = sw / w;
+    // Mismo factor exacto en X/Y que pdf.js (`RENDER_SCALE`): antes se calculaba `sw / Math.floor(w)`,
+    // que distorsionaba la relación de aspecto en hojas con tamaño decimal (ISO A0–A4).
+    eng.dpr = RENDER_SCALE;
     eng.setPageSize(w, h);
     eng.resizeCanvas(w, h);
+    if (drawCanvas.width !== sw || drawCanvas.height !== sh) {
+      drawCanvas.width = sw;
+      drawCanvas.height = sh;
+      eng.ctx.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
+    }
+
+    // Igual que el visor en vivo (`PdfViewerEngineInit.ts`): permite que `splitPtr` resuelva
+    // vínculos del mismo piso al pintar conexiones de bajantes/cajas durante la exportación.
+    eng._loadedPlanId = plan.id;
 
     // nivelActual default a null en un engine fresco — renderBajantes.ts (bajantes, montantes,
     // contadores, calentadores) compara el piso propio de cada elemento contra él para decidir si
@@ -84,9 +112,22 @@ async function renderPlanoComposite(
       ? { ...floorObj, label: pisoLbl(floorObj.n), npt: Number(floorObj.npt) }
       : null;
     eng.nptLevels = pisos.map((p) => ({ label: pisoLbl(p.n), npt: Number(p.npt) }));
+    eng.zoom = 1;
+    eng.offX = 0;
+    eng.offY = 0;
 
     const raw = loadFromStorage<unknown>(TRAZOS_PREFIX + plan.id, null);
     if (raw) eng.loadWork(typeof raw === 'string' ? raw : JSON.stringify(raw));
+    // Igual que `useStrokesLoader.ts`: si el doc no trae definedScaleM, usa la escala definida
+    // del plano para que etiquetas y símbolos escalen igual que en el visor.
+    if (
+      eng.definedScaleM <= 0 &&
+      typeof plan.definedScale === 'number' &&
+      Number.isFinite(plan.definedScale) &&
+      plan.definedScale > 0
+    ) {
+      eng.setDefinedScaleM(plan.definedScale);
+    }
     // Selección de redes del usuario (informes → "Redes a descargar"): filtro a nivel de
     // DATOS (el trazo que no existe ningún renderer lo puede pintar) — el chequeo repartido
     // en _hiddenNets dejaba pasar capas (el PDF imprimía todas las redes igual). La línea
@@ -123,10 +164,9 @@ async function renderPlanoComposite(
     ctx.fillRect(0, 0, sw, sh);
     ctx.drawImage(pdfCanvas, 0, 0);
     ctx.drawImage(drawCanvas, 0, 0);
-    // Colocado en el PDF en el w/h LÓGICO (mismo tamaño de página física que antes) — solo los
-    // píxeles que respaldan ese cuadro se volvieron más densos, que es lo que realmente lo
-    // nitidez.
-    return { dataUrl: out.toDataURL('image/png'), w, h };
+    // Colocado en el PDF al tamaño NATIVO de la lámina (w/laminaScale): mismo tamaño físico
+    // de página en todos los pisos, sin importar la escala de captura de cada documento.
+    return { dataUrl: out.toDataURL('image/png'), ...tamanoPaginaExport(w, h, laminaScale) };
   } finally {
     eng?.destroy();
     await task.destroy();

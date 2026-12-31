@@ -51,6 +51,9 @@ export interface ResumenInforme {
   gasRowsCalc: readonly unknown[] | null;
   fallosGas: readonly ElementoResumen[];
   alertasEp: string[] | null;
+  /** Avisos completos del chip EPC (errores + advertencias + recomendaciones); si falta, se
+   *  usa `alertasEp`. Solo alimenta el detalle del chip, no el candado de descarga. */
+  avisosEp?: string[] | null;
   alertasBomba: string[] | null;
   avisoRci: string | null;
   rciInf: { fallos: string[] } | null;
@@ -63,7 +66,6 @@ export function construirItemsResumen(args: ResumenInforme): [string, string, st
   const {
     proy,
     redesActivas,
-    normGate,
     pisos,
     hasSan,
     hasLl,
@@ -97,6 +99,7 @@ export function construirItemsResumen(args: ResumenInforme): [string, string, st
     gasRowsCalc,
     fallosGas,
     alertasEp,
+    avisosEp,
     alertasBomba,
     avisoRci,
     rciInf,
@@ -105,19 +108,7 @@ export function construirItemsResumen(args: ResumenInforme): [string, string, st
     ['PROYECTO', proy.nombre],
     ['DIRECCIÓN', proy.dir || '—'],
     ['USO', proy.uso],
-    ['REDES', redesActivas.map((r) => r.lbl).join(' · ')],
-    [
-      'NORMATIVA',
-      normGate.label,
-      normGate.ok && normGate.sinCobertura.length === 0
-        ? []
-        : [
-            ...normGate.incumplimientos,
-            ...normGate.revisiones,
-            ...normGate.pendientes,
-            ...normGate.sinCobertura,
-          ],
-    ],
+    ['REDES/EQUIPOS', redesActivas.map((r) => r.lbl).join(' · ')],
     [
       'NIVELES',
       pisos
@@ -174,10 +165,17 @@ export function construirItemsResumen(args: ResumenInforme): [string, string, st
       fallosGas.map((r) => etiq(r.id, r.piso)),
     ]);
   if (hasEp) {
+    const avisos = avisosEp ?? alertasEp ?? [];
     rows.push([
       'EQUIPO PRESIÓN',
-      alertasEp === null ? '◌ Sin calcular' : alertasEp.length === 0 ? '✓ OK' : '✗ Revisar',
-      alertasEp ?? [],
+      alertasEp === null
+        ? '◌ Sin calcular'
+        : alertasEp.length > 0
+          ? '✗ Revisar'
+          : avisos.length > 0
+            ? '⚠ Revisar'
+            : '✓ OK',
+      alertasEp === null ? [] : avisos,
     ]);
   }
   if (hasBom)

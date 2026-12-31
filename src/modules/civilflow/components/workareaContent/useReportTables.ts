@@ -9,7 +9,7 @@ import { useRainwater } from '../../context/RainwaterContext.tsx';
 import { perfilDe } from '../../constants/countryStandards';
 import { checksDelProyecto, gateNormativo } from '../../lib/normative/reportGate.ts';
 import type { EntradaRegla } from '../../lib/normative/evaluate.ts';
-import { epAlertas } from '../../utils/equipmentRows.ts';
+import { epAlertas, epAvisos } from '../../utils/equipmentRows.ts';
 import {
   useSanCumple,
   useLlCumple,
@@ -144,7 +144,9 @@ export function useInfTablas(state: WorkAreaState) {
     pais: proy.pais,
   });
   // Una sola lectura por render: antes epAlertas() corría dos veces (allOk y filas del resumen).
+  // alertasEp (solo errores bloqueantes) gatea la descarga; avisosEp es lo que muestra el chip.
   const alertasEp = hasEp ? epAlertas() : null;
+  const avisosEp = hasEp ? epAvisos() : null;
 
   const hasCheckedNet = hasSan || hasLl || hasAf || hasAc || hasGas || hasEp || hasBom || hasRci;
   const entradaManual = (reglaId: 'EC-RCI-VISTO' | 'PE-RCI-OBLIG'): EntradaRegla => {
@@ -259,6 +261,7 @@ export function useInfTablas(state: WorkAreaState) {
     gasRowsCalc,
     fallosGas,
     alertasEp,
+    avisosEp,
     alertasBomba,
     avisoRci,
     rciInf,

@@ -34,7 +34,10 @@ export type HydraulicRowPart = Pick<
   | 'chequeoYn'
   | 'fuerzaTractiva'
   | 'chequeoFT'
->;
+> & {
+  /** Chequeo de diámetro (ll lo trae calculado; san se deriva en hydraulicCells). */
+  chequeoD?: string;
+};
 
 /** Grupo superior de las columnas hidráulicas compartidas desde el caudal (litros por segundo).
  * Ej: con `'V. real (m/s)'` sale el encabezado de lluvias; la sanitaria pasa su rótulo completo.
@@ -44,7 +47,7 @@ export function hydraulicHeaderGroups(velocidadRealLabel: string): (string | Mem
     'Caudal (LPS)',
     'Manning',
     'Pendiente (%)',
-    { label: 'Diámetro', span: 3 },
+    { label: 'Diámetro', span: 4 },
     'Qo (LPS)',
     'Vo (m/s)',
     'Q/Qo',
@@ -61,7 +64,7 @@ export function hydraulicHeaderGroups(velocidadRealLabel: string): (string | Mem
 }
 
 /** Encabezado hoja de las mismas columnas hidráulicas de `hydraulicHeaderGroups`, desplegadas.
- * Ej: el grupo `Diámetro` (span 3) aquí sale como `Calculado`, `Diseño` e `Interior`.
+ * Ej: el grupo `Diámetro` (span 4) aquí sale como `Calculado`, `Diseño`, `Interior` y `Chequeo`.
  */
 export function hydraulicHeaders(velocidadRealLabel: string): string[] {
   return [
@@ -71,6 +74,7 @@ export function hydraulicHeaders(velocidadRealLabel: string): string[] {
     'Calculado (")',
     'Diseño (")',
     'Interior (mm)',
+    'Chequeo',
     'Qo (LPS)',
     'Vo (m/s)',
     'Q/Qo',
@@ -98,6 +102,10 @@ export function hydraulicCells(r: HydraulicRowPart): (string | number)[] {
     fx(r.DcalcPulg),
     r.DdisPulg > 0 ? r.DdisPulg : '—',
     r.DintMm > 0 ? r.DintMm : '—',
+    /* Chequeo de diámetro: ll lo trae; san se deriva como en pantalla (Ø calc ≤ Ø diseño).
+     * Regla del proyecto: chequeo incompleto (falta Ø calculado o de diseño) = 'No cumple'. */
+    r.chequeoD ??
+      (r.DdisPulg > 0 && r.DcalcPulg > 0 && r.DcalcPulg <= r.DdisPulg ? 'Ok' : 'No cumple'),
     f2(r.Qo),
     f2(r.Vo),
     f2(r.qqo),

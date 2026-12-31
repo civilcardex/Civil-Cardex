@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  agruparTablasEp,
   calcularRedesOcultasExport,
   construirTablaNormativa,
+  opcionesRedesMemoria,
   opcionesRedesPdf,
   seleccionarTablasMemoria,
   tablasDeMemoria,
@@ -17,9 +19,9 @@ import type { ChequeoNormativo } from '../../../lib/normative/evaluate.ts';
 const tabla = (title: string): MemoriaTable => ({ title, headers: [], rows: [] });
 
 describe('opcionesRedesPdf', () => {
-  it('ofrece las activas salvo equipos (bom/ep)', () => {
+  it('ofrece todas las activas, incluidos equipos (ep/bom), en el orden del catálogo', () => {
     const activas = new Set(['san', 'af', 'ep', 'bom', 'rci']);
-    expect(opcionesRedesPdf(activas)).toEqual(['san', 'af', 'rci']);
+    expect(opcionesRedesPdf(activas)).toEqual(['san', 'af', 'ep', 'bom', 'rci']);
   });
 
   it('una subred solo se ofrece con su padre activo', () => {
@@ -29,6 +31,51 @@ describe('opcionesRedesPdf', () => {
       'vent',
       'll',
       'recolectora',
+    ]);
+  });
+});
+
+describe('opcionesRedesMemoria', () => {
+  it('incluye los equipos (ep/bom) solo cuando tienen tablas y respeta el orden del catálogo', () => {
+    expect(opcionesRedesMemoria(['san', 'll', 'rci'], ['san', 'll', 'ep', 'bom'])).toEqual([
+      'san',
+      'll',
+      'ep',
+      'bom',
+      'rci',
+    ]);
+    expect(opcionesRedesMemoria(['san', 'recolectora'], ['san'])).toEqual(['san', 'recolectora']);
+    expect(opcionesRedesMemoria(['san'], [])).toEqual(['san']);
+  });
+});
+
+describe('agruparTablasEp', () => {
+  it('reparte las tablas EPC por categorías en el orden de la memoria', () => {
+    const t = (titulo: string) => ({ id: `ep|${titulo}`, titulo });
+    const grupos = agruparTablasEp([
+      t('Memoria EPC · Datos generales'),
+      t('Memoria EPC · Simbología'),
+      t('1. Parámetros de diseño a garantizar'),
+      t('2. Datos de entrada'),
+      t('3. Configuración sugerida del equipo'),
+      t('4. Caudal de diseño'),
+      t('5. Presión en la descarga y ajustes del variador (sugeridos)'),
+      t('6. Altura manométrica (HMT) sugerida'),
+      t('7. Potencia por bomba sugerida'),
+      t('8. Tanque hidroneumático sugerido (equipo con variador)'),
+      t('9. Diámetros sugeridos de las tuberías del equipo'),
+      t('9.1 Diámetros sugeridos · material y presión admisible'),
+      t('10. Cisterna · usos y consumo'),
+      t('11. Equipo sugerido (referencial)'),
+      t('12. Recomendaciones para la red'),
+    ]);
+    expect(grupos.map((g) => [g.titulo, g.tablas.length])).toEqual([
+      ['Generalidades', 2],
+      ['Entrada y configuración', 3],
+      ['Cálculo hidráulico', 5],
+      ['Diámetros', 2],
+      ['Cisterna', 1],
+      ['Equipo sugerido y recomendaciones', 2],
     ]);
   });
 });
@@ -57,7 +104,7 @@ describe('seleccionarTablasMemoria', () => {
     normativa: tabla('normativa'),
   };
 
-  it('etiqueta por red, descarta nulas y conserva el orden de grupos con normativa al final', () => {
+  it('etiqueta por red, descarta nulas y conserva el orden de grupos (normativa fuera de la memoria)', () => {
     const out = seleccionarTablasMemoria({ ...base, ocultas: new Set() });
     expect(out.map((t) => t.title)).toEqual([
       'san1',
@@ -70,7 +117,6 @@ describe('seleccionarTablasMemoria', () => {
       'bom1',
       'ep1',
       'rci1',
-      'normativa',
     ]);
     expect(out.map((t) => t.red)).toEqual([
       'san',
@@ -83,26 +129,16 @@ describe('seleccionarTablasMemoria', () => {
       'bom',
       'ep',
       'rci',
-      undefined,
     ]);
   });
 
-  it('las ocultas salen; aco y normativa quedan (no están en el catálogo de redes)', () => {
+  it('las ocultas salen; aco queda (no está en el catálogo de redes) y la normativa ya no entra', () => {
     const ocultas = calcularRedesOcultasExport(
       new Set(['bom']),
       new Set(['san', 'll', 'af', 'ac', 'gas']),
     );
     const out = seleccionarTablasMemoria({ ...base, ocultas });
-    expect(out.map((t) => t.title)).toEqual([
-      'san1',
-      'san2',
-      'll1',
-      'af1',
-      'aco1',
-      'ac1',
-      'gas1',
-      'normativa',
-    ]);
+    expect(out.map((t) => t.title)).toEqual(['san1', 'san2', 'll1', 'af1', 'aco1', 'ac1', 'gas1']);
   });
 });
 
@@ -191,8 +227,8 @@ describe('tablasDeMemoria · selección por tabla', () => {
   it('una tabla desmarcada sale de su red sin tumbar las demás', () => {
     const ts = tablasDeMemoria(base, new Set(), new Set(['san|Red san']));
     expect(conRed(ts)).toEqual([['rci', 'RCI resumen']]);
-    /* La normativa no lleva red: nunca la filtra este mecanismo. */
-    expect(ts.some((t) => t.title === 'Normativa aplicable y resultados')).toBe(true);
+    /* La normativa ya no entra a la memoria final (ped. usuario 2026-12-30). */
+    expect(ts.some((t) => t.title === 'Normativa aplicable y resultados')).toBe(false);
   });
 
   it('una red oculta entera sale de la memoria', () => {
