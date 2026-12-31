@@ -1,8 +1,8 @@
 import { EP_USO_CAT, type EpcUso } from './epCatalog.ts';
 import { TankUsageTable } from './TankUsageTable.tsx';
 // Contenido: EpAparatosModal, tabla de 20 aparatos con 3 niveles [Mínima|Confort|Máxima];
-// EpSimbologiaModal, 32 símbolos en 6 grupos filtrados por montaje; EpCisternaModal, usos y
-// geometría a la izquierda y Corte/Planta SVG + tabla cis-res a la derecha.
+// EpSimbologiaModal, glosario de símbolos y términos agrupados y filtrados por montaje;
+// EpCisternaModal, usos y geometría a la izquierda y Corte/Planta SVG + tabla cis-res a la derecha.
 /** Los 3 modales de referencia del EPC sobre ModalShell: aparatos, simbología y cisterna.
  *  Al pulsar un aparato se carga su confort en Pmin y el modal cierra.
  *  Ej: <EpAparatosModal ... onPick={...} /> carga el confort elegido en Pmin. */
@@ -87,8 +87,8 @@ export function EpAparatosModal({
   );
 }
 
-/** Modal de SIMBOLOGÍA: 32 términos en 6 grupos (columnas), filtrados por montaje.
- *  Ej: <EpSimbologiaModal modo="red" cerrar={…}/> solo muestra las filas de red. */
+/** Modal de SIMBOLOGÍA: glosario de símbolos y términos en grupos (columnas), filtrados por
+ *  montaje. Ej: <EpSimbologiaModal modo="red" cerrar={…}/> solo muestra las filas de red. */
 export function EpSimbologiaModal({
   modo,
   cerrar,

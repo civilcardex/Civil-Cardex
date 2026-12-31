@@ -2,6 +2,7 @@
  *  presiones (mín/máx), geometría de cisterna y parámetros de bomba. Todo texto (campos de
  *  entrada); lo comparten las 3 páginas del módulo (entrada, tanque, verificación). */
 import React from 'react';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import { LazyDecimalInput } from '../shared/LazyDecimalInput.tsx';
 import { EP_UNI, aMca, esCampoPresion, type EpUn } from './epUnidades.ts';
 
@@ -69,6 +70,8 @@ export interface EPData {
   seriePot: string;
   /** Potencia manual en kW (solo serie IEC; vacío = automática). */
   potSelKw: string;
+  /** Campos heredados sin control en la vista de 3 páginas: el adaptador los ignora para que
+   *  un dato guardado no bloquee el cálculo sin forma de corregirlo. */
   /** Justificación del factor de seguridad (P4: criterio configurable documentado). */
   fsJust: string;
   /** 'true' = el fabricante ya incluyó el margen: no aplicar el FS otra vez. */
@@ -305,8 +308,9 @@ export function CampoEp({
   ) : null;
   return (
     <tr className="ep-campo-row">
-      <th scope="row" className="ep-campo-label" title={titulo}>
-        {texto}
+      <th scope="row" className="ep-campo-label">
+        {/* Globo del proyecto (InfoPopover) en vez del tooltip nativo del navegador. */}
+        <InfoPopover texto={titulo}>{texto}</InfoPopover>
         {info}
       </th>
       <td className="ep-campo-in">{children}</td>

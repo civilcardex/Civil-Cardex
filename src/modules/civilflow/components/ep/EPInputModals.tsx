@@ -1,7 +1,6 @@
 /** Modales de referencia de la entrada del ep (Equipo de Presión): importar el Perfil de
  *  presiones, elegir aparato, ver simbología, datos de cisterna y la guía flotante de cotas.
  *  Ej: con «Cisterna» abierto en modo red no se pinta nada (solo aplica a succión cisterna). */
-import React from 'react';
 import type { EPData } from './EPShared';
 import { EP_APARATOS } from './epAparatos.ts';
 import { EpProfileImportModal } from './EpProfileImportModal.tsx';
@@ -19,7 +18,6 @@ interface EPInputModalsProps {
   cisAbierto: boolean;
   guiaAbierta: boolean;
   focoGuia: string | null;
-  setFocoGuia: React.Dispatch<React.SetStateAction<string | null>>;
   cargarPerfil: (doc: { ts: number; datos: Record<string, number | string> }) => void;
   pickAparato: (i: number) => void;
   onCerrarImp: () => void;
@@ -39,7 +37,6 @@ export default function EPInputModals({
   cisAbierto,
   guiaAbierta,
   focoGuia,
-  setFocoGuia,
   cargarPerfil,
   pickAparato,
   onCerrarImp,
@@ -83,7 +80,6 @@ export default function EPInputModals({
           apcrit={EP_APARATOS[parseInt(ep.apsel, 10)]?.nombre || ''}
           modo={isRed ? 'red' : 'cisterna'}
           foco={focoGuia}
-          setFoco={setFocoGuia}
           cerrar={onCerrarGuia}
         />
       ) : null}

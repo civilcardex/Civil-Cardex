@@ -461,7 +461,7 @@
 /* Letra un poco mayor que la densidad anterior (11 px) y filas con aire: las líneas
  *  divisorias horizontal/vertical vienen de .tbl (tableLayout.css). */
 .ep-card-col .tbl td {
-  font-size: 15.5px;
+  font-size: 13px;
   padding-top: 4px;
   padding-bottom: 4px;
 }
@@ -481,7 +481,7 @@
 }
 /* Columna Valor: el número un punto menor que el concepto. */
 .ep-card-col .tbl td.ep-mb {
-  font-size: 14px;
+  font-size: 13px;
 }
 .ep-card-col .tbl th {
   font-size: 12.5px;

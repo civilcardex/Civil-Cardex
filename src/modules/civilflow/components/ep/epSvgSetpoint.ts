@@ -32,11 +32,15 @@ const C = {
 export function svgSetpoint(r: EpcR, unidad: string): string {
   const U = UNI[unidad] || UNI.mca;
   const P = (v: number): string => F(v * U.f, U.d);
-  const { pdesc, ponMca, pset, poffMca, poffmax } = r;
+  // Igual que V() del HTML: un dato ausente/no finito se dibuja como 0 (nunca NaN en el SVG).
+  const num = (v: number | null | undefined): number => (v != null && Number.isFinite(v) ? v : 0);
+  const pdesc = num(r.pdesc);
+  const ponMca = num(r.ponMca);
+  const pset = num(r.pset);
+  const poffMca = num(r.poffMca);
+  const poffmax = r.poffmax != null && Number.isFinite(r.poffmax) ? r.poffmax : null;
   // Dominio con TODAS las marcas (incl. poffmax bajo el mínimo): ninguna etiqueta queda fuera.
-  const vals = [pdesc, ponMca, pset, poffMca, poffmax].filter(
-    (v): v is number => v != null && isFinite(v),
-  );
+  const vals = [pdesc, ponMca, pset, poffMca, ...(poffmax != null ? [poffmax] : [])];
   let lo = Math.floor(Math.min(...vals) - 4);
   let hi = Math.ceil(Math.max(...vals) + 4);
   if (hi - lo < 10) {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { estadoTanque } from './epTank';
+import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
 import Card from '../shared/Card';
 import type { EpCalc } from './epAdapter';
 import { svgSetpoint } from './epSvgSetpoint';
@@ -9,7 +9,7 @@ import { fmtUn, unS, type EpUn } from './epUnidades';
 const f = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : '—');
 
 export default function EPControlPanel({ calc: r, unidad }: { calc: EpCalc; unidad: EpUn }) {
-  const p = (n: number) => fmtUn(n, unidad).replace('.', ',');
+  const p = (n: number) => fmtUn(n, unidad, 2);
   const u = unS(unidad);
   // Misma evaluación que el motor y la memoria (evaluarPmax): sin tolerancias propias.
   const pm = r.pmaxEval;
@@ -18,7 +18,7 @@ export default function EPControlPanel({ calc: r, unidad }: { calc: EpCalc; unid
   const factor = r.ponMca ? String(Number((r.pn2Mca / r.ponMca).toFixed(2))) : '0.9';
   function fila(label: string, value: ReactNode, unit: string, tip?: string) {
     return (
-      <tr title={tip}>
+      <tr>
         <th
           scope="row"
           style={{
@@ -28,7 +28,7 @@ export default function EPControlPanel({ calc: r, unidad }: { calc: EpCalc; unid
             fontWeight: 500,
           }}
         >
-          {label}
+          {tip ? <InfoPopover texto={tip}>{label}</InfoPopover> : label}
         </th>
         <td className="ep-mb" style={{ width: 142, textAlign: 'center' }}>
           {value}
@@ -78,12 +78,6 @@ export default function EPControlPanel({ calc: r, unidad }: { calc: EpCalc; unid
                 ? 'Sin presión máxima admisible: no se puede verificar la parada.'
                 : undefined,
           )}
-          {fila(
-            'Presión máxima admisible (' + (fuenteLimite || 'sin dato') + ')',
-            pm.limite == null ? 'sin dato' : p(pm.limite),
-            u,
-            'Límite con el que se compara la parada: poffmax del Perfil si existe; si no, la P máx. del sistema.',
-          )}
           {fila('Precarga de nitrógeno (' + factor + ' del arranque)', p(r.pn2Mca), u)}
           {fila(
             'Caudal mínimo de parada y tiempo de ciclo',
@@ -97,19 +91,6 @@ export default function EPControlPanel({ calc: r, unidad }: { calc: EpCalc; unid
             'β = (P₀+Patm)/(P_arr+Patm) − (P₀+Patm)/(P_par+Patm), presiones absolutas, P₀ = precarga',
           )}
           {fila('Volumen total del tanque hidroneumático', r.alfa > 0 ? f(r.vtk) : '—', 'L')}
-          {fila(
-            'Volumen adoptado (comercial o mínimo)',
-            r.alfa > 0 ? f(r.vtkAdoptado) : '—',
-            'L',
-            r.tanqueSel > 0 ? 'Tanque comercial elegido por el usuario.' : 'Mínimo calculado.',
-          )}
-          {fila(
-            'Volumen útil disponible del adoptado (α × adoptado)',
-            r.alfa > 0 ? f(r.vuDisp) : '—',
-            'L',
-          )}
-          {fila('Volumen útil requerido', f(r.vu), 'L')}
-          {fila('Verificación del tanque', estadoTanque(r), '')}
         </tbody>
       </table>
     </Card>

@@ -185,16 +185,17 @@ export function diagnosticarEpc(ep: EpcIn, datos: EpcDiagnosticValues) {
       ],
       FALid[0],
     );
-  if (!Number.isInteger(ep.nt) || ep.nt < 1 || ep.nt > MAX_BOMBAS)
+  // Como parseInt del HTML V24: parte entera; el tope MAX_BOMBAS solo evita combinaciones absurdas.
+  if (!(Math.trunc(ep.nt) >= 1))
     er(
-      `Bombas en trabajo: introduzca un entero entre 1 y ${MAX_BOMBAS}. Vista provisional con una bomba sin reserva.`,
+      'Bombas en trabajo debe ser ≥ 1 (se calcula con 1).',
       ['Típico: 2 bombas en trabajo para caudales medianos; 1 en edificaciones pequeñas.'],
       'nt',
       setP('nt', 1, 'Usar 1'),
     );
-  else if (!bombasValidas(ep.nt, ep.nr))
+  else if (!bombasValidas(Math.max(1, Math.trunc(ep.nt)), Math.max(0, Math.trunc(ep.nr))))
     er(
-      `Bombas en reserva: indique un entero no negativo. El montaje admite hasta ${MAX_BOMBAS} bombas en total. Vista provisional con una bomba sin reserva.`,
+      `El montaje admite hasta ${MAX_BOMBAS} bombas en total. Vista provisional con una bomba sin reserva.`,
       ['Revise el número de bombas en trabajo y en reserva.'],
       'nr',
     );
@@ -221,7 +222,7 @@ export function diagnosticarEpc(ep: EpcIn, datos: EpcDiagnosticValues) {
       'pmin',
       setP('pmin', L.confort, 'Usar confort'),
     );
-  if (!(Math.round(ep.nr) >= 1))
+  if (!(Math.trunc(ep.nr) >= 1))
     wa(
       'Sin bomba de reserva: los parámetros a garantizar exigen al menos 1.',
       ['Agregue al menos 1 bomba de reserva con alternancia y arranque automático por falla.'],
@@ -236,12 +237,6 @@ export function diagnosticarEpc(ep: EpcIn, datos: EpcDiagnosticValues) {
       ],
       'ciclos',
       setP('ciclos', 20, 'Usar 20'),
-    );
-  if (ep.ciclos > 20)
-    wa(
-      'Arranques por hora por encima de 20: verifique el máximo del motor y del variador.',
-      ['El dato del fabricante manda; si admite menos, baje los ciclos y el tanque crecerá.'],
-      'ciclos',
     );
   if (!(ep.etab > 0 && ep.etab <= 1 && ep.etam > 0 && ep.etam <= 1))
     er(

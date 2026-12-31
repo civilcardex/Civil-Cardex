@@ -3,13 +3,13 @@
  *  a mano contra el HTML de referencia). Caso red + variante cisterna. */
 import { describe, expect, it } from 'vitest';
 import { calcularEpc, EP_MATS, type EpcIn } from '../epEngine.ts';
-import { sugerirPotencia } from '../epCatalog.ts';
+import { EP_POT_MAX, kwAHp, sugerirPotencia } from '../epCatalog.ts';
 import { svgSetpoint } from '../epSvgSetpoint.ts';
 import { svgMontaje } from '../epSvgMontaje.ts';
 import { apMatch } from '../epAparatos.ts';
 import { evaluarPmax } from '../epDiagnostics.ts';
 import { epEngineIn, calcEpc } from '../epAdapter.ts';
-import type { EPData } from '../EPShared.ts';
+import { EP_DEFAULTS, type EPData } from '../EPShared.tsx';
 
 const base: EpcIn = {
   modo: 'red',
@@ -70,15 +70,15 @@ describe('motor EPC — prueba de aceptación de la HU (caso red)', () => {
     expect(R.hcero).toBeCloseTo(51, 0);
   });
   it('NPSH disponible 19,82 m (0 msnm, 20 °C)', () => expect(R.npshd).toBeCloseTo(19.82, 1));
-  it('Qb 6,40. mecánica de diseño 7,30 HP. motor 7,5 HP (5,59 kW)', () => {
+  it('Qb 6,40. P al freno 6,49 HP. Potencia sugerida 8,11 HP. motor 10 HP (7,5 kW)', () => {
     expect(R.qb).toBeCloseTo(6.4, 2);
-    // Potencia AL EJE × FS (sin η_motor): 8,11 histórico ÷ 0,90 = 7,30 HP.
-    expect(R.pins).toBeCloseTo(7.3, 1);
-    expect(R.pbhp).toBeCloseTo(7.3 / 1.25, 1);
-    // Entrada eléctrica = al eje ÷ η_motor (sin FS).
-    expect(R.peleKw).toBeCloseTo((R.pbhp * 0.7457) / 0.9, 1);
-    expect(R.potComHp).toBe(7.5);
-    expect(R.potComKw).toBeCloseTo(5.59275, 6);
+    // Como V24: P al freno = P_hid ÷ (η_b × η_m) y la sugerida = freno × FS.
+    expect(R.pins).toBeCloseTo(8.11, 1);
+    expect(R.pbhp).toBeCloseTo(8.11 / 1.25, 1);
+    // La entrada eléctrica coincide con la potencia absorbida (ya incluye η_m).
+    expect(R.peleKw).toBeCloseTo(R.pb / 1000, 6);
+    expect(R.potComHp).toBe(10);
+    expect(R.potComKw).toBeCloseTo(7.5, 6);
   });
   it('Tanque 449 L. precarga N₂ 50,4 m.c.a.', () => {
     expect(R.vtk).toBeCloseTo(449, 0);
@@ -107,7 +107,7 @@ describe('motor EPC — variante cisterna de la HU', () => {
 
   it('HMT 61,85 m', () => expect(R.hmt).toBeCloseTo(61.85, 1));
   it('NPSH 7,90 m', () => expect(R.npshd).toBeCloseTo(7.9, 1));
-  it('Motor 10 HP (mecánica de diseño sin η_motor)', () => expect(R.potComHp).toBe(10));
+  it('Motor 12,5 HP', () => expect(R.potComHp).toBe(12.5));
   it('Cisterna 2 × 3,80 × 1,90 m. H 5,25 m. 75,7 m³ construidos', () => {
     expect(R.cis?.nC).toBe(2);
     expect(R.cis?.lC).toBeCloseTo(3.8, 2);
@@ -293,12 +293,14 @@ describe('plan EPC — regresiones I2', () => {
       R.alertas.some((a) => a.tipo === 'er' && a.msg.includes('no existe en el catálogo')),
     ).toBe(true);
   });
-  it('05. cambiar η_motor solo mueve la eléctrica, no el eje ni la selección mecánica', () => {
+  it('05. cambiar η_motor cambia P al freno, sugerida y eléctrica como V24 (HMT y P hidráulica no)', () => {
     const a = calcularEpc(base);
     const b = calcularEpc({ ...base, etam: 0.8 });
-    expect(b.pb).toBeCloseTo(a.pb, 6);
-    expect(b.pins).toBeCloseTo(a.pins, 6);
-    expect(b.peleKw).toBeCloseTo((a.peleKw * 0.9) / 0.8, 4);
+    expect(b.phid).toBeCloseTo(a.phid, 6);
+    expect(b.hmt).toBeCloseTo(a.hmt, 6);
+    expect(b.pb).toBeCloseTo((a.pb * 0.9) / 0.8, 4);
+    expect(b.pins).toBeCloseTo((a.pins * 0.9) / 0.8, 4);
+    expect(b.peleKw).toBeCloseTo(b.pb / 1000, 6);
   });
   it('10. parada vs máxima: el aviso muestra parada frente a máximo (nunca HMT)', () => {
     const R = calcularEpc({ ...base, poffmax: 50 });
@@ -422,31 +424,37 @@ describe('plan EPC — fase 0/1', () => {
 
 /* Plan EPC (fases P1-P7): potencia por serie, curva del fabricante y paralelo. */
 describe('plan EPC — potencia (P1-P7)', () => {
-  it('P7/I1: caso de referencia reproducible (7,30 HP de diseño, motor 7,5 HP / 5,59 kW)', () => {
-    expect(R_pins()).toBeCloseTo(7.3, 1);
+  it('P7/I1: caso de referencia reproducible (P al freno 6,49 HP, sugerida 8,11 HP, motor 10 HP / 7,50 kW)', () => {
+    expect(R_pins()).toBeCloseTo(8.11, 1);
     function R_pins(): number {
       return calcularEpc(base).pins;
     }
     const r = calcularEpc(base);
     expect(r.potReqHp).toBe(r.pins);
-    expect(r.potSugHp).toBe(7.5);
-    expect(r.potComKw).toBeCloseTo(5.59275, 6);
+    expect(r.potSugHp).toBe(10);
+    expect(r.potComKw).toBeCloseTo(7.5, 6);
     expect(r.seriePot).toBe('nema');
     expect(r.fsAplicado).toBe(true);
   });
-  it('P3: serie IEC elige por kW (7,30 HP = 5,44 kW → 5,5 kW)', () => {
+  it('P3: serie IEC elige por kW (8,11 HP = 6,05 kW → 7,5 kW)', () => {
     const r = calcularEpc({ ...base, seriePot: 'iec' });
     expect(r.seriePot).toBe('iec');
-    expect(r.potSugKw).toBe(5.5);
-    expect(r.potComKw).toBe(5.5);
-    expect(r.potComHp).toBeCloseTo(5.5 / 0.7457, 6);
-    expect(r.potMargenPct).toBeCloseTo(((5.5 - r.potReqKw) / r.potReqKw) * 100, 6);
+    expect(r.potSugKw).toBe(7.5);
+    expect(r.potComKw).toBe(7.5);
+    expect(r.potComHp).toBeCloseTo(7.5 / 0.7457, 6);
+    expect(r.potMargenPct).toBeCloseTo(((7.5 - r.potReqKw) / r.potReqKw) * 100, 6);
+    expect(EP_POT_MAX.iec.kw).toBe(315);
+    expect(sugerirPotencia(0, 300, 'iec')).toEqual({
+      hp: kwAHp(315),
+      kw: 315,
+      fuera: false,
+    });
   });
   it('P3: IEC justo por debajo/en el límite/por encima de un escalón', () => {
-    // Requisito exacto en kW: pins 7,30 HP × 0,7457 ≈ 5,44 kW → 5,5.
+    // Requisito en kW: pins 8,11 HP × 0,7457 ≈ 6,05 kW → 7,5.
     const r = calcularEpc({ ...base, seriePot: 'iec' });
-    expect(r.potReqKw).toBeCloseTo(5.44, 1);
-    // Con FS menor el requisito baja al escalón 5,5 igual; con 1,5 sube a 7,5 kW.
+    expect(r.potReqKw).toBeCloseTo(6.05, 1);
+    // Con FS 1,5 el requisito sube pero sigue en 7,5 kW.
     expect(calcularEpc({ ...base, seriePot: 'iec', fs: 1.5 }).potSugKw).toBe(7.5);
     // Fuera de catálogo IEC: requisito enorme.
     const big = calcularEpc({ ...base, seriePot: 'iec', qac: 500, fs: 2 });
@@ -473,15 +481,15 @@ describe('plan EPC — potencia (P1-P7)', () => {
   it('5,55 kW caben en 7,5 HP pero superan el escalón IEC de 5,5 kW', () => {
     expect(sugerirPotencia(5.55 / 0.7457, 5.55, 'nema').hp).toBe(7.5);
     expect(sugerirPotencia(5.55 / 0.7457, 5.55, 'iec').kw).toBe(7.5);
-    expect(calcularEpc({ ...base, potSel: 7.5 }).potComKw).toBeCloseTo(5.59275, 6);
+    expect(calcularEpc({ ...base, potSel: 7.5 }).potComKw).toBeCloseTo(5.5, 6);
   });
   it('P5: motor que cubre el diseño pero no la curva se detecta', () => {
     const ok = calcularEpc({ ...base, modBomba: 'X-100', potMaxCurvaHp: 6 });
     expect(ok.curvaEstado).toBe('cumple');
-    expect(ok.predimensionamiento).toBe(true);
-    expect(calcularEpc({ ...base, potMaxCurvaHp: 6, opMin: 1 }).predimensionamiento).toBe(true);
+    expect(ok.predimensionamiento).toBe(false);
+    expect(calcularEpc({ ...base, potMaxCurvaHp: 6, opMin: 1 }).predimensionamiento).toBe(false);
     expect(ok.curvaCaso).toContain('X-100');
-    const corto = calcularEpc({ ...base, modBomba: 'X-100', potMaxCurvaHp: 9 });
+    const corto = calcularEpc({ ...base, modBomba: 'X-100', potMaxCurvaHp: 12 });
     expect(corto.curvaEstado).toBe('no-cumple');
     expect(
       corto.alertas.some((a) => a.tipo === 'er' && a.msg.includes('máxima potencia absorbida')),
@@ -496,7 +504,7 @@ describe('plan EPC — potencia (P1-P7)', () => {
     const r = calcularEpc({ ...base, opMin: 1 });
     expect(r.opMin).toBe(1);
     expect(r.opPeor?.n).toBe(1);
-    expect(r.opPeor?.pinsHp).toBeCloseTo(14.6, 0);
+    expect(r.opPeor?.pinsHp).toBeCloseTo(16.22, 1);
     expect(
       r.alertas.some((a) => a.tipo === 'wa' && a.msg.includes('en operación la potencia')),
     ).toBe(true);
@@ -505,16 +513,17 @@ describe('plan EPC — potencia (P1-P7)', () => {
   it('P2: totales por servicio e instalado y demanda eléctrica', () => {
     const r = calcularEpc(base);
     expect(r.potSvcHpTot).toBeCloseTo(r.pins * 2, 6);
-    expect(r.potInstHpTot).toBeCloseTo(7.5 * 3, 6);
+    expect(r.potInstHpTot).toBeCloseTo(r.potComHp * 3, 6);
     expect(r.peleKwSvcTot).toBeCloseTo(r.peleKw * 2, 6);
     expect(r.peleKwInstTot).toBeCloseTo(r.peleKw * 3, 6);
   });
-  it('P1: cambiar solo η_motor no mueve el eje ni la selección (ya existía) y el diagnóstico usa el motor', () => {
+  it('P1: cambiar solo η_motor cambia P al freno, sugerida y eléctrica como el HTML V24', () => {
     const a = calcularEpc(base);
     const b = calcularEpc({ ...base, etam: 0.8 });
-    expect(b.pins).toBe(a.pins);
-    expect(b.potComHp).toBe(a.potComHp);
-    expect(b.peleKw).not.toBe(a.peleKw);
+    expect(b.phid).toBeCloseTo(a.phid, 6);
+    expect(b.pins).not.toBe(a.pins);
+    expect(b.pins).toBeCloseTo((a.pins * 0.9) / 0.8, 4);
+    expect(b.peleKw).toBeGreaterThan(a.peleKw);
   });
 });
 
@@ -525,6 +534,22 @@ describe('plan EPC — matriz I2 restante', () => {
     const b = epEngineIn({ qac: '12.8' } as unknown as EPData);
     expect(a.qac).toBeCloseTo(12.8, 6);
     expect(b.qac).toBe(a.qac);
+  });
+  it('adaptador como V() del HTML: vacío/0 no se sustituye por default (los defaults van en EP_DEFAULTS)', () => {
+    const vacio = epEngineIn({} as unknown as EPData);
+    expect(vacio.qminp).toBe(0);
+    expect(vacio.ciclos).toBe(0);
+    expect(vacio.etab).toBe(0);
+    expect(vacio.etam).toBe(0);
+    expect(vacio.fs).toBe(0);
+    expect(vacio.vsuc).toBe(0);
+    expect(vacio.vimp).toBe(0);
+    const d = epEngineIn(EP_DEFAULTS);
+    expect(d.qminp).toBe(10);
+    expect(d.ciclos).toBe(20);
+    expect(d.etab).toBeCloseTo(0.72, 6);
+    expect(d.vsuc).toBeCloseTo(1.2, 6);
+    expect(d.vimp).toBeCloseTo(2, 6);
   });
   it('07. material sin equivalencia comercial: manual inválido cae a auto sin ocultarlo', () => {
     const R = calcularEpc({ ...base, mat: 'pvc40', dnSucSel: 315 });
@@ -575,5 +600,25 @@ describe('plan EPC — esquemas', () => {
     expect(svg).toContain('máx sin VRP 20');
     const firstTextX = Number(/<text x="([\d.]+)"/.exec(svg)?.[1] ?? -1);
     expect(firstTextX).toBeGreaterThanOrEqual(0);
+  });
+  it('setpoint: datos ausentes (NaN) se dibujan como 0, sin NaN ni etiquetas fuera', () => {
+    const R = calcularEpc({ ...base, zbomba: NaN, ztop: NaN, poffmax: null });
+    const svg = svgSetpoint(R, 'mca');
+    expect(svg).not.toContain('NaN');
+    expect(svg).toContain('mín 0.0');
+    expect(svg).toContain('arranque 0.0');
+    expect(svg).toContain('parada 0.0');
+    expect(svg).toContain('P objetivo 0.0');
+  });
+  it('geometría ausente (NaN): potencias 0 y motor comercial 0,25 HP sin alertas NaN', () => {
+    const R = calcularEpc({ ...base, zbomba: NaN, ztop: NaN });
+    expect(R.pins).toBe(0);
+    expect(R.pinkw).toBe(0);
+    expect(R.potComHp).toBe(0.25);
+    expect(R.potComKw).toBe(0.18);
+    expect(R.potFueraCatalogo).toBe(false);
+    expect(R.alertas.some((a) => a.msg.includes('NaN'))).toBe(false);
+    expect(sugerirPotencia(NaN, NaN, 'nema')).toEqual({ hp: 0.25, kw: 0.18, fuera: false });
+    expect(sugerirPotencia(NaN, NaN, 'iec')).toMatchObject({ kw: 0.18, fuera: false });
   });
 });

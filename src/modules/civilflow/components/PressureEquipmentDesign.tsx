@@ -17,79 +17,10 @@ import { type EpUn } from './ep/epUnidades.ts';
 import { getActiveProyectoId } from '../services/storageService.ts';
 import { guardaConReintento } from '../../../utils/saveToCloud.ts';
 import { loadEpDatos, saveEpDatos } from '../services/epService.ts';
-import { calcEpc } from './ep/epAdapter.ts';
 
-/** Página de cada dato. En cisterna la potencia se edita en Control y tanque. */
-const CAMPO_PAGINA: Record<string, number> = {
-  qac: 0,
-  hfac: 0,
-  pred: 0,
-  pmin: 0,
-  pmax: 0,
-  zbomba: 0,
-  ztop: 0,
-  poffmax: 0,
-  apsel: 0,
-  nt: 0,
-  nr: 0,
-  margen: 0,
-  dif: 0,
-  qminp: 0,
-  ciclos: 0,
-  etab: 0,
-  etam: 0,
-  fs: 0,
-  vsuc: 0,
-  vimp: 0,
-  mat: 0,
-  diametros: 0,
-  npshr: 0,
-  potMaxCurva: 0,
-  tanqueSel: 0,
-  opMin: 0,
-  'cis-hu': 0,
-  diasauto: 0,
-  vincendio: 0,
-  zcis: 0,
-  hfcis: 0,
-  'cis-qa': 0,
-};
-/** Campo de incidencia → fragmento del aria-label del control a enfocar. */
-const CAMPO_ARIA: Record<string, string> = {
-  qac: 'Caudal de diseño',
-  hfac: 'Pérdidas de carga en la red',
-  pred: 'Presión en la succión',
-  pmin: 'Presión mínima del aparato',
-  pmax: 'Presión máxima del sistema',
-  zbomba: 'Cota de la descarga',
-  ztop: 'Cota del aparato crítico',
-  poffmax: 'Presión de parada máxima admisible',
-  nt: 'Bombas en trabajo',
-  nr: 'Bombas en reserva',
-  margen: 'Margen sobre la presión mínima',
-  dif: 'Banda de control del variador',
-  qminp: 'Caudal mínimo de parada',
-  ciclos: 'Arranques por hora máximos',
-  etab: 'Eficiencia de la bomba',
-  etam: 'Eficiencia del motor',
-  fs: 'Factor de seguridad',
-  vsuc: 'Velocidad de succión',
-  vimp: 'Velocidad de impulsión',
-  mat: 'Material de la tubería',
-  diametros: 'Diámetro',
-  npshr: 'NPSH requerido',
-  potSel: 'Potencia comercial',
-  potSelKw: 'Potencia comercial',
-  potMaxCurva: 'Potencia máxima de la curva del fabricante',
-  tanqueSel: 'Volumen comercial del tanque',
-  opMin: 'Bombas mínimas en operación',
-  'cis-hu': 'Días de autonomía',
-  diasauto: 'Días de autonomía',
-  vincendio: 'Reserva contra incendio',
-  zcis: 'Nivel mínimo de la cisterna',
-  hfcis: 'Pérdidas de carga en la succión',
-  'cis-qa': 'Q acometida',
-};
+// Diseño del Equipo de Presión (redes 'ep'): nav de 3 páginas (Datos · Cálculo · Control) en
+// ambos modos. La página Cisterna se retiró (su contenido vive en la tabla 3 de la primera
+// página y en el modal «Usos y geometría»), igual que la página Esquema del P&ID de montaje.
 
 /** Estado EP (Equipo de Presion) sincronizado con la BD (ep_datos_proyecto, 1:1 con el proyecto) — compartido por el diseño EP (Equipo de Presion) en Redes y el esquema
  * solo-lectura en la sub-pestaña de Isometría, para que ambos vean/editen el MISMO dato. */
@@ -171,9 +102,8 @@ export default function PressureEquipmentDesign() {
    *  todas las páginas; el motor y la BD siguen en m.c.a. Persistida por navegador. */
   const [unidad, setUnidad] = usePersistedState<EpUn>('ep_unidad', 'mca');
   const isRed = ep.modo === 'red';
-  // Los MISMOS diagnósticos del motor que gatean la memoria: la pantalla no puede callar
-  // un error bloqueante que Informes sí conoce (una sola fuente).
-  const alertas = useMemo(() => calcEpc(ep).alertas, [ep]);
+  /* Los diagnósticos del motor NO se muestran aquí: se trasladaron a la pestaña de Informes,
+   *  en el chip «EQUIPO PRESIÓN» (epAvisos / epAlertas en equipmentRows.ts). */
 
   /* Barra superior y modales de referencia VIVEN AQUÍ (no en la página 1): deben estar en
    *  todas las páginas del EPC. Los estados de cada modal se comparten con los campos ⓘ. */
@@ -183,10 +113,10 @@ export default function PressureEquipmentDesign() {
   const [cisAbierto, setCisAbierto] = useState(false);
   const [guiaAbierta, setGuiaAbierta] = useState(false);
   const [focoGuia, setFocoGuia] = useState<string | null>(null);
-  const verGuia = useCallback((g: string): void => {
+  const verGuia = (g: string): void => {
     setFocoGuia(g);
     setGuiaAbierta(true);
-  }, []);
+  };
   const pickAparato = (i: number): void => {
     updEP('apsel', String(i));
     const lim = apLim(i);
@@ -212,111 +142,35 @@ export default function PressureEquipmentDesign() {
     }
   };
 
-  // «Ir al dato» (H): la incidencia sabe su campo (`go`); aquí se abre la página que lo
-  // contiene y se enfoca el control por su aria-label. No modifica ningún dato.
-  const irAlDato = useCallback(
-    (go: string): void => {
-      if (go === 'potSel' || go === 'potSelKw') setPage(isRed ? 2 : 5);
-      else if (CAMPO_PAGINA[go] !== undefined) setPage(1);
-      const aria = CAMPO_ARIA[go];
-      if (!aria) return;
-      setTimeout(() => {
-        const el = document.querySelector(`[aria-label*="${aria}"]`);
-        if (el instanceof HTMLElement) {
-          el.scrollIntoView({ block: 'center' });
-          el.focus?.();
-        }
-      }, 60);
-    },
-    [isRed],
-  );
-
-  const pages = useMemo(() => {
-    const entrada = {
-      t: 'Datos y equipo',
-      icon: '/iconos_civilflow/diseno_redes/general/datos_de_entrada.webp',
-      c: (
-        <EPInputPage
-          ep={ep}
-          updEP={updEP}
-          unidad={unidad}
-          onVerGuia={verGuia}
-          onImportar={() => setImpAbierto(true)}
-          onCisterna={() => setCisAbierto(true)}
-        />
-      ),
-    };
-    const cisterna = {
-      t: 'Cisterna',
-      icon: '/iconos_civilflow/diseno_redes/equipos/succion_cisterna.webp',
-      c: (
-        <EPVerificationPage
-          section="cisterna"
-          ep={ep}
-          updEP={updEP}
-          unidad={unidad}
-          onGo={irAlDato}
-        />
-      ),
-    };
-    return [
-      entrada,
-      // Cisterna: página propia en modo cisterna (6 vistas); en red se omite (5 vistas).
-      ...(!isRed ? [cisterna] : []),
+  const pages = useMemo(
+    () => [
       {
-        t: 'Hidráulica y potencia',
+        t: 'Datos y equipo',
         icon: '/iconos_civilflow/diseno_redes/general/datos_de_entrada.webp',
         c: (
-          <EPVerificationPage
-            section="params"
+          <EPInputPage
             ep={ep}
             updEP={updEP}
             unidad={unidad}
-            onGo={irAlDato}
+            onVerGuia={verGuia}
+            onImportar={() => setImpAbierto(true)}
+            onCisterna={() => setCisAbierto(true)}
           />
         ),
       },
       {
-        t: 'Diámetros y montaje',
-        icon: '/iconos_civilflow/diseno_redes/equipos/diametros_velocidades.webp',
-        c: (
-          <EPVerificationPage
-            section="diametros"
-            ep={ep}
-            updEP={updEP}
-            unidad={unidad}
-            onGo={irAlDato}
-          />
-        ),
+        t: 'Hidráulica y potencia',
+        icon: '/iconos_civilflow/diseno_redes/general/datos_de_entrada.webp',
+        c: <EPVerificationPage section="params" ep={ep} updEP={updEP} unidad={unidad} />,
       },
       {
         t: 'Control y tanque',
         icon: '/iconos_civilflow/diseno_redes/equipos/setpoint_tanque.webp',
-        c: (
-          <EPVerificationPage
-            section="control"
-            ep={ep}
-            updEP={updEP}
-            unidad={unidad}
-            onGo={irAlDato}
-          />
-        ),
+        c: <EPVerificationPage section="control" ep={ep} updEP={updEP} unidad={unidad} />,
       },
-      {
-        t: 'Verificaciones',
-        icon: '/iconos_civilflow/diseno_redes/general/datos_de_entrada.webp',
-        c: (
-          <EPVerificationPage
-            section="checks"
-            ep={ep}
-            updEP={updEP}
-            unidad={unidad}
-            onGo={irAlDato}
-          />
-        ),
-      },
-    ];
-  }, [ep, updEP, unidad, isRed, verGuia, irAlDato]);
+    ],
+    [ep, updEP, unidad],
+  );
 
   const pagina = Math.min(page, pages.length);
 
@@ -347,47 +201,14 @@ export default function PressureEquipmentDesign() {
         updEP={updEP}
         unidad={unidad}
         setUnidad={setUnidad}
-        onGuia={() => setGuiaAbierta(!guiaAbierta)}
+        onGuia={() => {
+          // Abrir desde la barra muestra el esquema sin resaltado previo.
+          if (!guiaAbierta) setFocoGuia(null);
+          setGuiaAbierta(!guiaAbierta);
+        }}
         onAparatos={() => setApaAbierto(true)}
         onSimbologia={() => setSimAbierto(true)}
       />
-      {alertas.length > 0 ? (
-        <div
-          aria-live="polite"
-          aria-label="Diagnósticos del cálculo EPC"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 3,
-            maxHeight: 132,
-            overflowY: 'auto',
-            padding: '2px 4px',
-            fontSize: 12,
-            lineHeight: 1.35,
-          }}
-        >
-          {alertas.map((a, i) => (
-            <div
-              key={`${a.tipo}-${i}`}
-              style={{
-                color:
-                  a.tipo === 'er' ? 'var(--err)' : a.tipo === 'wa' ? 'var(--warn)' : 'var(--txt4)',
-              }}
-            >
-              <b>
-                {a.tipo === 'er'
-                  ? '✗ No cumple'
-                  : a.tipo === 'wa'
-                    ? '⚠ Advertencia'
-                    : 'ℹ Recomendación'}
-                :
-              </b>{' '}
-              {a.msg}
-              {a.h.length > 0 ? <span className="ep-dim"> {a.h.join(' · ')}</span> : null}
-            </div>
-          ))}
-        </div>
-      ) : null}
       <div className="cf-network-sheet" style={{ padding: 6 }}>
         {pages[pagina - 1].c}
       </div>
@@ -401,14 +222,16 @@ export default function PressureEquipmentDesign() {
         cisAbierto={cisAbierto}
         guiaAbierta={guiaAbierta}
         focoGuia={focoGuia}
-        setFocoGuia={setFocoGuia}
         cargarPerfil={cargarPerfil}
         pickAparato={pickAparato}
         onCerrarImp={() => setImpAbierto(false)}
         onCerrarApa={() => setApaAbierto(false)}
         onCerrarSim={() => setSimAbierto(false)}
         onCerrarCis={() => setCisAbierto(false)}
-        onCerrarGuia={() => setGuiaAbierta(false)}
+        onCerrarGuia={() => {
+          setGuiaAbierta(false);
+          setFocoGuia(null);
+        }}
       />
     </div>
   );

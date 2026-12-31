@@ -24,13 +24,13 @@
 }
 .ep-campo-tab th,
 .ep-campo-tab td {
-  padding: 0 4px;
+  padding: 1px 4px;
 }
 .ep-campo-tab thead th:nth-child(1) {
-  width: 52%;
+  width: 54%;
 }
 .ep-campo-tab thead th:nth-child(2) {
-  width: 34%;
+  width: 32%;
 }
 .ep-campo-tab thead th:nth-child(3) {
   width: 14%;
@@ -57,22 +57,45 @@
 .ep-campo-tab .ep-campo-in select {
   width: 100%;
   box-sizing: border-box;
-  font-size: 14px;
+  font-size: 13px;
   padding: 1px 3px;
-  /* Mismo aspecto que el bloque 7: cifra como texto, no como caja de formulario. */
+  /* Mismo aspecto que el bloque 7: cifra en mono, negrita y centrada. */
   font-family: var(--mono);
   font-weight: 700;
   text-align: center;
   color: var(--txt);
-  border-color: transparent;
+  border: 1px solid transparent;
   background: transparent;
+  border-radius: 3px;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
-/* La caja aparece solo al editar (foco) o al abrir el desplegable. */
-.ep-campo-tab .ep-campo-in input:focus,
-.ep-campo-tab .ep-campo-in select:focus,
-.ep-campo-tab .ep-campo-in select:hover {
-  border-color: var(--line);
+/* EDITAR encendido = caja visible (borde + fondo), como `celdaEditable` de RCI; apagado
+ *  (disabled) = texto plano sin caja, mismo ancho para que no salte la fila. */
+.ep-campo-tab .ep-campo-in input:not(:disabled),
+.ep-campo-tab .ep-campo-in select:not(:disabled) {
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  cursor: text;
+}
+.ep-campo-tab .ep-campo-in select:not(:disabled) {
+  cursor: pointer;
+}
+.ep-campo-tab .ep-campo-in input:not(:disabled):focus,
+.ep-campo-tab .ep-campo-in select:not(:disabled):focus {
+  border-color: var(--acc2);
   background: var(--bg3);
+  outline: none;
+}
+.ep-campo-tab .ep-campo-in input:disabled,
+.ep-campo-tab .ep-campo-in select:disabled {
+  border: 1px solid transparent;
+  background: transparent;
+  opacity: 1;
+  color: var(--txt);
+  cursor: default;
+  user-select: none;
 }
 .ep-campo-tab .ep-campo-u {
   font-size: 10.5px;
@@ -317,8 +340,12 @@
   color: var(--txt);
 }
 .ep-sel-10 {
-  font-size: 10px;
-  padding: 4px 6px;
+  /* Misma fuente que las columnas de valor (13 px), centrada y a todo el ancho de su celda. */
+  font-size: 13px;
+  padding: 4px 8px;
+  width: 100%;
+  text-align: center;
+  text-align-last: center;
 }
 .ep-bold {
   font-weight: 700;

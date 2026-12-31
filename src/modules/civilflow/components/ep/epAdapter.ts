@@ -47,13 +47,15 @@ export function epEngineIn(ep: EPData): EpcIn {
     temp: n(ep.temp) || 20,
     margen: n(ep.margen),
     dif: n(ep.dif),
-    qminp: n(ep.qminp) || 10,
-    ciclos: n(ep.ciclos) || 20,
-    etab: n(ep.etab) || 0.72,
-    etam: n(ep.etam) || 0.9,
-    fs: n(ep.fs) || 1.25,
-    vsuc: n(ep.vsuc) || 1.2,
-    vimp: n(ep.vimp) || 2,
+    // Como V() del HTML V24: vacío o 0 vale 0 (el motor y los diagnósticos deciden).
+    // Los valores iniciales los pone EP_DEFAULTS, no el adaptador.
+    qminp: n(ep.qminp),
+    ciclos: n(ep.ciclos),
+    etab: n(ep.etab),
+    etam: n(ep.etam),
+    fs: n(ep.fs),
+    vsuc: n(ep.vsuc),
+    vimp: n(ep.vimp),
     nt: n(ep.nt),
     nr: n(ep.nr),
     mat: ep.mat || 'pvc40',
@@ -74,20 +76,22 @@ export function epEngineIn(ep: EPData): EpcIn {
     potSel: n(ep.potSel),
     seriePot: g(ep.seriePot) === 'iec' ? 'iec' : 'nema',
     potSelKw: n(g(ep.potSelKw)),
-    fsJust: g(ep.fsJust),
-    fsIncluido: g(ep.fsIncluido) === 'true',
-    modBomba: g(ep.modBomba),
-    potMaxCurvaHp: nO(ep.potMaxCurva),
-    velBomba: nO(ep.velBomba),
-    opMin: nO(ep.opMin),
-    dnSucSel: n(ep.dnsuc),
-    dnImpSel: n(ep.dnimp),
-    dnBsucSel: n(g(ep.dnBsuc)),
-    dnBimpSel: n(g(ep.dnBimp)),
+    // Campos heredados que ya no tienen control en la vista de 3 páginas: se dejan en su
+    // valor neutro para que un dato viejo no dispare diagnósticos o cambios invisibles.
+    fsJust: '',
+    fsIncluido: false,
+    modBomba: '',
+    potMaxCurvaHp: null,
+    velBomba: null,
+    opMin: null,
+    dnSucSel: 0,
+    dnImpSel: 0,
+    dnBsucSel: 0,
+    dnBimpSel: 0,
     npshr: nO(ep.npshr),
-    pn2Pct: n(g(ep.pn2Pct)) || 90,
-    tanqueSel: n(g(ep.tanqueSel)),
-    hfSucMan: nO(g(ep.hfsuc)),
+    pn2Pct: 90,
+    tanqueSel: 0,
+    hfSucMan: null,
   };
 }
 
@@ -125,10 +129,10 @@ export interface EpCalc extends EpcR {
   HMT: number;
   HfCrit: number;
   Phid: number;
-  /** Al eje: hidráulica / η_bomba. */
+  /** P al freno: hidráulica ÷ (η_bomba × η_motor). */
   Pfreno_w: number;
   Pfreno_hp: number;
-  /** Entrada eléctrica del motor: al eje / η_motor (sin FS). */
+  /** Entrada eléctrica del motor: coincide con la potencia absorbida (sin FS). */
   Pelec_w: number;
   Pelec_kw: number;
   Pins_hp: number;

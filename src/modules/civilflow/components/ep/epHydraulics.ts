@@ -72,9 +72,13 @@ export function derivadasEpc(ep: EpcIn): {
   const red = ep.modo === 'red';
   const mat = EP_MATS[ep.mat] || EP_MATS.pvc40;
   const qd = Math.max(0, ep.qac);
-  const validas = bombasValidas(ep.nt, ep.nr);
-  const nt = validas ? ep.nt : 1;
-  const nr = validas ? ep.nr : 0;
+  // Como parseInt del HTML V24: parte entera (mín. 1 en trabajo, mín. 0 en reserva). El
+  // resguardo de MAX_BOMBAS evita generar millones de combinaciones con entradas absurdas.
+  const ntR = Math.max(1, Math.trunc(ep.nt) || 1);
+  const nrR = Math.max(0, Math.trunc(ep.nr) || 0);
+  const validas = Number.isFinite(ntR) && Number.isFinite(nrR) && ntR + nrR <= MAX_BOMBAS;
+  const nt = validas ? ntR : 1;
+  const nr = validas ? nrR : 0;
   const ntot = nt + nr;
   const qb = qd / nt;
   const ciclos = Math.max(1, ep.ciclos);

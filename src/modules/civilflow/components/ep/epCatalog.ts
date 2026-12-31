@@ -138,8 +138,8 @@ export const EP_MATS: Record<string, MatEpc> = {
   },
 };
 
-/** Potencias comerciales IEC/NEMA en HP con kW (port de POT_COM_HP/HP2KW del HTML — serie
- *  más completa que NEMA_HP del motor viejo: 0,25…150; NEMA_HP de calcs.ts solo vive para
+/** Potencias comerciales NEMA en HP (port de POT_COM_HP/HP2KW del HTML — serie más completa
+ *  que NEMA_HP del motor viejo: 0,25…150; NEMA_HP de calcs.ts solo vive para
  *  utils/equipmentRows.ts). */
 export const EP_POT_COM_HP = [
   0.25, 0.33, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 5.5, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50,
@@ -174,9 +174,8 @@ export const EP_HP2KW: Record<number, number> = {
   150: 110,
 };
 
-/** Potencias comerciales IEC en kW (serie métrica IEC 60072: la placa es la potencia
- *  AL EJE en kW; se compara contra la mecánica de diseño en kW, no contra HP).
- *  Ej: requisito 5,44 kW → 5,5 kW. */
+/** Potencias comerciales IEC en kW (serie normalizada completa hasta 315 kW). Se compara
+ *  contra la mecánica de diseño en kW, no contra HP. Ej: requisito 6,05 kW → 7,5 kW. */
 export const EP_POT_COM_KW_IEC = [
   0.18, 0.25, 0.37, 0.55, 0.75, 1.1, 1.5, 2.2, 3, 4, 5.5, 7.5, 11, 15, 18.5, 22, 30, 37, 45, 55, 75,
   90, 110, 132, 160, 200, 250, 315,
@@ -198,14 +197,19 @@ export function sugerirPotencia(
   reqKw: number,
   serie: SeriePot,
 ): { hp: number; kw: number; fuera: boolean } {
+  // Como V() del HTML V24: un requisito ausente o no finito vale 0 → catálogo completo desde
+  // el tamaño menor. Así el desplegable nunca se queda con una sola opción.
+  const reqHpOk = Number.isFinite(reqHp) ? Math.max(0, reqHp) : 0;
+  const reqKwOk = Number.isFinite(reqKw) ? Math.max(0, reqKw) : 0;
   if (serie === 'iec') {
-    const i = EP_POT_COM_KW_IEC.findIndex((kw) => kw >= reqKw - 1e-9);
+    const i = EP_POT_COM_KW_IEC.findIndex((kw) => kw >= reqKwOk - 1e-9);
     const kw = EP_POT_COM_KW_IEC[i < 0 ? EP_POT_COM_KW_IEC.length - 1 : i];
     return { hp: kwAHp(kw), kw, fuera: i < 0 };
   }
-  const i = EP_POT_COM_HP.findIndex((hp) => hp >= reqHp - 1e-9);
+  const i = EP_POT_COM_HP.findIndex((hp) => hp >= reqHpOk - 1e-9);
   const hp = EP_POT_COM_HP[i < 0 ? EP_POT_COM_HP.length - 1 : i];
-  return { hp, kw: hpAKw(hp), fuera: i < 0 };
+  // Tabla comercial histórica HP→kW (la misma del HTML V24): 7,5 HP → 5,5 kW.
+  return { hp, kw: EP_HP2KW[hp] ?? hpAKw(hp), fuera: i < 0 };
 }
 
 /** Máximo de cada serie (para el diagnóstico «fuera de catálogo»). */

@@ -1,12 +1,12 @@
-/** Potencia y selección comercial del motor EPC: potencia hidráulica (W), potencia al eje
+/** Potencia y selección comercial del motor EPC: potencia hidráulica (W), potencia al freno
  *  (W/HP), potencia mecánica de diseño con factor de seguridad (FS), entrada eléctrica,
  *  selección NEMA/IEC, margen, totales, curva del fabricante y puntos de operación en
- *  paralelo. Ej: Qb 6,4 L/s y HMT 49,93 m → 7,30 HP de diseño, motor 7,5 HP (5,59 kW). */
-import { hpAKw, kwAHp, sugerirPotencia, type SeriePot } from './epCatalog.ts';
+ *  paralelo. Ej: Qb 6,4 L/s y HMT 49,93 m → 8,11 HP de diseño, motor 10 HP (7,5 kW). */
+import { EP_HP2KW, kwAHp, sugerirPotencia, type SeriePot } from './epCatalog.ts';
 import type { EpcIn, EpcR } from './epTypes.ts';
 
-/** Potencias por bomba del motor: hidráulica (W), al eje (W y HP), mecánica de diseño (HP y kW)
- *  y entrada eléctrica (W y kW), más FS efectivo y si se aplicó. */
+/** Potencias por bomba del motor: hidráulica (W), P al freno (W y HP), mecánica de diseño
+ *  (HP y kW) y entrada eléctrica (W y kW), más FS efectivo y si se aplicó. */
 export interface EpcPotencias {
   fsAplicado: boolean;
   fsEfectivo: number;
@@ -19,18 +19,25 @@ export interface EpcPotencias {
   peleKw: number;
 }
 
-/** Potencias SEPARADAS: hidráulica → AL EJE (÷ η_bomba) → ELÉCTRICA (÷ η_motor); la de diseño
- *  es al eje × FS salvo que el fabricante ya haya incluido el margen (fsIncluido).
- *  Ej: Qb 6,4 L/s, HMT 49,93 m, ηb 0,72, ηm 0,90 y FS 1,25 → pins 7,30 HP. */
+/** Potencia al freno = hidráulica ÷ (η_bomba × η_motor); la de diseño es al freno × FS salvo
+ *  que el fabricante ya haya incluido el margen (fsIncluido). La entrada eléctrica coincide
+ *  con la potencia absorbida. Ej: Qb 6,4 L/s, HMT 49,93 m, ηb 0,72, ηm 0,90 y FS 1,25 →
+ *  pins 8,11 HP. */
 export function calcularPotencias(ep: EpcIn, qb: number, hmt: number): EpcPotencias {
   const fsAplicado = !(ep.fsIncluido === true);
-  const fsEfectivo = fsAplicado ? ep.fs : 1;
-  const phid = 1000 * 9.81 * (qb / 1000) * Math.max(hmt, 0);
-  const pb = ep.etab > 0 ? phid / ep.etab : 0;
+  const fsValido = Number.isFinite(ep.fs) ? ep.fs : 0;
+  const fsEfectivo = fsAplicado ? fsValido : 1;
+  // Como V() del HTML: si falta la geometría (HMT no finita) se calcula con 0 y el motor
+  // informa los datos faltantes; nunca se propaga NaN a potencias ni al motor comercial.
+  const altura = Number.isFinite(hmt) ? Math.max(hmt, 0) : 0;
+  const phid = 1000 * 9.81 * (qb / 1000) * altura;
+  // Como el HTML V24: P al freno = P_hid ÷ (η_bomba × η_motor), y la potencia sugerida
+  // del motor = P al freno × FS. La entrada eléctrica coincide con esa potencia absorbida.
+  const pb = ep.etab > 0 && ep.etam > 0 ? phid / (ep.etab * ep.etam) : 0;
   const pbhp = pb / 745.7;
   const pins = pbhp * fsEfectivo;
   const pinkw = (pb * fsEfectivo) / 1000;
-  const peleW = ep.etam > 0 ? pb / ep.etam : 0;
+  const peleW = pb;
   const peleKw = peleW / 1000;
   return { fsAplicado, fsEfectivo, phid, pb, pbhp, pins, pinkw, peleW, peleKw };
 }
@@ -48,7 +55,7 @@ export interface EpcPotenciaComercial {
 }
 
 /** Elige la potencia comercial en la serie NEMA (HP) o IEC (kW) y calcula el margen de la placa
- *  sobre el requisito. Ej: 7,30 HP de diseño en NEMA → potComHp 7,5 y potComKw 5,59. */
+ *  sobre el requisito. Ej: 8,11 HP de diseño en NEMA → potComHp 10 y potComKw 7,5. */
 export function seleccionarPotenciaComercial(
   ep: EpcIn,
   pins: number,
@@ -63,7 +70,12 @@ export function seleccionarPotenciaComercial(
       ? kwAHp(ep.potSelKw ?? 0)
       : (ep.potSel ?? 0)
     : sug.hp;
-  const potComKw = potManual ? (seriePot === 'iec' ? (ep.potSelKw ?? 0) : hpAKw(potComHp)) : sug.kw;
+  // Manual NEMA usa la tabla comercial HP→kW (como V24): 7,5 HP → 5,5 kW.
+  const potComKw = potManual
+    ? seriePot === 'iec'
+      ? (ep.potSelKw ?? 0)
+      : (EP_HP2KW[potComHp] ?? potComHp * 0.7457)
+    : sug.kw;
   const potOrigen: EpcR['potOrigen'] = potManual ? 'manual' : 'auto';
   const potMargenPct =
     seriePot === 'iec'
@@ -103,8 +115,8 @@ export function evaluarCurvaFabricante(
     potMaxCurvaHp != null
       ? `Punto de diseño de ${modBomba || 'del fabricante'}: Qb ${qb.toFixed(2)} L/s, HMT ${hmt.toFixed(1)} m, ${nt} bomba(s) en servicio`
       : null;
-  // Una potencia declarada no permite comprobar la intersección bomba–sistema.
-  const predimensionamiento = true;
+  // Sin ficha de curva la selección es predimensionamiento (como V24/374).
+  const predimensionamiento = potMaxCurvaHp == null;
   return { modBomba, potMaxCurvaHp, curvaEstado, curvaCaso, predimensionamiento };
 }
 
@@ -126,17 +138,19 @@ export function calcularOperacionParalelo(
   fsEfectivo: number,
 ): EpcOperacionParalelo {
   const opMin = ep.opMin != null && ep.opMin >= 1 && ep.opMin < nt ? Math.floor(ep.opMin) : null;
+  const altura = Number.isFinite(hmt) ? Math.max(hmt, 0) : 0;
   const opPuntos = Array.from({ length: nt }, (_, i) => {
     const n = i + 1;
     const qn = qd / n;
-    const phidN = 1000 * 9.81 * (qn / 1000) * Math.max(hmt, 0);
-    const pbN = ep.etab > 0 ? phidN / ep.etab : 0;
+    const phidN = 1000 * 9.81 * (qn / 1000) * altura;
+    // Mismo modelo que calcularPotencias: P al freno = P_hid ÷ (η_bomba × η_motor).
+    const pbN = ep.etab > 0 && ep.etam > 0 ? phidN / (ep.etab * ep.etam) : 0;
     return {
       n,
       qb: qn,
       pbhp: pbN / 745.7,
       pinsHp: (pbN / 745.7) * fsEfectivo,
-      peleKw: ep.etam > 0 ? pbN / ep.etam / 1000 : 0,
+      peleKw: pbN / 1000,
     };
   });
   // Peor caso solo sobre el rango declarado: sin opMin, el punto de diseño (nt).
@@ -147,7 +161,7 @@ export function calcularOperacionParalelo(
 }
 
 /** Totales del conjunto: potencia de diseño en servicio (HP), placa instalada (HP) y demanda
- *  eléctrica simultánea en servicio e instalada (kW). Ej: pins 7,3 HP con nt 2 → 14,6 HP. */
+ *  eléctrica simultánea en servicio e instalada (kW). Ej: pins 8,11 HP con nt 2 → 16,22 HP. */
 export function totalesPotencia(
   pins: number,
   potComHp: number,
@@ -180,7 +194,7 @@ export interface EpcPotencia
 
 /** Orquesta el bloque de potencia del motor: potencias → selección comercial → curva del
  *  fabricante → puntos en paralelo → totales.
- *  Ej: cálculo con Qb 6,4 L/s y HMT 49,93 m → pins 7,30 HP, potComHp 7,5 y potComKw 5,59. */
+ *  Ej: cálculo con Qb 6,4 L/s y HMT 49,93 m → pins 8,11 HP, potComHp 10 y potComKw 7,5. */
 export function calcularPotencia(
   ep: EpcIn,
   datos: { qd: number; qb: number; nt: number; ntot: number; hmt: number },

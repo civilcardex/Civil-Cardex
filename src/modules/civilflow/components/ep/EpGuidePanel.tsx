@@ -13,7 +13,6 @@ export function EpGuiaModal({
   apcrit,
   modo,
   foco,
-  setFoco,
   cerrar,
 }: {
   calc: EpcR;
@@ -21,7 +20,6 @@ export function EpGuiaModal({
   modo: 'red' | 'cisterna';
   /** Grupo resaltado actualmente ('g-hf', 'g-pm', …) o null. */
   foco: string | null;
-  setFoco: (g: string | null) => void;
   cerrar: () => void;
 }): React.JSX.Element {
   return (
@@ -45,16 +43,9 @@ export function EpGuiaModal({
             dangerouslySetInnerHTML={{ __html: svgGuia(calc, apcrit) }}
           />
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <p className="ep-dim" style={{ margin: 0, flex: 1 }}>
-            Referencia, no a escala. Los valores son los digitados.
-          </p>
-          {foco ? (
-            <button type="button" className="ep-btn-mini" onClick={() => setFoco(null)}>
-              Quitar resaltado
-            </button>
-          ) : null}
-        </div>
+        <p className="ep-dim" style={{ margin: 0 }}>
+          Referencia, no a escala. Los valores son los digitados.
+        </p>
       </div>
     </ModalShell>
   );

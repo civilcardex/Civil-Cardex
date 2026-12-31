@@ -103,9 +103,7 @@ export function EPDiametersBlock({ calc: r }: { calc: EpCalc }) {
     >
       <div className="ep-dim" style={{ padding: 6 }}>
         El diámetro ADOPTADO (interior) alimenta velocidad, pérdidas, NPSH, potencia y memoria.
-        «Auto» = primera opción comercial que cumple la velocidad objetivo; «Manual» = DN elegido en
-        la tabla del equipo. Diámetro interior: DN {r.dnSuc.dn} → {f(r.dnSuc.di)} mm (succión), DN{' '}
-        {r.dnImp.dn} → {f(r.dnImp.di)} mm (impulsión).
+        «Auto» = primera opción comercial que cumple la velocidad objetivo.
       </div>
     </Bloque>
   );
@@ -129,18 +127,6 @@ export default function EPParamsPanel({ calc: r, unidad }: Pick<Props, 'calc' | 
           [
             'Altura neta positiva de succión disponible',
             <span className={r.npshd < 3 ? 'ep-err' : undefined}>{f(r.npshd)}</span>,
-            'm',
-          ],
-          ['NPSH requerido por el fabricante', r.npshReq == null ? 'sin dato' : f(r.npshReq), 'm'],
-          [
-            'Margen de NPSH (disponible − requerido)',
-            r.npshMargen == null ? (
-              'pendiente'
-            ) : (
-              <span className={r.npshEstado === 'no-cumple' ? 'ep-err' : 'ep-ok'}>
-                {f(r.npshMargen)}
-              </span>
-            ),
             'm',
           ],
           ['Presión máxima del sistema', p(r.pmax), u],
@@ -190,12 +176,17 @@ export function EPPowerPanel({
   const sug = serie === 'iec' ? r.potSugKw : r.potSugHp;
   const com = serie === 'iec' ? r.potComKw : r.potComHp;
   const catalogo = serie === 'iec' ? EP_POT_COM_KW_IEC : EP_POT_COM_HP;
+  // Requisito ausente/no finito = 0 (V24): catálogo desde la primera opción, nunca una sola.
+  const reqSeguro = Number.isFinite(req) ? Math.max(0, req) : 0;
+  // Mismas opciones que el HTML V24: primeros 10 tamaños ≥ 0,6 × requisito (más la sugerida
+  // y la elegida, si no entran), en la serie activa (sin marca junto a HP/kW).
   const opciones = Array.from(
-    new Set([...catalogo.filter((v) => v >= req * 0.6).slice(0, 10), sug, com]),
+    new Set([...catalogo.filter((v) => v >= reqSeguro * 0.6).slice(0, 10), sug, com]),
   ).sort((a, b) => a - b);
-  // La selección manual se conserva aunque quede corta (origen lo distingue del auto);
-  // «Auto» vuelve a la sugerida de la serie. En IEC el manual viaja en kW.
-  const valorSel = r.potOrigen === 'manual' ? String(com) : 'auto';
+  /** Formato de V24 para las opciones: 2 decimales bajo 1, 1 decimal si es fraccionaria, 0 si es entera. */
+  const fOpcion = (v: number): string => v.toFixed(v < 1 ? 2 : v % 1 ? 1 : 0);
+  // La selección manual se conserva aunque quede corta; elegir la sugerida vuelve a automática.
+  const valorSel = String(com);
   const motor = (
     <select
       aria-label="Potencia comercial"
@@ -203,32 +194,22 @@ export function EPPowerPanel({
       className="ep-sel ep-sel-10"
       data-editing={editPComercial}
       value={valorSel}
-      style={{ color: com < req - 1e-9 ? 'var(--err)' : undefined }}
+      style={{ color: com < reqSeguro - 1e-9 ? 'var(--err)' : undefined }}
       onChange={(e) => {
-        if (e.target.value === 'auto') {
+        if (Number(e.target.value) === sug) {
           updEP('potSel', '');
           updEP('potSelKw', '');
         } else if (serie === 'iec') updEP('potSelKw', e.target.value);
         else updEP('potSel', e.target.value);
       }}
     >
-      <option value="auto">
-        Auto · {f(sug)} {un}
-      </option>
       {opciones.map((v) => (
         <option key={v} value={v}>
-          {f(v)} {un}
-          {v === sug ? ' ✓' : ''}
+          {fOpcion(v)} {un}
         </option>
       ))}
     </select>
   );
-  const estadoCurva =
-    r.curvaEstado === 'sin-dato'
-      ? 'sin ficha'
-      : r.curvaEstado === 'cumple'
-        ? `✓ cubre ${f(r.potMaxCurvaHp ?? 0)} HP`
-        : `✗ no cubre ${f(r.potMaxCurvaHp ?? 0)} HP`;
   return (
     <Bloque
       title={(r.isRed ? 6 : 7) + '. Bombas y potencia'}
@@ -236,10 +217,7 @@ export function EPPowerPanel({
       header={
         <div className="flex-row-6">
           <span className="ep-dim">
-            sugerido. {f(r.qb)} L/s a {f(r.hmt)} m por bomba
-            {r.predimensionamiento
-              ? ' · PREDIMENSIONAMIENTO · operación pendiente de verificar'
-              : ''}
+            sugerido. {f(r.qb)} L/s a {f(r.hmt)} m c/u
           </span>
           <EditButton edit={editPComercial} setEdit={setEditPComercial} />
         </div>
@@ -247,31 +225,11 @@ export function EPPowerPanel({
       rows={[
         ['Bombas en trabajo + reserva', r.nt + ' + ' + r.nr, 'ud'],
         ['Caudal por bomba', f(r.qb), 'L/s'],
-        ['Potencia hidráulica por bomba', f(r.phid), 'W'],
-        ['Potencia al eje por bomba (hidráulica ÷ η_b)', f(r.pbhp), 'HP'],
-        [
-          `Potencia mecánica de diseño por bomba (eje × FS${r.fsAplicado ? '' : ' · no aplicado (ya incluido)'})`,
-          f(r.pins),
-          'HP',
-        ],
-        ['Entrada eléctrica del motor por bomba (eje ÷ η_m)', f(r.peleKw), 'kW'],
-        [`Requisito de selección (${serie === 'iec' ? 'IEC' : 'NEMA'})`, f(req), un],
-        [`Potencia sugerida (${serie === 'iec' ? 'IEC' : 'NEMA'})`, f(sug), un],
-        ['Motor comercial', motor, serie === 'iec' ? f(r.potComHp) + ' HP' : f(r.potComKw) + ' kW'],
-        ['Origen de la potencia comercial', r.potOrigen === 'manual' ? 'Manual' : 'Automática', ''],
-        ['Margen de la placa sobre el requisito', f(r.potMargenPct), '%'],
-        ['Demanda mecánica en servicio (por bomba × nt)', f(r.potSvcHpTot), 'HP'],
-        ['Placa instalada total (× todas)', f(r.potInstHpTot), 'HP'],
-        ['Demanda eléctrica simultánea en servicio', f(r.peleKwSvcTot), 'kW'],
-        ['Potencia máxima declarada al eje', `${r.modBomba || 'sin modelo'}: ${estadoCurva}`, ''],
-        [
-          'Peor caso en paralelo (predim.)',
-          r.opMin != null && r.opPeor
-            ? `${r.opPeor.n} bomba(s): ${f(r.opPeor.pinsHp)} HP`
-            : 'operación normal (nt)',
-          '',
-        ],
-        ['Factor de seguridad', `${f(r.fs)}${r.fsJust ? ' — ' + r.fsJust : ''}`, 'dec'],
+        ['P al freno por bomba', f(r.pbhp), 'HP'],
+        ['Potencia sugerida (× F.S.)', f(r.pins), 'HP'],
+        ['Motor comercial', motor, f(r.potComKw) + ' kW'],
+        ['Colector de succión', String(r.dnSuc.dn), 'DN'],
+        ['Colector de impulsión', String(r.dnImp.dn), 'DN'],
       ]}
     />
   );

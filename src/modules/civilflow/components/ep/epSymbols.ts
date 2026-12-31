@@ -1,7 +1,7 @@
 /** Datos compartidos de los modales del EPC (ped. 2026-11-20 — port de SIMB y APAR del HTML
  *  de referencia): la tabla de PRESIONES EN APARATOS (3 niveles, ya viva en epAparatos.ts) y la
- *  SIMBOLOGÍA de 32 términos en 6 grupos filtrable por montaje. Ej: simbHtml('red') filtra
- *  las filas de cisterna para el modal Simbología en modo red. */
+ *  SIMBOLOGÍA de términos agrupados filtrable por montaje. Ej: simbDe('red') filtra las
+ *  filas de cisterna para el modal Simbología en modo red. */
 
 export type SimbFila = [
   grupo: string,
@@ -11,8 +11,11 @@ export type SimbFila = [
   montaje: '' | 'red' | 'cis',
 ];
 
-/** Leyenda del esquema del cuarto de bombas: grupo del símbolo y su significado (los 'id' conectan el SVG con la guía). Ej: ['Caudales', 'Qac', …] agrupa las etiquetas de caudal. */
+/** Leyenda de símbolos del módulo EPC: grupo, símbolo, significado y unidad. Incluye las
+ *  siglas que permanecen en fórmulas/tooltips y los términos nuevos del proyecto (NPSHr,
+ *  margen de NPSH, serie del motor, potencias eje/eléctrica, curva del fabricante, tanque). */
 export const EP_SIMB: SimbFila[] = [
+  // ── Caudales ──
   [
     'Caudales',
     'Qac',
@@ -20,8 +23,14 @@ export const EP_SIMB: SimbFila[] = [
     'L/s',
     '',
   ],
-  ['Caudales', 'Qd', 'Caudal que debe entregar el equipo (= Qac)', 'L/s', ''],
-  ['Caudales', 'Qb', 'Caudal por bomba en trabajo: Qd / Nt', 'L/s', ''],
+  [
+    'Caudales',
+    'Qd',
+    'Caudal de diseño que debe entregar el equipo (= Qac; la red de agua caliente es un escenario aparte y no se suma)',
+    'L/s',
+    '',
+  ],
+  ['Caudales', 'Qb', 'Caudal por bomba en trabajo: Qd ÷ Nt', 'L/s', ''],
   [
     'Caudales',
     'Qmín',
@@ -29,6 +38,8 @@ export const EP_SIMB: SimbFila[] = [
     'L/s',
     '',
   ],
+
+  // ── Presiones y alturas ──
   ['Presiones y alturas', 'Pmin', 'Presión mínima requerida en el aparato crítico', 'm.c.a.', ''],
   [
     'Presiones y alturas',
@@ -47,7 +58,7 @@ export const EP_SIMB: SimbFila[] = [
   [
     'Presiones y alturas',
     'Hf_otros',
-    'Pérdidas dentro del cuarto de bombas: válvulas, cheque, filtro y colectores',
+    'Pérdidas dentro del cuarto de bombas: válvulas, cheque, filtro y colectores (método K)',
     'm.c.a.',
     '',
   ],
@@ -82,7 +93,7 @@ export const EP_SIMB: SimbFila[] = [
   [
     'Presiones y alturas',
     'P parada máx.',
-    'Presión de parada máxima admisible por tubería y aparatos (del Perfil)',
+    'Presión de parada máxima admisible por tubería y aparatos (del Perfil de presiones)',
     'm.c.a.',
     '',
   ],
@@ -103,17 +114,27 @@ export const EP_SIMB: SimbFila[] = [
   [
     'Presiones y alturas',
     'Pv',
-    'Presión de vapor del agua a la temperatura de trabajo',
+    'Presión de vapor del agua a la temperatura de trabajo (Antoine)',
     'm.c.a.',
     '',
   ],
   [
     'Presiones y alturas',
-    'NPSH disp.',
-    'Carga neta positiva disponible en la succión; debe superar el NPSH requerido de la bomba',
+    'NPSHd',
+    'NPSH disponible: carga neta positiva en la succión; debe superar el NPSHr más el margen',
     'm',
     '',
   ],
+  [
+    'Presiones y alturas',
+    'NPSHr',
+    'NPSH requerido por el fabricante de la bomba al caudal Qb',
+    'm',
+    '',
+  ],
+  ['Presiones y alturas', 'Margen NPSH', 'NPSHd − NPSHr; debe ser ≥ 0,5 m', 'm', ''],
+
+  // ── Control y tanque ──
   [
     'Control y tanque',
     'VFD',
@@ -124,7 +145,7 @@ export const EP_SIMB: SimbFila[] = [
   [
     'Control y tanque',
     'Margen',
-    'Holgura sobre la P mín. descarga para fijar el arranque',
+    'Holgura sobre la P mín. de descarga para fijar la presión de arranque',
     'm.c.a.',
     '',
   ],
@@ -138,7 +159,7 @@ export const EP_SIMB: SimbFila[] = [
   [
     'Control y tanque',
     'P objetivo',
-    'Presión objetivo (setpoint): la que el variador mantiene constante en la descarga; arranque + banda / 2',
+    'Presión objetivo (setpoint) que mantiene el variador: arranque + banda ÷ 2',
     'm.c.a.',
     '',
   ],
@@ -153,13 +174,26 @@ export const EP_SIMB: SimbFila[] = [
   [
     'Control y tanque',
     'Precarga N₂',
-    'Presión del nitrógeno del tanque vacío de agua: 0,9 × arranque',
-    'bar',
+    'Presión del nitrógeno del tanque vacío de agua: % × arranque (90 % por defecto)',
+    'm.c.a.',
     '',
   ],
-  ['Control y tanque', 'Tc', 'Tiempo de ciclo: 3600 / arranques por hora', 's', ''],
-  ['Control y tanque', 'β', 'Factor de entrega del tanque (ley de Boyle con precarga)', '—', ''],
-  ['Control y tanque', 'Vt', 'Volumen total del tanque hidroneumático: Qmín·Tc / 4 / β', 'L', ''],
+  ['Control y tanque', 'Tc', 'Tiempo de ciclo: 3600 ÷ arranques por hora', 's', ''],
+  ['Control y tanque', 'Vu', 'Volumen útil requerido del tanque: Qmín × Tc ÷ 4', 'L', ''],
+  [
+    'Control y tanque',
+    'α',
+    'Fracción útil del tanque: relación entre volumen útil y volumen total (ley de Boyle)',
+    'dec',
+    '',
+  ],
+  [
+    'Control y tanque',
+    'Vt',
+    'Volumen total mínimo del tanque hidroneumático: Vu ÷ α; el adoptado puede ser un tamaño comercial',
+    'L',
+    '',
+  ],
   [
     'Control y tanque',
     'PSV',
@@ -167,25 +201,52 @@ export const EP_SIMB: SimbFila[] = [
     'm.c.a.',
     '',
   ],
-  ['Equipo y tuberías', 'Nt. Nr', 'Bombas en trabajo. bombas en reserva', 'ud', ''],
+
+  // ── Equipo y tuberías ──
+  ['Equipo y tuberías', 'Nt, Nr', 'Bombas en trabajo y bombas en reserva', 'ud', ''],
   [
     'Equipo y tuberías',
-    'η_b. η_m',
-    'Eficiencia de la bomba. eficiencia del conjunto motor + variador',
+    'η_b, η_m',
+    'Eficiencia de la bomba y eficiencia del conjunto motor + variador',
+    'dec',
+    '',
+  ],
+  ['Equipo y tuberías', 'F.S.', 'Factor de seguridad aplicado a la potencia de diseño', 'dec', ''],
+  [
+    'Equipo y tuberías',
+    'Serie motor',
+    'Serie comercial de la placa del motor: NEMA (HP) o IEC (kW)',
     '—',
     '',
   ],
-  ['Equipo y tuberías', 'F.S.', 'Factor de seguridad aplicado a la potencia', '—', ''],
+  ['Equipo y tuberías', 'P_hid', 'Potencia hidráulica por bomba: ρ · g · Qb · HMT', 'W', ''],
+  ['Equipo y tuberías', 'P_eje', 'Potencia al freno por bomba: P_hid ÷ (η_b × η_m)', 'HP', ''],
   [
     'Equipo y tuberías',
-    'DN. v',
-    'Diámetro nominal de la tubería. velocidad del agua',
-    'mm. m/s',
+    'P_el',
+    'Entrada eléctrica del motor por bomba: coincide con la potencia absorbida (sin FS)',
+    'kW',
     '',
   ],
+  [
+    'Equipo y tuberías',
+    'Curva fabricante',
+    'Potencia máxima absorbida al eje en el intervalo de operación declarado',
+    'HP',
+    '',
+  ],
+  [
+    'Equipo y tuberías',
+    'DN · v',
+    'Diámetro nominal de la tubería y velocidad del agua',
+    'mm · m/s',
+    '',
+  ],
+
+  // ── Cotas y cisterna ──
   ['Cotas y cisterna', 'z_bomba', 'Cota de la descarga del equipo', 'm', ''],
   ['Cotas y cisterna', 'z_top', 'Cota del aparato crítico', 'm', ''],
-  ['Cotas y cisterna', 'z_cis. NAM', 'Nivel de agua mínimo de la cisterna (cota)', 'm', 'cis'],
+  ['Cotas y cisterna', 'z_cis · NAM', 'Nivel de agua mínimo de la cisterna (cota)', 'm', 'cis'],
   [
     'Cotas y cisterna',
     'NAV',
@@ -193,6 +254,9 @@ export const EP_SIMB: SimbFila[] = [
     'm',
     'cis',
   ],
+  ['Cotas y cisterna', 'Hu', 'Altura útil de la cisterna (entre NAM y NAV)', 'm', 'cis'],
+  ['Cotas y cisterna', 'Hs', 'Altura de sedimentos bajo la toma', 'm', 'cis'],
+  ['Cotas y cisterna', 'Hbl', 'Borde libre entre el NAV y la losa', 'm', 'cis'],
   ['Cotas y cisterna', 'RCI', 'Reserva contra incendio dentro de la cisterna', 'L', 'cis'],
   ['Cotas y cisterna', 'S', 'Sumergencia mínima de la toma de succión (ANSI/HI 9.8)', 'm', 'cis'],
 ];

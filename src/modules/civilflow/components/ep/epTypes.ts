@@ -147,14 +147,14 @@ export interface EpcR {
   hcero: number;
   hmtDesc: string;
   phid: number;
-  /** Potencia AL EJE por bomba (W) = hidráulica / η_bomba. */
+  /** P al freno por bomba (W) = hidráulica / (η_bomba × η_motor). */
   pb: number;
   pbhp: number;
-  /** Potencia mecánica de diseño por bomba (HP) = al eje × FS — contra esto se elige el motor. */
+  /** Potencia mecánica de diseño por bomba (HP) = P al freno × FS — contra esto se elige el motor. */
   pins: number;
   /** Potencia mecánica de diseño (kW). */
   pinkw: number;
-  /** Entrada ELÉCTRICA del motor por bomba (W / kW) = al eje / η_motor, sin FS. */
+  /** Entrada ELÉCTRICA del motor por bomba (W / kW) = P al freno, sin FS. */
   peleW: number;
   peleKw: number;
   pset: number;
@@ -208,7 +208,7 @@ export interface EpcR {
   /** Demanda eléctrica simultánea en servicio e instalada (kW, sin reserva en servicio). */
   peleKwSvcTot: number;
   peleKwInstTot: number;
-  /** Factor de seguridad: valor, justificación, si se aplicó y su base (potencia al eje). */
+  /** Factor de seguridad: valor, justificación, si se aplicó y su base (P al freno). */
   fsJust: string;
   fsAplicado: boolean;
   /** Ficha del fabricante (P5): modelo, máxima potencia al eje de la curva y su veredicto. */
