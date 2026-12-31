@@ -38,7 +38,6 @@ test('vitest.config.*, vitest.setup.*, dependencias y config de Playwright fuerz
     'vitest.config.ts',
     'vitest.setup.ts',
     'package.json',
-    'package-lock.json',
     'playwright.config.ts',
     'bun.lock',
     'bunfig.toml',

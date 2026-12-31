@@ -43,8 +43,8 @@ export function parseNameStatusZ(texto) {
 /** Motivo de suite completa si una ruta tocada es config/setup/deps de test; null si no. */
 function motivoCompleta(ruta) {
   const base = ruta.split('/').pop() ?? ruta;
-  if (ruta === 'package.json' || ruta === 'package-lock.json') {
-    return 'toca package.json/package-lock.json (dependencias de test)';
+  if (ruta === 'package.json') {
+    return 'toca package.json (dependencias de test)';
   }
   if (/^vitest\.config\./.test(base)) return 'toca vitest.config.* (configuración de los tests)';
   if (/^vitest\.setup\./.test(base)) return 'toca vitest.setup.* (setup global de los tests)';

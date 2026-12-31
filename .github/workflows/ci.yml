@@ -172,7 +172,7 @@ jobs:
           SEG_START=$(date +%s)
           trap 'SEG_DUR=$(( $(date +%s) - SEG_START )); { grep -q "^| Segmento |" "$GITHUB_STEP_SUMMARY" 2>/dev/null || { echo "## Tiempos por segmento (TF-2/T-05)"; echo; echo "| Segmento | Segundos |"; echo "| --- | ---: |"; }; echo "| Audit | $SEG_DUR |"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
           echo "Inicio segmento Audit: $(date -Is)"
-          bun audit --audit-level=high
+          bun audit --audit-level=moderate
 
   # Deploy producción: SOLO si el job ci (typecheck+lint+tests+build+budget), el job e2e
   # Y los deploys de app/docs salieron verdes (orden 2026-12: www publica _redirects nuevos
