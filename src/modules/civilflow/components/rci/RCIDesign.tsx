@@ -31,6 +31,7 @@ import { NavRciProvider, TABS_RCI, type RciCtx, type TabRci } from './RCIUI.tsx'
 import { RciActiveFloorRow, RciDesignTopBar } from './RCIDesignHeader.tsx';
 import { RciDesignPanels } from './RCIDesignPanels.tsx';
 import { aplicarPerfilPais } from './countryDesignProfile.ts';
+import { requiereSismo } from '../../constants/rciCountryStandards.ts';
 import RciGuiaModal from './RCIGuideModal.tsx';
 import { acumuladorTrazosFuentes, useRciFloorSources } from './rciFloorSources.ts';
 import { useRciDrawingSync } from './useRciDrawingSync.ts';
@@ -232,7 +233,7 @@ function Editor({ proyecto, recargar }: { proyecto: string | null; recargar: () 
         npt: f.cotaApoyos ?? null,
         mPorPx: factorMPorPx(escalaDeDoc(f.planId) ?? 0.5),
       })),
-      estado.local.reqSismo === 'Sí',
+      requiereSismo(estado),
       estado.local.losaRestr === 'Sí',
     );
     return compute(

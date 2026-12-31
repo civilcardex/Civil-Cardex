@@ -43,7 +43,15 @@ export function extraerRedDePiso(
    * (reales + proyección XFG), derivación, escala y arranque sin derivación. */
   const entrada = leerEntradaDePiso(piso, doc);
   if (!entrada) return vacio;
-  const { trazos, montantesDib, deriv, sinDeriv, montDer, posMont, pDer, mPorPx } = entrada;
+  const { montantesDib, deriv, sinDeriv, montDer, posMont, pDer, mPorPx } = entrada;
+  /* El ramal del gabinete SIN rociadores es el ramal de manguera y no es parte de la red de
+   * rociadores: fuera de tronco, conectores, filas y secciones sueltas (su demanda de manguera va
+   * por gabRows). Si se dejaba, al ser más largo que el último tramo secuestraba el tronco y
+   * desconectaba la red (ped. usuario 2026-12-30). Un ramal con rociadores SÍ es red: sus
+   * rociadores deben contar. */
+  const trazos = entrada.trazos.filter(
+    (t) => !(t.rociTot === 0 && entrada.ordenesGabinete?.has(t.orden)),
+  );
 
   /* Paso 2 · Contactos (coordinación aquí): tronco, conexiones a punto fijo, nudos,
    * asignador único de claves, contactos de split y caminata de conectores. */

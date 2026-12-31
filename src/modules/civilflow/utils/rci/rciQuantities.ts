@@ -17,6 +17,8 @@ import type { MemoriaTable } from '../reportExportShared.ts';
 import { diamPulgFromLabel } from '../diamInchesFromLabel.ts';
 import { fracAscii } from '../formatUtils.ts';
 import { colgConteo } from './seismicRows.ts';
+import { leerDocDePlan } from '../readPlanDrawing.ts';
+import { pisoLbl } from '../../constants';
 
 /** Nombres de los accesorios estándar, iguales a FITN del HTML de referencia. */
 export const FIT_NOMBRE: Record<string, string> = {
@@ -53,6 +55,41 @@ export interface CantidadesRci {
 }
 
 const esSoporte = (nombre: string): boolean => /^(Colgante|Soporte sísmico|Riostra)/i.test(nombre);
+
+interface ElGabineteDoc {
+  id?: string;
+  code?: string;
+  net?: string;
+  tipo?: string;
+  pisoBase?: string;
+  isFantasma?: boolean;
+}
+
+/** Gabinetes RCI DIBUJADOS en un plano (elementos `gabinete` reales de ese piso, sin proyecciones
+ *  de vecinos). Ej: el plano con GAB1 real + su proyección en otro piso cuenta 1 aquí. */
+const contarGabinetesDibujados = (planId: string, planes: PlanItem[]): number => {
+  if (!planId) return 0;
+  const doc = leerDocDePlan<{ bajantes?: ElGabineteDoc[]; ramales?: ElGabineteDoc[] }>(planId);
+  if (!doc) return 0;
+  const plan = planes.find((p) => String(p.id) === String(planId));
+  const nivel = plan?.nivel != null ? Number(plan.nivel) : NaN;
+  const etiqueta = Number.isFinite(nivel) ? pisoLbl(nivel) : '';
+  const vistos = new Set<string>();
+  let n = 0;
+  const cuenta = (el: ElGabineteDoc): void => {
+    if (!el || el.tipo !== 'gabinete' || el.net !== 'rci' || el.isFantasma) return;
+    if (etiqueta && el.pisoBase && el.pisoBase !== etiqueta) return;
+    const k = String(el.id || el.code || '');
+    if (k) {
+      if (vistos.has(k)) return;
+      vistos.add(k);
+    }
+    n++;
+  };
+  (doc.bajantes || []).forEach(cuenta);
+  (doc.ramales || []).forEach(cuenta);
+  return n;
+};
 
 /** Celda CSV con comillas si hace falta; pulgadas legibles (″ → "). */
 const celdaCsv = (v: string | number): string => {
@@ -260,8 +297,18 @@ export function calcularCantidadesRci(
 
   /* ---------- C. Rociadores, válvulas y equipos (mismo orden del HTML) ---------- */
   const outs = E.outs;
-  const g25 = outs.filter((o) => String(o.f.salida).includes('2½')).length * nM;
-  const g15 = outs.filter((o) => String(o.f.salida).includes('1½')).length * nM;
+  /* Salidas de manguera/gabinetes: primero lo DIBUJADO por piso (elementos `gabinete` del plano);
+   * sin gabinetes dibujados en ese piso, la salida digitada × montantes (regla anterior). */
+  let g25 = 0;
+  let g15 = 0;
+  for (const o of outs) {
+    const dibujados = contarGabinetesDibujados(o.f.planId ?? '', plans);
+    const es25 = String(o.f.salida).includes('2½');
+    const es15 = String(o.f.salida).includes('1½');
+    const n = dibujados > 0 ? dibujados : nM;
+    if (es25) g25 += n;
+    if (es15) g15 += n;
+  }
   const bo = R.bomba;
   const eq: (string | number)[][] = [];
   if (Object.keys(rocBy).length) {

@@ -11,6 +11,7 @@ import type { PlanItem } from '../../context/PlansContext.tsx';
 import type { MemoriaTable } from '../reportExportShared.ts';
 import { calcularCantidadesRci } from './rciQuantities.ts';
 import { sismoConteo } from './seismicRows.ts';
+import { requiereSismo, valorPaisEfectivo } from '../../constants/rciCountryStandards.ts';
 
 /** Un capítulo de la memoria RCI: id del HTML, título, si el usuario lo incluye y sus tablas. */
 export interface CapituloRci {
@@ -112,9 +113,9 @@ export function capitulosRci(st: RciState, R: RciResult, plans: PlanItem[]): Cap
           fila('País / ciudad', `${st.meta.pais || '—'} · ${st.meta.ciudad || '—'}`),
           fila('Código local', st.local.codLocal || '—'),
           fila('Ocupación local', st.local.ocupLocal || '—'),
-          fila('Rociadores exigidos', st.local.exigeRoc || 'No definido'),
-          fila('Montantes exigidos', st.local.exigeSP || 'No definido'),
-          fila('Diseño sísmico', st.local.reqSismo || 'Sin definir'),
+          fila('Rociadores exigidos', valorPaisEfectivo(st, 'exigeRoc')),
+          fila('Montantes exigidos', valorPaisEfectivo(st, 'exigeSP')),
+          fila('Diseño sísmico', valorPaisEfectivo(st, 'reqSismo')),
           fila('Norma sísmica', st.local.normSis || '—'),
           fila('Zona sísmica', st.local.zonaSis || 'Auto'),
           fila('Cp sísmico', st.local.cp || '0,50'),
@@ -242,7 +243,7 @@ export function capitulosRci(st: RciState, R: RciResult, plans: PlanItem[]): Cap
       tabla(
         'Soportes sísmicos (indicativo)',
         ['Concepto', 'Valor'],
-        st.local.reqSismo !== 'Sí'
+        !requiereSismo(st)
           ? [fila('Diseño sísmico', 'No aplica: el proyecto no lo requiere')]
           : [
               fila('Altura del montante (m)', f2(K?.hM)),

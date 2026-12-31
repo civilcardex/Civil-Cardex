@@ -115,6 +115,26 @@ describe('rciQuantities · tres tablas iguales al HTML', () => {
     expect(reg[1]).toBe(3);
   });
 
+  it('gabinetes dibujados mandan sobre la salida digitada × montantes (y la proyección de otro piso no cuenta)', () => {
+    /* Ejemplo: planId 'A' compartido por los 3 pisos (Clase III: salida 2½″ + 1½″ en todos).
+     * El doc dibujado trae 2 gabinetes reales + 1 proyección de otro piso (pisoBase ajeno):
+     * por piso cuentan los 2 reales → 6 y 6 (la regla digitada daba 3 y 3). */
+    saveToStorage('trazos_A', {
+      ramales: [],
+      bajantes: [
+        { id: 'GAB1', net: 'rci', tipo: 'gabinete', code: 'GAB1', x: 0, y: 0 },
+        { id: 'GAB2', net: 'rci', tipo: 'gabinete', code: 'GAB2', x: 1, y: 1 },
+        { id: 'GAB3', net: 'rci', tipo: 'gabinete', code: 'GAB3', x: 2, y: 2, pisoBase: 'Piso 9' },
+      ],
+    });
+    const plans = [{ id: 'A', name: 'A', nivel: 0, npt: 0, status: 'confirmed' }] as never;
+    const C2 = calcularCantidadesRci(st, R, plans);
+    const g25 = C2.equipos.rows.find((r) => String(r[0]).startsWith('Válvulas de manguera'))!;
+    const g15 = C2.equipos.rows.find((r) => String(r[0]).startsWith('Gabinetes'))!;
+    expect(Number(g25[1])).toBe(6);
+    expect(Number(g15[1])).toBe(6);
+  });
+
   it('sin soportes dibujados añade la estimación indicativa de colgantes (como el HTML)', () => {
     const acc = tabla('Accesorios');
     const ind = acc.rows.find((r) => String(r[0]).includes('(indicativo)'));

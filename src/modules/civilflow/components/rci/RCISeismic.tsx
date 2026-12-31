@@ -15,6 +15,7 @@ import {
   type SismoK,
 } from '../../utils/rci/RCIRowsModelExtras.ts';
 import { COLG_MONT, type ColgK } from '../../utils/rci/seismicRows.ts';
+import { requiereSismo } from '../../constants/rciCountryStandards.ts';
 import { SismoSvg, fmtNum } from './RCISvgSchemas.tsx';
 
 const TH10 = { ...TH, fontSize: 12 } as const;
@@ -263,7 +264,7 @@ export function RiostrasCriterios({ ctx, onIr }: { ctx: RciCtx; onIr?: () => voi
       ? 'Zona baja: confirme con el código local si exige arriostramiento; esta guía queda como referencia'
       : `Zona ${zona.toLowerCase()}: aplique la guía completa`;
   const reglas = reglasSismo(K?.losaR ?? true, cp !== null ? fmtNum(cp, 2) : '0,50');
-  const sinSismo = estado.local.reqSismo !== 'Sí';
+  const sinSismo = !requiereSismo(estado);
   return (
     <SecRci
       id="sismo"

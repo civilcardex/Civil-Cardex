@@ -109,7 +109,7 @@ export function dibujaCurvaBomba(
     /* Arriba a la izquierda: la derecha la ocupan las líneas 100 %/150 %. */
     g.textAlign = 'left';
     g.fillStyle = tema.muted;
-    g.fillText(`Máx. sistema ${fmtNum(pMaxSis, 1)} psi`, pad.l + 4, pad.t + 10);
+    g.fillText(`Máx. sistema ${fmtNum(pMaxSis, 1)} psi`, pad.l + 4, pad.t + 2);
   }
   if (curvaOk) {
     g.strokeStyle = tema.ink;
@@ -122,18 +122,31 @@ export function dibujaCurvaBomba(
       else g.moveTo(X(q), Y(p));
     }
     g.stroke();
-    const marca = (q: number, p: number, t: string, alineado: CanvasTextAlign = 'center') => {
+    const marca = (
+      q: number,
+      p: number,
+      t: string,
+      alineado: CanvasTextAlign = 'center',
+      dy = -8,
+    ) => {
       if (!Number.isFinite(q) || !Number.isFinite(p)) return;
       g.fillStyle = tema.ink;
       g.beginPath();
       g.arc(X(q), Y(p), 3.5, 0, Math.PI * 2);
       g.fill();
       g.textAlign = alineado;
-      g.fillText(t, X(q) + (alineado === 'left' ? 6 : alineado === 'right' ? -6 : 0), Y(p) - 8);
+      g.fillText(t, X(q) + (alineado === 'left' ? 6 : alineado === 'right' ? -6 : 0), Y(p) + dy);
     };
     marca(b.Qnom, b.Pnom, 'Nominal', b.Qnom > qMax * 0.7 ? 'right' : 'left');
     const q150 = 1.5 * b.Qnom;
-    marca(q150, pDe(q150), `150 % · ${fmtNum(q150, 0)} gpm @ ${fmtNum(pDe(q150), 1)} psi`, 'right');
+    /* El dato del 150 % va DEBAJO del punto (ped. usuario): arriba se pisaba con la curva. */
+    marca(
+      q150,
+      pDe(q150),
+      `150 % · ${fmtNum(q150, 0)} gpm @ ${fmtNum(pDe(q150), 1)} psi`,
+      'right',
+      20,
+    );
   }
   const pt = (d: { Q: number; P: number } | null, col: string, lab: string, dyLbl: number) => {
     if (!d || !Number.isFinite(d.Q) || !Number.isFinite(d.P)) return;

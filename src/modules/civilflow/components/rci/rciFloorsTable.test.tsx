@@ -494,3 +494,161 @@ it('H-01: K inválido queda como borrador sin persistir; válido persiste y el b
     await r.unmount();
   }
 });
+
+it('muestra aviso de Copiar elementos al asignar tipología existente por Asignación o Nivel tipo', async () => {
+  const st = ejemploVerificacion();
+  st.pisos.rows[0].pisoTipo = 'A';
+  st.pisos.rows[1].pisoTipo = '';
+  st.pisos.rows[2].pisoTipo = 'B';
+  st.pisos.tipoRep = { A: st.pisos.rows[0].nombre, B: st.pisos.rows[2].nombre };
+  const nombreBaseA = st.pisos.rows[0].nombre;
+  const nombrePiso2 = st.pisos.rows[1].nombre;
+  const nombreBaseB = st.pisos.rows[2].nombre;
+  const asignar = vi.fn();
+  const tipos = [
+    { tipo: 'A', rep: nombreBaseA, count: 1 },
+    { tipo: 'B', rep: nombreBaseB, count: 1 },
+  ];
+  const r = await renderEnJsdom(
+    <TablaPisos
+      ctx={ctxStub(st)}
+      filas={filasTipologias(st, clasificar(st))}
+      nota="3 piso(s)"
+      tipos={tipos}
+      asignar={asignar}
+      renombrar={() => null}
+      globalEstado={st}
+      setPiso={(() => () => {}) as never}
+    />,
+  );
+  try {
+    botonEditar(r.container).click();
+    await r.flush();
+    const sel = r.container.querySelector<HTMLSelectElement>(
+      `[aria-label="Asignación de ${nombrePiso2}"]`,
+    )!;
+    sel.value = 'A';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    await r.flush();
+    expect(asignar).toHaveBeenCalledWith(1, 'A');
+    const modal = r.container.querySelector<HTMLDialogElement>(
+      'dialog[aria-label="Copiar elementos del piso base"]',
+    );
+    expect(modal?.open).toBe(true);
+    expect(modal?.textContent).toContain(nombrePiso2);
+    expect(modal?.textContent).toContain(nombreBaseA);
+    expect(modal?.textContent).toContain('ramales');
+    expect(modal?.textContent).toContain('montantes');
+    expect(modal?.textContent).toContain('accesorios');
+    expect(modal?.textContent).toContain('Copiar elementos');
+
+    const entendido = Array.from(modal!.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Entendido',
+    );
+    entendido!.click();
+    await r.flush();
+    expect(
+      r.container.querySelector('dialog[aria-label="Copiar elementos del piso base"]'),
+    ).toBeNull();
+
+    // Asignar por Nivel tipo también abre el aviso cuando la tipología ya existe
+    const input = r.container.querySelector<HTMLInputElement>(
+      `[aria-label="Nivel tipo de ${nombrePiso2}"]`,
+    )!;
+    escribir(input, 'b');
+    salir(input);
+    await r.flush();
+    expect(asignar).toHaveBeenCalledWith(1, 'B');
+    const modalB = r.container.querySelector<HTMLDialogElement>(
+      'dialog[aria-label="Copiar elementos del piso base"]',
+    );
+    expect(modalB?.open).toBe(true);
+    expect(modalB?.textContent).toContain(nombreBaseB);
+    expect(modalB?.textContent).toContain('B');
+  } finally {
+    await r.unmount();
+  }
+});
+
+it('vuelve a mostrar el aviso al cambiar de una tipología a otra y no lo muestra en Auto ni en el base', async () => {
+  const st = ejemploVerificacion();
+  st.pisos.rows[0].pisoTipo = 'A';
+  st.pisos.rows[1].pisoTipo = 'A';
+  st.pisos.rows[2].pisoTipo = 'B';
+  st.pisos.tipoRep = { A: st.pisos.rows[0].nombre, B: st.pisos.rows[2].nombre };
+  const nombreBaseA = st.pisos.rows[0].nombre;
+  const nombrePiso2 = st.pisos.rows[1].nombre;
+  const nombreBaseB = st.pisos.rows[2].nombre;
+  const asignar = vi.fn();
+  const tipos = [
+    { tipo: 'A', rep: nombreBaseA, count: 2 },
+    { tipo: 'B', rep: nombreBaseB, count: 1 },
+  ];
+  const r = await renderEnJsdom(
+    <TablaPisos
+      ctx={ctxStub(st)}
+      filas={filasTipologias(st, clasificar(st))}
+      nota="3 piso(s)"
+      tipos={tipos}
+      asignar={asignar}
+      renombrar={() => null}
+      globalEstado={st}
+      setPiso={(() => () => {}) as never}
+    />,
+  );
+  try {
+    botonEditar(r.container).click();
+    await r.flush();
+    const sel2 = r.container.querySelector<HTMLSelectElement>(
+      `[aria-label="Asignación de ${nombrePiso2}"]`,
+    )!;
+    // Quitar tipología (Auto) → sin aviso
+    sel2.value = 'auto';
+    sel2.dispatchEvent(new Event('change', { bubbles: true }));
+    await r.flush();
+    expect(
+      r.container.querySelector('dialog[aria-label="Copiar elementos del piso base"]'),
+    ).toBeNull();
+
+    // Cambiar de A a B → muestra aviso para B y su base
+    sel2.value = 'B';
+    sel2.dispatchEvent(new Event('change', { bubbles: true }));
+    await r.flush();
+    const modal = r.container.querySelector<HTMLDialogElement>(
+      'dialog[aria-label="Copiar elementos del piso base"]',
+    );
+    expect(modal?.open).toBe(true);
+    expect(modal?.textContent).toContain(nombreBaseB);
+    Array.from(modal!.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Entendido')!
+      .click();
+    await r.flush();
+
+    // Reasignar una tipología NUEVA en un piso distinto → se convierte en base, sin aviso
+    const input2 = r.container.querySelector<HTMLInputElement>(
+      `[aria-label="Nivel tipo de ${nombrePiso2}"]`,
+    )!;
+    escribir(input2, 'c');
+    salir(input2);
+    await r.flush();
+    expect(
+      r.container.querySelector('dialog[aria-label="Copiar elementos del piso base"]'),
+    ).toBeNull();
+
+    // Reasignar el piso base de A hacia B (existente, otra base) vía Asignación → sí avisa
+    const sel0 = r.container.querySelector<HTMLSelectElement>(
+      `[aria-label="Asignación de ${nombreBaseA}"]`,
+    )!;
+    sel0.value = 'B';
+    sel0.dispatchEvent(new Event('change', { bubbles: true }));
+    await r.flush();
+    const modal0 = r.container.querySelector<HTMLDialogElement>(
+      'dialog[aria-label="Copiar elementos del piso base"]',
+    );
+    expect(modal0?.open).toBe(true);
+    expect(modal0?.textContent).toContain(nombreBaseA);
+    expect(modal0?.textContent).toContain(nombreBaseB);
+  } finally {
+    await r.unmount();
+  }
+});

@@ -37,10 +37,11 @@ describe('calcHydraulicCheck', () => {
     expect(result.Vo).toBeGreaterThan(0);
   });
 
-  it('qqo es un porcentaje razonable (entre 0 y 100)', () => {
+  it('qqo es la razón Q/Qo (adimensional; este tramo va ~0,37 lleno)', () => {
     const result = calcHydraulicCheck(params);
     expect(result.qqo).toBeGreaterThan(0);
-    expect(result.qqo).toBeLessThan(100);
+    expect(result.qqo).toBeLessThan(1);
+    expect(result.qqo).toBeCloseTo(0.37, 1);
   });
 
   it('chequeoV es O.K. para valores tipicos', () => {

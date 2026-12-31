@@ -54,8 +54,9 @@ export function CabinetFloorRow({
   /* Mismo estilo que la celda de accesorios del brazo de ramales: dos líneas compactas
    * (partes y Leq total). En edición el bloque entero es el disparador del modal (+). */
   const idxAcc = idxCuarto !== null && idxCuarto < cuartoCount ? idxCuarto : null;
-  /* Ø actual del desplegable: el de la sección del montante (dibujo) o el del cuarto. */
-  const dnActual = String(f.dn || 'auto');
+  /* Ø actual del desplegable: el MODO de la sección ('auto' o su Ø manual), no el Ø efectivo
+   * resuelto — con el efectivo, elegir 'auto' parecía no entrar (el select volvía solo). */
+  const dnActual = String(f.dnNominal || f.dn || 'auto');
   const dnEnLista = (DIAMETROS_MONTANTE as readonly string[]).includes(dnActual);
   const leqTxt = f.Leq !== null && f.Leq > 0 ? `Leq ${fmt(f.Leq)} m` : '';
   const interiorAcc =

@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { SecRci, SubTabsRci, type RciCtx, type SubItemRci, useNavRci } from './RCIUI.tsx';
 import { InfoPopover } from '../../../../components/shared/InfoPopover.tsx';
+import TableScroll from '../shared/TableScroll.tsx';
 import { TH, TD } from '../../styles/sharedTableStyles.ts';
 import { SUBS_POR_TAB } from '../../utils/rci/RCIRowsModelExtras.ts';
 import {
@@ -19,8 +20,8 @@ import { PerfilSvg } from './RCISvgProfile.tsx';
 import { colorTip } from './RCISvgSchemas.tsx';
 import { ResumenRci, type MetricaRci } from './RCISummary.tsx';
 
-const TH10 = { ...TH, fontSize: 11 } as const;
-const TDC = { ...TD, fontSize: 11.5, padding: '2px 3px' } as const;
+const TH10 = { ...TH, fontSize: 11, padding: '6px 8px' } as const;
+const TDC = { ...TD, fontSize: 11.5, padding: '4px 6px', whiteSpace: 'nowrap' } as const;
 
 /** Verde para acciones resueltas, rojo para fallos y ámbar para datos pendientes. */
 const COLOR_ACC: Record<string, string> = {
@@ -206,34 +207,16 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
             titulo="Presiones piso a piso"
             icono="/iconos/presiones_piso_piso.webp"
           >
-            <div>
+            <TableScroll label="Presiones piso a piso">
               <table
                 className="tbl"
                 style={{
                   width: '100%',
-                  tableLayout: 'fixed',
                   fontSize: 11,
                   borderCollapse: 'collapse',
-                  overflowWrap: 'anywhere',
                 }}
               >
                 <caption className="visually-hidden">Presiones piso a piso</caption>
-                <colgroup>
-                  {/* Anchos relativos: el contenido se comprime y envuelve en vez de scrollear. */}
-                  <col style={{ width: '7%' }} />
-                  <col style={{ width: '4%' }} />
-                  <col style={{ width: '5%' }} />
-                  <col style={{ width: '5%' }} />
-                  <col style={{ width: '5%' }} />
-                  <col style={{ width: '6%' }} />
-                  <col style={{ width: '6%' }} />
-                  <col style={{ width: '5%' }} />
-                  <col style={{ width: '6%' }} />
-                  <col style={{ width: '5%' }} />
-                  <col style={{ width: '6%' }} />
-                  <col style={{ width: '6%' }} />
-                  <col style={{ width: '34%' }} />
-                </colgroup>
                 <thead>
                   <tr>
                     <th scope="col" style={TH10}>
@@ -309,7 +292,10 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                 </thead>
                 <tbody>
                   {filas.map((f) => {
-                    const acc: ChipPerfil[] = accionPerfil(f, Pc);
+                    /* Solo alertas rojas y amarillas en Acción; los chips verdes se ocultan. */
+                    const accVisibles: ChipPerfil[] = accionPerfil(f, Pc).filter(
+                      (a) => a.c !== 'OK' && a.c !== 'INC',
+                    );
                     return (
                       <tr
                         key={`${f.nombre}-${f.i}`}
@@ -379,15 +365,35 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                           {f.res15 !== null ? fmt(f.res15, 1) : '—'}
                         </td>
                         <td style={{ ...TDC, textAlign: 'left' }}>
-                          {acc.map((a, i2) => (
-                            <span
-                              title={a.detalle}
-                              key={`${a.txt}-${i2}`}
-                              style={{ marginRight: 4 }}
-                            >
-                              <ChipAccion c={a.c} txt={a.txt} />
-                            </span>
-                          ))}
+                          {accVisibles.map((a, i2) => {
+                            const visible = a.etiqueta ?? a.txt;
+                            const hayDetalle = Boolean(a.detalle) || visible !== a.txt;
+                            const chip = <ChipAccion c={a.c} txt={visible} />;
+                            return (
+                              <span key={`${a.txt}-${i2}`} style={{ marginRight: 4 }}>
+                                {hayDetalle ? (
+                                  <InfoPopover
+                                    texto={
+                                      <div
+                                        style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
+                                      >
+                                        <div>{a.txt}</div>
+                                        {a.detalle ? (
+                                          <div style={{ color: 'var(--txt2)', fontSize: 11 }}>
+                                            {a.detalle}
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                    }
+                                  >
+                                    {chip}
+                                  </InfoPopover>
+                                ) : (
+                                  chip
+                                )}
+                              </span>
+                            );
+                          })}
                         </td>
                       </tr>
                     );
@@ -401,7 +407,7 @@ export default function RciPerfil({ ctx }: { ctx: RciCtx }) {
                   )}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
             <p
               style={{ margin: '6px 2px 0', fontSize: 11, color: 'var(--txt3)', lineHeight: 1.45 }}
             >

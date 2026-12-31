@@ -49,6 +49,21 @@ describe('dibujaCurvaBomba', () => {
     expect(lineTo.mock.calls.length).toBeGreaterThan(60);
   });
 
+  it('etiquetas: «Máx. sistema» arriba (pad.t+2) y el dato del 150 % debajo de su punto', () => {
+    const { ctx } = ctxFalso();
+    dibujaCurvaBomba(ctx, 640, 360, bomba(), undefined, { Pcomp: 175, Pmaxsis: 170.4 });
+    const textos = (ctx.fillText as ReturnType<typeof vi.fn>).mock.calls as Array<
+      [string, number, number]
+    >;
+    const maxSis = textos.find((c) => String(c[0]).startsWith('Máx. sistema'));
+    expect(maxSis?.[2]).toBe(20); // pad.t (18) + 2: subió respecto al +10 anterior
+    /* Punto 150 %: q=750, pDe=19.2 → Y≈290.4 en este lienzo; su etiqueta va debajo (+20). */
+    const dato150 = textos.find((c) => String(c[0]).startsWith('150 % ·'));
+    expect(dato150).toBeTruthy();
+    expect(dato150![2]).toBeGreaterThan(290);
+    expect(dato150![2]).toBeLessThan(320);
+  });
+
   it('bomba NaN (succión inválida): ningún trazo NaN y aviso centrado', () => {
     const { ctx, lineTo } = ctxFalso();
     dibujaCurvaBomba(ctx, 640, 360, bomba({ ca: NaN, cb: NaN, Pnom: NaN, Pchurn: NaN }));

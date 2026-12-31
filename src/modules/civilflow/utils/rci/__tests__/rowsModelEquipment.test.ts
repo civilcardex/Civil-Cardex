@@ -75,11 +75,23 @@ describe('rowsModelRci2 · gabinetes', () => {
     const R = compute(st, clasificar(st));
     const gab = filasGabinete(R.edif, R.gab);
     expect(gab.slice(0, 3).map((g) => g.dnUsado)).toEqual(['4"', '6"', '6"']);
+    expect(gab.slice(0, 3).map((g) => g.dnNominal)).toEqual(['4"', '6"', '6"']);
     expect(gab[3].dnUsado).toBe('4"'); /* el cuarto conserva su propio Ø */
+    expect(gab[3].dnNominal).toBe('4"');
     /* J/V por fila: con 6″ la segunda fila pierde menos y va más lenta que con el 4″ global. */
     expect(gab[1].Pf!).toBeLessThan(gabBase[1].Pf!);
     expect(gab[1].V!).toBeLessThan(gabBase[1].V!);
     expect(gab[0].Pf!).toBeCloseTo(gabBase[0].Pf!, 6);
+  });
+
+  it('dnNominal en auto: el desplegable muestra «auto» aunque el Ø efectivo sea el global', () => {
+    const st = crearEstadoEjemplo();
+    st.mont.dn = 'auto';
+    const R = compute(st, clasificar(st));
+    const gab = filasGabinete(R.edif, R.gab);
+    expect(gab.slice(0, 3).map((g) => g.dnNominal)).toEqual(['auto', 'auto', 'auto']);
+    /* El Ø efectivo del cálculo no cambia: sigue resuelto (≥4″ por norma/mínimo). */
+    expect(gab.slice(0, 3).every((g) => g.dnUsado && g.dnUsado !== 'auto')).toBe(true);
   });
 
   it('cambio de sección sin salida intermedia: descompone solo en el cambio real, sin salida ficticia', () => {

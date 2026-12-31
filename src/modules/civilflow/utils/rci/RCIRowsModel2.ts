@@ -17,10 +17,12 @@ export const txt = (v: unknown): string => (v === null || v === undefined ? '' :
 
 /* ============================ 1. Perfil de presiones ============================ */
 
-/** Chip de acción del perfil: el color (c) y el texto que ve el diseñador. */
+/** Chip de acción del perfil: el color (c), el texto completo (txt) y una etiqueta corta opcional. */
 export interface ChipPerfil {
   c: 'OK' | 'NO' | 'REVISAR' | 'INC' | 'PENDIENTE';
   txt: string;
+  /** Etiqueta compacta para mostrar en la celda (el detalle completo se ve en el popover). */
+  etiqueta?: string;
   detalle?: string;
 }
 
@@ -159,8 +161,20 @@ export function accionPerfil(o: FilaPerfilPiso, _Pc = 175): ChipPerfil[] {
     const falta = o.vrpPendiente || dp === null || o.vrpMargen === null || !o.conRes;
     const baja = o.vrpMargen !== null && o.vrpMargen < 0;
     const estado = baja ? 'Presión insuficiente' : o.velocidadAlta ? 'Velocidad alta' : '';
+    const etiqueta = estado
+      ? `VRP incluida - ${estado}`
+      : o.vrpSet === null
+        ? 'VRP - Falta la red'
+        : dp === null
+          ? 'VRP incluida - Falta pérdida'
+          : falta
+            ? 'VRP incluida - Pendiente'
+            : o.Q === 0
+              ? 'VRP incluida - Sin caudal'
+              : 'VRP incluida';
     a.push({
       c: estado ? 'NO' : falta || o.vrpSet === null || o.Q === 0 ? 'PENDIENTE' : 'OK',
+      etiqueta,
       txt:
         o.vrpSet === null
           ? 'VRP (ajuste: falta la red)'
@@ -199,6 +213,9 @@ interface FilaGab {
   qSalida: number | null;
   mat: string;
   dn: string;
+  /** Modo del Ø ('auto' o manual de la sección del piso): lo que muestra el desplegable de
+   *  Gabinetes; `dn`/`dnUsado` son el Ø efectivo del cálculo. */
+  dnNominal?: string;
   L: number | null;
   /** Accesorios del tramo resumidos ("3 tee · 2 comp · 1 ret"). */
   acc: string;
@@ -273,6 +290,7 @@ export function filasGabinete(edif: Edificio, gab: RouteResult | null): FilaGab[
         qSalida: r.salida ? num(r.qFijo) : null,
         mat: txt(r.mat),
         dn: txt(r.dn),
+        dnNominal: txt(r.dnNominal) || txt(r.dn),
         L: num(r.L),
         acc: resumenAcc(r),
         zi: num(r.zi),
@@ -321,6 +339,7 @@ export function filasGabinete(edif: Edificio, gab: RouteResult | null): FilaGab[
       qSalida: r.salida ? num(r.qFijo) : null,
       mat: txt(r.mat),
       dn: txt(r.dn),
+      dnNominal: txt(r.dnNominal) || txt(r.dn),
       L: num(r.L),
       acc: resumenAcc(r),
       zi: num(r.zi),

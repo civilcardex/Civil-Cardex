@@ -179,9 +179,13 @@ describe('rowsModelRci2 · perfil de presiones (perfilTable + perfilSide)', () =
     expect(accionPerfil({ ...p1b, vrpDp: 0.04986 }).some((c) => c.txt.includes('0,050 psi'))).toBe(
       true,
     );
+    const velAlta = accionPerfil({ ...p1b, velocidadAlta: true });
     expect(
-      accionPerfil({ ...p1b, velocidadAlta: true }).some(
-        (c) => c.c === 'NO' && c.txt.includes('Velocidad alta'),
+      velAlta.some(
+        (c) =>
+          c.c === 'NO' &&
+          c.etiqueta === 'VRP incluida - Velocidad alta' &&
+          c.txt.includes('Velocidad alta'),
       ),
     ).toBe(true);
     expect(accionPerfil({ ...p1b, vrpMargen: null }).some((c) => c.c === 'PENDIENTE')).toBe(true);

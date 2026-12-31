@@ -14,7 +14,38 @@ import { num } from '../../lib/rci/hydraulics.ts';
 import { fmtEs, fmtEntradaNum } from '../../lib/rci/fmtEs.ts';
 import type { PisoRow, RciState } from '../../lib/rci/types.ts';
 import { indexarZonasPorPiso, pisoDeZona } from '../../lib/rci/storageZones.ts';
-import { esRepDeTipo, normalizarTipo } from '../../utils/rci/rciTypes.ts';
+import { ModalShell } from '../../../../components/shared/ModalShell.tsx';
+import { BTN_PRIM } from '../shared/buttonStyles.ts';
+import { esRepDeTipo, normalizarTipo, repDeTipo } from '../../utils/rci/rciTypes.ts';
+
+interface AvisoCopiarTipologia {
+  piso: string;
+  tipo: string;
+  base: string;
+}
+
+/** Aviso para replicar el piso base al asignar una tipología existente a otro piso.
+ *  Ej: Piso 2 -> «A» (base Piso 1) devuelve { piso: 'Piso 2', tipo: 'A', base: 'Piso 1' }. */
+function avisoCopiarParaPiso(
+  estado: RciState,
+  f: FilaTipologia,
+  tipoRaw: string,
+): AvisoCopiarTipologia | null {
+  const nuevo = normalizarTipo(tipoRaw);
+  const filaActual = estado.pisos.rows[f.i];
+  const actual = normalizarTipo(filaActual?.pisoTipo ?? f.pisoTipo);
+  if (!nuevo || nuevo === actual) return null;
+  const repPrevio = repDeTipo(estado, nuevo);
+  const filaBase = estado.pisos.rows.find(
+    (p) => p.nombre === repPrevio && normalizarTipo(p.pisoTipo) === nuevo,
+  );
+  if (!filaBase || filaBase === filaActual) return null;
+  return {
+    piso: f.nombre || `Piso ${f.i + 1}`,
+    tipo: nuevo,
+    base: filaBase.nombre || 'piso base',
+  };
+}
 
 /** Campos obligatorios de cada piso (ped. usuario): TODOS los editables de la tabla menos
  *  Zonas (y menos nombre/NPT, que llegan del plano). El botón «Listo» no guarda si falta
@@ -66,6 +97,8 @@ function TablaPisos({
   /* Modal de zonas: índice del piso abierto (o reasignación de huérfanas). */
   const [zonasPiso, setZonasPiso] = useState<number | null>(null);
   const [reasignar, setReasignar] = useState(false);
+  /* Aviso al vincular un piso a una tipología existente (no base). */
+  const [avisoCopia, setAvisoCopia] = useState<AvisoCopiarTipologia | null>(null);
   /* Chequeo de RANGOS en S/L (mismo gesto que GrupoTabla: inválido se ve rojo pero NO se
    * guarda; al salir del input la celda vuelve al valor persistido). Límites por RIESGO del
    * piso: S 1,8–S máx (mínimo entre rociadores) · L solo L máx (el mínimo de 1,8 m se mide
@@ -115,6 +148,12 @@ function TablaPisos({
     setErr(null);
     toggleEdit();
   };
+  const aplicarAsignacion = (f: FilaTipologia, tipoRaw: string): void => {
+    setErr(null);
+    const aviso = avisoCopiarParaPiso(ctx.estado, f, tipoRaw);
+    asignar(f.i, tipoRaw);
+    if (aviso) setAvisoCopia(aviso);
+  };
   const commitTipo = (f: FilaTipologia, v: string): void => {
     setTipoDraft(null);
     if (!edit) return; /* H-03: el blur-en-foco de OFF no confirma nada. */
@@ -133,7 +172,7 @@ function TablaPisos({
       if (mensaje) setErr({ i: f.i, k: 'pisoTipo', msg: mensaje });
       return;
     }
-    asignar(f.i, nuevo);
+    aplicarAsignacion(f, nuevo);
   };
   const hzDe = (riesgo: string): (typeof HZ)[string] => HZ[riesgo] || HZ['Riesgo leve'];
   /* Almacenamiento POR PISO: la restricción de G2 aplica solo a los pisos con «Sí». */
@@ -278,8 +317,12 @@ function TablaPisos({
                   setTipoDraft(null);
                 }}
                 alAsignar={(i, tipo) => {
-                  setErr(null);
-                  asignar(i, tipo);
+                  const fila = filas.find((x) => x.i === i);
+                  if (fila) aplicarAsignacion(fila, tipo);
+                  else {
+                    setErr(null);
+                    asignar(i, tipo);
+                  }
                 }}
               />
             ))}
@@ -336,6 +379,32 @@ function TablaPisos({
       ) : null}
       {reasignar ? (
         <RCIStorageZonesModal ctx={ctx} piso={null} onClose={() => setReasignar(false)} />
+      ) : null}
+      {avisoCopia ? (
+        <ModalShell
+          ariaLabel="Copiar elementos del piso base"
+          onClose={() => setAvisoCopia(null)}
+          minWidth={360}
+        >
+          <div style={{ fontSize: 12.5, color: 'var(--txt)' }}>
+            <b style={{ fontSize: 14, color: 'var(--rci)' }}>Copiar elementos del piso base</b>
+            <p style={{ margin: '8px 0 0', lineHeight: 1.45 }}>
+              Al asignar la tipología <b>{avisoCopia.tipo}</b> a <b>{avisoCopia.piso}</b> (que no es
+              el piso base ★), todos los elementos de la red RCI en este piso —ramales, montantes,
+              rociadores, accesorios, gabinetes, etc.— deben ser iguales a los del piso base{' '}
+              <b>{avisoCopia.base}</b>.
+            </p>
+            <p style={{ margin: '8px 0 0', lineHeight: 1.45, color: 'var(--warn, #f5a623)' }}>
+              Usa la herramienta <b>«Copiar elementos»</b> en el visor de planos para replicar{' '}
+              <b>{avisoCopia.base}</b> en <b>{avisoCopia.piso}</b> y asegurar que esto se cumpla.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+              <button type="button" onClick={() => setAvisoCopia(null)} style={BTN_PRIM}>
+                Entendido
+              </button>
+            </div>
+          </div>
+        </ModalShell>
       ) : null}
     </SecRci>
   );
