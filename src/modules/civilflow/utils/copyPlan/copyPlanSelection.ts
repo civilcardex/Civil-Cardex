@@ -61,11 +61,18 @@ export function otrosPlanes<T extends PlanConNivel>(
   });
 }
 
-/** ¿El origen tiene bajantes fantasma entre pisos? El marcador real es isFantasma.
- *  Ej: un bajante con isFantasma true -> true; sin origen -> false. */
+/** ¿El origen tiene bajantes fantasma entre pisos copiables? Señal = la misma que genera los
+ *  clones al copiar (renumber): bajante con `isFantasma`, o con desplazamiento fantasma
+ *  (primer valor de `desplazamientos` con dx/dy ≠ 0). Ej: original con desplazamiento → true;
+ *  original simple (aunque suba) → false. */
 export function origenTieneFantasmas(d: SrcPlanData | null | undefined): boolean {
   if (!d) return false;
-  return (d.bajantes || []).some((b) => b.isFantasma === true);
+  return (d.bajantes || []).some((b) => {
+    if (b.isFantasma === true) return true;
+    const desp = b.desplazamientos ? Object.values(b.desplazamientos)[0] : undefined;
+    const o = desp as { dx?: number; dy?: number } | undefined;
+    return !!(o && (o.dx || o.dy));
+  });
 }
 
 /** Redes visibles que el origen realmente tiene (ramales o bajantes): intersección en el orden visible.
@@ -157,6 +164,16 @@ export function seleccionPideModalFantasmas(
   return Object.values(netSelections).some(
     (tipos) => tipos.has('bajante') || tipos.has('montante'),
   );
+}
+
+/** ¿Debe preguntarse qué copiar (originales/fantasmas/ambos) antes de copiar? Solo si la selección
+ *  incluye bajante/montante Y el origen tiene fantasmas: sin fantasmas en el origen la copia es
+ *  directa. Ej: origen solo originales + selección bajante -> false. */
+export function debePreguntarFantasmas(
+  netSelections: Record<string, ReadonlySet<string>>,
+  datos: SrcPlanData | null | undefined,
+): boolean {
+  return seleccionPideModalFantasmas(netSelections) && origenTieneFantasmas(datos);
 }
 
 /** Estado del casillero de una red: todo marcado, algo marcado o nada marcado.

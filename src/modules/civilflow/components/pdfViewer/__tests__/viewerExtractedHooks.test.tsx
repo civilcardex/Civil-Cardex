@@ -4,7 +4,8 @@ import { useRef } from 'react';
 import { MemoryRouter } from 'react-router';
 import { ScaleText, PlanoAsocInfo } from '../viewerInfoPanels.tsx';
 import { useActiveNetState } from '../useActiveNetState.ts';
-import { useDmuroRciInjection } from '../useDmuroRciInjection.ts';
+import { useDmuroRciInjection, dnUsadoPorTrazo } from '../useDmuroRciInjection.ts';
+import { crearEstadoEjemplo } from '../../../utils/rci/__tests__/rowsModelFixtures.ts';
 import { useCloseViewer } from '../useCloseViewer.ts';
 import { renderYVer, renderEnJsdom } from '../../../../../test/render.tsx';
 import {
@@ -186,6 +187,39 @@ describe('useDmuroRciInjection', () => {
     expect(eng.dmuroRci).toBe(dmuroDelPisoNuevo);
     await r.unmount();
     setActiveProyectoId(null);
+  });
+});
+
+describe('dnUsadoPorTrazo', () => {
+  it('piso heredero de «Nivel tipo» (planId ≠ planta del ★): resuelve el Ø de la tipología', () => {
+    const st = crearEstadoEjemplo();
+    st.pisos.rows.forEach((r) => {
+      r.pisoTipo = 'TIPO1';
+    });
+    st.pisos.tipoRep = { TIPO1: 'P3' };
+    const p1 = st.pisos.rows.find((r) => r.nombre === 'P1')!;
+    p1.planId = 'p1real';
+    p1.planta = 'p1real';
+    /* El extractor siembra ids 'planId|trazo' en los ramales (el ejemplo literal no los trae). */
+    for (const red of Object.values(st.redes || {})) {
+      (red.ramales || []).forEach((r, i) => {
+        r.id = `A|r${i + 1}`;
+      });
+      (red.tramos || []).forEach((t, i) => {
+        t.id = `A|t${i + 1}`;
+      });
+    }
+    const mapa = dnUsadoPorTrazo(st, 'p1real');
+    expect(mapa.size).toBeGreaterThan(0);
+    expect([...mapa.values()].every((dn) => dn !== 'auto')).toBe(true);
+    /* Tramos en Auto (T1/T2 del ejemplo, dn 'auto'): su Ø calculado también entra al mapa. */
+    expect(mapa.get('t1')).toBeTruthy();
+    expect(mapa.get('t2')).toBeTruthy();
+  });
+
+  it('sin redes en el estado: mapa vacío (la etiqueta omite D=)', () => {
+    expect(dnUsadoPorTrazo({ redes: undefined }, 'p1real').size).toBe(0);
+    expect(dnUsadoPorTrazo(null, 'p1real').size).toBe(0);
   });
 });
 

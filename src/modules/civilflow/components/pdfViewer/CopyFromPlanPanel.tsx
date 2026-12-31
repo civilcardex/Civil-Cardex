@@ -6,10 +6,10 @@ import { pisoLbl } from '../../constants';
 import { saveTrazosToDB } from '../../services/storageService.ts';
 import { copyDrawingFromPlan, type CopyOpciones } from '../../utils/copyPlan/index.ts';
 import {
+  debePreguntarFantasmas,
   estadoSeleccionRed,
   origenTieneFantasmas,
   seleccionesDeCopia,
-  seleccionPideModalFantasmas,
 } from '../../utils/copyPlan/copyPlanSelection.ts';
 import { NET_OPTIONS, useCopySelection } from './useCopySelection.ts';
 import { CopyGhostOptions } from './CopyGhostOptions.tsx';
@@ -205,15 +205,14 @@ function CopyFromPlanPanel_({
         })),
       )}`,
     );
-    // Modal si la selección incluye bajante/montante (gate original, sin cambios):
-    // pregunta originales, fantasmas o ambos. Desmonolitizar no cambia esta lógica.
-    const hayBajantes = seleccionPideModalFantasmas(netSelections);
-    if (hayBajantes) {
+    // Modal solo si la selección incluye bajante/montante Y el origen tiene fantasmas:
+    // sin fantasmas en el origen la copia es directa (nada que elegir).
+    if (debePreguntarFantasmas(netSelections, srcPlanData)) {
       setFantModal(true);
       return;
     }
     void doCopy('ambos');
-  }, [netSelections, doCopy, origenConFantasmas, srcPlanData?.bajantes, srcPlanId]);
+  }, [netSelections, doCopy, origenConFantasmas, srcPlanData, srcPlanId]);
 
   if (otherPlans.length === 0) return null;
 

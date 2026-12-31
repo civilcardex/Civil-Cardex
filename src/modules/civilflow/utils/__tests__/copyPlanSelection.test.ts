@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   alternarTipo,
+  debePreguntarFantasmas,
   estadoSeleccionRed,
   fijarSeleccionRed,
   nivelDePlano,
@@ -143,11 +144,49 @@ describe('redesDisponibles / parse / nivel / otros / fantasmas', () => {
     expect(otrosPlanes(plans, undefined, undefined).map((p) => p.id)).toEqual([1, 2, 3]);
   });
 
-  it('origenTieneFantasmas solo con isFantasma true en bajantes', () => {
+  it('debePreguntarFantasmas: modal solo con bajante/montante en selección Y fantasmas en origen', () => {
+    const soloOriginales: SrcPlanData = {
+      bajantes: [{ id: 'BAN1', net: 'san', tipo: 'bajante', direccion: 'sube' }],
+    };
+    const selBajante = { san: new Set(['bajante']) };
+    const selRamal = { san: new Set(['ramal']) };
+    /* Origen solo originales (aunque el bajante suba): copia directa, sin modal. */
+    expect(debePreguntarFantasmas(selBajante, soloOriginales)).toBe(false);
+    expect(debePreguntarFantasmas(selBajante, datos)).toBe(true);
+    expect(debePreguntarFantasmas(selRamal, datos)).toBe(false);
+    expect(debePreguntarFantasmas(selBajante, null)).toBe(false);
+  });
+
+  it('origenTieneFantasmas: isFantasma o desplazamiento fantasma (la señal que genera clones)', () => {
     expect(origenTieneFantasmas(datos)).toBe(true);
     expect(origenTieneFantasmas({ bajantes: [{ id: 'B', net: 'san', tipo: 'bajante' }] })).toBe(
       false,
     );
     expect(origenTieneFantasmas(null)).toBe(false);
+    /* Con ambos (original + fantasma desplazado definido) sin isFantasma: el desplazamiento manda. */
+    expect(
+      origenTieneFantasmas({
+        bajantes: [
+          {
+            id: 'BAN1',
+            net: 'san',
+            tipo: 'bajante',
+            desplazamientos: { 'Piso 2': { dx: 2, dy: 0 } },
+          },
+        ],
+      }),
+    ).toBe(true);
+    expect(
+      origenTieneFantasmas({
+        bajantes: [
+          {
+            id: 'BAN1',
+            net: 'san',
+            tipo: 'bajante',
+            desplazamientos: { 'Piso 2': { dx: 0, dy: 0 } },
+          },
+        ],
+      }),
+    ).toBe(false);
   });
 });
