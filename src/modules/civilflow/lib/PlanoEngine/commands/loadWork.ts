@@ -9,7 +9,7 @@ import {
 } from '../PlanoEngineNetwork.ts';
 import { sellarAsociacionesCanalBajante } from '../channelAssociation.ts';
 import { reabsorberMuonesRci } from '../rciStubRepair.ts';
-import { fusionarCodosRci } from '../rciCornerMerge.ts';
+import { fusionarCodosRci, limpiarCodosEnBajantes } from '../rciCornerMerge.ts';
 import { invalidarIndiceGeometria } from '../renderers/frameIndex.ts';
 
 /** Aplica un trabajo guardado (JSON u objeto PlanoWorkData) al motor: reemplaza elementos y estado (npt (nivel de piso topografico), scaleM (escala metros por pixel)) y re-deriva conexiones. El historial se resetea ANTES de la foto para no revivir snapshots del piso anterior. */
@@ -45,12 +45,15 @@ export function loadWorkCommand(engine: PlanoEngine, json: string | object): voi
     /* Antes de la autodetección: un split rci con el corte casi en un vértice deja un
      * muñón de 0,0x m que impide ver el ramal como uno solo (ped. usuario 2026-12-10). */
     reabsorberMuonesRci(engine as unknown as Parameters<typeof reabsorberMuonesRci>[0]);
+    /* Un codo estampado sobre un bajante/montante/gabinete no existe: el ramal termina ahí.
+     * Se limpia antes de fusionar para que los datos viejos no conserven el falso codo. */
+    const limpios = limpiarCodosEnBajantes(engine);
     const fusionados = fusionarCodosRci(engine);
     autoDetectRamalConnections(engine);
     podarReferenciasStaleDeBajantes(engine);
     sellarAsociacionesCanalBajante(engine);
     ensureRpCntRamal(engine);
-    if (fusionados) {
+    if (fusionados || limpios) {
       invalidarIndiceGeometria(engine);
       engine.render();
     }

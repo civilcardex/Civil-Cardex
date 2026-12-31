@@ -17,6 +17,7 @@ import {
 import { distToPolyline } from '../shared/geometry';
 import { evaluarElegibilidadUnionExtremo } from './mergeExtremeEligibility.ts';
 import { construirUnionExtremo } from './mergeExtremeOrientation.ts';
+import { bajanteEnPunto } from '../../utils/bajanteLocal.ts';
 
 /** Prolonga un ramal por una punta compatible para conservar su identidad: mueve el accesorio
  *  de extremo a accesorio intermedio (accMed), hereda diámetro solo de alimentadores y revierte todo si el ángulo no valida.
@@ -47,6 +48,7 @@ export function tryMergeExtensionPorExtremo(
       extremoEditado,
       zoom: engine.zoom,
       piso: String(engine.nivelActual?.n ?? ''),
+      enBajante: (p) => bajanteEnPunto(engine, p, { net: activo.net }),
     });
     const esRci = elegibilidad.esRci;
     if (elegibilidad.candidato) {

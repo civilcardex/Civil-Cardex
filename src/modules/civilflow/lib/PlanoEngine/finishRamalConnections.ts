@@ -7,6 +7,7 @@ import {
   asociarRamalABajantes,
 } from './drawingUtils.ts';
 import { distToPolyline } from '../shared/geometry';
+import { bajanteEnPunto } from '../../utils/bajanteLocal.ts';
 
 /** Conecta el ramal aceptado con sus bajantes y propaga accesorios y diámetros en orden. */
 export function completarConexionesRamal(
@@ -123,6 +124,9 @@ export function completarConexionesRamal(
       if (!dPropia) continue;
       const pt = r.pts[idx];
       if (brazosEn(pt) !== 2) continue; // tee (3+ brazos) o punta suelta: no es codo
+      /* Un montante/gabinete ocupando el punto: cada ramal termina en él, NO es un codo
+       * (mismo criterio que unirEsquina en rciCornerMerge; tolerancia = área del glifo). */
+      if (bajanteEnPunto(engine, pt, { net: 'rci' })) continue;
       for (const o of engine.ramales) {
         if (o.id === r.id || o.net !== 'rci' || !o.pts || o.pts.length < 2) continue;
         const li = o.pts.length - 1;

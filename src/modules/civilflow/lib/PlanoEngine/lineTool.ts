@@ -58,6 +58,7 @@ export function setTool(engine: IPlanoEngineCore, t: ToolType): void {
 export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number): void {
   let pt: { x: number; y: number } = { x: px, y: py };
   let conectandoTee = false;
+  let ancladoEnBajante = false;
   if (!engine.activeRamal) {
     if (iniciarTrazoDeLinea(engine, px, py)) return;
   } else {
@@ -66,6 +67,7 @@ export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number)
     const ajuste = ajustarPuntoDeTrazo(engine, pt);
     const anclado = anclarABajante(engine, ajuste.pt, ajuste.last, ajuste.rawPt);
     pt = anclado.pt;
+    ancladoEnBajante = anclado.enBajante;
     if (validarAngulosTrazo(engine, pt, ajuste.snappedToSeg, anclado.enBajante)) return;
     const cruce = validarCruceYConfirmar(engine, pt);
     if (cruce.salir) return;
@@ -74,6 +76,17 @@ export function handleLineDown(engine: IPlanoEngineCore, px: number, py: number)
   const estado = _statusMsg(engine);
   engine._emitStatus(conectandoTee ? `Conexión en tee · ${estado}` : estado);
   engine.render();
+  /* RCI: al caer sobre un bajante/montante anclado, el ramal TERMINA ahí — el montante queda
+   * como el otro extremo del ramal y el siguiente trazo nace de él, sin prolongar el mismo
+   * trazo con un codo de 90° (ped. usuario 2026-12-30). */
+  if (
+    ancladoEnBajante &&
+    engine.activeRamal &&
+    engine.activeRamal.net === 'rci' &&
+    engine.activeRamal.pts.length >= 2
+  ) {
+    finishRamal(engine);
+  }
 }
 
 export { cerrarPorProximidad, anclarABajante, validarAngulosTrazo };

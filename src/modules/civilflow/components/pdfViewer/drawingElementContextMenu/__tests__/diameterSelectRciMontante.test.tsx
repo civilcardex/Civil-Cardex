@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-/** El montante RCI no lleva selector de Ø en el dibujo (ped. usuario 2026-12-10): su
- *  diámetro vive en Entradas → Montantes (mínimo 4″). El resto de bajantes sí lo conserva. */
+/** El montante RCI sí lleva selector de Ø en el dibujo (ped. usuario 2026-12-28, revierte el
+ *  de 2026-12-10): «—» (valor '', sin opción «auto») = Ø calculado en Gabinetes; opciones ≥4″. */
 import { describe, expect, it, vi } from 'vitest';
 import { renderYVer } from '../../../../../../test/render.tsx';
 import { DiameterSelect, GhostDiameterSection } from '../diameterSelector/DiameterSection.tsx';
@@ -21,12 +21,23 @@ function propsPara(element: PlanoBajante) {
 }
 
 describe('selector de Ø en dibujo — montante RCI', () => {
-  it('montante rci: sin selector (real ni fantasma)', async () => {
+  it('montante rci: con selector (real y fantasma), sin opción «auto» y Ø legacy visible', async () => {
     const el = { id: 'MRCI1', tipo: 'montante', net: 'rci', dNominal: '2"' } as PlanoBajante;
     const contReal = await renderYVer(<DiameterSelect {...propsPara(el)} />);
-    expect(contReal.querySelector('select')).toBeNull();
+    const sel = contReal.querySelector<HTMLSelectElement>('select');
+    expect(sel).not.toBeNull();
+    expect(sel!.value).toBe('2"'); // legacy <4″ guardado: se conserva visible
+    expect(sel!.options[0].value).toBe('');
+    expect(sel!.options[0].textContent).toBe('—');
+    expect([...sel!.options].some((o) => o.textContent === 'auto')).toBe(false);
     const contGhost = await renderYVer(<GhostDiameterSection {...propsPara(el)} />);
-    expect(contGhost.querySelector('select')).toBeNull();
+    expect(contGhost.querySelector('select')).not.toBeNull();
+  });
+
+  it('montante rci sin Ø digitado: el select queda en «—» (valor vacío = calculado en Gabinetes)', async () => {
+    const el = { id: 'MRCI1', tipo: 'montante', net: 'rci', dNominal: '' } as PlanoBajante;
+    const cont = await renderYVer(<DiameterSelect {...propsPara(el)} />);
+    expect(cont.querySelector<HTMLSelectElement>('select')!.value).toBe('');
   });
 
   it('bajante san: el selector sigue presente', async () => {

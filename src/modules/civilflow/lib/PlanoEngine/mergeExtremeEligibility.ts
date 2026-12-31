@@ -39,6 +39,9 @@ export interface ElegibilidadUnionExtremoEntrada {
   extremoEditado?: 'inicio' | 'fin';
   zoom: number;
   piso: string;
+  /** ¿La punta cae sobre un bajante/montante/gabinete? Si se omite, se usa el radio fijo TOL.
+   *  El motor real pasa `bajanteEnPunto` para cubrir el área visible del glifo. */
+  enBajante?: (p: number[]) => boolean;
 }
 
 /** Resultado de la evaluación: el candidato elegido (null = no fusionar y crear el
@@ -204,7 +207,9 @@ export function evaluarElegibilidadUnionExtremo(
   // dos ramales que terminan en el mismo bajante son laterales separados (Y doble), no un
   // ramal extendido. Si el extremo coincidente cae sobre un bajante, se omite el merge.
   const onBajantePos = (p: number[]) =>
-    bajantes.some((b) => Math.hypot(b.x - p[0], b.y - p[1]) < TOL);
+    entrada.enBajante
+      ? entrada.enBajante(p)
+      : bajantes.some((b) => Math.hypot(b.x - p[0], b.y - p[1]) < TOL);
   const nStart = incomingPts[0];
   const nEnd = incomingPts[incomingPts.length - 1];
   if (onBajantePos(nStart) || onBajantePos(nEnd)) return sinCandidato();
