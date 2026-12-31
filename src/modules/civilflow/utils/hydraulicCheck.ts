@@ -91,7 +91,8 @@ export function calcHydraulicCheck({
   const VrealRaw = rel.v_V0 * VoRaw;
   const Qo = round2(QoRaw);
   const Vo = round2(VoRaw);
-  const qqo = QoRaw > 0 ? round2((Q / QoRaw) * 100) : 0;
+  /* Razón Q/Qo (adimensional, no porcentaje): el cumplimiento la compara contra 1,0. */
+  const qqo = QoRaw > 0 ? round2(Q / QoRaw) : 0;
   const Vreal = round2(VrealRaw);
   /* Tirante crítico resuelto del caudal y la geometría real (A/T), no una fracción fija de D. */
   const YcRaw = tiranteCritico(Q / 1000, D_m, n, S) * 1000;

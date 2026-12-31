@@ -1,6 +1,6 @@
 // Editor del bajante FANTASMA (proyección de un bajante de otro piso, id XFG_): caudal ll
 // (solo lectura), diámetro y dirección — escribe en ghostData[lvl] del elemento.
-import { DIAM_BAN, DIAM_BAN_LL, DIAM_BAN_SAN, DIAM_VENT } from '../../../constants';
+import { opcionesDiametroElemento } from '../../../utils/montanteDiameterOptions';
 import { normalizeDnLabel } from '../../../utils/formatUtils.ts';
 import { diamPulgFromLabel } from '../../../utils/diamInchesFromLabel.ts';
 import type { PlanoElement, PlanoBajante } from '../../../lib/PlanoEngine/PlanoState.ts';
@@ -60,8 +60,8 @@ export function BajanteGhostEditor({ selElement, engineRef, setSelElement, lvl, 
             </div>
           </div>
         )}
-        {/* El fantasma de un montante RCI tampoco lleva selector de Ø (vive en Entradas). */}
-        {!(selElement.net === 'rci' && selElement.tipo === 'montante') && (
+        {/* El fantasma del montante RCI también lleva selector (ped. 2026-12-28): «auto» = calculado. */}
+        {
           <div>
             <div className="tramo-label">Diámetro</div>
             <select
@@ -108,21 +108,14 @@ export function BajanteGhostEditor({ selElement, engineRef, setSelElement, lvl, 
               style={SELECT_STYLE}
             >
               <option value="">—</option>
-              {(selElement.net === 'vent'
-                ? DIAM_VENT
-                : selElement.net === 'san'
-                  ? DIAM_BAN_SAN
-                  : selElement.net === 'll'
-                    ? DIAM_BAN_LL
-                    : DIAM_BAN
-              ).map((d) => (
-                <option key={d.pulg} value={d.nom}>
+              {opcionesDiametroElemento(selElement).map((d) => (
+                <option key={`${d.pulg}-${d.nom}`} value={d.nom}>
                   {normalizeDnLabel(d.nom)}
                 </option>
               ))}
             </select>
           </div>
-        )}
+        }
         <div>
           <div className="tramo-label">Dirección de flujo</div>
           <DireccionFlowButtons

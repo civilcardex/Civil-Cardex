@@ -79,9 +79,12 @@ function resolverDe(estado: EstadoRciFuente, currentId: number | string | null |
   };
 }
 
-/** Ø usado por trazo (ramales en Auto) del plano activo, desde el cálculo completo del
- *  estado: mapa trazoId (sin planId ni sufijo de sección) → dn resuelto. Sin red → vacío. */
-function dnUsadoPorTrazo(
+/** Ø usado por trazo (ramales y tramos en Auto) del plano activo, desde el cálculo completo del
+ *  estado: mapa trazoId (sin planId ni sufijo de sección) → dn resuelto. La red manda es la
+ *  TIPOLOGÍA del piso activo (un heredero de «Nivel tipo» calcula con la red del ★, cuya
+ *  planta ≠ su planId: buscar solo por planta dejaba su etiqueta en «D=auto»); las demás
+ *  tipologías solo rellenan trazos sin Ø. Sin red → vacío. */
+export function dnUsadoPorTrazo(
   estado: unknown,
   currentId: number | string | null | undefined,
 ): Map<string, string> {
@@ -93,17 +96,36 @@ function dnUsadoPorTrazo(
       currentId != null
         ? String(currentId)
         : (localStorage.getItem(VISOR_ACTIVE_PLAN_ID_KEY) ?? '');
-    const R = compute(st, clasificar(st));
-    const g = R.edif.groups.find((gr) => String(gr.planta) === planId);
-    const rd = (g && R.edif.typ[g.id]?.rd) || (planId === '' ? R.red : undefined);
-    for (const x of rd?.rams ?? []) {
-      const dn = x.res?.valid ? x.res.dn : undefined;
-      if (!dn) continue;
-      const id = String(x.r.id || '');
-      const base = id.includes('|')
-        ? id.slice(id.indexOf('|') + 1).replace(/#(?:s\d+[rt]|\d+)$/, '')
-        : id;
-      if (base) mapa.set(base, dn);
+    const tips = clasificar(st);
+    const R = compute(st, tips);
+    const filaIdx = (st.pisos?.rows || []).findIndex(
+      (r) => String(r.planId || '') === planId || String(r.planta || '') === planId,
+    );
+    const gid = filaIdx >= 0 ? tips.tipOf?.[filaIdx] : undefined;
+    const gPlanta = R.edif.groups.find((gr) => String(gr.planta) === planId);
+    const rds = [
+      gid ? R.edif.typ[gid]?.rd : undefined,
+      gPlanta ? R.edif.typ[gPlanta.id]?.rd : undefined,
+      ...(planId === '' ? [R.red] : []),
+      ...Object.values(R.edif.typ).map((t) => t?.rd),
+    ];
+    const baseDe = (id: string): string =>
+      id.includes('|') ? id.slice(id.indexOf('|') + 1).replace(/#(?:s\d+[rt]|\d+)$/, '') : id;
+    for (const rd of rds) {
+      for (const x of rd?.rams ?? []) {
+        const dn = x.res?.valid ? x.res.dn : undefined;
+        if (!dn) continue;
+        const base = baseDe(String(x.r.id || ''));
+        if (base && !mapa.has(base)) mapa.set(base, dn);
+      }
+      /* Tramos (no ramales): su Ø usado es el de la primera fila de su ruta (dnUsed), el
+       * mismo que muestra la tabla «Tramos del piso». Sin esto su etiqueta quedaba D=auto. */
+      for (const y of rd?.tramos ?? []) {
+        const dn = y.res?.rows?.[0]?.dnUsed ?? y.res?.dn;
+        if (!dn || dn === 'auto') continue;
+        const base = baseDe(String(y.t?.id || ''));
+        if (base && !mapa.has(base)) mapa.set(base, dn);
+      }
     }
   } catch {
     /* sin cálculo: la etiqueta queda sin Ø auto */

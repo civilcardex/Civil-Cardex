@@ -52,9 +52,8 @@ export function BajanteEditor({
       : null;
   // H (m) solo en montantes AF/AC/gas (orig. usuario) — el resto de redes no lo usa.
   const mostrarH = activeNet === 'af' || activeNet === 'ac' || activeNet === 'gas';
-  /* El montante RCI no lleva selector de Ø en el dibujo (ped. usuario 2026-12-10): su
-   * diámetro se define en Entradas → Montantes (mínimo 4″). */
-  const esMontanteRci = selElement.tipo === 'montante' && selElement.net === 'rci';
+  /* El montante RCI sí lleva selector de Ø (ped. usuario 2026-12-28): «—» = Ø calculado
+   * en Gabinetes; las opciones son ≥4″ (opcionesDiametroElemento). */
   const mostrarArea = (engineRef.current?.areas || []).some((a) => a.net === selElement.net);
   if (isGhostSel) {
     return (
@@ -94,7 +93,7 @@ export function BajanteEditor({
               />
             </div>
           )}
-          {!esMontanteRci && (
+          {
             <div style={{ flex: 1 }}>
               <div className="tramo-label">Diámetro</div>
               <select
@@ -187,7 +186,7 @@ export function BajanteEditor({
                 })()}
               </select>
             </div>
-          )}
+          }
           {!mostrarH && (
             <SelectorLlenado selElement={selElement} handleUpdateSel={handleUpdateSel} />
           )}

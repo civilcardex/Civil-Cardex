@@ -33,7 +33,7 @@ const rdePartOf = (d: string): string => {
   return q >= 0 && q + 1 < d.length ? d.slice(q + 1).trim() : '';
 };
 const diamPulg = (d?: string): string => {
-  if (!d) return '';
+  if (!d || d === 'auto') return '';
   const norm = normalizeDnLabel(d)
     .replace(/\s*—.*$/, '')
     .trim();
@@ -144,7 +144,7 @@ export function buildRamalLabelParts(
   const diamEff = esAutoRci ? r._dnAutoUsado : r.diametro;
   matPart = infoStr ? '' : r.net === 'san' ? '' : matPartFallback;
   const dPart =
-    !infoStr && showMatDiamPend && r.net !== 'san' && diamEff
+    !infoStr && showMatDiamPend && r.net !== 'san' && diamEff && diamEff !== 'auto'
       ? `D=${normalizeDnLabel(diamEff)}`
       : '';
   const pPart =

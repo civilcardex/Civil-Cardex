@@ -147,7 +147,7 @@ export function RainDownpipesHeader() {
             </InfoPopover>
           </th>
           <th scope="col" className="col-h ll" style={thC}>
-            <InfoPopover texto="Qué tan lleno trabaja el tubo: relación entre el caudal de diseño y la capacidad del diámetro propuesto; debe quedar por debajo del 100%.">
+            <InfoPopover texto="Qué tan lleno trabaja el tubo: relación Q/Qo entre el caudal de diseño y la capacidad del diámetro propuesto; debe quedar ≤ 1,00.">
               Uso
             </InfoPopover>
           </th>

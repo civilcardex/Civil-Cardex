@@ -114,8 +114,9 @@ function manejarCambioDiametro(
       return;
     const fields = { dNominal: val };
     engineRef.current?.updateElementById(element.id, fields);
-    // Espejo entre pisos (tablas↔dibujo no divergen): persiste y espeja.
-    if (val && engineRef.current) {
+    // Espejo entre pisos (tablas↔dibujo no divergen): persiste y espeja. El montante RCI
+    // también persiste el '' (auto = Ø calculado en Gabinetes): si no, al reabrir volvía el Ø viejo.
+    if ((val || (element.tipo === 'montante' && element.net === 'rci')) && engineRef.current) {
       writeBajantePropToDrawing(
         `${element.id}-${String(engineRef.current._loadedPlanId ?? '')}`,
         element.net || 'san',
@@ -138,22 +139,27 @@ function manejarCambioDiametro(
 function SelectDiametroBajante(props: PropsDiametroBajante) {
   const { element, selectedNivel, isGhostClick } = props;
   const currentGhostLabel = selectedNivel !== null ? pisoLbl(selectedNivel) : '';
+  const gd = element.ghostData?.[currentGhostLabel];
+  const valor = isGhostClick
+    ? gd && gd.dNominal !== undefined
+      ? gd.dNominal
+      : element.dNominal || ''
+    : element.dNominal || '';
+  const opciones = opcionesDiametroElemento(element);
+  const esMontRci = element.tipo === 'montante' && element.net === 'rci';
   return (
     <select
-      value={(() => {
-        const gd = element.ghostData?.[currentGhostLabel];
-        return isGhostClick
-          ? gd && gd.dNominal !== undefined
-            ? gd.dNominal
-            : element.dNominal || ''
-          : element.dNominal || '';
-      })()}
+      value={valor}
       aria-label="Diámetro"
+      title={esMontRci ? '— = Ø calculado en Gabinetes (ruta del montante)' : undefined}
       onChange={(e) => manejarCambioDiametro(props, e)}
       className="dcm-select"
     >
       <option value="">—</option>
-      {opcionesDiametroElemento(element).map((d) => (
+      {valor && !opciones.some((o) => o.nom === valor) ? (
+        <option value={valor}>{normalizeDnLabel(valor)} (guardado)</option>
+      ) : null}
+      {opciones.map((d) => (
         <option key={`${d.pulg}-${d.nom}`} value={d.nom}>
           {normalizeDnLabel(d.nom)}
         </option>
@@ -163,10 +169,9 @@ function SelectDiametroBajante(props: PropsDiametroBajante) {
 }
 
 /** Selector "Diámetro" del bajante real: valida contra los ramales conectados y la regla entre pisos.
- *  El montante RCI no lleva selector en el dibujo (ped. usuario 2026-12-10): su Ø vive en
- *  Entradas → Montantes (mínimo 4″) y el del trazo solo sembraba valores de ramal. */
+ *  El montante RCI sí lo lleva (ped. usuario 2026-12-28, revierte el de 2026-12-10): «auto»
+ *  (valor '') = Ø calculado en Gabinetes; las opciones son ≥4″ (opcionesDiametroElemento). */
 export function DiameterSelect(props: PropsDiametroBajante) {
-  if (props.element.tipo === 'montante' && props.element.net === 'rci') return null;
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
       <div className="dcm-section-label-row">Diámetro</div>
@@ -175,10 +180,8 @@ export function DiameterSelect(props: PropsDiametroBajante) {
   );
 }
 
-/** Selector "Diámetro" del fantasma entrepisos (XFG): escribe el Ø en el ghostData del piso destino.
- *  El fantasma de un montante RCI tampoco lleva selector (mismo criterio que el real). */
+/** Selector "Diámetro" del fantasma entrepisos (XFG): escribe el Ø en el ghostData del piso destino. */
 export function GhostDiameterSection(props: PropsDiametroBajante) {
-  if (props.element.tipo === 'montante' && props.element.net === 'rci') return null;
   return (
     <div style={{ marginTop: 4, padding: '4px 8px', borderTop: '1px solid #3a494a' }}>
       <div className="dcm-section-label-row">Diámetro</div>

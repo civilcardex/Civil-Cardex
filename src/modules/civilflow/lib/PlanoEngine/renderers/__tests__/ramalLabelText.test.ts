@@ -72,4 +72,14 @@ describe('buildRamalLabelParts (formato por red, Ítem 1)', () => {
     );
     expect(digitado.dPart).not.toContain('(auto)');
   });
+
+  it('auto sin Ø resuelto inyectado: la etiqueta omite D= (nunca «D=auto»)', () => {
+    const sinResolver = buildRamalLabelParts(
+      { net: 'rci', diametro: 'auto', material: 'Acero SCH 40', label: 'RRCI5' },
+      null,
+    );
+    expect(sinResolver.dPart).toBe('');
+    const vacio = buildRamalLabelParts({ net: 'rci', label: 'RRCI5' }, null);
+    expect(vacio.dPart).toBe('');
+  });
 });

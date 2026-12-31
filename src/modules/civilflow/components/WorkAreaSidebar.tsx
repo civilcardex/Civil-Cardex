@@ -31,10 +31,15 @@ function WorkAreaSidebar({ tab, setTab }: WorkAreaSidebarProps) {
                 if (t.id === 'datos') import('./DesignParameters.tsx').catch(() => {});
                 else if (t.id === 'crit') import('./Regulations/Regulations.tsx').catch(() => {});
                 else if (t.id === 'iso') import('./workarea/IsometryTab.tsx').catch(() => {});
-                else if (t.id === 'redes') prefetchRedesInicial(); // networksTab ya es estático: el prefetch real son los lazy() internos
+                else if (t.id === 'redes')
+                  prefetchRedesInicial(); // networksTab ya es estático: el prefetch real son los lazy() internos
+                // El visor es ruta lazy fuera del árbol: sin precarga, el primer clic cambiaba
+                // la URL y la pantalla anterior quedaba visible hasta descargar el chunk.
+                else if (t.id === 'visor') import('../pages/ViewerPage.tsx').catch(() => {});
               }}
               onFocus={() => {
                 if (t.id === 'redes') prefetchRedesInicial();
+                else if (t.id === 'visor') import('../pages/ViewerPage.tsx').catch(() => {});
               }}
               style={t.id === 'redes' ? { flex: '0 0 auto', padding: '12px 28px' } : {}}
             >
