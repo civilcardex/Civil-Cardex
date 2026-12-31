@@ -1,6 +1,7 @@
 import type { IPlanoEngineCore, PlanoRamal } from '../PlanoState.ts';
 import { indiceFrame } from './frameIndex.ts';
 import { recortaRamalABordeCaja } from './ramalEdgeClip.ts';
+import { bajanteEnPunto } from '../../../utils/bajanteLocal.ts';
 
 /** Trazo del cuerpo de una tubería en el plano: esquinas recortadas (arco en codos de 90°, inglete
  * en 45°) y marcas de tangencia para los accesorios. Ej: un quiebre a 90° se dibuja como arco de
@@ -28,6 +29,10 @@ export function planCodoCornerAt(
   requiereCodo = true,
 ): { arms: [{ x: number; y: number }, { x: number; y: number }]; actualRad: number } | null {
   const TOL = 0.5;
+  /* Un bajante/montante/gabinete ocupa el punto: NO hay esquina ni codo que dibujar ni recortar
+   * — cada ramal termina en el símbolo (mismo criterio que unirEsquina en rciCornerMerge). La
+   * tolerancia es el área del glifo (ver bajanteEnPunto), no un radio fijo. */
+  if (bajanteEnPunto(engine, pt)) return null;
   const arms: { x: number; y: number }[] = [];
   const dirs: Array<{ d: { x: number; y: number }; cvsLen: number }> = [];
   let hasPlanCodo = false;
@@ -149,9 +154,11 @@ export function drawRamalPath(
   }
 
   // Gabinete GABn: el trazo se detiene en el borde del rectángulo (60×33 cm) por donde llega,
-  // mutando SOLO cvsPts (copia de dibujo, jamás el modelo).
+  // mutando SOLO cvsPts (copia de dibujo, jamás el modelo). El rectángulo de recorte va ensanchado
+  // ×1,2 (ped. usuario 2026-12-31): en el plano la caja del gabinete sobresale del glifo y el
+  // tubo debe cortarse en el borde de la caja visible, no dejar la punta dentro de ella.
   if (pts.length >= 2 && engine.bajantes?.some((b) => b.tipo === 'gabinete')) {
-    const w = engine.realMmToCanvasPx(600);
+    const w = engine.realMmToCanvasPx(600) * 1.2;
     const hw = w / 2;
     const hh = (w * 0.55) / 2;
     /** Recorta el extremo `i` (a <0.5 del centro del gabinete) al borde del rectángulo venga por donde venga el punto previo `j`: dirección centro→previo hasta salir del rect. Ej: trazo que llegaba al centro → se detiene en el filo, sin tapar el glifo del gabinete. */
@@ -179,6 +186,68 @@ export function drawRamalPath(
     trimGab(0, 1);
     trimGab(pts.length - 1, pts.length - 2);
   }
+
+  /* Recorte al borde del gabinete (ped. usuario 2026-12-30): todo segmento que CRUZA el
+   * rectángulo del gabinete (60×33 cm, ensanchado ×1,2 como el recorte de extremos de arriba)
+   * se dibuja solo fuera de él — el tramo entre el montante y el gabinete se corta en el borde
+   * de la caja visible, sin tapar el glifo. Solo muta el dibujo (cvsPts intactos para la
+   * geometría de codos/juntas); los arcos de codo no se recortan. */
+  const gabRects: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
+  if (!marksOnly && engine.bajantes?.length) {
+    const w = engine.realMmToCanvasPx(600) * 1.2;
+    for (const b of engine.bajantes) {
+      if (b.tipo !== 'gabinete' || b.x == null || b.y == null) continue;
+      const c = engine.toCvs(b.x, b.y);
+      gabRects.push({
+        x0: c.x - w / 2,
+        x1: c.x + w / 2,
+        y0: c.y - (w * 0.55) / 2,
+        y1: c.y + (w * 0.55) / 2,
+      });
+    }
+  }
+  type PtC = { x: number; y: number };
+  const clipFueraRect = (a: PtC, b: PtC, r: (typeof gabRects)[number]): Array<[PtC, PtC]> => {
+    const dx = b.x - a.x,
+      dy = b.y - a.y;
+    let t0 = 0,
+      t1 = 1;
+    if (Math.abs(dx) < 1e-9) {
+      if (a.x < r.x0 || a.x > r.x1) return [[a, b]];
+    } else {
+      let ta = (r.x0 - a.x) / dx,
+        tb = (r.x1 - a.x) / dx;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta);
+      t1 = Math.min(t1, tb);
+    }
+    if (Math.abs(dy) < 1e-9) {
+      if (a.y < r.y0 || a.y > r.y1) return [[a, b]];
+    } else {
+      let ta = (r.y0 - a.y) / dy,
+        tb = (r.y1 - a.y) / dy;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta);
+      t1 = Math.min(t1, tb);
+    }
+    if (t1 <= t0) return [[a, b]];
+    const p = (t: number): PtC => ({ x: a.x + dx * t, y: a.y + dy * t });
+    const out: Array<[PtC, PtC]> = [];
+    if (t0 > 0) out.push([a, p(t0)]);
+    if (t1 < 1) out.push([p(t1), b]);
+    return out;
+  };
+  let pen: PtC = { x: cvsPts[0].x, y: cvsPts[0].y };
+  const lineToClip = (tx: number, ty: number): void => {
+    let segs: Array<[PtC, PtC]> = [[pen, { x: tx, y: ty }]];
+    for (const r of gabRects) segs = segs.flatMap(([p, q]) => clipFueraRect(p, q, r));
+    for (const [p, q] of segs) {
+      if (Math.hypot(q.x - p.x, q.y - p.y) < 1e-6) continue;
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(q.x, q.y);
+    }
+    pen = { x: tx, y: ty };
+  };
 
   // Codo de plano en un extremo compartido: recortar el cuerpo hasta el punto de tangencia del
   // arco (mismo actualRad que drawCornerCodoArc).
@@ -328,7 +397,7 @@ export function drawRamalPath(
             }
 
             if (!marksOnly) {
-              ctx.lineTo(T_A.x, T_A.y);
+              lineToClip(T_A.x, T_A.y);
               ctx.stroke();
             }
 
@@ -360,6 +429,7 @@ export function drawRamalPath(
             if (!marksOnly) {
               ctx.beginPath();
               ctx.moveTo(T_C.x, T_C.y);
+              pen = { x: T_C.x, y: T_C.y };
             }
 
             elbows.push({ T_A, T_C, perp_u, perp_v });
@@ -370,7 +440,7 @@ export function drawRamalPath(
     }
 
     if (!drewArc && !marksOnly) {
-      ctx.lineTo(cvsPts[i].x, cvsPts[i].y);
+      lineToClip(cvsPts[i].x, cvsPts[i].y);
     }
   }
 

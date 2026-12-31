@@ -1,10 +1,10 @@
 import type { IPlanoEngineCore } from '../PlanoState.ts';
+import { drawRciSpecialSymbols } from './accRciSpecial.ts';
 
-// PROVISIONAL — reemplazar cuando el usuario defina los símbolos definitivos.
 // Glifos del RAMAL FINAL DE DERIVACIÓN (red rci): detector de flujo (a 1/3 del trazo) y
 // válvula mariposa de paso (a 2/3), pintados sobre la polilínea y orientados al segmento
-// local. Mismo estilo de trazo que el resto de glifos del plano (negro, blanco de relleno)
-// y tamaño de válvulas (rad × 1.25, la familia se lee pareja sobre el trazo).
+// local. El detector delega en el glifo de catálogo DF (única versión, ped. usuario
+// 2026-12-30); la mariposa sigue provisional.
 
 /** Trazo base de los dos glifos provisionales (idéntico al de accValves/accRCI). */
 function estilo(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
@@ -15,9 +15,9 @@ function estilo(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
   ctx.lineJoin = 'round';
 }
 
-/** Detector de flujo PROVISIONAL: anillo blanco sobre el trazo con una paleta en T a lo largo
- *  del eje (la placa que levanta el agua en movimiento). Ej: ramal final de derivación →
- *  pintaDetectorFlujoProv(ctx, engine, x, y, dx, dy, rad) con (dx,dy) = dirección del trazo. */
+/** Detector de flujo del ramal final de derivación: el glifo de catálogo DF (círculo blanco con
+ *  borde negro y texto «DF»), el mismo que se pinta como accesorio especial en cualquier ramal.
+ *  Ej: drawDetectorFlujoProv(ctx, engine, x, y, dx, dy, rad) con (dx,dy) = dirección del trazo. */
 export function drawDetectorFlujoProv(
   ctx: CanvasRenderingContext2D,
   engine: IPlanoEngineCore,
@@ -27,22 +27,19 @@ export function drawDetectorFlujoProv(
   dy: number,
   rad: number,
 ): void {
-  const r = rad * 1.25;
-  estilo(ctx, engine);
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  // Paleta: línea sobre el eje del trazo con brazo perpendicular al final (la "bandera").
-  const px = -dy;
-  const py = dx;
-  const brazo = r * 0.72;
-  const paleta = r * 0.42;
-  ctx.beginPath();
-  ctx.moveTo(x - dx * brazo, y - dy * brazo);
-  ctx.lineTo(x + dx * brazo, y + dy * brazo);
-  ctx.lineTo(x + dx * brazo + px * paleta, y + dy * brazo + py * paleta);
-  ctx.stroke();
+  drawRciSpecialSymbols({
+    ctx,
+    engine,
+    accType: 'DF',
+    c: { x, y },
+    dx,
+    dy,
+    px: -dy,
+    py: dx,
+    outX: x,
+    outY: y,
+    rad,
+  });
 }
 
 /** Válvula mariposa de paso PROVISIONAL: dos triángulos base contra base (moño de la mariposa,

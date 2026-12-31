@@ -6,6 +6,7 @@ import { _midpoint } from './drawingUtils.ts';
 import { calculateRamalLength } from './ramalMeasure.ts';
 import { esEtiquetaRociador, ramalConRociadores } from './RCIAutoDraw.ts';
 import { ACC_ABBR } from '../../utils/accessoryAbbreviations.ts';
+import { bajanteEnPunto } from '../../utils/bajanteLocal.ts';
 
 // Coincidencia de puntas en el plano, igual que al pintar la esquina. No depende del zoom.
 const TOL = 0.5;
@@ -73,13 +74,8 @@ function unirEsquina(engine: IPlanoEngineCore, punto: number[], piso: string): b
   // Admite la desviación de hasta 1° de un trazo guardado sin girar la tee del otro extremo.
   if (la < TOL || lb < TOL || Math.abs(ax * bx + ay * by) > la * lb * Math.sin(Math.PI / 180))
     return false;
-  if (
-    engine.bajantes.some((n) => {
-      const d = n.desplazamientos?.[engine.nivelActual?.label ?? ''];
-      return n.net === 'rci' && coincide([n.x + (d?.dx ?? 0), n.y + (d?.dy ?? 0)], punto);
-    })
-  )
-    return false;
+  /* Un montante/gabinete ocupa el punto: cada ramal termina en él, no se fusionan en un codo. */
+  if (bajanteEnPunto(engine, punto, { net: 'rci' })) return false;
   if (
     engine.ramales.some(
       (r) => r !== host && r !== otro && delPiso(r) && distToPolyline(punto, r.pts) < TOL,
@@ -186,4 +182,52 @@ export function cerrarCodosRci(
   if (!fusionarCodosRci(engine, [ramal, ...nuevos])) return false;
   engine._emitSelect(engine.ramales.find((r) => r.id === engine.selId) ?? null);
   return true;
+}
+
+/** Tipos de codo de plano que el auto-codo podía estampar sobre una vertical. */
+const CODOS_DE_PLANO = new Set([
+  'codo90rc',
+  'codo90rm',
+  'codo90rl',
+  'codos_90_std',
+  'codos_90_rl',
+  'codo45',
+  'codo45rc',
+  'codos_45',
+]);
+
+/** Limpia los codos de plano estampados en un punto ocupado por un bajante/montante/gabinete
+ *  rci: en una vertical el ramal TERMINA, no hay codo. Sana datos guardados por el auto-codo
+ *  viejo (cuyo ini/fin «C90C» también se limpia para que la autodetección escriba el código real).
+ *  Ej: RRCI6 con accesorioInicio 'codo90rc' en el centro de MRCI1 → queda sin accesorio.
+ *  @returns true si cambió algún ramal. */
+export function limpiarCodosEnBajantes(engine: IPlanoEngineCore): boolean {
+  let cambio = false;
+  const esCodoEnBajante = (acc: string | undefined, pt: number[] | undefined): boolean =>
+    !!acc && CODOS_DE_PLANO.has(acc) && !!pt && bajanteEnPunto(engine, pt, { net: 'rci' });
+  for (const r of engine.ramales) {
+    if (r.net !== 'rci' || !r.pts || r.pts.length < 2) continue;
+    const accIni = r.accesorioInicio;
+    if (accIni && esCodoEnBajante(accIni, r.pts[0])) {
+      if (r.ini === ACC_ABBR[accIni]) r.ini = '';
+      r.accesorioInicio = '';
+      cambio = true;
+    }
+    const accFin = r.accesorioFin;
+    if (accFin && esCodoEnBajante(accFin, r.pts[r.pts.length - 1])) {
+      if (r.fin === ACC_ABBR[accFin]) r.fin = '';
+      r.accesorioFin = '';
+      cambio = true;
+    }
+    if (!r.accMed) continue;
+    for (const k of Object.keys(r.accMed)) {
+      const m = /^accMed(\d+)$/.exec(k);
+      if (!m) continue;
+      if (esCodoEnBajante(r.accMed[k], r.pts[parseInt(m[1], 10)])) {
+        delete r.accMed[k];
+        cambio = true;
+      }
+    }
+  }
+  return cambio;
 }

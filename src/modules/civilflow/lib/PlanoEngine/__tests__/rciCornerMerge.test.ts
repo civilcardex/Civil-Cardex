@@ -5,7 +5,7 @@
  * Ej: A termina en [100,0] con fin «B» y B nace ahí → siguen siendo 2 ramales con «B» intacto.
  */
 import { describe, expect, it } from 'vitest';
-import { fusionarCodosRci } from '../rciCornerMerge.ts';
+import { fusionarCodosRci, limpiarCodosEnBajantes } from '../rciCornerMerge.ts';
 import { mkRamal as mk } from './ramalFixtures.ts';
 import type { IPlanoEngineCore, PlanoBajante, PlanoRamal } from '../PlanoState.ts';
 
@@ -176,5 +176,75 @@ describe('fusionarCodosRci — criterio de nombre propio (el mismo del extractor
 
     expect(fusionarCodosRci(engine)).toBe(true);
     expect(engine.ramales).toHaveLength(1);
+  });
+});
+
+describe('limpiarCodosEnBajantes — datos viejos con codo estampado sobre la vertical', () => {
+  const montante = {
+    id: 'MRCI1',
+    net: 'rci',
+    tipo: 'montante',
+    code: 'MRCI1',
+    x: 100,
+    y: 0,
+  } as unknown as PlanoBajante;
+
+  it('quita codo90rc de extremo y de vértice interior sobre el bajante y limpia el ini/fin «C90C»', () => {
+    const a = mk(
+      'RRCI1',
+      'rci',
+      [
+        [0, 0],
+        [100, 0],
+      ],
+      {
+        accesorioFin: 'codo90rc',
+        fin: 'C90C',
+      },
+    );
+    const b = mk(
+      'RRCI2',
+      'rci',
+      [
+        [0, 0],
+        [100, 0],
+        [100, 100],
+      ],
+      {
+        accMed: { accMed1: 'codo90rc' },
+      },
+    );
+    const engine = makeEngine([a, b], [montante]);
+
+    expect(limpiarCodosEnBajantes(engine)).toBe(true);
+    expect(a.accesorioFin).toBe('');
+    expect(a.fin).toBe('');
+    expect(b.accMed).toEqual({});
+    expect(b.pts).toEqual([
+      [0, 0],
+      [100, 0],
+      [100, 100],
+    ]);
+  });
+
+  it('no toca codos ni otros accesorios fuera de un bajante', () => {
+    const a = mk(
+      'RRCI1',
+      'rci',
+      [
+        [0, 0],
+        [50, 0],
+        [50, 50],
+      ],
+      {
+        accMed: { accMed1: 'codo90rc' },
+        accesorioFin: 'rociador',
+      },
+    );
+    const engine = makeEngine([a], [montante]);
+
+    expect(limpiarCodosEnBajantes(engine)).toBe(false);
+    expect(a.accMed).toEqual({ accMed1: 'codo90rc' });
+    expect(a.accesorioFin).toBe('rociador');
   });
 });

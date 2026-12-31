@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { dedupPorId, mergeBajanteDedup } from '../PlanoPersistence.ts';
-import { bajanteLocalDe, claveBajante, dedupPorClave } from '../../../utils/bajanteLocal.ts';
+import {
+  bajanteEnPunto,
+  bajanteLocalDe,
+  claveBajante,
+  dedupPorClave,
+} from '../../../utils/bajanteLocal.ts';
 import { numDeBajante } from '../../../utils/keys.ts';
 
 // El id de un bajante/montante SOLO es único dentro de un piso: el motor guarda en el mismo
@@ -106,6 +111,67 @@ describe('bajanteLocalDe · se resuelve el del PISO ABIERTO', () => {
 
   it('un motor sin bajantes no rompe', () => {
     expect(bajanteLocalDe({ nivelActual: { label: 'Piso 1' } }, 'MAC1_ac')).toBeUndefined();
+  });
+});
+
+describe('bajanteEnPunto · área del glifo, no un radio fijo', () => {
+  /* realMmToCanvasPx identidad: montante con radio 20×0,6 = 12 (+1) y gabinete 600×330. */
+  const motor = {
+    nivelActual: { label: 'P1' },
+    zoom: 1,
+    realMmToCanvasPx: (mm: number) => mm,
+    _hiddenNets: new Set<string>(),
+    bajantes: [
+      { id: 'MRCI1', net: 'rci', tipo: 'montante', x: 100, y: 100 },
+      { id: 'GAB1', net: 'rci', tipo: 'gabinete', x: 1000, y: 100 },
+    ],
+  };
+
+  it('montante: todo punto dentro del círculo del glifo cuenta como ocupado', () => {
+    expect(bajanteEnPunto(motor, [112, 100])).toBe(true);
+    expect(bajanteEnPunto(motor, [100, 113])).toBe(true);
+    expect(bajanteEnPunto(motor, [115, 100])).toBe(false);
+  });
+
+  it('gabinete: cuenta como su rectángulo 60×33 cm, no como un círculo', () => {
+    /* Esquina del rect (dx=300, dy=165) → dentro; un poco más allá en x o y → fuera. */
+    expect(bajanteEnPunto(motor, [1300, 264])).toBe(true);
+    expect(bajanteEnPunto(motor, [1302, 100])).toBe(false);
+    expect(bajanteEnPunto(motor, [1000, 267])).toBe(false);
+  });
+
+  it('tol explícita manda sobre el glifo; red distinta u oculta no cuenta', () => {
+    expect(bajanteEnPunto(motor, [100.4, 100], { tol: 0.5 })).toBe(true);
+    expect(bajanteEnPunto(motor, [101, 100], { tol: 0.5 })).toBe(false);
+    expect(bajanteEnPunto(motor, [100, 100], { net: 'san' })).toBe(false);
+    expect(bajanteEnPunto({ ...motor, _hiddenNets: new Set(['rci']) }, [100, 100])).toBe(false);
+  });
+
+  it('sin realMmToCanvasPx (motor de prueba) cae a la tolerancia fija 0,5', () => {
+    const simple = {
+      nivelActual: { label: 'P1' },
+      bajantes: [{ id: 'B1', net: 'san', tipo: 'bajante', x: 0, y: 0 }],
+    };
+    expect(bajanteEnPunto(simple, [0.4, 0])).toBe(true);
+    expect(bajanteEnPunto(simple, [1, 0])).toBe(false);
+  });
+
+  it('usa la posición desplazada del piso abierto', () => {
+    const desplazado = {
+      ...motor,
+      bajantes: [
+        {
+          id: 'MRCI1',
+          net: 'rci',
+          tipo: 'montante',
+          x: 100,
+          y: 100,
+          desplazamientos: { P1: { dx: 200, dy: 0 } },
+        },
+      ],
+    };
+    expect(bajanteEnPunto(desplazado, [300, 100])).toBe(true);
+    expect(bajanteEnPunto(desplazado, [100, 100])).toBe(false);
   });
 });
 

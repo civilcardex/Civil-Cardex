@@ -10,6 +10,35 @@ function estilo(ctx: CanvasRenderingContext2D, engine: IPlanoEngineCore): void {
   ctx.lineJoin = 'round';
 }
 
+/** Círculo blanco de borde negro con el código en negro (≤3 letras): el glifo común de los
+ *  especiales personalizados y del detector de flujo DF. Ej: dibujaCirculoCodigo({...}, 'DF')
+ *  pinta el círculo «DF» centrado en c. */
+function dibujaCirculoCodigo(
+  ctx: CanvasRenderingContext2D,
+  engine: IPlanoEngineCore,
+  cod: string,
+  c: { x: number; y: number },
+  rad: number,
+): void {
+  estilo(ctx, engine);
+  const circR = rad * 1.15;
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, circR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Texto horizontal legible (sin rotar con dx/dy), dimensionado para caber en el círculo.
+  const texto = cod.slice(0, 3);
+  const fs = Math.min(rad * 1.1, (circR * 1.5) / (0.62 * Math.max(1, texto.length)));
+  ctx.fillStyle = '#000000';
+  ctx.strokeStyle = '#000000';
+  ctx.font = `bold ${fs}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(texto, c.x, c.y);
+  ctx.textAlign = 'left';
+}
+
 /** Códigos con símbolo estándar propio en el plano: si el usuario los usa como especial, el dibujo
  *  pinta su glifo específico, no el hexágono genérico. Ej: 'VA' (válvula de alarma), 'DF' (detector).
  *  Única fuente del contrato catálogo → selector → renderer (también la usa la tabla de especiales). */
@@ -96,23 +125,11 @@ export function drawRciSpecialSymbols(a: AccSimboloArgs): boolean {
   }
 
   if (cod === 'DF') {
-    // Detector de flujo: placa transversal perpendicular al ramal + paleta triangular hacia +px.
-    estilo(ctx, engine);
-    const mitad = rad * 0.9;
-    ctx.beginPath();
-    ctx.moveTo(c.x - px * mitad, c.y - py * mitad);
-    ctx.lineTo(c.x + px * mitad, c.y + py * mitad);
-    ctx.stroke();
-    const apexX = c.x + px * rad * 1.35;
-    const baseHalf = rad * 0.35;
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    ctx.moveTo(c.x + dx * baseHalf, c.y + dy * baseHalf);
-    ctx.lineTo(c.x - dx * baseHalf, c.y - dy * baseHalf);
-    ctx.lineTo(apexX, c.y + py * rad * 1.35);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    // Detector de flujo: círculo blanco de borde negro con el texto «DF», igual que los
+    // especiales personalizados (ped. usuario 2026-12-30), pero más pequeño que ellos
+    // (×0,65, ped. usuario 2026-12-31). Sin exigir `ramal`: también lo llama el pase del
+    // ramal final de derivación.
+    dibujaCirculoCodigo(ctx, engine, 'DF', c, rad * 0.65);
     return true;
   }
 
@@ -175,22 +192,6 @@ export function drawRciSpecialSymbols(a: AccSimboloArgs): boolean {
   if (!esCodigoEspecialRci(accType)) return false;
   if (esTipoCubierto(accType)) return false;
 
-  estilo(ctx, engine);
-  const circR = rad * 1.15;
-  ctx.beginPath();
-  ctx.arc(c.x, c.y, circR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Texto horizontal legible (sin rotar con dx/dy), dimensionado para caber en el círculo.
-  const texto = cod.slice(0, 3);
-  const fs = Math.min(rad * 1.1, (circR * 1.5) / (0.62 * Math.max(1, texto.length)));
-  ctx.fillStyle = '#000000';
-  ctx.strokeStyle = '#000000';
-  ctx.font = `bold ${fs}px sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(texto, c.x, c.y);
-  ctx.textAlign = 'left';
+  dibujaCirculoCodigo(ctx, engine, cod, c, rad);
   return true;
 }
